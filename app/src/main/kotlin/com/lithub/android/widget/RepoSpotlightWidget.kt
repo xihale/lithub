@@ -65,14 +65,20 @@ class RepoSpotlightWidget : GlanceAppWidget() {
             ),
         )
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
+    override suspend fun provideGlance(
+        context: Context,
+        id: GlanceId,
+    ) {
         val snapshot = loadSnapshot(context, id)
         provideContent {
             RepoSpotlightContent(context = context, snapshot = snapshot)
         }
     }
 
-    override suspend fun onDelete(context: Context, glanceId: GlanceId) {
+    override suspend fun onDelete(
+        context: Context,
+        glanceId: GlanceId,
+    ) {
         super.onDelete(context, glanceId)
         runCatching {
             val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(glanceId)
@@ -85,7 +91,10 @@ class RepoSpotlightWidget : GlanceAppWidget() {
         }
     }
 
-    private suspend fun loadSnapshot(context: Context, id: GlanceId): RepoSpotlightSnapshot {
+    private suspend fun loadSnapshot(
+        context: Context,
+        id: GlanceId,
+    ): RepoSpotlightSnapshot {
         var resolvedThemeMode = ThemeMode.SYSTEM
         var resolvedSignedIn = false
         return try {
@@ -198,7 +207,10 @@ class RepoSpotlightWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun RepoSpotlightContent(context: Context, snapshot: RepoSpotlightSnapshot) {
+private fun RepoSpotlightContent(
+    context: Context,
+    snapshot: RepoSpotlightSnapshot,
+) {
     val size = LocalSize.current
     val isWide = size.width >= 200.dp
     val palette = LitHubWidgetColors.paletteFor(snapshot.themeMode)
@@ -235,9 +247,9 @@ private fun RepoSpotlightContent(context: Context, snapshot: RepoSpotlightSnapsh
                 )
             Column(
                 modifier =
-                GlanceModifier
-                    .fillMaxSize()
-                    .clickable(openRepo),
+                    GlanceModifier
+                        .fillMaxSize()
+                        .clickable(openRepo),
                 verticalAlignment = Alignment.Top,
             ) {
                 Row(
@@ -246,10 +258,10 @@ private fun RepoSpotlightContent(context: Context, snapshot: RepoSpotlightSnapsh
                 ) {
                     Box(
                         modifier =
-                        GlanceModifier
-                            .size(8.dp)
-                            .cornerRadius(4.dp)
-                            .background(palette.mutedInk),
+                            GlanceModifier
+                                .size(8.dp)
+                                .cornerRadius(4.dp)
+                                .background(palette.mutedInk),
                     ) {}
                     Spacer(modifier = GlanceModifier.width(6.dp))
                     Text(
@@ -257,18 +269,18 @@ private fun RepoSpotlightContent(context: Context, snapshot: RepoSpotlightSnapsh
                         maxLines = 1,
                         modifier = GlanceModifier.defaultWeight(),
                         style =
-                        TextStyle(
-                            color = palette.mutedInk,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
+                            TextStyle(
+                                color = palette.mutedInk,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
                     )
                 }
                 Box(
                     modifier =
-                    GlanceModifier
-                        .fillMaxWidth()
-                        .defaultWeight(),
+                        GlanceModifier
+                            .fillMaxWidth()
+                            .defaultWeight(),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -276,11 +288,11 @@ private fun RepoSpotlightContent(context: Context, snapshot: RepoSpotlightSnapsh
                             text = "—",
                             maxLines = 1,
                             style =
-                            TextStyle(
-                                color = palette.primaryInk,
-                                fontSize = 34.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
+                                TextStyle(
+                                    color = palette.primaryInk,
+                                    fontSize = 34.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
                         )
                         Spacer(modifier = GlanceModifier.width(6.dp))
                         Image(
@@ -295,21 +307,21 @@ private fun RepoSpotlightContent(context: Context, snapshot: RepoSpotlightSnapsh
                     text = name,
                     maxLines = 1,
                     style =
-                    TextStyle(
-                        color = palette.primaryInk,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
+                        TextStyle(
+                            color = palette.primaryInk,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
                 )
                 Spacer(modifier = GlanceModifier.height(2.dp))
                 Text(
                     text = context.getString(R.string.widget_repo_unavailable),
                     maxLines = 1,
                     style =
-                    TextStyle(
-                        color = palette.mutedInk,
-                        fontSize = 11.sp,
-                    ),
+                        TextStyle(
+                            color = palette.mutedInk,
+                            fontSize = 11.sp,
+                        ),
                 )
             }
             return@EditorialWidgetCard
@@ -318,20 +330,20 @@ private fun RepoSpotlightContent(context: Context, snapshot: RepoSpotlightSnapsh
         if (primary == null) {
             Box(
                 modifier =
-                GlanceModifier
-                    .fillMaxSize()
-                    .clickable(openExplore),
+                    GlanceModifier
+                        .fillMaxSize()
+                        .clickable(openExplore),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = context.getString(R.string.widget_no_repos),
                     maxLines = 2,
                     style =
-                    TextStyle(
-                        color = palette.mutedInk,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
+                        TextStyle(
+                            color = palette.mutedInk,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
                 )
             }
             return@EditorialWidgetCard
@@ -348,16 +360,16 @@ private fun RepoSpotlightContent(context: Context, snapshot: RepoSpotlightSnapsh
                     palette = palette,
                     canCycle = snapshot.canCycle,
                     modifier =
-                    GlanceModifier
-                        .defaultWeight()
-                        .fillMaxHeight(),
+                        GlanceModifier
+                            .defaultWeight()
+                            .fillMaxHeight(),
                 )
                 Column(
                     modifier =
-                    GlanceModifier
-                        .defaultWeight()
-                        .fillMaxHeight()
-                        .padding(start = 14.dp),
+                        GlanceModifier
+                            .defaultWeight()
+                            .fillMaxHeight()
+                            .padding(start = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     snapshot.runnerUpRepos.take(2).forEachIndexed { index, runnerUp ->
@@ -415,10 +427,10 @@ private fun PrimaryRepoSpotlightColumn(
         ) {
             Box(
                 modifier =
-                GlanceModifier
-                    .size(8.dp)
-                    .cornerRadius(4.dp)
-                    .background(langColor),
+                    GlanceModifier
+                        .size(8.dp)
+                        .cornerRadius(4.dp)
+                        .background(langColor),
             ) {}
             Spacer(modifier = GlanceModifier.width(6.dp))
             Text(
@@ -426,18 +438,18 @@ private fun PrimaryRepoSpotlightColumn(
                 maxLines = 1,
                 modifier = GlanceModifier.defaultWeight(),
                 style =
-                TextStyle(
-                    color = palette.mutedInk,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
+                    TextStyle(
+                        color = palette.mutedInk,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
             )
             if (canCycle) {
                 Box(
                     modifier =
-                    GlanceModifier
-                        .size(34.dp)
-                        .clickable(actionRunCallback<CycleSpotlightRepoAction>()),
+                        GlanceModifier
+                            .size(34.dp)
+                            .clickable(actionRunCallback<CycleSpotlightRepoAction>()),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(
@@ -453,9 +465,9 @@ private fun PrimaryRepoSpotlightColumn(
         // Center Hero: massive star count + amber star icon
         Box(
             modifier =
-            GlanceModifier
-                .fillMaxWidth()
-                .defaultWeight(),
+                GlanceModifier
+                    .fillMaxWidth()
+                    .defaultWeight(),
             contentAlignment = Alignment.CenterStart,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -463,11 +475,11 @@ private fun PrimaryRepoSpotlightColumn(
                     text = LitHubWidgetLogic.formatCompactCount(repo.starsCount),
                     maxLines = 1,
                     style =
-                    TextStyle(
-                        color = palette.primaryInk,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
+                        TextStyle(
+                            color = palette.primaryInk,
+                            fontSize = 34.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
                 )
                 Spacer(modifier = GlanceModifier.width(6.dp))
                 Image(
@@ -484,27 +496,31 @@ private fun PrimaryRepoSpotlightColumn(
             text = repo.name,
             maxLines = 1,
             style =
-            TextStyle(
-                color = palette.primaryInk,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-            ),
+                TextStyle(
+                    color = palette.primaryInk,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
         )
         Spacer(modifier = GlanceModifier.height(2.dp))
         Text(
             text = "${repo.owner} · $forksText",
             maxLines = 1,
             style =
-            TextStyle(
-                color = palette.mutedInk,
-                fontSize = 11.sp,
-            ),
+                TextStyle(
+                    color = palette.mutedInk,
+                    fontSize = 11.sp,
+                ),
         )
     }
 }
 
 @Composable
-private fun RunnerUpRepoRow(context: Context, repo: RepoSummary, palette: LitHubWidgetPalette) {
+private fun RunnerUpRepoRow(
+    context: Context,
+    repo: RepoSummary,
+    palette: LitHubWidgetPalette,
+) {
     val openRepo =
         actionStartActivity(
             githubUrlIntent(context, "https://github.com/${repo.fullName}"),
@@ -513,29 +529,29 @@ private fun RunnerUpRepoRow(context: Context, repo: RepoSummary, palette: LitHub
 
     Column(
         modifier =
-        GlanceModifier
-            .fillMaxWidth()
-            .clickable(openRepo),
+            GlanceModifier
+                .fillMaxWidth()
+                .clickable(openRepo),
         verticalAlignment = Alignment.Top,
     ) {
         Text(
             text = repo.name,
             maxLines = 1,
             style =
-            TextStyle(
-                color = palette.primaryInk,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-            ),
+                TextStyle(
+                    color = palette.primaryInk,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
         )
         Spacer(modifier = GlanceModifier.height(3.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier =
-                GlanceModifier
-                    .size(7.dp)
-                    .cornerRadius(3.5.dp)
-                    .background(langColor),
+                    GlanceModifier
+                        .size(7.dp)
+                        .cornerRadius(3.5.dp)
+                        .background(langColor),
             ) {}
             Spacer(modifier = GlanceModifier.width(5.dp))
             if (repo.primaryLanguage.isNotBlank()) {
@@ -543,10 +559,10 @@ private fun RunnerUpRepoRow(context: Context, repo: RepoSummary, palette: LitHub
                     text = repo.primaryLanguage,
                     maxLines = 1,
                     style =
-                    TextStyle(
-                        color = palette.mutedInk,
-                        fontSize = 11.sp,
-                    ),
+                        TextStyle(
+                            color = palette.mutedInk,
+                            fontSize = 11.sp,
+                        ),
                 )
                 Spacer(modifier = GlanceModifier.width(6.dp))
             }
@@ -561,16 +577,19 @@ private fun RunnerUpRepoRow(context: Context, repo: RepoSummary, palette: LitHub
                 text = LitHubWidgetLogic.formatCompactCount(repo.starsCount),
                 maxLines = 1,
                 style =
-                TextStyle(
-                    color = palette.mutedInk,
-                    fontSize = 11.sp,
-                ),
+                    TextStyle(
+                        color = palette.mutedInk,
+                        fontSize = 11.sp,
+                    ),
             )
         }
     }
 }
 
-private fun languageDotColor(repo: RepoSummary, palette: LitHubWidgetPalette): ColorProvider =
+private fun languageDotColor(
+    repo: RepoSummary,
+    palette: LitHubWidgetPalette,
+): ColorProvider =
     if (repo.languageColorHex !=
         0L
     ) {

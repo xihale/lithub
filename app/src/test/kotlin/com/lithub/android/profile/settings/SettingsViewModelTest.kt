@@ -40,7 +40,6 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
 
 class SettingsViewModelTest {
-
     private class FakeAccountPreferencesSource(
         initialUser: GitHubUser? = null,
         initialAccounts: List<StoredAccount> = emptyList(),
@@ -65,15 +64,31 @@ class SettingsViewModelTest {
         override val configuredClientId: Flow<String> = MutableStateFlow("")
 
         override suspend fun startDeviceFlow(clientIdOverride: String?): Result<Unit> = Result.success(Unit)
+
         override fun cancelDeviceFlow() = Unit
+
         override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? = null
-        override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> =
-            Result.failure(UnsupportedOperationException())
+
+        override suspend fun completePkceCallback(
+            code: String,
+            state: String,
+        ): Result<AuthSession> = Result.failure(UnsupportedOperationException())
+
         override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> =
             Result.failure(UnsupportedOperationException())
+
         override suspend fun saveCustomClientId(clientId: String) = Unit
-        override suspend fun switchAccount(login: String, host: String?): Boolean = switchResult
-        override suspend fun removeAccount(login: String, host: String?): Boolean = removeResult
+
+        override suspend fun switchAccount(
+            login: String,
+            host: String?,
+        ): Boolean = switchResult
+
+        override suspend fun removeAccount(
+            login: String,
+            host: String?,
+        ): Boolean = removeResult
+
         override suspend fun signOut() {
             stateFlow.value = AuthState.SignedOut
         }
@@ -90,31 +105,39 @@ class SettingsViewModelTest {
         var discardAllFailedCalls = 0
 
         override fun observeRepoCount(): Flow<Int> = MutableStateFlow(0)
+
         override fun observeActivePullRequestCount(): Flow<Int> = MutableStateFlow(0)
+
         override fun observeUnreadNotificationCount(): Flow<Int> = MutableStateFlow(0)
+
         override fun observeSavedReplyCount(): Flow<Int> = MutableStateFlow(0)
+
         override fun observePendingActionCount(): Flow<Int> = MutableStateFlow(0)
+
         override fun observePendingActions(): Flow<List<OfflinePendingAction>> = offlineActionsFlow
+
         override suspend fun refreshAll(): Result<Unit> = refreshResult
 
         override suspend fun retryFailedAction(actionId: Long): Result<Int> {
             retriedIds += actionId
-            offlineActionsFlow.value = offlineActionsFlow.value.map {
-                if (it.id == actionId) it.copy(status = OfflinePendingAction.STATUS_PENDING, retryCount = 0) else it
-            }
+            offlineActionsFlow.value =
+                offlineActionsFlow.value.map {
+                    if (it.id == actionId) it.copy(status = OfflinePendingAction.STATUS_PENDING, retryCount = 0) else it
+                }
             return Result.success(1)
         }
 
         override suspend fun retryAllFailedActions(): Result<Int> {
             retryAllCalls++
             val failedCount = offlineActionsFlow.value.count { it.status == OfflinePendingAction.STATUS_FAILED }
-            offlineActionsFlow.value = offlineActionsFlow.value.map {
-                if (it.status == OfflinePendingAction.STATUS_FAILED) {
-                    it.copy(status = OfflinePendingAction.STATUS_PENDING, retryCount = 0)
-                } else {
-                    it
+            offlineActionsFlow.value =
+                offlineActionsFlow.value.map {
+                    if (it.status == OfflinePendingAction.STATUS_FAILED) {
+                        it.copy(status = OfflinePendingAction.STATUS_PENDING, retryCount = 0)
+                    } else {
+                        it
+                    }
                 }
-            }
             return Result.success(failedCount)
         }
 
@@ -127,23 +150,27 @@ class SettingsViewModelTest {
         override suspend fun discardAllFailedActions(): Result<Int> {
             discardAllFailedCalls++
             val failedCount = offlineActionsFlow.value.count { it.status == OfflinePendingAction.STATUS_FAILED }
-            offlineActionsFlow.value = offlineActionsFlow.value.filterNot {
-                it.status == OfflinePendingAction.STATUS_FAILED
-            }
+            offlineActionsFlow.value =
+                offlineActionsFlow.value.filterNot {
+                    it.status == OfflinePendingAction.STATUS_FAILED
+                }
             return Result.success(failedCount)
         }
 
         private companion object {
-            val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
-            } as LitHubRepository
+            val unimplementedRepo: LitHubRepository =
+                Proxy.newProxyInstance(
+                    LitHubRepository::class.java.classLoader,
+                    arrayOf(LitHubRepository::class.java),
+                ) { _, method, _ ->
+                    throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
+                } as LitHubRepository
         }
     }
 
-    private class FakeDnsPreferencesSource(@Volatile var dnsOnlyMode: Boolean = false) : DnsPreferencesSource {
+    private class FakeDnsPreferencesSource(
+        @Volatile var dnsOnlyMode: Boolean = false,
+    ) : DnsPreferencesSource {
         val persistedSnapshots = mutableListOf<String>()
 
         override suspend fun getDnsOnlyMode(): Boolean = dnsOnlyMode
@@ -168,40 +195,43 @@ class SettingsViewModelTest {
         dohGitHubDns: DohGitHubDns? = null,
         gitHubIpOptimizer: GitHubIpOptimizer? = null,
         dnsPrefs: DnsPreferencesSource? = null,
-    ): SettingsViewModel = SettingsViewModel(
-        appContext = null,
-        repository = repository,
-        authRepository = authRepository,
-        userPreferences = null,
-        accountPrefs = accountPrefs,
-        profilePrefsSnapshotFlow = profilePrefsSnapshotFlow,
-        liveUpdateManager = null,
-        syncScheduler = null,
-        dnsOptimizationScheduler = null,
-        dohGitHubDns = dohGitHubDns,
-        gitHubIpOptimizer = gitHubIpOptimizer,
-        networkAccelerationController = null,
-        dnsSnapshotFlow = dohGitHubDns?.snapshotFlow ?: MutableStateFlow(DnsOptimizationSnapshot()),
-        customScope = scope,
-        computeDispatcher = Dispatchers.Unconfined,
-    ).apply {
-        dnsPrefsOverride = dnsPrefs
-    }
+    ): SettingsViewModel =
+        SettingsViewModel(
+            appContext = null,
+            repository = repository,
+            authRepository = authRepository,
+            userPreferences = null,
+            accountPrefs = accountPrefs,
+            profilePrefsSnapshotFlow = profilePrefsSnapshotFlow,
+            liveUpdateManager = null,
+            syncScheduler = null,
+            dnsOptimizationScheduler = null,
+            dohGitHubDns = dohGitHubDns,
+            gitHubIpOptimizer = gitHubIpOptimizer,
+            networkAccelerationController = null,
+            dnsSnapshotFlow = dohGitHubDns?.snapshotFlow ?: MutableStateFlow(DnsOptimizationSnapshot()),
+            customScope = scope,
+            computeDispatcher = Dispatchers.Unconfined,
+        ).apply {
+            dnsPrefsOverride = dnsPrefs
+        }
 
     @Test
     fun `switchAccount and removeAccount set statusMessage and skip callbacks when repository returns false`() {
         val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val authRepo = FakeAuthRepository(
-            initialState = AuthState.SignedIn(user),
-            switchResult = false,
-            removeResult = false,
-        )
-        val prefs = FakeAccountPreferencesSource(
-            initialUser = user,
-            initialActiveLogin = "octocat",
-            initialActiveKey = "github.com/octocat",
-        )
+        val authRepo =
+            FakeAuthRepository(
+                initialState = AuthState.SignedIn(user),
+                switchResult = false,
+                removeResult = false,
+            )
+        val prefs =
+            FakeAccountPreferencesSource(
+                initialUser = user,
+                initialActiveLogin = "octocat",
+                initialActiveKey = "github.com/octocat",
+            )
         val repo = FakeSettingsRepository()
         try {
             val vm = createViewModel(scope, authRepo, repo, prefs)
@@ -232,16 +262,18 @@ class SettingsViewModelTest {
     fun `switchAccount and removeAccount invoke callbacks and emit confirmation messages on success`() {
         val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val authRepo = FakeAuthRepository(
-            initialState = AuthState.SignedIn(user),
-            switchResult = true,
-            removeResult = true,
-        )
-        val prefs = FakeAccountPreferencesSource(
-            initialUser = user,
-            initialActiveLogin = "octocat",
-            initialActiveKey = "github.com/octocat",
-        )
+        val authRepo =
+            FakeAuthRepository(
+                initialState = AuthState.SignedIn(user),
+                switchResult = true,
+                removeResult = true,
+            )
+        val prefs =
+            FakeAccountPreferencesSource(
+                initialUser = user,
+                initialActiveLogin = "octocat",
+                initialActiveKey = "github.com/octocat",
+            )
         val repo = FakeSettingsRepository()
         try {
             val vm = createViewModel(scope, authRepo, repo, prefs)
@@ -298,36 +330,39 @@ class SettingsViewModelTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val authRepo = FakeAuthRepository(initialState = AuthState.SignedIn(user))
         val prefs = FakeAccountPreferencesSource(initialUser = user)
-        val pendingAction = OfflinePendingAction(
-            id = 1L,
-            accountLogin = "octocat",
-            actionType = OfflinePendingAction.ACTION_STAR_REPO,
-            targetKey = "acme/app",
-            payloadJson = """{"starred":true}""",
-            status = OfflinePendingAction.STATUS_PENDING,
-            retryCount = 0,
-            createdAtMs = 100L,
-        )
-        val failedAction1 = OfflinePendingAction(
-            id = 2L,
-            accountLogin = "octocat",
-            actionType = OfflinePendingAction.ACTION_ISSUE_COMMENT,
-            targetKey = "acme/app#42",
-            payloadJson = """{"body":"hello"}""",
-            status = OfflinePendingAction.STATUS_FAILED,
-            retryCount = 5,
-            createdAtMs = 200L,
-        )
-        val failedAction2 = OfflinePendingAction(
-            id = 3L,
-            accountLogin = "octocat",
-            actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
-            targetKey = "thread-9",
-            payloadJson = "{}",
-            status = OfflinePendingAction.STATUS_FAILED,
-            retryCount = 5,
-            createdAtMs = 300L,
-        )
+        val pendingAction =
+            OfflinePendingAction(
+                id = 1L,
+                accountLogin = "octocat",
+                actionType = OfflinePendingAction.ACTION_STAR_REPO,
+                targetKey = "acme/app",
+                payloadJson = """{"starred":true}""",
+                status = OfflinePendingAction.STATUS_PENDING,
+                retryCount = 0,
+                createdAtMs = 100L,
+            )
+        val failedAction1 =
+            OfflinePendingAction(
+                id = 2L,
+                accountLogin = "octocat",
+                actionType = OfflinePendingAction.ACTION_ISSUE_COMMENT,
+                targetKey = "acme/app#42",
+                payloadJson = """{"body":"hello"}""",
+                status = OfflinePendingAction.STATUS_FAILED,
+                retryCount = 5,
+                createdAtMs = 200L,
+            )
+        val failedAction2 =
+            OfflinePendingAction(
+                id = 3L,
+                accountLogin = "octocat",
+                actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
+                targetKey = "thread-9",
+                payloadJson = "{}",
+                status = OfflinePendingAction.STATUS_FAILED,
+                retryCount = 5,
+                createdAtMs = 300L,
+            )
         val repo = FakeSettingsRepository(initialOfflineActions = listOf(pendingAction, failedAction1, failedAction2))
         try {
             val vm = createViewModel(scope, authRepo, repo, prefs)
@@ -341,7 +376,10 @@ class SettingsViewModelTest {
             assertEquals(listOf(2L), repo.retriedIds)
             assertEquals(2, vm.uiState.value.displayState.pendingActionsCount)
             assertEquals(1, vm.uiState.value.displayState.failedActionsCount)
-            assertTrue(vm.uiState.value.statusMessage?.isNotBlank() == true)
+            assertTrue(
+                vm.uiState.value.statusMessage
+                    ?.isNotBlank() == true,
+            )
 
             vm.discardOfflineAction(1L)
             assertEquals(listOf(1L), repo.discardedIds)
@@ -368,217 +406,230 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `refreshDnsNodes joins active same-mode run instead of returning early on isRefreshing`() = runBlocking {
-        val json = Json { ignoreUnknownKeys = true }
-        val dns = DohGitHubDns(
-            configProvider = NetworkAccelerationConfigProvider.Default,
-            json = json,
-            dohFetcher = { null },
-        )
-        val probeCalls = AtomicInteger(0)
-        val probeEntered = CompletableDeferred<Unit>()
-        val releaseProbe = CompletableDeferred<Unit>()
-        val optimizer = GitHubIpOptimizer.createForTest(dohGitHubDns = dns, json = json) { dnsOnly ->
-            probeCalls.incrementAndGet()
-            probeEntered.complete(Unit)
-            releaseProbe.await()
-            DnsOptimizationSnapshot(
-                lastRefreshedAtMs = 5_000L,
-                isRefreshing = false,
-                dnsOnlyMode = dnsOnly,
-                fastlyBestIp = "185.199.108.133",
-                fastlyBestRttMs = 31L,
-                coreBestIp = "20.205.243.168",
-                coreBestRttMs = 54L,
-                hosts = listOf(
-                    DnsHostSnapshot(
-                        host = "api.github.com",
-                        group = DnsNodeGroup.GITHUB_CORE,
-                        ips = listOf("20.205.243.168"),
-                        bestIp = "20.205.243.168",
-                        bestRttMs = 54L,
-                    ),
-                ),
-            )
+    fun `refreshDnsNodes joins active same-mode run instead of returning early on isRefreshing`() =
+        runBlocking {
+            val json = Json { ignoreUnknownKeys = true }
+            val dns =
+                DohGitHubDns(
+                    configProvider = NetworkAccelerationConfigProvider.Default,
+                    json = json,
+                    dohFetcher = { null },
+                )
+            val probeCalls = AtomicInteger(0)
+            val probeEntered = CompletableDeferred<Unit>()
+            val releaseProbe = CompletableDeferred<Unit>()
+            val optimizer =
+                GitHubIpOptimizer.createForTest(dohGitHubDns = dns, json = json) { dnsOnly ->
+                    probeCalls.incrementAndGet()
+                    probeEntered.complete(Unit)
+                    releaseProbe.await()
+                    DnsOptimizationSnapshot(
+                        lastRefreshedAtMs = 5_000L,
+                        isRefreshing = false,
+                        dnsOnlyMode = dnsOnly,
+                        fastlyBestIp = "185.199.108.133",
+                        fastlyBestRttMs = 31L,
+                        coreBestIp = "20.205.243.168",
+                        coreBestRttMs = 54L,
+                        hosts =
+                            listOf(
+                                DnsHostSnapshot(
+                                    host = "api.github.com",
+                                    group = DnsNodeGroup.GITHUB_CORE,
+                                    ips = listOf("20.205.243.168"),
+                                    bestIp = "20.205.243.168",
+                                    bestRttMs = 54L,
+                                ),
+                            ),
+                    )
+                }
+
+            val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val dnsPrefs = FakeDnsPreferencesSource(dnsOnlyMode = false)
+            try {
+                val vm =
+                    createViewModel(
+                        scope = scope,
+                        authRepository = FakeAuthRepository(AuthState.SignedIn(user)),
+                        repository = FakeSettingsRepository(),
+                        accountPrefs = FakeAccountPreferencesSource(initialUser = user),
+                        dohGitHubDns = dns,
+                        gitHubIpOptimizer = optimizer,
+                        dnsPrefs = dnsPrefs,
+                    )
+                val collector = scope.launch { vm.uiState.collect {} }
+
+                // Simulate background worker already running a probe wave.
+                val workerRun = async(Dispatchers.Default) { optimizer.refreshAndOptimize(dnsOnlyMode = false) }
+                withTimeout(2_000L) { probeEntered.await() }
+                assertTrue(dns.snapshotFlow.value.isRefreshing)
+
+                // User taps refresh twice rapidly while worker is running.
+                vm.refreshDnsNodes()
+                vm.refreshDnsNodes()
+                delay(30L)
+                releaseProbe.complete(Unit)
+
+                withTimeout(2_000L) { workerRun.await() }
+                withTimeout(2_000L) {
+                    while (vm.uiState.value.statusMessage == null) {
+                        delay(10L)
+                    }
+                }
+
+                assertEquals(1, probeCalls.get())
+                assertEquals("Optimized · Fastly 31ms · Core 54ms", vm.uiState.value.statusMessage)
+                assertFalse(dns.snapshotFlow.value.isRefreshing)
+                assertTrue(dnsPrefs.persistedSnapshots.isNotEmpty())
+                collector.cancel()
+            } finally {
+                scope.cancel()
+            }
         }
 
-        val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val dnsPrefs = FakeDnsPreferencesSource(dnsOnlyMode = false)
-        try {
-            val vm = createViewModel(
-                scope = scope,
-                authRepository = FakeAuthRepository(AuthState.SignedIn(user)),
-                repository = FakeSettingsRepository(),
-                accountPrefs = FakeAccountPreferencesSource(initialUser = user),
-                dohGitHubDns = dns,
-                gitHubIpOptimizer = optimizer,
-                dnsPrefs = dnsPrefs,
-            )
-            val collector = scope.launch { vm.uiState.collect {} }
+    @Test
+    fun `setDnsOnlyMode cancels superseded job and handles network errors without crashing`() =
+        runBlocking {
+            val json = Json { ignoreUnknownKeys = true }
+            val dns =
+                DohGitHubDns(
+                    configProvider = NetworkAccelerationConfigProvider.Default,
+                    json = json,
+                    dohFetcher = { null },
+                )
+            val firstModeEntered = CompletableDeferred<Unit>()
+            val firstModeCancelled = CompletableDeferred<Unit>()
+            val secondModeEntered = CompletableDeferred<Unit>()
+            val releaseSecondMode = CompletableDeferred<Unit>()
+            var failNext = false
 
-            // Simulate background worker already running a probe wave.
-            val workerRun = async(Dispatchers.Default) { optimizer.refreshAndOptimize(dnsOnlyMode = false) }
+            val optimizer =
+                GitHubIpOptimizer.createForTest(dohGitHubDns = dns, json = json) { dnsOnly ->
+                    if (failNext) {
+                        throw IOException("network unavailable")
+                    }
+                    if (dnsOnly) {
+                        firstModeEntered.complete(Unit)
+                        try {
+                            CompletableDeferred<Unit>().await()
+                        } catch (cancelled: CancellationException) {
+                            firstModeCancelled.complete(Unit)
+                            throw cancelled
+                        }
+                    } else {
+                        secondModeEntered.complete(Unit)
+                        releaseSecondMode.await()
+                    }
+                    DnsOptimizationSnapshot(
+                        lastRefreshedAtMs = 6_000L,
+                        isRefreshing = false,
+                        dnsOnlyMode = dnsOnly,
+                    )
+                }
+
+            val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val dnsPrefs = FakeDnsPreferencesSource(dnsOnlyMode = false)
+            try {
+                val vm =
+                    createViewModel(
+                        scope = scope,
+                        authRepository = FakeAuthRepository(AuthState.SignedIn(user)),
+                        repository = FakeSettingsRepository(),
+                        accountPrefs = FakeAccountPreferencesSource(initialUser = user),
+                        dohGitHubDns = dns,
+                        gitHubIpOptimizer = optimizer,
+                        dnsPrefs = dnsPrefs,
+                    )
+                val collector = scope.launch { vm.uiState.collect {} }
+
+                vm.setDnsOnlyMode(true)
+                withTimeout(2_000L) { firstModeEntered.await() }
+
+                // Rapid toggle back to false cancels the superseded run.
+                vm.setDnsOnlyMode(false)
+                withTimeout(2_000L) {
+                    firstModeCancelled.await()
+                    secondModeEntered.await()
+                }
+                releaseSecondMode.complete(Unit)
+
+                withTimeout(2_000L) {
+                    while (dns.snapshotFlow.value.isRefreshing || dnsPrefs.persistedSnapshots.isEmpty()) {
+                        delay(10L)
+                    }
+                }
+                assertFalse(dns.snapshotFlow.value.isRefreshing)
+                assertFalse(dnsPrefs.dnsOnlyMode)
+                assertNull(vm.uiState.value.statusMessage)
+
+                // Network error during setDnsOnlyMode is caught gracefully without crashing scope.
+                failNext = true
+                vm.setDnsOnlyMode(true)
+                withTimeout(2_000L) {
+                    while (vm.uiState.value.statusMessage == null) {
+                        delay(10L)
+                    }
+                }
+                assertEquals("DNS optimization failed", vm.uiState.value.statusMessage)
+                assertFalse(dns.snapshotFlow.value.isRefreshing)
+                collector.cancel()
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun `cancelling SettingsViewModel scope mid-refresh does not leak isRefreshing`() =
+        runBlocking {
+            val json = Json { ignoreUnknownKeys = true }
+            val dns =
+                DohGitHubDns(
+                    configProvider = NetworkAccelerationConfigProvider.Default,
+                    json = json,
+                    dohFetcher = { null },
+                )
+            val probeEntered = CompletableDeferred<Unit>()
+            val releaseProbe = CompletableDeferred<Unit>()
+            val optimizer =
+                GitHubIpOptimizer.createForTest(dohGitHubDns = dns, json = json) { dnsOnly ->
+                    probeEntered.complete(Unit)
+                    releaseProbe.await()
+                    DnsOptimizationSnapshot(
+                        lastRefreshedAtMs = 7_000L,
+                        isRefreshing = false,
+                        dnsOnlyMode = dnsOnly,
+                    )
+                }
+
+            val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val dnsPrefs = FakeDnsPreferencesSource(dnsOnlyMode = false)
+            val vm =
+                createViewModel(
+                    scope = scope,
+                    authRepository = FakeAuthRepository(AuthState.SignedIn(user)),
+                    repository = FakeSettingsRepository(),
+                    accountPrefs = FakeAccountPreferencesSource(initialUser = user),
+                    dohGitHubDns = dns,
+                    gitHubIpOptimizer = optimizer,
+                    dnsPrefs = dnsPrefs,
+                )
+
+            vm.refreshDnsNodes()
             withTimeout(2_000L) { probeEntered.await() }
             assertTrue(dns.snapshotFlow.value.isRefreshing)
 
-            // User taps refresh twice rapidly while worker is running.
-            vm.refreshDnsNodes()
-            vm.refreshDnsNodes()
-            delay(30L)
+            // Simulate leaving Settings screen (viewModelScope cancelled).
+            scope.cancel()
             releaseProbe.complete(Unit)
 
-            withTimeout(2_000L) { workerRun.await() }
             withTimeout(2_000L) {
-                while (vm.uiState.value.statusMessage == null) {
-                    delay(10L)
-                }
-            }
-
-            assertEquals(1, probeCalls.get())
-            assertEquals("Optimized · Fastly 31ms · Core 54ms", vm.uiState.value.statusMessage)
-            assertFalse(dns.snapshotFlow.value.isRefreshing)
-            assertTrue(dnsPrefs.persistedSnapshots.isNotEmpty())
-            collector.cancel()
-        } finally {
-            scope.cancel()
-        }
-    }
-
-    @Test
-    fun `setDnsOnlyMode cancels superseded job and handles network errors without crashing`() = runBlocking {
-        val json = Json { ignoreUnknownKeys = true }
-        val dns = DohGitHubDns(
-            configProvider = NetworkAccelerationConfigProvider.Default,
-            json = json,
-            dohFetcher = { null },
-        )
-        val firstModeEntered = CompletableDeferred<Unit>()
-        val firstModeCancelled = CompletableDeferred<Unit>()
-        val secondModeEntered = CompletableDeferred<Unit>()
-        val releaseSecondMode = CompletableDeferred<Unit>()
-        var failNext = false
-
-        val optimizer = GitHubIpOptimizer.createForTest(dohGitHubDns = dns, json = json) { dnsOnly ->
-            if (failNext) {
-                throw IOException("network unavailable")
-            }
-            if (dnsOnly) {
-                firstModeEntered.complete(Unit)
-                try {
-                    CompletableDeferred<Unit>().await()
-                } catch (cancelled: CancellationException) {
-                    firstModeCancelled.complete(Unit)
-                    throw cancelled
-                }
-            } else {
-                secondModeEntered.complete(Unit)
-                releaseSecondMode.await()
-            }
-            DnsOptimizationSnapshot(
-                lastRefreshedAtMs = 6_000L,
-                isRefreshing = false,
-                dnsOnlyMode = dnsOnly,
-            )
-        }
-
-        val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val dnsPrefs = FakeDnsPreferencesSource(dnsOnlyMode = false)
-        try {
-            val vm = createViewModel(
-                scope = scope,
-                authRepository = FakeAuthRepository(AuthState.SignedIn(user)),
-                repository = FakeSettingsRepository(),
-                accountPrefs = FakeAccountPreferencesSource(initialUser = user),
-                dohGitHubDns = dns,
-                gitHubIpOptimizer = optimizer,
-                dnsPrefs = dnsPrefs,
-            )
-            val collector = scope.launch { vm.uiState.collect {} }
-
-            vm.setDnsOnlyMode(true)
-            withTimeout(2_000L) { firstModeEntered.await() }
-
-            // Rapid toggle back to false cancels the superseded run.
-            vm.setDnsOnlyMode(false)
-            withTimeout(2_000L) {
-                firstModeCancelled.await()
-                secondModeEntered.await()
-            }
-            releaseSecondMode.complete(Unit)
-
-            withTimeout(2_000L) {
-                while (dns.snapshotFlow.value.isRefreshing || dnsPrefs.persistedSnapshots.isEmpty()) {
+                while (dns.snapshotFlow.value.isRefreshing) {
                     delay(10L)
                 }
             }
             assertFalse(dns.snapshotFlow.value.isRefreshing)
-            assertFalse(dnsPrefs.dnsOnlyMode)
-            assertNull(vm.uiState.value.statusMessage)
-
-            // Network error during setDnsOnlyMode is caught gracefully without crashing scope.
-            failNext = true
-            vm.setDnsOnlyMode(true)
-            withTimeout(2_000L) {
-                while (vm.uiState.value.statusMessage == null) {
-                    delay(10L)
-                }
-            }
-            assertEquals("DNS optimization failed", vm.uiState.value.statusMessage)
-            assertFalse(dns.snapshotFlow.value.isRefreshing)
-            collector.cancel()
-        } finally {
-            scope.cancel()
         }
-    }
-
-    @Test
-    fun `cancelling SettingsViewModel scope mid-refresh does not leak isRefreshing`() = runBlocking {
-        val json = Json { ignoreUnknownKeys = true }
-        val dns = DohGitHubDns(
-            configProvider = NetworkAccelerationConfigProvider.Default,
-            json = json,
-            dohFetcher = { null },
-        )
-        val probeEntered = CompletableDeferred<Unit>()
-        val releaseProbe = CompletableDeferred<Unit>()
-        val optimizer = GitHubIpOptimizer.createForTest(dohGitHubDns = dns, json = json) { dnsOnly ->
-            probeEntered.complete(Unit)
-            releaseProbe.await()
-            DnsOptimizationSnapshot(
-                lastRefreshedAtMs = 7_000L,
-                isRefreshing = false,
-                dnsOnlyMode = dnsOnly,
-            )
-        }
-
-        val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val dnsPrefs = FakeDnsPreferencesSource(dnsOnlyMode = false)
-        val vm = createViewModel(
-            scope = scope,
-            authRepository = FakeAuthRepository(AuthState.SignedIn(user)),
-            repository = FakeSettingsRepository(),
-            accountPrefs = FakeAccountPreferencesSource(initialUser = user),
-            dohGitHubDns = dns,
-            gitHubIpOptimizer = optimizer,
-            dnsPrefs = dnsPrefs,
-        )
-
-        vm.refreshDnsNodes()
-        withTimeout(2_000L) { probeEntered.await() }
-        assertTrue(dns.snapshotFlow.value.isRefreshing)
-
-        // Simulate leaving Settings screen (viewModelScope cancelled).
-        scope.cancel()
-        releaseProbe.complete(Unit)
-
-        withTimeout(2_000L) {
-            while (dns.snapshotFlow.value.isRefreshing) {
-                delay(10L)
-            }
-        }
-        assertFalse(dns.snapshotFlow.value.isRefreshing)
-    }
 }

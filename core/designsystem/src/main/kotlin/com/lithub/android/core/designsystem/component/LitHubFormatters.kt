@@ -69,7 +69,10 @@ private fun formatOneDecimal(value: Double): String {
  * automatically updating when the user switches app language.
  */
 @Composable
-fun rememberFormattedRelativeTime(raw: String, style: RelativeTimeStyle = RelativeTimeStyle.DEFAULT): String {
+fun rememberFormattedRelativeTime(
+    raw: String,
+    style: RelativeTimeStyle = RelativeTimeStyle.DEFAULT,
+): String {
     val locale = androidx.compose.ui.text.intl.Locale.current.platformLocale
     return remember(raw, style, locale) {
         formatRelativeTime(raw = raw, locale = locale, style = style)
@@ -142,7 +145,12 @@ fun formatRelativeTime(
     }
 }
 
-private fun formatShortDate(instant: Instant, now: Instant, zoneId: ZoneId, locale: Locale): String {
+private fun formatShortDate(
+    instant: Instant,
+    now: Instant,
+    zoneId: ZoneId,
+    locale: Locale,
+): String {
     val targetDate = instant.atZone(zoneId)
     val nowDate = now.atZone(zoneId)
     val isChinese = locale.language.equals("zh", ignoreCase = true)

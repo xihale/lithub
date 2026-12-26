@@ -98,28 +98,28 @@ fun LitHubFilterChip(
         trailingIcon = trailingIcon,
         shape = shape,
         colors =
-        FilterChipDefaults.filterChipColors(
-            containerColor = extended.subtlePill,
-            labelColor = colorScheme.onSurfaceVariant,
-            iconColor = colorScheme.onSurfaceVariant,
-            selectedContainerColor = colorScheme.primaryContainer,
-            selectedLabelColor = colorScheme.primary,
-            selectedLeadingIconColor = colorScheme.primary,
-            selectedTrailingIconColor = colorScheme.primary,
-            disabledContainerColor = extended.subtlePill.copy(alpha = 0.5f),
-            disabledLabelColor = colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-            disabledLeadingIconColor = colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-            disabledTrailingIconColor = colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-        ),
+            FilterChipDefaults.filterChipColors(
+                containerColor = extended.subtlePill,
+                labelColor = colorScheme.onSurfaceVariant,
+                iconColor = colorScheme.onSurfaceVariant,
+                selectedContainerColor = colorScheme.primaryContainer,
+                selectedLabelColor = colorScheme.primary,
+                selectedLeadingIconColor = colorScheme.primary,
+                selectedTrailingIconColor = colorScheme.primary,
+                disabledContainerColor = extended.subtlePill.copy(alpha = 0.5f),
+                disabledLabelColor = colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                disabledLeadingIconColor = colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                disabledTrailingIconColor = colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+            ),
         elevation =
-        FilterChipDefaults.filterChipElevation(
-            elevation = 0.dp,
-            pressedElevation = 0.dp,
-            focusedElevation = 0.dp,
-            hoveredElevation = 0.dp,
-            draggedElevation = 0.dp,
-            disabledElevation = 0.dp,
-        ),
+            FilterChipDefaults.filterChipElevation(
+                elevation = 0.dp,
+                pressedElevation = 0.dp,
+                focusedElevation = 0.dp,
+                hoveredElevation = 0.dp,
+                draggedElevation = 0.dp,
+                disabledElevation = 0.dp,
+            ),
         border = chipBorder,
         interactionSource = interactionSource,
     )
@@ -146,64 +146,64 @@ fun LitHubSegmentedControl(
 
     Row(
         modifier =
-        modifier
-            .fillMaxWidth()
-            .clip(LitHubControlShape)
-            .background(extended.segmentedTrack)
-            .padding(3.dp)
-            .selectableGroup(),
+            modifier
+                .fillMaxWidth()
+                .clip(LitHubControlShape)
+                .background(extended.segmentedTrack)
+                .padding(3.dp)
+                .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
             Box(
                 modifier =
-                Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .then(
-                        if (selected && activeShadowElevation > 0.dp) {
-                            Modifier.shadow(
-                                elevation = activeShadowElevation,
-                                shape = LitHubControlShape,
-                                clip = false,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ).clip(LitHubControlShape)
-                    .then(
-                        if (selected) {
-                            Modifier
-                                .background(extended.segmentedActive)
-                                .border(borderWidth, extended.cardBorder, LitHubControlShape)
-                        } else {
-                            Modifier
-                        },
-                    ).selectable(
-                        selected = selected,
-                        role = Role.Tab,
-                        onClick = {
-                            if (!selected) {
-                                if (hapticFeedbackEnabled) haptics.segmentTick()
-                                onSelect(index)
-                            }
-                        },
-                    ).padding(vertical = 8.dp, horizontal = 10.dp),
+                    Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .then(
+                            if (selected && activeShadowElevation > 0.dp) {
+                                Modifier.shadow(
+                                    elevation = activeShadowElevation,
+                                    shape = LitHubControlShape,
+                                    clip = false,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ).clip(LitHubControlShape)
+                        .then(
+                            if (selected) {
+                                Modifier
+                                    .background(extended.segmentedActive)
+                                    .border(borderWidth, extended.cardBorder, LitHubControlShape)
+                            } else {
+                                Modifier
+                            },
+                        ).selectable(
+                            selected = selected,
+                            role = Role.Tab,
+                            onClick = {
+                                if (!selected) {
+                                    if (hapticFeedbackEnabled) haptics.segmentTick()
+                                    onSelect(index)
+                                }
+                            },
+                        ).padding(vertical = 8.dp, horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
                     style =
-                    MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
+                        MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
                     color =
-                    if (selected) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                        if (selected) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -274,31 +274,31 @@ fun LitHubOutlinedTextField(
         interactionSource = interactionSource,
         shape = shape,
         colors =
-        OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = extended.codeWell,
-            unfocusedContainerColor = extended.codeWell,
-            disabledContainerColor = extended.codeWell.copy(alpha = 0.6f),
-            errorContainerColor = extended.codeWell,
-            focusedBorderColor = colorScheme.primary,
-            unfocusedBorderColor = unfocusedBorder,
-            disabledBorderColor = unfocusedBorder.copy(alpha = 0.5f),
-            errorBorderColor = extended.coral,
-            focusedTextColor = colorScheme.onSurface,
-            unfocusedTextColor = colorScheme.onSurface,
-            disabledTextColor = colorScheme.onSurface.copy(alpha = 0.45f),
-            errorTextColor = colorScheme.onSurface,
-            cursorColor = colorScheme.primary,
-            errorCursorColor = extended.coral,
-            focusedLabelColor = colorScheme.primary,
-            unfocusedLabelColor = colorScheme.onSurfaceVariant,
-            errorLabelColor = extended.coral,
-            focusedPlaceholderColor = colorScheme.outline,
-            unfocusedPlaceholderColor = colorScheme.outline,
-            focusedLeadingIconColor = colorScheme.onSurfaceVariant,
-            unfocusedLeadingIconColor = colorScheme.onSurfaceVariant,
-            focusedTrailingIconColor = colorScheme.onSurfaceVariant,
-            unfocusedTrailingIconColor = colorScheme.onSurfaceVariant,
-        ),
+            OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = extended.codeWell,
+                unfocusedContainerColor = extended.codeWell,
+                disabledContainerColor = extended.codeWell.copy(alpha = 0.6f),
+                errorContainerColor = extended.codeWell,
+                focusedBorderColor = colorScheme.primary,
+                unfocusedBorderColor = unfocusedBorder,
+                disabledBorderColor = unfocusedBorder.copy(alpha = 0.5f),
+                errorBorderColor = extended.coral,
+                focusedTextColor = colorScheme.onSurface,
+                unfocusedTextColor = colorScheme.onSurface,
+                disabledTextColor = colorScheme.onSurface.copy(alpha = 0.45f),
+                errorTextColor = colorScheme.onSurface,
+                cursorColor = colorScheme.primary,
+                errorCursorColor = extended.coral,
+                focusedLabelColor = colorScheme.primary,
+                unfocusedLabelColor = colorScheme.onSurfaceVariant,
+                errorLabelColor = extended.coral,
+                focusedPlaceholderColor = colorScheme.outline,
+                unfocusedPlaceholderColor = colorScheme.outline,
+                focusedLeadingIconColor = colorScheme.onSurfaceVariant,
+                unfocusedLeadingIconColor = colorScheme.onSurfaceVariant,
+                focusedTrailingIconColor = colorScheme.onSurfaceVariant,
+                unfocusedTrailingIconColor = colorScheme.onSurfaceVariant,
+            ),
     )
 }
 
@@ -336,13 +336,13 @@ fun LitHubTopAppBar(
         actions = actions,
         windowInsets = windowInsets,
         colors =
-        TopAppBarDefaults.topAppBarColors(
-            containerColor = colorScheme.background,
-            scrolledContainerColor = colorScheme.background,
-            navigationIconContentColor = colorScheme.onSurface,
-            titleContentColor = colorScheme.onSurface,
-            actionIconContentColor = colorScheme.onSurfaceVariant,
-        ),
+            TopAppBarDefaults.topAppBarColors(
+                containerColor = colorScheme.background,
+                scrolledContainerColor = colorScheme.background,
+                navigationIconContentColor = colorScheme.onSurface,
+                titleContentColor = colorScheme.onSurface,
+                actionIconContentColor = colorScheme.onSurfaceVariant,
+            ),
     )
 }
 

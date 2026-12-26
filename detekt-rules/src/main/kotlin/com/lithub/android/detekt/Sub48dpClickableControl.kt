@@ -23,15 +23,17 @@ import org.jetbrains.kotlin.psi.KtFile
  *
  * Intentional exceptions can be suppressed with `@Suppress("Sub48dpClickableControl")`.
  */
-class Sub48dpClickableControl(config: Config = Config.empty) : Rule(config) {
+class Sub48dpClickableControl(
+    config: Config = Config.empty,
+) : Rule(config) {
     override val issue: Issue =
         Issue(
             id = "Sub48dpClickableControl",
             severity = Severity.Defect,
             description =
-            "Interactive Compose controls must meet the 48dp minimum touch target (DESIGN.md §4.2). " +
-                "Wrap compact visual controls in LitHubTouchTarget or apply Modifier.litHubMinTouchTarget(). " +
-                "Suppress intentional exceptions with @Suppress(\"Sub48dpClickableControl\").",
+                "Interactive Compose controls must meet the 48dp minimum touch target (DESIGN.md §4.2). " +
+                    "Wrap compact visual controls in LitHubTouchTarget or apply Modifier.litHubMinTouchTarget(). " +
+                    "Suppress intentional exceptions with @Suppress(\"Sub48dpClickableControl\").",
             debt = Debt.TEN_MINS,
         )
 
@@ -74,9 +76,9 @@ class Sub48dpClickableControl(config: Config = Config.empty) : Rule(config) {
                 issue = issue,
                 entity = Entity.from(clickableCall),
                 message =
-                "Raw clickable modifier chain specifies sub-48dp size ($sub48Match). " +
-                    "Wrap the visual control with LitHubTouchTarget or apply Modifier.litHubMinTouchTarget() " +
-                    "(or suppress with @Suppress(\"Sub48dpClickableControl\")).",
+                    "Raw clickable modifier chain specifies sub-48dp size ($sub48Match). " +
+                        "Wrap the visual control with LitHubTouchTarget or apply Modifier.litHubMinTouchTarget() " +
+                        "(or suppress with @Suppress(\"Sub48dpClickableControl\")).",
             ),
         )
     }
@@ -87,7 +89,8 @@ class Sub48dpClickableControl(config: Config = Config.empty) : Rule(config) {
         if (!hasOnClick) return
 
         val modifierArg =
-            args.firstOrNull { it.getArgumentName()?.asName?.asString() == "modifier" }
+            args
+                .firstOrNull { it.getArgumentName()?.asName?.asString() == "modifier" }
                 ?.getArgumentExpression()
                 ?: return
 
@@ -100,9 +103,9 @@ class Sub48dpClickableControl(config: Config = Config.empty) : Rule(config) {
                 issue = issue,
                 entity = Entity.from(surfaceCall),
                 message =
-                "Clickable Surface specifies sub-48dp size ($sub48Match). " +
-                    "Wrap the compact visual Surface inside LitHubTouchTarget(onClick = ...) or apply " +
-                    "Modifier.litHubMinTouchTarget() (or suppress with @Suppress(\"Sub48dpClickableControl\")).",
+                    "Clickable Surface specifies sub-48dp size ($sub48Match). " +
+                        "Wrap the compact visual Surface inside LitHubTouchTarget(onClick = ...) or apply " +
+                        "Modifier.litHubMinTouchTarget() (or suppress with @Suppress(\"Sub48dpClickableControl\")).",
             ),
         )
     }
@@ -120,6 +123,7 @@ class Sub48dpClickableControl(config: Config = Config.empty) : Rule(config) {
 
     private fun collectChainedCalls(expr: KtExpression): List<KtCallExpression> {
         val calls = mutableListOf<KtCallExpression>()
+
         fun walk(node: KtExpression?) {
             when (node) {
                 is KtDotQualifiedExpression -> {
@@ -163,7 +167,10 @@ class Sub48dpClickableControl(config: Config = Config.empty) : Rule(config) {
         return parseDpLiteral(heightArg.getArgumentExpression()?.text)
     }
 
-    private fun extractNamedDpLiteral(call: KtCallExpression, paramName: String): Double? {
+    private fun extractNamedDpLiteral(
+        call: KtCallExpression,
+        paramName: String,
+    ): Double? {
         val arg =
             call.valueArguments.firstOrNull { it.getArgumentName()?.asName?.asString() == paramName }
                 ?: return null

@@ -29,46 +29,47 @@ import java.io.IOException
 import java.lang.reflect.Proxy
 
 class DiffReviewSuggestionCommitTest {
-
     private fun samplePrDetail(
         state: PrState = PrState.OPEN,
         viewerCanWrite: Boolean = true,
         locked: Boolean = false,
         sourceBranch: String = "feature/fix-typo",
         headRepoFullName: String? = "octocat/hello-world",
-    ): PullRequestDetail = PullRequestDetail(
-        id = "pr-42",
-        repoFullName = "octocat/hello-world",
-        number = 42,
-        title = "Fix greeting",
-        body = "",
-        authorLogin = "octocat",
-        state = state,
-        sourceBranch = sourceBranch,
-        targetBranch = "main",
-        createdAtRelative = "2h ago",
-        additions = 3,
-        deletions = 1,
-        changedFilesCount = 1,
-        checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
-        locked = locked,
-        headRepoFullName = headRepoFullName,
-        viewerCanWrite = viewerCanWrite,
-    )
+    ): PullRequestDetail =
+        PullRequestDetail(
+            id = "pr-42",
+            repoFullName = "octocat/hello-world",
+            number = 42,
+            title = "Fix greeting",
+            body = "",
+            authorLogin = "octocat",
+            state = state,
+            sourceBranch = sourceBranch,
+            targetBranch = "main",
+            createdAtRelative = "2h ago",
+            additions = 3,
+            deletions = 1,
+            changedFilesCount = 1,
+            checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
+            locked = locked,
+            headRepoFullName = headRepoFullName,
+            viewerCanWrite = viewerCanWrite,
+        )
 
     private fun sampleComment(
         id: String = "c-1",
         authorLogin: String = "reviewer",
         body: String = "```suggestion\nval greeting = \"hello\"\n```",
         isPending: Boolean = false,
-    ): PrReviewThreadComment = PrReviewThreadComment(
-        id = id,
-        databaseId = 101L,
-        authorLogin = authorLogin,
-        body = body,
-        createdAt = "2026-01-01T00:00:00Z",
-        isPending = isPending,
-    )
+    ): PrReviewThreadComment =
+        PrReviewThreadComment(
+            id = id,
+            databaseId = 101L,
+            authorLogin = authorLogin,
+            body = body,
+            createdAt = "2026-01-01T00:00:00Z",
+            isPending = isPending,
+        )
 
     private fun sampleThread(
         threadId: String = "thread-1",
@@ -79,17 +80,18 @@ class DiffReviewSuggestionCommitTest {
         isOutdated: Boolean = false,
         isPending: Boolean = false,
         comment: PrReviewThreadComment = sampleComment(),
-    ): PullRequestReviewThread = PullRequestReviewThread(
-        threadId = threadId,
-        isResolved = false,
-        path = path,
-        line = line,
-        startLine = startLine,
-        diffSide = diffSide,
-        isOutdated = isOutdated,
-        isPending = isPending,
-        comments = listOf(comment),
-    )
+    ): PullRequestReviewThread =
+        PullRequestReviewThread(
+            threadId = threadId,
+            isResolved = false,
+            path = path,
+            line = line,
+            startLine = startLine,
+            diffSide = diffSide,
+            isOutdated = isOutdated,
+            isPending = isPending,
+            comments = listOf(comment),
+        )
 
     private fun createHarness(
         prDetail: PullRequestDetail? = samplePrDetail(),
@@ -97,16 +99,18 @@ class DiffReviewSuggestionCommitTest {
         baseSha: String? = null,
         headSha: String? = null,
     ): Harness {
-        val repo = FakeSuggestionRepo(
-            prDetail = prDetail,
-            threads = threads,
-        )
+        val repo =
+            FakeSuggestionRepo(
+                prDetail = prDetail,
+                threads = threads,
+            )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm = DiffReviewViewModel(
-            repository = repo,
-            customScope = scope,
-            computeDispatcher = Dispatchers.Unconfined,
-        )
+        val vm =
+            DiffReviewViewModel(
+                repository = repo,
+                customScope = scope,
+                computeDispatcher = Dispatchers.Unconfined,
+            )
         val collector = scope.launch { vm.uiState.collect {} }
         vm.bind("octocat/hello-world", 42, baseSha = baseSha, headSha = headSha)
         return Harness(repo, vm, scope, collector)
@@ -178,20 +182,22 @@ class DiffReviewSuggestionCommitTest {
     fun commitSuggestion_success_updatesFileMarksCommittedAndRefreshesPrMetadata() {
         val comment = sampleComment()
         val thread = sampleThread(comment = comment)
-        val harness = createHarness(
-            prDetail = samplePrDetail(headRepoFullName = "contributor/hello-world-fork"),
-            threads = listOf(thread),
-        )
+        val harness =
+            createHarness(
+                prDetail = samplePrDetail(headRepoFullName = "contributor/hello-world-fork"),
+                threads = listOf(thread),
+            )
         try {
             val vm = harness.vm
             val repo = harness.repo
-            repo.rawFileResult = Result.success(
-                RawRepoFile(
-                    path = "src/Main.kt",
-                    sha = "blob-sha-123",
-                    contentUtf8 = "fun main() {\r\n    val greeting = \"hi\"\r\n}\r\n",
-                ),
-            )
+            repo.rawFileResult =
+                Result.success(
+                    RawRepoFile(
+                        path = "src/Main.kt",
+                        sha = "blob-sha-123",
+                        contentUtf8 = "fun main() {\r\n    val greeting = \"hi\"\r\n}\r\n",
+                    ),
+                )
             val initialFilesLoads = repo.filesLoadCount
             val initialCommitLoads = repo.commitsLoadCount
             val initialThreadLoads = repo.threadsLoadCount
@@ -250,13 +256,14 @@ class DiffReviewSuggestionCommitTest {
         try {
             val vm = harness.vm
             val repo = harness.repo
-            repo.rawFileResult = Result.success(
-                RawRepoFile(
-                    path = "src/Main.kt",
-                    sha = "sha-delete",
-                    contentUtf8 = "line1\nremove1\nremove2\nline4\n",
-                ),
-            )
+            repo.rawFileResult =
+                Result.success(
+                    RawRepoFile(
+                        path = "src/Main.kt",
+                        sha = "sha-delete",
+                        contentUtf8 = "line1\nremove1\nremove2\nline4\n",
+                    ),
+                )
 
             vm.openCommitSuggestion(thread, comment, 0, emptyList())
             vm.submitCommitSuggestion()
@@ -276,9 +283,10 @@ class DiffReviewSuggestionCommitTest {
         try {
             val vm = harness.vm
             val repo = harness.repo
-            repo.rawFileResult = Result.success(
-                RawRepoFile(path = "src/Main.kt", sha = "stale-sha", contentUtf8 = "a\nb\nc\n"),
-            )
+            repo.rawFileResult =
+                Result.success(
+                    RawRepoFile(path = "src/Main.kt", sha = "stale-sha", contentUtf8 = "a\nb\nc\n"),
+                )
             repo.upsertResult = Result.failure(IllegalStateException("HTTP 409 Conflict"))
 
             vm.openCommitSuggestion(thread, comment, 0, listOf("b2"))
@@ -293,7 +301,10 @@ class DiffReviewSuggestionCommitTest {
             assertTrue(sheet.errorMessage.orEmpty().contains("feature/fix-typo"))
             assertEquals("My custom commit title", vm.suggestionCommitTitle.value)
             assertEquals("My custom body", vm.suggestionCommitDescription.value)
-            assertTrue(vm.uiState.value.committedSuggestionKeys.isEmpty())
+            assertTrue(
+                vm.uiState.value.committedSuggestionKeys
+                    .isEmpty(),
+            )
 
             val loadsBeforeRefresh = repo.filesLoadCount
             vm.refreshDiffFromSuggestionConflict()
@@ -314,9 +325,10 @@ class DiffReviewSuggestionCommitTest {
             val repo = harness.repo
 
             // 1. Out-of-bounds line range
-            repo.rawFileResult = Result.success(
-                RawRepoFile(path = "src/Main.kt", sha = "sha-1", contentUtf8 = "only\ntwo\n"),
-            )
+            repo.rawFileResult =
+                Result.success(
+                    RawRepoFile(path = "src/Main.kt", sha = "sha-1", contentUtf8 = "only\ntwo\n"),
+                )
             vm.openCommitSuggestion(thread, comment, 0, listOf("fixed"))
             vm.updateSuggestionCommitTitle("Keep my title")
             vm.submitCommitSuggestion()
@@ -328,9 +340,10 @@ class DiffReviewSuggestionCommitTest {
             assertEquals("Keep my title", vm.suggestionCommitTitle.value)
 
             // 2. HTTP 403 permission error
-            repo.rawFileResult = Result.success(
-                RawRepoFile(path = "src/Main.kt", sha = "sha-1", contentUtf8 = (1..12).joinToString("\n")),
-            )
+            repo.rawFileResult =
+                Result.success(
+                    RawRepoFile(path = "src/Main.kt", sha = "sha-1", contentUtf8 = (1..12).joinToString("\n")),
+                )
             repo.upsertResult = Result.failure(IllegalStateException("HTTP 403 Forbidden"))
             vm.submitCommitSuggestion()
 
@@ -358,11 +371,12 @@ class DiffReviewSuggestionCommitTest {
     fun openCommitSuggestion_ignoredInHistoricalCommitRangeView() {
         val comment = sampleComment()
         val thread = sampleThread(comment = comment)
-        val harness = createHarness(
-            threads = listOf(thread),
-            baseSha = "aaa1111",
-            headSha = "bbb2222",
-        )
+        val harness =
+            createHarness(
+                threads = listOf(thread),
+                baseSha = "aaa1111",
+                headSha = "bbb2222",
+            )
         try {
             assertTrue(harness.vm.uiState.value.isHistoricalDiffView)
             harness.vm.openCommitSuggestion(thread, comment, 0, listOf("updated"))
@@ -388,21 +402,23 @@ class DiffReviewSuggestionCommitTest {
         private val prDetail: PullRequestDetail?,
         private val threads: List<PullRequestReviewThread>,
     ) : LitHubRepository by unimplementedRepo {
-        private val files = listOf(
-            DiffFile(
-                path = "src/Main.kt",
-                fileName = "Main.kt",
-                status = "modified",
-                additions = 2,
-                deletions = 1,
-            ),
-        )
+        private val files =
+            listOf(
+                DiffFile(
+                    path = "src/Main.kt",
+                    fileName = "Main.kt",
+                    status = "modified",
+                    additions = 2,
+                    deletions = 1,
+                ),
+            )
         private val filesFlow = MutableStateFlow(files)
         private val pendingFlow = MutableStateFlow<PendingPullRequestReview?>(null)
 
-        var rawFileResult: Result<RawRepoFile> = Result.success(
-            RawRepoFile(path = "src/Main.kt", sha = "sha-default", contentUtf8 = "a\nb\nc\n"),
-        )
+        var rawFileResult: Result<RawRepoFile> =
+            Result.success(
+                RawRepoFile(path = "src/Main.kt", sha = "sha-default", contentUtf8 = "a\nb\nc\n"),
+            )
         var upsertResult: Result<String> = Result.success("new-commit-sha")
         var filesLoadCount = 0
         var commitsLoadCount = 0
@@ -416,14 +432,20 @@ class DiffReviewSuggestionCommitTest {
         var lastUpsertBranch: String? = null
         var lastUpsertSha: String? = null
 
-        override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> = filesFlow
+        override fun observeDiffFiles(
+            repoFullName: String,
+            prNumber: Int,
+        ): Flow<List<DiffFile>> = filesFlow
 
         override fun observePendingPullRequestReview(
             repoFullName: String,
             prNumber: Int,
         ): Flow<PendingPullRequestReview?> = pendingFlow
 
-        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? = prDetail
+        override suspend fun getPullRequestDetail(
+            repoFullName: String,
+            number: Int,
+        ): PullRequestDetail? = prDetail
 
         override suspend fun getPullRequestFilesPaged(
             repoFullName: String,
@@ -441,7 +463,10 @@ class DiffReviewSuggestionCommitTest {
             headSha: String,
         ): Result<List<DiffFile>> = Result.success(files)
 
-        override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> {
+        override suspend fun getPullRequestCommits(
+            repoFullName: String,
+            prNumber: Int,
+        ): Result<List<CommitSummary>> {
             commitsLoadCount++
             return Result.success(
                 listOf(
@@ -500,11 +525,12 @@ class DiffReviewSuggestionCommitTest {
     }
 
     companion object {
-        private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-            LitHubRepository::class.java.classLoader,
-            arrayOf(LitHubRepository::class.java),
-        ) { _, method, _ ->
-            error("Unexpected call to LitHubRepository.${method.name}")
-        } as LitHubRepository
+        private val unimplementedRepo: LitHubRepository =
+            Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, _ ->
+                error("Unexpected call to LitHubRepository.${method.name}")
+            } as LitHubRepository
     }
 }

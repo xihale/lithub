@@ -21,7 +21,11 @@ class DetailTimelineHelpersTest {
         databaseId = databaseId,
     )
 
-    private fun event(id: String, type: String, body: String = "") = PrTimelineEvent(
+    private fun event(
+        id: String,
+        type: String,
+        body: String = "",
+    ) = PrTimelineEvent(
         id = id,
         eventType = type,
         actorLogin = "alice",
@@ -278,56 +282,63 @@ class DetailTimelineHelpersTest {
 
     @Test
     fun partitionDetailTimeline_totalCommentCount_countsTimelineAndUnmatchedCommentsWithoutDoubleCounting() {
-        val timelineOnly = partitionDetailTimeline(
-            timelineEvents = listOf(
-                event("101", "commented", body = "First"),
-                event("ev-label", "labeled"),
-                event("102", "commented", body = "Second"),
-            ),
-            comments = emptyList(),
-            collapseLowSignal = true,
-            dedupeClosedAfterMerged = true,
-        )
+        val timelineOnly =
+            partitionDetailTimeline(
+                timelineEvents =
+                    listOf(
+                        event("101", "commented", body = "First"),
+                        event("ev-label", "labeled"),
+                        event("102", "commented", body = "Second"),
+                    ),
+                comments = emptyList(),
+                collapseLowSignal = true,
+                dedupeClosedAfterMerged = true,
+            )
         assertEquals(2, timelineOnly.totalCommentCount)
         assertTrue(timelineOnly.unmatchedComments.isEmpty())
 
-        val withNewlyPostedLocalComment = partitionDetailTimeline(
-            timelineEvents = listOf(
-                event("101", "commented", body = "First"),
-                event("102", "commented", body = "Second"),
-            ),
-            comments = listOf(
-                comment(id = "102", databaseId = 102L, body = "Second"),
-                comment(id = "103", databaseId = 103L, body = "Just posted"),
-            ),
-            collapseLowSignal = false,
-            dedupeClosedAfterMerged = false,
-        )
+        val withNewlyPostedLocalComment =
+            partitionDetailTimeline(
+                timelineEvents =
+                    listOf(
+                        event("101", "commented", body = "First"),
+                        event("102", "commented", body = "Second"),
+                    ),
+                comments =
+                    listOf(
+                        comment(id = "102", databaseId = 102L, body = "Second"),
+                        comment(id = "103", databaseId = 103L, body = "Just posted"),
+                    ),
+                collapseLowSignal = false,
+                dedupeClosedAfterMerged = false,
+            )
         assertEquals(3, withNewlyPostedLocalComment.totalCommentCount)
         assertEquals(listOf("103"), withNewlyPostedLocalComment.unmatchedComments.map { it.id })
 
-        val activityOnly = partitionDetailTimeline(
-            timelineEvents = listOf(event("ev-1", "labeled"), event("ev-2", "assigned")),
-            comments = emptyList(),
-            collapseLowSignal = false,
-            dedupeClosedAfterMerged = false,
-        )
+        val activityOnly =
+            partitionDetailTimeline(
+                timelineEvents = listOf(event("ev-1", "labeled"), event("ev-2", "assigned")),
+                comments = emptyList(),
+                collapseLowSignal = false,
+                dedupeClosedAfterMerged = false,
+            )
         assertEquals(0, activityOnly.totalCommentCount)
     }
 
     @Test
     fun prTimelineEvent_toTimelineComment_preservesRoleReactionsAndViewerReactions() {
-        val timelineEvent = PrTimelineEvent(
-            id = "505",
-            eventType = "commented",
-            actorLogin = "octocat",
-            actorAvatarUrl = "https://avatars.example/octocat.png",
-            createdAt = "2026-04-01T10:00:00Z",
-            body = "Ship it!",
-            authorRole = "Maintainer",
-            reactions = mapOf("+1" to 4, "rocket" to 2),
-            viewerReactions = setOf("+1"),
-        )
+        val timelineEvent =
+            PrTimelineEvent(
+                id = "505",
+                eventType = "commented",
+                actorLogin = "octocat",
+                actorAvatarUrl = "https://avatars.example/octocat.png",
+                createdAt = "2026-04-01T10:00:00Z",
+                body = "Ship it!",
+                authorRole = "Maintainer",
+                reactions = mapOf("+1" to 4, "rocket" to 2),
+                viewerReactions = setOf("+1"),
+            )
 
         val mapped = timelineEvent.toTimelineComment()
         assertEquals("505", mapped.id)

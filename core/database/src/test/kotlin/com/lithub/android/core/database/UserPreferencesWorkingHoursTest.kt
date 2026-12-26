@@ -34,7 +34,10 @@ class UserPreferencesWorkingHoursTest {
         override fun deleteKey() = Unit
     }
 
-    private fun createStore(scope: CoroutineScope, fileName: String): UserPreferencesDataStore {
+    private fun createStore(
+        scope: CoroutineScope,
+        fileName: String,
+    ): UserPreferencesDataStore {
         val dataStore =
             PreferenceDataStoreFactory.create(
                 scope = scope,
@@ -44,69 +47,73 @@ class UserPreferencesWorkingHoursTest {
     }
 
     @Test
-    fun `working hours and alert reasons return safe defaults on fresh store`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            val store = createStore(scope, "working_hours_defaults.preferences_pb")
-            val workingHours = store.getWorkingHoursConfig()
-            val alertReasons = store.getAlertReasons()
-            val snapshot = store.profilePrefsSnapshot.first()
+    fun `working hours and alert reasons return safe defaults on fresh store`() =
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val store = createStore(scope, "working_hours_defaults.preferences_pb")
+                val workingHours = store.getWorkingHoursConfig()
+                val alertReasons = store.getAlertReasons()
+                val snapshot = store.profilePrefsSnapshot.first()
 
-            assertFalse(workingHours.enabled)
-            assertEquals(WorkingHoursConfig.DEFAULT_ACTIVE_DAYS, workingHours.activeDays)
-            assertEquals(9 * 60, workingHours.startMinuteOfDay)
-            assertEquals(18 * 60, workingHours.endMinuteOfDay)
-            assertTrue(workingHours.deferredDigestEnabled)
-            assertFalse(workingHours.securityAlertsBypassWorkingHours)
-            assertEquals(WorkingHoursConfig.DEFAULT_ALERT_REASONS, alertReasons)
-            assertEquals(workingHours, snapshot.workingHours)
-            assertEquals(alertReasons, snapshot.alertReasons)
-        } finally {
-            scope.cancel()
+                assertFalse(workingHours.enabled)
+                assertEquals(WorkingHoursConfig.DEFAULT_ACTIVE_DAYS, workingHours.activeDays)
+                assertEquals(9 * 60, workingHours.startMinuteOfDay)
+                assertEquals(18 * 60, workingHours.endMinuteOfDay)
+                assertTrue(workingHours.deferredDigestEnabled)
+                assertFalse(workingHours.securityAlertsBypassWorkingHours)
+                assertEquals(WorkingHoursConfig.DEFAULT_ALERT_REASONS, alertReasons)
+                assertEquals(workingHours, snapshot.workingHours)
+                assertEquals(alertReasons, snapshot.alertReasons)
+            } finally {
+                scope.cancel()
+            }
         }
-    }
 
     @Test
-    fun `working hours and alert reasons round-trip persist across instances`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val file = File(tempFolder.root, "working_hours_roundtrip.preferences_pb")
-        try {
-            val dataStore =
-                PreferenceDataStoreFactory.create(
-                    scope = scope,
-                    produceFile = { file },
-                )
-            val crypto = TokenCrypto(TestKeyProvider())
-            val store = UserPreferencesDataStore(dataStore, crypto)
+    fun `working hours and alert reasons round-trip persist across instances`() =
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val file = File(tempFolder.root, "working_hours_roundtrip.preferences_pb")
+            try {
+                val dataStore =
+                    PreferenceDataStoreFactory.create(
+                        scope = scope,
+                        produceFile = { file },
+                    )
+                val crypto = TokenCrypto(TestKeyProvider())
+                val store = UserPreferencesDataStore(dataStore, crypto)
 
-            val customSchedule = WorkingHoursConfig(
-                enabled = true,
-                activeDays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
-                startMinuteOfDay = 22 * 60 + 15,
-                endMinuteOfDay = 6 * 60 + 30,
-                deferredDigestEnabled = false,
-                securityAlertsBypassWorkingHours = true,
-            )
-            val customReasons = setOf(
-                NotificationReason.REVIEW_REQUESTED,
-                NotificationReason.MENTION,
-                NotificationReason.COMMENT,
-            )
+                val customSchedule =
+                    WorkingHoursConfig(
+                        enabled = true,
+                        activeDays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
+                        startMinuteOfDay = 22 * 60 + 15,
+                        endMinuteOfDay = 6 * 60 + 30,
+                        deferredDigestEnabled = false,
+                        securityAlertsBypassWorkingHours = true,
+                    )
+                val customReasons =
+                    setOf(
+                        NotificationReason.REVIEW_REQUESTED,
+                        NotificationReason.MENTION,
+                        NotificationReason.COMMENT,
+                    )
 
-            store.setWorkingHoursConfig(customSchedule)
-            store.setAlertReasons(customReasons)
+                store.setWorkingHoursConfig(customSchedule)
+                store.setAlertReasons(customReasons)
 
-            val reloadedStore = UserPreferencesDataStore(dataStore, crypto)
-            assertEquals(customSchedule, reloadedStore.getWorkingHoursConfig())
-            assertEquals(customReasons, reloadedStore.getAlertReasons())
+                val reloadedStore = UserPreferencesDataStore(dataStore, crypto)
+                assertEquals(customSchedule, reloadedStore.getWorkingHoursConfig())
+                assertEquals(customReasons, reloadedStore.getAlertReasons())
 
-            val snapshot = reloadedStore.profilePrefsSnapshot.first()
-            assertEquals(customSchedule, snapshot.workingHours)
-            assertEquals(customReasons, snapshot.alertReasons)
-        } finally {
-            scope.cancel()
+                val snapshot = reloadedStore.profilePrefsSnapshot.first()
+                assertEquals(customSchedule, snapshot.workingHours)
+                assertEquals(customReasons, snapshot.alertReasons)
+            } finally {
+                scope.cancel()
+            }
         }
-    }
 
     @Test
     fun `explicitly saved empty activeDays and empty alertReasons are preserved instead of falling back to defaults`() =

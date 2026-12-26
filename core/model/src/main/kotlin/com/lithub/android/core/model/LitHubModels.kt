@@ -12,7 +12,9 @@ enum class ThemeMode {
 }
 
 @Serializable
-enum class CodeTheme(val label: String) {
+enum class CodeTheme(
+    val label: String,
+) {
     VITESSE("Vitesse"),
     TOKYO_NIGHT("Tokyo Night"),
     FLEXOKI("Flexoki"),
@@ -166,7 +168,11 @@ data class TimelineComment(
 )
 
 @Serializable
-data class RepoLabel(val name: String, val colorHex: String = "", val description: String = "")
+data class RepoLabel(
+    val name: String,
+    val colorHex: String = "",
+    val description: String = "",
+)
 
 @Serializable
 data class RepoMilestone(
@@ -178,7 +184,10 @@ data class RepoMilestone(
 )
 
 @Serializable
-data class SimpleUser(val login: String, val avatarUrl: String = "")
+data class SimpleUser(
+    val login: String,
+    val avatarUrl: String = "",
+)
 
 @Serializable
 data class PrReviewThreadComment(
@@ -261,7 +270,11 @@ data class PrReviewSummary(
 )
 
 @Serializable
-data class CommentReaction(val id: Long, val content: String, val userLogin: String = "")
+data class CommentReaction(
+    val id: Long,
+    val content: String,
+    val userLogin: String = "",
+)
 
 @Serializable
 data class PullRequestDetail(
@@ -327,7 +340,12 @@ data class NotificationItem(
 )
 
 @Serializable
-data class DiffLine(val oldLineNumber: Int?, val newLineNumber: Int?, val content: String, val type: DiffLineType)
+data class DiffLine(
+    val oldLineNumber: Int?,
+    val newLineNumber: Int?,
+    val content: String,
+    val type: DiffLineType,
+)
 
 @Serializable
 data class InlineReviewComment(
@@ -411,7 +429,11 @@ data class RepoContentItem(
 }
 
 @Serializable
-data class CreatedIssue(val number: Int, val title: String, val htmlUrl: String = "")
+data class CreatedIssue(
+    val number: Int,
+    val title: String,
+    val htmlUrl: String = "",
+)
 
 @Serializable
 data class UserProfileDetail(
@@ -450,19 +472,32 @@ data class UserSummary(
 @Serializable
 sealed interface EventTarget {
     @Serializable
-    data class PullRequest(val number: Int, val commentId: Long? = null) : EventTarget
+    data class PullRequest(
+        val number: Int,
+        val commentId: Long? = null,
+    ) : EventTarget
 
     @Serializable
-    data class Issue(val number: Int, val commentId: Long? = null) : EventTarget
+    data class Issue(
+        val number: Int,
+        val commentId: Long? = null,
+    ) : EventTarget
 
     @Serializable
-    data class Release(val releaseId: Long? = null, val tagName: String? = null) : EventTarget
+    data class Release(
+        val releaseId: Long? = null,
+        val tagName: String? = null,
+    ) : EventTarget
 
     @Serializable
-    data class Commit(val sha: String) : EventTarget
+    data class Commit(
+        val sha: String,
+    ) : EventTarget
 
     @Serializable
-    data class Discussion(val number: Int? = null) : EventTarget
+    data class Discussion(
+        val number: Int? = null,
+    ) : EventTarget
 
     @Serializable
     data object Repository : EventTarget
@@ -542,7 +577,11 @@ fun GitHubEventItem.dispatchTarget(
 }
 
 @Serializable
-data class ContributionDay(val date: String, val count: Int, val level: Int)
+data class ContributionDay(
+    val date: String,
+    val count: Int,
+    val level: Int,
+)
 
 @Serializable
 data class ContributionCalendar(
@@ -574,7 +613,11 @@ data class GistSummary(
 )
 
 @Serializable
-data class RepoBranchItem(val name: String, val sha: String, val isProtected: Boolean = false)
+data class RepoBranchItem(
+    val name: String,
+    val sha: String,
+    val isProtected: Boolean = false,
+)
 
 @Serializable
 data class CommitSummary(
@@ -672,7 +715,12 @@ data class WorkflowJobItem(
 )
 
 @Serializable
-data class WorkflowSummary(val id: Long, val name: String, val path: String, val state: String = "active")
+data class WorkflowSummary(
+    val id: Long,
+    val name: String,
+    val path: String,
+    val state: String = "active",
+)
 
 @Serializable
 data class IssueSummary(
@@ -757,7 +805,12 @@ data class RepoStarListsState(
 )
 
 @Serializable
-data class PagedResult<T>(val items: List<T>, val page: Int, val hasNextPage: Boolean, val lastPage: Int? = null)
+data class PagedResult<T>(
+    val items: List<T>,
+    val page: Int,
+    val hasNextPage: Boolean,
+    val lastPage: Int? = null,
+)
 
 @Serializable
 data class CommitSearchResult(
@@ -780,7 +833,12 @@ data class CommitSearchResult(
 }
 
 @Serializable
-data class SearchHistoryEntry(val id: Long = 0L, val query: String, val scope: String, val updatedAtMs: Long)
+data class SearchHistoryEntry(
+    val id: Long = 0L,
+    val query: String,
+    val scope: String,
+    val updatedAtMs: Long,
+)
 
 @Serializable
 data class TopicSearchItem(
@@ -904,7 +962,12 @@ data class SecurityAlertItem(
 )
 
 @Serializable
-data class SavedReply(val id: Long = 0L, val title: String, val body: String, val updatedAtMs: Long = 0L)
+data class SavedReply(
+    val id: Long = 0L,
+    val title: String,
+    val body: String,
+    val updatedAtMs: Long = 0L,
+)
 
 @Serializable
 enum class ComposerTriggerKind {
@@ -991,4 +1054,8 @@ data class UpdateRepoSettingsRequest(
 )
 
 @Serializable
-data class RawRepoFile(val path: String, val sha: String, val contentUtf8: String)
+data class RawRepoFile(
+    val path: String,
+    val sha: String,
+    val contentUtf8: String,
+)

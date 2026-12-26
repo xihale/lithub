@@ -25,14 +25,15 @@ class PrCommitsBottomSheetNavigationTest {
         val clickedUsers = mutableListOf<String>()
         var dismissCount = 0
 
-        val commit = CommitSummary(
-            sha = "abcdef1234567890",
-            shortSha = "abcdef1",
-            messageHeadline = "Wire native routes",
-            authorName = "Octocat",
-            authorLogin = "octocat",
-            authoredAt = "2026-12-24T10:00:00Z",
-        )
+        val commit =
+            CommitSummary(
+                sha = "abcdef1234567890",
+                shortSha = "abcdef1",
+                messageHeadline = "Wire native routes",
+                authorName = "Octocat",
+                authorLogin = "octocat",
+                authoredAt = "2026-12-24T10:00:00Z",
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -65,14 +66,15 @@ class PrCommitsBottomSheetNavigationTest {
         val clickedUsers = mutableListOf<String>()
         var dismissCount = 0
 
-        val commit = CommitSummary(
-            sha = "1234567890abcdef",
-            shortSha = "1234567",
-            messageHeadline = "Fix avatar tap",
-            authorName = "Alice",
-            authorLogin = "alice",
-            authoredAt = "2026-12-24T10:00:00Z",
-        )
+        val commit =
+            CommitSummary(
+                sha = "1234567890abcdef",
+                shortSha = "1234567",
+                messageHeadline = "Fix avatar tap",
+                authorName = "Alice",
+                authorLogin = "alice",
+                authoredAt = "2026-12-24T10:00:00Z",
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -100,14 +102,15 @@ class PrCommitsBottomSheetNavigationTest {
         val clickedUsers = mutableListOf<String>()
         var dismissCount = 0
 
-        val commit = CommitSummary(
-            sha = "   ",
-            shortSha = "0000000",
-            messageHeadline = "Orphan commit",
-            authorName = "Ghost",
-            authorLogin = "ghost",
-            authoredAt = "2026-12-24T10:00:00Z",
-        )
+        val commit =
+            CommitSummary(
+                sha = "   ",
+                shortSha = "0000000",
+                messageHeadline = "Orphan commit",
+                authorName = "Ghost",
+                authorLogin = "ghost",
+                authoredAt = "2026-12-24T10:00:00Z",
+            )
 
         composeRule.setContent {
             LitHubTheme {

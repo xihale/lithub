@@ -38,7 +38,6 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class PrPendingReviewLifecycleTest {
-
     private class FakePrRepository(
         private val files: List<DiffFile> = listOf(defaultSampleDiffFile()),
         private val prDetail: PullRequestDetail = defaultSamplePrDetail(),
@@ -46,7 +45,6 @@ class PrPendingReviewLifecycleTest {
         initialThreads: List<PullRequestReviewThread> = emptyList(),
         initialReviews: List<PrReviewSummary> = emptyList(),
     ) : LitHubRepository by unimplementedRepo {
-
         val pendingFlow = MutableStateFlow(initialPending)
         var serverPending: PendingPullRequestReview? = initialPending
         var serverThreads: MutableList<PullRequestReviewThread> = initialThreads.toMutableList()
@@ -64,20 +62,25 @@ class PrPendingReviewLifecycleTest {
         var deletePendingError: Throwable? = null
         var pendingByPr: MutableMap<Int, PendingPullRequestReview?>? = null
 
-        override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> =
-            MutableStateFlow(files)
+        override fun observeDiffFiles(
+            repoFullName: String,
+            prNumber: Int,
+        ): Flow<List<DiffFile>> = MutableStateFlow(files)
 
         override suspend fun getPullRequestFilesPaged(
             repoFullName: String,
             prNumber: Int,
             page: Int,
             perPage: Int,
-        ): Result<PagedResult<DiffFile>> = Result.success(
-            PagedResult(items = files, page = 1, hasNextPage = false),
-        )
+        ): Result<PagedResult<DiffFile>> =
+            Result.success(
+                PagedResult(items = files, page = 1, hasNextPage = false),
+            )
 
-        override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int) =
-            Result.success(emptyList<com.lithub.android.core.model.CommitSummary>())
+        override suspend fun getPullRequestCommits(
+            repoFullName: String,
+            prNumber: Int,
+        ) = Result.success(emptyList<com.lithub.android.core.model.CommitSummary>())
 
         override suspend fun getPullRequestReviewThreads(
             owner: String,
@@ -109,13 +112,14 @@ class PrPendingReviewLifecycleTest {
             startPendingCalls++
             val existing = serverPending
             if (existing != null) return Result.success(existing)
-            val created = PendingPullRequestReview(
-                reviewId = "PRR_started_$startPendingCalls",
-                databaseId = 100L + startPendingCalls,
-                body = "",
-                commentCount = 0,
-                authorLogin = "reviewer1",
-            )
+            val created =
+                PendingPullRequestReview(
+                    reviewId = "PRR_started_$startPendingCalls",
+                    databaseId = 100L + startPendingCalls,
+                    body = "",
+                    commentCount = 0,
+                    authorLogin = "reviewer1",
+                )
             serverPending = created
             pendingFlow.value = created
             return Result.success(created)
@@ -135,27 +139,29 @@ class PrPendingReviewLifecycleTest {
             createdThreads += pullRequestReviewId to body
             val isPending = !pullRequestReviewId.isNullOrBlank()
             val idNum = createdThreads.size
-            val thread = PullRequestReviewThread(
-                threadId = "PRRT_$idNum",
-                isResolved = false,
-                commentDatabaseIds = listOf(1000L + idNum),
-                path = path,
-                line = line,
-                startLine = startLine,
-                diffSide = side,
-                isOutdated = false,
-                isPending = isPending,
-                comments = listOf(
-                    PrReviewThreadComment(
-                        id = "PRRC_$idNum",
-                        databaseId = 1000L + idNum,
-                        authorLogin = "reviewer1",
-                        body = body,
-                        createdAt = "Just now",
-                        isPending = isPending,
-                    ),
-                ),
-            )
+            val thread =
+                PullRequestReviewThread(
+                    threadId = "PRRT_$idNum",
+                    isResolved = false,
+                    commentDatabaseIds = listOf(1000L + idNum),
+                    path = path,
+                    line = line,
+                    startLine = startLine,
+                    diffSide = side,
+                    isOutdated = false,
+                    isPending = isPending,
+                    comments =
+                        listOf(
+                            PrReviewThreadComment(
+                                id = "PRRC_$idNum",
+                                databaseId = 1000L + idNum,
+                                authorLogin = "reviewer1",
+                                body = body,
+                                createdAt = "Just now",
+                                isPending = isPending,
+                            ),
+                        ),
+                )
             serverThreads += thread
             if (isPending && serverPending != null) {
                 serverPending = serverPending!!.copy(commentCount = serverPending!!.commentCount + 1)
@@ -176,12 +182,14 @@ class PrPendingReviewLifecycleTest {
             submitPendingError?.let { return Result.failure(it) }
             serverPending = null
             pendingFlow.value = null
-            serverThreads = serverThreads.map { thread ->
-                thread.copy(
-                    isPending = false,
-                    comments = thread.comments.map { it.copy(isPending = false) },
-                )
-            }.toMutableList()
+            serverThreads =
+                serverThreads
+                    .map { thread ->
+                        thread.copy(
+                            isPending = false,
+                            comments = thread.comments.map { it.copy(isPending = false) },
+                        )
+                    }.toMutableList()
             return Result.success(Unit)
         }
 
@@ -209,14 +217,22 @@ class PrPendingReviewLifecycleTest {
             return Result.success(Unit)
         }
 
-        override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> =
-            MutableStateFlow(prDetail.copy(repoFullName = repoFullName, number = number))
+        override fun observePullRequest(
+            repoFullName: String,
+            number: Int,
+        ): Flow<PullRequestDetail?> = MutableStateFlow(prDetail.copy(repoFullName = repoFullName, number = number))
 
-        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail =
-            prDetail.copy(repoFullName = repoFullName, number = number)
+        override suspend fun getPullRequestDetail(
+            repoFullName: String,
+            number: Int,
+        ): PullRequestDetail = prDetail.copy(repoFullName = repoFullName, number = number)
 
-        override suspend fun getIssueTimeline(owner: String, repo: String, number: Int, page: Int) =
-            Result.success(emptyList<com.lithub.android.core.model.PrTimelineEvent>())
+        override suspend fun getIssueTimeline(
+            owner: String,
+            repo: String,
+            number: Int,
+            page: Int,
+        ) = Result.success(emptyList<com.lithub.android.core.model.PrTimelineEvent>())
 
         override suspend fun getPullRequestReviews(
             owner: String,
@@ -227,41 +243,56 @@ class PrPendingReviewLifecycleTest {
         override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = MutableStateFlow(emptyList())
 
         companion object {
-            private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                throw UnsupportedOperationException("Unexpected call: ${method.name}")
-            } as LitHubRepository
+            private val unimplementedRepo: LitHubRepository =
+                Proxy.newProxyInstance(
+                    LitHubRepository::class.java.classLoader,
+                    arrayOf(LitHubRepository::class.java),
+                ) { _, method, _ ->
+                    throw UnsupportedOperationException("Unexpected call: ${method.name}")
+                } as LitHubRepository
         }
     }
 
-    private class FakeAuthRepository(login: String = "reviewer1") : AuthRepository {
-        override val authState: StateFlow<AuthState> = MutableStateFlow(
-            AuthState.SignedIn(
-                user = GitHubUser(
-                    login = login,
-                    name = login,
-                    avatarUrl = "",
-                    bio = "",
-                    publicRepos = 0,
-                    followers = 0,
+    private class FakeAuthRepository(
+        login: String = "reviewer1",
+    ) : AuthRepository {
+        override val authState: StateFlow<AuthState> =
+            MutableStateFlow(
+                AuthState.SignedIn(
+                    user =
+                        GitHubUser(
+                            login = login,
+                            name = login,
+                            avatarUrl = "",
+                            bio = "",
+                            publicRepos = 0,
+                            followers = 0,
+                        ),
                 ),
-            ),
-        )
+            )
         override val configuredClientId: Flow<String> = MutableStateFlow("")
+
         override suspend fun startDeviceFlow(clientIdOverride: String?): Result<Unit> = Result.success(Unit)
+
         override fun cancelDeviceFlow() = Unit
+
         override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? = null
-        override suspend fun completePkceCallback(code: String, state: String) =
-            Result.failure<com.lithub.android.core.model.AuthSession>(UnsupportedOperationException())
+
+        override suspend fun completePkceCallback(
+            code: String,
+            state: String,
+        ) = Result.failure<com.lithub.android.core.model.AuthSession>(UnsupportedOperationException())
+
         override suspend fun signInWithPersonalAccessToken(token: String) =
             Result.failure<com.lithub.android.core.model.AuthSession>(UnsupportedOperationException())
+
         override suspend fun saveCustomClientId(clientId: String) = Unit
+
         override suspend fun signOut() = Unit
     }
 
     private fun sampleDiffFile(): DiffFile = defaultSampleDiffFile()
+
     private fun samplePrDetail(): PullRequestDetail = defaultSamplePrDetail()
 
     @Test
@@ -298,9 +329,13 @@ class PrPendingReviewLifecycleTest {
             assertEquals("PRR_started_1", repo.createdThreads[1].first)
             assertTrue(vm.uiState.value.hasPendingReview)
             assertEquals(2, vm.uiState.value.pendingCommentCount)
-            val currentThreads = vm.uiState.value.let { state ->
-                state.currentFile?.path?.let(state.threadsByFile::get).orEmpty()
-            }
+            val currentThreads =
+                vm.uiState.value.let { state ->
+                    state.currentFile
+                        ?.path
+                        ?.let(state.threadsByFile::get)
+                        .orEmpty()
+                }
             assertTrue(currentThreads.all { it.isPending })
         } finally {
             collector.cancel()
@@ -326,9 +361,13 @@ class PrPendingReviewLifecycleTest {
             assertNull(repo.createdThreads[0].first)
             assertFalse(vm.uiState.value.hasPendingReview)
             assertEquals(0, vm.uiState.value.pendingCommentCount)
-            val currentThreads = vm.uiState.value.let { state ->
-                state.currentFile?.path?.let(state.threadsByFile::get).orEmpty()
-            }
+            val currentThreads =
+                vm.uiState.value.let { state ->
+                    state.currentFile
+                        ?.path
+                        ?.let(state.threadsByFile::get)
+                        .orEmpty()
+                }
             assertFalse(currentThreads.single().isPending)
         } finally {
             collector.cancel()
@@ -340,9 +379,10 @@ class PrPendingReviewLifecycleTest {
     fun diffReview_submitPendingReview_preventsDuplicateInFlightCallsAndClearsPendingState() {
         val gate = CompletableDeferred<Result<Unit>>()
         val pending = PendingPullRequestReview(reviewId = "PRR_web", commentCount = 2, authorLogin = "reviewer1")
-        val repo = FakePrRepository(initialPending = pending).apply {
-            submitPendingGate = gate
-        }
+        val repo =
+            FakePrRepository(initialPending = pending).apply {
+                submitPendingGate = gate
+            }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = DiffReviewViewModel(repo, scope, Dispatchers.Unconfined)
         val collector = scope.launch { vm.uiState.collect {} }
@@ -399,10 +439,11 @@ class PrPendingReviewLifecycleTest {
 
             // Simulate pending review discarded on GitHub Web before mobile submits
             repo.serverPending = null
-            repo.submitPendingError = IllegalStateException(
-                "Could not resolve to a node with the global id of " +
-                    "'PRR_stale'.",
-            )
+            repo.submitPendingError =
+                IllegalStateException(
+                    "Could not resolve to a node with the global id of " +
+                        "'PRR_stale'.",
+                )
 
             vm.submitReview()
 
@@ -423,35 +464,42 @@ class PrPendingReviewLifecycleTest {
 
     @Test
     fun diffReview_discardPendingReview_deletesReviewRemovesPendingThreadsAndResetsCounter() {
-        val pendingThread = PullRequestReviewThread(
-            threadId = "PRRT_pending",
-            isResolved = false,
-            path = "src/App.kt",
-            line = 2,
-            isPending = true,
-            comments = listOf(PrReviewThreadComment(id = "c1", body = "Pending note", isPending = true)),
-        )
-        val submittedThread = PullRequestReviewThread(
-            threadId = "PRRT_submitted",
-            isResolved = false,
-            path = "src/App.kt",
-            line = 3,
-            isPending = false,
-            comments = listOf(PrReviewThreadComment(id = "c2", body = "Submitted note", isPending = false)),
-        )
-        val repo = FakePrRepository(
-            initialPending = PendingPullRequestReview(reviewId = "PRR_discard", commentCount = 1),
-            initialThreads = listOf(pendingThread, submittedThread),
-        )
+        val pendingThread =
+            PullRequestReviewThread(
+                threadId = "PRRT_pending",
+                isResolved = false,
+                path = "src/App.kt",
+                line = 2,
+                isPending = true,
+                comments = listOf(PrReviewThreadComment(id = "c1", body = "Pending note", isPending = true)),
+            )
+        val submittedThread =
+            PullRequestReviewThread(
+                threadId = "PRRT_submitted",
+                isResolved = false,
+                path = "src/App.kt",
+                line = 3,
+                isPending = false,
+                comments = listOf(PrReviewThreadComment(id = "c2", body = "Submitted note", isPending = false)),
+            )
+        val repo =
+            FakePrRepository(
+                initialPending = PendingPullRequestReview(reviewId = "PRR_discard", commentCount = 1),
+                initialThreads = listOf(pendingThread, submittedThread),
+            )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = DiffReviewViewModel(repo, scope, Dispatchers.Unconfined)
         val collector = scope.launch { vm.uiState.collect {} }
         try {
             vm.bind("octocat/hello-world", 42)
             assertEquals(1, vm.uiState.value.pendingCommentCount)
-            val initialThreads = vm.uiState.value.let { state ->
-                state.currentFile?.path?.let(state.threadsByFile::get).orEmpty()
-            }
+            val initialThreads =
+                vm.uiState.value.let { state ->
+                    state.currentFile
+                        ?.path
+                        ?.let(state.threadsByFile::get)
+                        .orEmpty()
+                }
             assertEquals(2, initialThreads.size)
 
             vm.discardPendingReview()
@@ -459,9 +507,13 @@ class PrPendingReviewLifecycleTest {
             assertEquals(listOf("PRR_discard"), repo.deletedPendingReviews)
             assertFalse(vm.uiState.value.hasPendingReview)
             assertEquals(0, vm.uiState.value.pendingCommentCount)
-            val remainingThreads = vm.uiState.value.let { state ->
-                state.currentFile?.path?.let(state.threadsByFile::get).orEmpty()
-            }
+            val remainingThreads =
+                vm.uiState.value.let { state ->
+                    state.currentFile
+                        ?.path
+                        ?.let(state.threadsByFile::get)
+                        .orEmpty()
+                }
             assertEquals(1, remainingThreads.size)
             assertEquals("PRRT_submitted", remainingThreads.single().threadId)
         } finally {
@@ -474,10 +526,11 @@ class PrPendingReviewLifecycleTest {
     fun prDetail_openReviewSheetNeverSubmitsPlaceholderText_andExcludesPendingFromReviewerSummaries() {
         val pendingReview =
             PendingPullRequestReview(reviewId = "PRR_detail", commentCount = 3, authorLogin = "reviewer1")
-        val reviews = listOf(
-            PrReviewSummary(id = 1L, reviewerLogin = "reviewer1", state = "PENDING", body = ""),
-            PrReviewSummary(id = 2L, reviewerLogin = "alice", state = "APPROVED", body = "LGTM"),
-        )
+        val reviews =
+            listOf(
+                PrReviewSummary(id = 1L, reviewerLogin = "reviewer1", state = "PENDING", body = ""),
+                PrReviewSummary(id = 2L, reviewerLogin = "alice", state = "APPROVED", body = "LGTM"),
+            )
         val repo = FakePrRepository(initialPending = pendingReview, initialReviews = reviews)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = PrDetailViewModel(repo, FakeAuthRepository(), scope, Dispatchers.Unconfined)
@@ -488,7 +541,11 @@ class PrPendingReviewLifecycleTest {
             // Pending review is surfaced separately while excluded from submitted reviewer summaries
             assertNotNull(vm.uiState.value.pendingReview)
             assertEquals(3, vm.uiState.value.pendingCommentCount)
-            assertEquals(listOf("alice"), vm.uiState.value.reviewerSummaries.map { it.reviewerLogin })
+            assertEquals(
+                listOf("alice"),
+                vm.uiState.value.reviewerSummaries
+                    .map { it.reviewerLogin },
+            )
 
             // Tapping Approve or Request Changes opens the unified sheet without firing API calls
             vm.openReviewSheet(DiffReviewSubmitOption.APPROVE)
@@ -551,9 +608,10 @@ class PrPendingReviewLifecycleTest {
     fun diffReview_discardPendingReview_ignoresLateSuccessAndFailureAfterPullRequestSwitch() {
         val pendingPr42 = PendingPullRequestReview(reviewId = "PRR_42", commentCount = 1)
         val pendingPr43 = PendingPullRequestReview(reviewId = "PRR_43", commentCount = 2)
-        val repo = FakePrRepository(initialPending = pendingPr42).apply {
-            pendingByPr = mutableMapOf(42 to pendingPr42, 43 to pendingPr43)
-        }
+        val repo =
+            FakePrRepository(initialPending = pendingPr42).apply {
+                pendingByPr = mutableMapOf(42 to pendingPr42, 43 to pendingPr43)
+            }
         val firstGate = CompletableDeferred<Result<Unit>>()
         repo.deletePendingGate = firstGate
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -568,12 +626,20 @@ class PrPendingReviewLifecycleTest {
             // Switch to PR 43 before PR 42 discard finishes
             vm.bind("octocat/hello-world", 43)
             vm.openReviewSheet()
-            assertEquals("PRR_43", vm.uiState.value.pendingReview?.reviewId)
+            assertEquals(
+                "PRR_43",
+                vm.uiState.value.pendingReview
+                    ?.reviewId,
+            )
 
             // Late success for PR 42 must not close PR 43 sheet, clear its pending review, or emit snackbar
             firstGate.complete(Result.success(Unit))
             assertTrue(vm.uiState.value.isReviewSheetOpen)
-            assertEquals("PRR_43", vm.uiState.value.pendingReview?.reviewId)
+            assertEquals(
+                "PRR_43",
+                vm.uiState.value.pendingReview
+                    ?.reviewId,
+            )
             assertNull(vm.uiState.value.snackbarMessage)
             assertNull(vm.uiState.value.snackbarError)
 
@@ -590,7 +656,11 @@ class PrPendingReviewLifecycleTest {
 
             secondGate.complete(Result.failure(java.io.IOException("Late failure")))
             assertTrue(vm.uiState.value.isReviewSheetOpen)
-            assertEquals("PRR_44", vm.uiState.value.pendingReview?.reviewId)
+            assertEquals(
+                "PRR_44",
+                vm.uiState.value.pendingReview
+                    ?.reviewId,
+            )
             assertNull(vm.uiState.value.snackbarMessage)
             assertNull(vm.uiState.value.snackbarError)
         } finally {
@@ -603,9 +673,10 @@ class PrPendingReviewLifecycleTest {
     fun prDetail_discardPendingReview_ignoresLateSuccessAndFailureAfterPullRequestSwitch() {
         val pendingPr42 = PendingPullRequestReview(reviewId = "PRR_42", commentCount = 1)
         val pendingPr43 = PendingPullRequestReview(reviewId = "PRR_43", commentCount = 2)
-        val repo = FakePrRepository(initialPending = pendingPr42).apply {
-            pendingByPr = mutableMapOf(42 to pendingPr42, 43 to pendingPr43)
-        }
+        val repo =
+            FakePrRepository(initialPending = pendingPr42).apply {
+                pendingByPr = mutableMapOf(42 to pendingPr42, 43 to pendingPr43)
+            }
         val firstGate = CompletableDeferred<Result<Unit>>()
         repo.deletePendingGate = firstGate
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -620,11 +691,19 @@ class PrPendingReviewLifecycleTest {
             // Switch to PR 43 before PR 42 discard finishes
             vm.bind("octocat/hello-world", 43)
             vm.openReviewSheet(DiffReviewSubmitOption.COMMENT)
-            assertEquals("PRR_43", vm.uiState.value.pendingReview?.reviewId)
+            assertEquals(
+                "PRR_43",
+                vm.uiState.value.pendingReview
+                    ?.reviewId,
+            )
 
             firstGate.complete(Result.success(Unit))
             assertTrue(vm.uiState.value.isReviewSheetOpen)
-            assertEquals("PRR_43", vm.uiState.value.pendingReview?.reviewId)
+            assertEquals(
+                "PRR_43",
+                vm.uiState.value.pendingReview
+                    ?.reviewId,
+            )
             assertNull(vm.uiState.value.snackbar)
             assertNull(vm.uiState.value.snackbarError)
 
@@ -641,7 +720,11 @@ class PrPendingReviewLifecycleTest {
 
             secondGate.complete(Result.failure(java.io.IOException("Late failure")))
             assertTrue(vm.uiState.value.isReviewSheetOpen)
-            assertEquals("PRR_44", vm.uiState.value.pendingReview?.reviewId)
+            assertEquals(
+                "PRR_44",
+                vm.uiState.value.pendingReview
+                    ?.reviewId,
+            )
             assertNull(vm.uiState.value.snackbar)
             assertNull(vm.uiState.value.snackbarError)
         } finally {
@@ -654,12 +737,14 @@ class PrPendingReviewLifecycleTest {
     fun bothViewModels_submitReview_ignoresLateResponseAfterPullRequestSwitch_andBlocksOverlappingDiscard() {
         val pendingPr42 = PendingPullRequestReview(reviewId = "PRR_42", commentCount = 1)
         val pendingPr43 = PendingPullRequestReview(reviewId = "PRR_43", commentCount = 2)
-        val diffRepo = FakePrRepository(initialPending = pendingPr42).apply {
-            pendingByPr = mutableMapOf(42 to pendingPr42, 43 to pendingPr43)
-        }
-        val detailRepo = FakePrRepository(initialPending = pendingPr42).apply {
-            pendingByPr = mutableMapOf(42 to pendingPr42, 43 to pendingPr43)
-        }
+        val diffRepo =
+            FakePrRepository(initialPending = pendingPr42).apply {
+                pendingByPr = mutableMapOf(42 to pendingPr42, 43 to pendingPr43)
+            }
+        val detailRepo =
+            FakePrRepository(initialPending = pendingPr42).apply {
+                pendingByPr = mutableMapOf(42 to pendingPr42, 43 to pendingPr43)
+            }
         val diffGate = CompletableDeferred<Result<Unit>>()
         val detailGate = CompletableDeferred<Result<Unit>>()
         diffRepo.submitPendingGate = diffGate
@@ -684,7 +769,11 @@ class PrPendingReviewLifecycleTest {
             diffGate.complete(Result.success(Unit))
             assertTrue(diffVm.uiState.value.isReviewSheetOpen)
             assertEquals("Draft for PR 43", diffVm.reviewSummaryDraft.value)
-            assertEquals("PRR_43", diffVm.uiState.value.pendingReview?.reviewId)
+            assertEquals(
+                "PRR_43",
+                diffVm.uiState.value.pendingReview
+                    ?.reviewId,
+            )
 
             detailVm.bind("octocat/hello-world", 42)
             detailVm.openReviewSheet(DiffReviewSubmitOption.APPROVE)
@@ -699,7 +788,11 @@ class PrPendingReviewLifecycleTest {
             detailGate.complete(Result.success(Unit))
             assertTrue(detailVm.uiState.value.isReviewSheetOpen)
             assertEquals("Detail draft for PR 43", detailVm.reviewSummaryDraft.value)
-            assertEquals("PRR_43", detailVm.uiState.value.pendingReview?.reviewId)
+            assertEquals(
+                "PRR_43",
+                detailVm.uiState.value.pendingReview
+                    ?.reviewId,
+            )
         } finally {
             c1.cancel()
             c2.cancel()
@@ -708,52 +801,61 @@ class PrPendingReviewLifecycleTest {
     }
 }
 
-private fun defaultSampleDiffFile(): DiffFile = DiffFile(
-    path = "src/App.kt",
-    fileName = "App.kt",
-    status = "modified",
-    additions = 2,
-    deletions = 0,
-    isViewed = false,
-    hunks = listOf(
-        DiffHunk(
-            header = "@@ -1,2 +1,4 @@",
-            lines = listOf(
-                DiffLine(oldLineNumber = 1, newLineNumber = 1, type = DiffLineType.CONTEXT, content = "fun main() {"),
-                DiffLine(
-                    oldLineNumber = null,
-                    newLineNumber = 2,
-                    type = DiffLineType.ADD,
-                    content = "    println(\"hi\")",
-                ),
-                DiffLine(
-                    oldLineNumber = null,
-                    newLineNumber = 3,
-                    type = DiffLineType.ADD,
-                    content = "    println(\"bye\")",
+private fun defaultSampleDiffFile(): DiffFile =
+    DiffFile(
+        path = "src/App.kt",
+        fileName = "App.kt",
+        status = "modified",
+        additions = 2,
+        deletions = 0,
+        isViewed = false,
+        hunks =
+            listOf(
+                DiffHunk(
+                    header = "@@ -1,2 +1,4 @@",
+                    lines =
+                        listOf(
+                            DiffLine(
+                                oldLineNumber = 1,
+                                newLineNumber = 1,
+                                type = DiffLineType.CONTEXT,
+                                content = "fun main() {",
+                            ),
+                            DiffLine(
+                                oldLineNumber = null,
+                                newLineNumber = 2,
+                                type = DiffLineType.ADD,
+                                content = "    println(\"hi\")",
+                            ),
+                            DiffLine(
+                                oldLineNumber = null,
+                                newLineNumber = 3,
+                                type = DiffLineType.ADD,
+                                content = "    println(\"bye\")",
+                            ),
+                        ),
                 ),
             ),
-        ),
-    ),
-)
+    )
 
-private fun defaultSamplePrDetail(): PullRequestDetail = PullRequestDetail(
-    id = "pr-42",
-    repoFullName = "octocat/hello-world",
-    number = 42,
-    title = "Add feature",
-    body = "Description",
-    authorLogin = "author1",
-    state = PrState.OPEN,
-    sourceBranch = "feat",
-    targetBranch = "main",
-    createdAtRelative = "1h ago",
-    additions = 10,
-    deletions = 2,
-    changedFilesCount = 1,
-    checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
-    comments = emptyList(),
-    viewerCanReview = true,
-    viewerCanMerge = true,
-    isViewerAuthor = false,
-)
+private fun defaultSamplePrDetail(): PullRequestDetail =
+    PullRequestDetail(
+        id = "pr-42",
+        repoFullName = "octocat/hello-world",
+        number = 42,
+        title = "Add feature",
+        body = "Description",
+        authorLogin = "author1",
+        state = PrState.OPEN,
+        sourceBranch = "feat",
+        targetBranch = "main",
+        createdAtRelative = "1h ago",
+        additions = 10,
+        deletions = 2,
+        changedFilesCount = 1,
+        checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
+        comments = emptyList(),
+        viewerCanReview = true,
+        viewerCanMerge = true,
+        isViewerAuthor = false,
+    )

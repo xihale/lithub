@@ -31,7 +31,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class ExploreTopicCategory(val label: String) {
+enum class ExploreTopicCategory(
+    val label: String,
+) {
     LANGUAGES("Languages"),
     PLATFORMS("Platforms & UI"),
     AI_AND_DATA("AI & Data"),
@@ -50,151 +52,158 @@ data class ExploreTopic(
 )
 
 object ExploreTopicsCatalog {
-    val all: List<ExploreTopic> = listOf(
-        // Featured & Languages
-        ExploreTopic(
-            id = "kotlin",
-            label = "Kotlin",
-            subtitle = "JVM & Multiplatform",
-            query = "language:kotlin",
-            category = ExploreTopicCategory.LANGUAGES,
-            language = "Kotlin",
-            featured = true,
-        ),
-        ExploreTopic(
-            id = "android",
-            label = "Android",
-            subtitle = "Mobile & Jetpack",
-            query = "topic:android",
-            category = ExploreTopicCategory.PLATFORMS,
-            featured = true,
-        ),
-        ExploreTopic(
-            id = "compose",
-            label = "Compose",
-            subtitle = "Declarative UI",
-            query = "topic:jetpack-compose",
-            category = ExploreTopicCategory.PLATFORMS,
-            featured = true,
-        ),
-        ExploreTopic(
-            id = "llm",
-            label = "AI & LLM",
-            subtitle = "Models & Agents",
-            query = "topic:llm",
-            category = ExploreTopicCategory.AI_AND_DATA,
-            featured = true,
-        ),
-        ExploreTopic(
-            id = "rust",
-            label = "Rust",
-            subtitle = "Fast & memory-safe",
-            query = "language:rust",
-            category = ExploreTopicCategory.LANGUAGES,
-            language = "Rust",
-            featured = true,
-        ),
-        ExploreTopic(
-            id = "typescript",
-            label = "TypeScript",
-            subtitle = "Typed JS & Web",
-            query = "language:typescript",
-            category = ExploreTopicCategory.LANGUAGES,
-            language = "TypeScript",
-            featured = true,
-        ),
-        ExploreTopic(
-            id = "python",
-            label = "Python",
-            subtitle = "ML, scripting & web",
-            query = "language:python",
-            category = ExploreTopicCategory.LANGUAGES,
-            language = "Python",
-            featured = true,
-        ),
-        ExploreTopic(
-            id = "go",
-            label = "Go",
-            subtitle = "Cloud & services",
-            query = "language:go",
-            category = ExploreTopicCategory.LANGUAGES,
-            language = "Go",
-            featured = true,
-        ),
-        // Additional Languages
-        ExploreTopic(
-            id = "swift",
-            label = "Swift",
-            subtitle = "Apple platforms",
-            query = "language:swift",
-            category = ExploreTopicCategory.LANGUAGES,
-            language = "Swift",
-        ),
-        ExploreTopic(
-            id = "cpp",
-            label = "C++",
-            subtitle = "Systems & engines",
-            query = "language:c++",
-            category = ExploreTopicCategory.LANGUAGES,
-            language = "C++",
-        ),
-        // Additional Platforms & UI
-        ExploreTopic(
-            id = "react",
-            label = "React",
-            subtitle = "Web UI ecosystem",
-            query = "topic:react",
-            category = ExploreTopicCategory.PLATFORMS,
-        ),
-        ExploreTopic(
-            id = "flutter",
-            label = "Flutter",
-            subtitle = "Cross-platform UI",
-            query = "topic:flutter",
-            category = ExploreTopicCategory.PLATFORMS,
-            language = "Dart",
-        ),
-        // Additional AI & Data
-        ExploreTopic(
-            id = "machine-learning",
-            label = "Machine Learning",
-            subtitle = "Training & inference",
-            query = "topic:machine-learning",
-            category = ExploreTopicCategory.AI_AND_DATA,
-        ),
-        // Tools & Infra
-        ExploreTopic(
-            id = "cli",
-            label = "CLI Tools",
-            subtitle = "Terminal productivity",
-            query = "topic:cli",
-            category = ExploreTopicCategory.TOOLS_AND_INFRA,
-        ),
-        ExploreTopic(
-            id = "devops",
-            label = "DevOps",
-            subtitle = "Containers & CI/CD",
-            query = "topic:devops",
-            category = ExploreTopicCategory.TOOLS_AND_INFRA,
-        ),
-        ExploreTopic(
-            id = "self-hosted",
-            label = "Self-Hosted",
-            subtitle = "Own your services",
-            query = "topic:self-hosted",
-            category = ExploreTopicCategory.TOOLS_AND_INFRA,
-        ),
-    )
+    val all: List<ExploreTopic> =
+        listOf(
+            // Featured & Languages
+            ExploreTopic(
+                id = "kotlin",
+                label = "Kotlin",
+                subtitle = "JVM & Multiplatform",
+                query = "language:kotlin",
+                category = ExploreTopicCategory.LANGUAGES,
+                language = "Kotlin",
+                featured = true,
+            ),
+            ExploreTopic(
+                id = "android",
+                label = "Android",
+                subtitle = "Mobile & Jetpack",
+                query = "topic:android",
+                category = ExploreTopicCategory.PLATFORMS,
+                featured = true,
+            ),
+            ExploreTopic(
+                id = "compose",
+                label = "Compose",
+                subtitle = "Declarative UI",
+                query = "topic:jetpack-compose",
+                category = ExploreTopicCategory.PLATFORMS,
+                featured = true,
+            ),
+            ExploreTopic(
+                id = "llm",
+                label = "AI & LLM",
+                subtitle = "Models & Agents",
+                query = "topic:llm",
+                category = ExploreTopicCategory.AI_AND_DATA,
+                featured = true,
+            ),
+            ExploreTopic(
+                id = "rust",
+                label = "Rust",
+                subtitle = "Fast & memory-safe",
+                query = "language:rust",
+                category = ExploreTopicCategory.LANGUAGES,
+                language = "Rust",
+                featured = true,
+            ),
+            ExploreTopic(
+                id = "typescript",
+                label = "TypeScript",
+                subtitle = "Typed JS & Web",
+                query = "language:typescript",
+                category = ExploreTopicCategory.LANGUAGES,
+                language = "TypeScript",
+                featured = true,
+            ),
+            ExploreTopic(
+                id = "python",
+                label = "Python",
+                subtitle = "ML, scripting & web",
+                query = "language:python",
+                category = ExploreTopicCategory.LANGUAGES,
+                language = "Python",
+                featured = true,
+            ),
+            ExploreTopic(
+                id = "go",
+                label = "Go",
+                subtitle = "Cloud & services",
+                query = "language:go",
+                category = ExploreTopicCategory.LANGUAGES,
+                language = "Go",
+                featured = true,
+            ),
+            // Additional Languages
+            ExploreTopic(
+                id = "swift",
+                label = "Swift",
+                subtitle = "Apple platforms",
+                query = "language:swift",
+                category = ExploreTopicCategory.LANGUAGES,
+                language = "Swift",
+            ),
+            ExploreTopic(
+                id = "cpp",
+                label = "C++",
+                subtitle = "Systems & engines",
+                query = "language:c++",
+                category = ExploreTopicCategory.LANGUAGES,
+                language = "C++",
+            ),
+            // Additional Platforms & UI
+            ExploreTopic(
+                id = "react",
+                label = "React",
+                subtitle = "Web UI ecosystem",
+                query = "topic:react",
+                category = ExploreTopicCategory.PLATFORMS,
+            ),
+            ExploreTopic(
+                id = "flutter",
+                label = "Flutter",
+                subtitle = "Cross-platform UI",
+                query = "topic:flutter",
+                category = ExploreTopicCategory.PLATFORMS,
+                language = "Dart",
+            ),
+            // Additional AI & Data
+            ExploreTopic(
+                id = "machine-learning",
+                label = "Machine Learning",
+                subtitle = "Training & inference",
+                query = "topic:machine-learning",
+                category = ExploreTopicCategory.AI_AND_DATA,
+            ),
+            // Tools & Infra
+            ExploreTopic(
+                id = "cli",
+                label = "CLI Tools",
+                subtitle = "Terminal productivity",
+                query = "topic:cli",
+                category = ExploreTopicCategory.TOOLS_AND_INFRA,
+            ),
+            ExploreTopic(
+                id = "devops",
+                label = "DevOps",
+                subtitle = "Containers & CI/CD",
+                query = "topic:devops",
+                category = ExploreTopicCategory.TOOLS_AND_INFRA,
+            ),
+            ExploreTopic(
+                id = "self-hosted",
+                label = "Self-Hosted",
+                subtitle = "Own your services",
+                query = "topic:self-hosted",
+                category = ExploreTopicCategory.TOOLS_AND_INFRA,
+            ),
+        )
 
     val featured: List<ExploreTopic> = all.filter { it.featured }
 }
 
-enum class TrendingSortOption(val label: String, val apiValue: String) {
+enum class TrendingSortOption(
+    val label: String,
+    val apiValue: String,
+) {
     ACTIVE("Active", "updated"),
     TOP_STARRED("Top starred", "stars"),
 }
 
-enum class SearchScope(val label: String, val placeholder: String) {
+enum class SearchScope(
+    val label: String,
+    val placeholder: String,
+) {
     REPOSITORIES("Repos", "Search GitHub repositories…"),
     USERS("Users", "Search GitHub users & orgs…"),
     ISSUES("Issues", "Search GitHub issues…"),
@@ -203,20 +212,29 @@ enum class SearchScope(val label: String, val placeholder: String) {
     COMMITS("Commits", "Search commits across GitHub…"),
 }
 
-enum class RepoSortOption(val label: String, val apiValue: String?) {
+enum class RepoSortOption(
+    val label: String,
+    val apiValue: String?,
+) {
     BEST_MATCH("Best match", null),
     STARS("Stars", "stars"),
     FORKS("Forks", "forks"),
     UPDATED("Updated", "updated"),
 }
 
-enum class IssuePrStateFilter(val label: String, val qualifier: String?) {
+enum class IssuePrStateFilter(
+    val label: String,
+    val qualifier: String?,
+) {
     ALL("All", null),
     OPEN("Open", "is:open"),
     CLOSED("Closed", "is:closed"),
 }
 
-enum class IssuePrSortOption(val label: String, val apiValue: String?) {
+enum class IssuePrSortOption(
+    val label: String,
+    val apiValue: String?,
+) {
     BEST_MATCH("Best match", null),
     NEWEST("Newest", "created"),
     MOST_COMMENTED("Most commented", "comments"),
@@ -232,7 +250,10 @@ data class ScopePaginationState(
 )
 
 @Immutable
-data class SearchLabel(val name: String, val colorHex: String? = null)
+data class SearchLabel(
+    val name: String,
+    val colorHex: String? = null,
+)
 
 @Immutable
 data class IssueSearchItem(
@@ -322,7 +343,6 @@ class SearchViewModel private constructor(
     autoLoadDiscovery: Boolean,
     private val nowMs: () -> Long,
 ) : ViewModel() {
-
     @Inject
     constructor(repository: LitHubRepository) : this(
         repository = repository,
@@ -332,7 +352,10 @@ class SearchViewModel private constructor(
         nowMs = System::currentTimeMillis,
     )
 
-    private data class TrendingCacheKey(val topicId: String?, val sort: TrendingSortOption)
+    private data class TrendingCacheKey(
+        val topicId: String?,
+        val sort: TrendingSortOption,
+    )
 
     private data class TrendingCacheEntry(
         val items: ImmutableList<RepoSummary>,
@@ -357,15 +380,16 @@ class SearchViewModel private constructor(
     private var discoveryStarted: Boolean = false
     private var cachedFeaturedTopics: ImmutableList<ExploreTopic> = ExploreTopicsCatalog.featured.toImmutableList()
     private var cachedFeaturedHasNext: Boolean = false
-    private val trendingCache = object : LinkedHashMap<TrendingCacheKey, TrendingCacheEntry>(
-        TRENDING_CACHE_MAX_ENTRIES,
-        0.75f,
-        true,
-    ) {
-        override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<TrendingCacheKey, TrendingCacheEntry>?,
-        ): Boolean = size > TRENDING_CACHE_MAX_ENTRIES
-    }
+    private val trendingCache =
+        object : LinkedHashMap<TrendingCacheKey, TrendingCacheEntry>(
+            TRENDING_CACHE_MAX_ENTRIES,
+            0.75f,
+            true,
+        ) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<TrendingCacheKey, TrendingCacheEntry>?,
+            ): Boolean = size > TRENDING_CACHE_MAX_ENTRIES
+        }
 
     init {
         observeSearchHistory()
@@ -399,17 +423,22 @@ class SearchViewModel private constructor(
         scheduleSearch(debounceMs = searchDebounceMs)
     }
 
-    fun submitQuery(rawQuery: String, forceReposScope: Boolean = false, targetScope: SearchScope? = null) {
+    fun submitQuery(
+        rawQuery: String,
+        forceReposScope: Boolean = false,
+        targetScope: SearchScope? = null,
+    ) {
         val trimmed = rawQuery.trim()
         if (trimmed.isEmpty()) {
             clearQuery()
             return
         }
-        val resolvedScope = when {
-            targetScope != null -> targetScope
-            forceReposScope -> SearchScope.REPOSITORIES
-            else -> _uiState.value.activeScope
-        }
+        val resolvedScope =
+            when {
+                targetScope != null -> targetScope
+                forceReposScope -> SearchScope.REPOSITORIES
+                else -> _uiState.value.activeScope
+            }
         _uiState.update { state ->
             state.copy(
                 query = trimmed,
@@ -432,9 +461,10 @@ class SearchViewModel private constructor(
     }
 
     fun selectHistoryEntry(entry: SearchHistoryEntry) {
-        val parsedScope = SearchScope.entries.firstOrNull {
-            it.name.equals(entry.scope, ignoreCase = true)
-        }
+        val parsedScope =
+            SearchScope.entries.firstOrNull {
+                it.name.equals(entry.scope, ignoreCase = true)
+            }
         submitQuery(rawQuery = entry.query, targetScope = parsedScope)
     }
 
@@ -479,17 +509,18 @@ class SearchViewModel private constructor(
         val safeStart = suggestion.replaceStart.coerceIn(0, current.length)
         val safeEnd = suggestion.replaceEnd.coerceIn(safeStart, current.length)
         val suffix = if (suggestion.appendSpace) " " else ""
-        val updated = buildString {
-            append(current.substring(0, safeStart))
-            append(suggestion.insertText)
-            append(suffix)
-            val tail = current.substring(safeEnd)
-            if (tail.isNotEmpty() && !tail.startsWith(" ") && suffix.isEmpty()) {
-                append(tail)
-            } else if (tail.isNotBlank()) {
-                append(tail.trimStart())
+        val updated =
+            buildString {
+                append(current.substring(0, safeStart))
+                append(suggestion.insertText)
+                append(suffix)
+                val tail = current.substring(safeEnd)
+                if (tail.isNotEmpty() && !tail.startsWith(" ") && suffix.isEmpty()) {
+                    append(tail)
+                } else if (tail.isNotBlank()) {
+                    append(tail.trimStart())
+                }
             }
-        }
         onQueryChange(updated)
     }
 
@@ -503,11 +534,12 @@ class SearchViewModel private constructor(
     }
 
     fun selectExploreTopic(topic: ExploreTopic?) {
-        val nextTopic = if (topic != null && _uiState.value.selectedExploreTopic?.id == topic.id) {
-            null
-        } else {
-            topic
-        }
+        val nextTopic =
+            if (topic != null && _uiState.value.selectedExploreTopic?.id == topic.id) {
+                null
+            } else {
+                topic
+            }
         if (nextTopic?.id == _uiState.value.selectedExploreTopic?.id) return
         _uiState.update { it.copy(selectedExploreTopic = nextTopic) }
         loadTrendingRepos(nextTopic, _uiState.value.trendingSort)
@@ -539,12 +571,13 @@ class SearchViewModel private constructor(
             return
         }
         topicSearchJob?.cancel()
-        topicSearchJob = vmScope.launch {
-            if (searchDebounceMs > 0L) {
-                delay(searchDebounceMs)
+        topicSearchJob =
+            vmScope.launch {
+                if (searchDebounceMs > 0L) {
+                    delay(searchDebounceMs)
+                }
+                fetchTopicsPage(query = trimmed, page = 1, append = false, isFeaturedFeed = false)
             }
-            fetchTopicsPage(query = trimmed, page = 1, append = false, isFeaturedFeed = false)
-        }
     }
 
     fun retryTopics() {
@@ -559,9 +592,10 @@ class SearchViewModel private constructor(
             loadFeaturedTopics()
         } else {
             topicSearchJob?.cancel()
-            topicSearchJob = vmScope.launch {
-                fetchTopicsPage(query = trimmed, page = 1, append = false, isFeaturedFeed = false)
-            }
+            topicSearchJob =
+                vmScope.launch {
+                    fetchTopicsPage(query = trimmed, page = 1, append = false, isFeaturedFeed = false)
+                }
         }
     }
 
@@ -573,80 +607,91 @@ class SearchViewModel private constructor(
         val effectiveQuery = if (isFeatured) FEATURED_TOPICS_QUERY else trimmed
         val nextPage = topicCatalogPage + 1
         loadMoreTopicsJob?.cancel()
-        loadMoreTopicsJob = vmScope.launch {
-            fetchTopicsPage(
-                query = effectiveQuery,
-                page = nextPage,
-                append = true,
-                isFeaturedFeed = isFeatured,
-            )
-        }
+        loadMoreTopicsJob =
+            vmScope.launch {
+                fetchTopicsPage(
+                    query = effectiveQuery,
+                    page = nextPage,
+                    append = true,
+                    isFeaturedFeed = isFeatured,
+                )
+            }
     }
 
     fun selectCustomTopicSlug(rawSlug: String) {
         val normalized = normalizeTopicSlug(rawSlug)
         if (normalized.isEmpty()) return
-        val custom = ExploreTopic(
-            id = normalized,
-            label = normalized,
-            subtitle = "GitHub topic #$normalized",
-            query = "topic:$normalized",
-            category = ExploreTopicCategory.TOOLS_AND_INFRA,
-            language = detectKnownLanguage(normalized),
-            featured = false,
-        )
+        val custom =
+            ExploreTopic(
+                id = normalized,
+                label = normalized,
+                subtitle = "GitHub topic #$normalized",
+                query = "topic:$normalized",
+                category = ExploreTopicCategory.TOOLS_AND_INFRA,
+                language = detectKnownLanguage(normalized),
+                featured = false,
+            )
         selectExploreTopic(custom)
     }
 
     private fun loadFeaturedTopics() {
         topicSearchJob?.cancel()
         loadMoreTopicsJob?.cancel()
-        topicSearchJob = vmScope.launch {
-            fetchTopicsPage(
-                query = FEATURED_TOPICS_QUERY,
-                page = 1,
-                append = false,
-                isFeaturedFeed = true,
-            )
-        }
+        topicSearchJob =
+            vmScope.launch {
+                fetchTopicsPage(
+                    query = FEATURED_TOPICS_QUERY,
+                    page = 1,
+                    append = false,
+                    isFeaturedFeed = true,
+                )
+            }
     }
 
-    private suspend fun fetchTopicsPage(query: String, page: Int, append: Boolean, isFeaturedFeed: Boolean) {
+    private suspend fun fetchTopicsPage(
+        query: String,
+        page: Int,
+        append: Boolean,
+        isFeaturedFeed: Boolean,
+    ) {
         if (append) {
             _uiState.update { it.copy(isLoadingMoreTopics = true, topicsError = null) }
         } else {
             _uiState.update { it.copy(isTopicsLoading = true, topicsError = null) }
         }
-        val result = repository.searchTopicsPaged(
-            query = query,
-            page = page,
-            perPage = TOPICS_PAGE_SIZE,
-        )
+        val result =
+            repository.searchTopicsPaged(
+                query = query,
+                page = page,
+                perPage = TOPICS_PAGE_SIZE,
+            )
         result.fold(
             onSuccess = { paged ->
                 val mapped = paged.items.map { it.toExploreTopic() }
                 topicCatalogPage = paged.page
                 lastFailedTopicsAppend = false
                 _uiState.update { state ->
-                    val merged = if (append) {
-                        mergeDistinctBy(state.topicCatalogItems, mapped) { it.id }
-                    } else if (mapped.isNotEmpty()) {
-                        mapped.toImmutableList()
-                    } else if (isFeaturedFeed) {
-                        ExploreTopicsCatalog.all.toImmutableList()
-                    } else {
-                        persistentListOf()
-                    }
+                    val merged =
+                        if (append) {
+                            mergeDistinctBy(state.topicCatalogItems, mapped) { it.id }
+                        } else if (mapped.isNotEmpty()) {
+                            mapped.toImmutableList()
+                        } else if (isFeaturedFeed) {
+                            ExploreTopicsCatalog.all.toImmutableList()
+                        } else {
+                            persistentListOf()
+                        }
                     if (isFeaturedFeed && merged.isNotEmpty()) {
                         cachedFeaturedTopics = merged
                         cachedFeaturedHasNext = paged.hasNextPage
                     }
                     state.copy(
-                        featuredTopics = if (isFeaturedFeed && mapped.isNotEmpty() && !append) {
-                            mapped.take(12).toImmutableList()
-                        } else {
-                            state.featuredTopics
-                        },
+                        featuredTopics =
+                            if (isFeaturedFeed && mapped.isNotEmpty() && !append) {
+                                mapped.take(12).toImmutableList()
+                            } else {
+                                state.featuredTopics
+                            },
                         topicCatalogItems = merged,
                         isTopicsLoading = false,
                         isLoadingMoreTopics = false,
@@ -751,27 +796,29 @@ class SearchViewModel private constructor(
 
         val nextPage = pagination.currentPage.coerceAtLeast(1) + 1
         loadMoreJob?.cancel()
-        loadMoreJob = vmScope.launch {
-            updateScopePagination(scope) {
-                it.copy(isLoadingMore = true, loadMoreError = null)
+        loadMoreJob =
+            vmScope.launch {
+                updateScopePagination(scope) {
+                    it.copy(isLoadingMore = true, loadMoreError = null)
+                }
+                val effectiveQuery = SearchQueryParser.parse(activeQuery).normalizedQuery.ifBlank { activeQuery }
+                executePagedSearch(
+                    activeQuery = effectiveQuery,
+                    scope = scope,
+                    repoSort = current.repoSort,
+                    issuePrStateFilter = current.issuePrStateFilter,
+                    issuePrSort = current.issuePrSort,
+                    organizationsOnly = current.organizationsOnly,
+                    page = nextPage,
+                    append = true,
+                )
             }
-            val effectiveQuery = SearchQueryParser.parse(activeQuery).normalizedQuery.ifBlank { activeQuery }
-            executePagedSearch(
-                activeQuery = effectiveQuery,
-                scope = scope,
-                repoSort = current.repoSort,
-                issuePrStateFilter = current.issuePrStateFilter,
-                issuePrSort = current.issuePrSort,
-                organizationsOnly = current.organizationsOnly,
-                page = nextPage,
-                append = true,
-            )
-        }
     }
 
     private fun observeSearchHistory() {
         vmScope.launch {
-            repository.observeSearchHistory(limit = SEARCH_HISTORY_LIMIT)
+            repository
+                .observeSearchHistory(limit = SEARCH_HISTORY_LIMIT)
                 .collect { entries ->
                     _uiState.update { it.copy(searchHistory = entries.toImmutableList()) }
                 }
@@ -788,55 +835,62 @@ class SearchViewModel private constructor(
         val topic = current.selectedExploreTopic
         val sort = current.trendingSort
         loadMoreTrendingJob?.cancel()
-        loadMoreTrendingJob = vmScope.launch {
-            _uiState.update { state ->
-                state.copy(
-                    trendingPagination = state.trendingPagination.copy(
-                        isLoadingMore = true,
-                        loadMoreError = null,
-                    ),
-                )
-            }
-            try {
-                val paged = repository.searchReposPaged(
-                    query = buildTrendingQuery(topic),
-                    sort = sort.apiValue,
-                    page = nextPage,
-                    perPage = SEARCH_PAGE_SIZE,
-                ).getOrThrow()
-                _uiState.update { state ->
-                    val merged = mergeDistinctBy(state.trendingRepos, paged.items) { it.id }
-                    val updatedPagination = ScopePaginationState(
-                        currentPage = paged.page,
-                        hasNextPage = paged.hasNextPage,
-                        isLoadingMore = false,
-                        loadMoreError = null,
-                    )
-                    val cacheKey = TrendingCacheKey(topic?.id, sort)
-                    val timestamp = trendingCache[cacheKey]?.timestampMs ?: nowMs()
-                    trendingCache[cacheKey] = TrendingCacheEntry(
-                        items = merged,
-                        pagination = updatedPagination,
-                        timestampMs = timestamp,
-                    )
-                    state.copy(
-                        trendingRepos = merged,
-                        trendingPagination = updatedPagination,
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
+        loadMoreTrendingJob =
+            vmScope.launch {
                 _uiState.update { state ->
                     state.copy(
-                        trendingPagination = state.trendingPagination.copy(
-                            isLoadingMore = false,
-                            loadMoreError = GitHubErrorFormatter.classify(e),
-                        ),
+                        trendingPagination =
+                            state.trendingPagination.copy(
+                                isLoadingMore = true,
+                                loadMoreError = null,
+                            ),
                     )
                 }
+                try {
+                    val paged =
+                        repository
+                            .searchReposPaged(
+                                query = buildTrendingQuery(topic),
+                                sort = sort.apiValue,
+                                page = nextPage,
+                                perPage = SEARCH_PAGE_SIZE,
+                            ).getOrThrow()
+                    _uiState.update { state ->
+                        val merged = mergeDistinctBy(state.trendingRepos, paged.items) { it.id }
+                        val updatedPagination =
+                            ScopePaginationState(
+                                currentPage = paged.page,
+                                hasNextPage = paged.hasNextPage,
+                                isLoadingMore = false,
+                                loadMoreError = null,
+                            )
+                        val cacheKey = TrendingCacheKey(topic?.id, sort)
+                        val timestamp = trendingCache[cacheKey]?.timestampMs ?: nowMs()
+                        trendingCache[cacheKey] =
+                            TrendingCacheEntry(
+                                items = merged,
+                                pagination = updatedPagination,
+                                timestampMs = timestamp,
+                            )
+                        state.copy(
+                            trendingRepos = merged,
+                            trendingPagination = updatedPagination,
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _uiState.update { state ->
+                        state.copy(
+                            trendingPagination =
+                                state.trendingPagination.copy(
+                                    isLoadingMore = false,
+                                    loadMoreError = GitHubErrorFormatter.classify(e),
+                                ),
+                        )
+                    }
+                }
             }
-        }
     }
 
     private fun loadTrendingRepos(
@@ -865,64 +919,69 @@ class SearchViewModel private constructor(
             keepExistingItems = forceRefresh && _uiState.value.trendingRepos.isNotEmpty()
         }
 
-        trendingJob = vmScope.launch {
-            if (!keepExistingItems) {
-                _uiState.update {
-                    it.copy(
-                        isTrendingLoading = true,
-                        trendingError = null,
-                        trendingPagination = ScopePaginationState(),
-                    )
+        trendingJob =
+            vmScope.launch {
+                if (!keepExistingItems) {
+                    _uiState.update {
+                        it.copy(
+                            isTrendingLoading = true,
+                            trendingError = null,
+                            trendingPagination = ScopePaginationState(),
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(trendingError = null)
+                    }
                 }
-            } else {
-                _uiState.update {
-                    it.copy(trendingError = null)
+                try {
+                    val paged =
+                        repository
+                            .searchReposPaged(
+                                query = buildTrendingQuery(topic),
+                                sort = sort.apiValue,
+                                page = 1,
+                                perPage = SEARCH_PAGE_SIZE,
+                            ).getOrThrow()
+                    val items = paged.items.toImmutableList()
+                    val pagination =
+                        ScopePaginationState(
+                            currentPage = paged.page,
+                            hasNextPage = paged.hasNextPage,
+                            isLoadingMore = false,
+                            loadMoreError = null,
+                        )
+                    trendingCache[cacheKey] =
+                        TrendingCacheEntry(
+                            items = items,
+                            pagination = pagination,
+                            timestampMs = nowMs(),
+                        )
+                    _uiState.update {
+                        if (it.selectedExploreTopic?.id != topic?.id || it.trendingSort != sort) {
+                            return@update it
+                        }
+                        it.copy(
+                            trendingRepos = items,
+                            isTrendingLoading = false,
+                            trendingError = null,
+                            trendingPagination = pagination,
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _uiState.update {
+                        if (it.selectedExploreTopic?.id != topic?.id || it.trendingSort != sort) {
+                            return@update it
+                        }
+                        it.copy(
+                            isTrendingLoading = false,
+                            trendingError = GitHubErrorFormatter.classify(e),
+                        )
+                    }
                 }
             }
-            try {
-                val paged = repository.searchReposPaged(
-                    query = buildTrendingQuery(topic),
-                    sort = sort.apiValue,
-                    page = 1,
-                    perPage = SEARCH_PAGE_SIZE,
-                ).getOrThrow()
-                val items = paged.items.toImmutableList()
-                val pagination = ScopePaginationState(
-                    currentPage = paged.page,
-                    hasNextPage = paged.hasNextPage,
-                    isLoadingMore = false,
-                    loadMoreError = null,
-                )
-                trendingCache[cacheKey] = TrendingCacheEntry(
-                    items = items,
-                    pagination = pagination,
-                    timestampMs = nowMs(),
-                )
-                _uiState.update {
-                    if (it.selectedExploreTopic?.id != topic?.id || it.trendingSort != sort) {
-                        return@update it
-                    }
-                    it.copy(
-                        trendingRepos = items,
-                        isTrendingLoading = false,
-                        trendingError = null,
-                        trendingPagination = pagination,
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _uiState.update {
-                    if (it.selectedExploreTopic?.id != topic?.id || it.trendingSort != sort) {
-                        return@update it
-                    }
-                    it.copy(
-                        isTrendingLoading = false,
-                        trendingError = GitHubErrorFormatter.classify(e),
-                    )
-                }
-            }
-        }
     }
 
     internal fun isSearchableQuery(trimmed: String): Boolean {
@@ -932,7 +991,10 @@ class SearchViewModel private constructor(
         return true
     }
 
-    private fun scheduleSearch(debounceMs: Long, recordHistory: Boolean = false) {
+    private fun scheduleSearch(
+        debounceMs: Long,
+        recordHistory: Boolean = false,
+    ) {
         searchJob?.cancel()
         loadMoreJob?.cancel()
         val snapshot = _uiState.value
@@ -940,41 +1002,45 @@ class SearchViewModel private constructor(
         // Avoid firing an empty query or incomplete lone qualifier like "repo:" before a value is entered
         if (!isSearchableQuery(trimmed)) return
 
-        searchJob = vmScope.launch {
-            if (debounceMs > 0L) {
-                delay(debounceMs)
-            }
-            val current = _uiState.value
-            val activeQuery = current.query.trim()
-            if (!isSearchableQuery(activeQuery)) return@launch
-            val effectiveQuery = SearchQueryParser.parse(activeQuery).normalizedQuery.ifBlank { activeQuery }
+        searchJob =
+            vmScope.launch {
+                if (debounceMs > 0L) {
+                    delay(debounceMs)
+                }
+                val current = _uiState.value
+                val activeQuery = current.query.trim()
+                if (!isSearchableQuery(activeQuery)) return@launch
+                val effectiveQuery = SearchQueryParser.parse(activeQuery).normalizedQuery.ifBlank { activeQuery }
 
-            val scope = current.activeScope
-            _uiState.update { state ->
-                state.copy(
-                    isLoading = true,
-                    error = null,
-                    paginationByScope = state.paginationByScope.toMutableMap().apply {
-                        put(scope, ScopePaginationState())
-                    }.toImmutableMap(),
+                val scope = current.activeScope
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = true,
+                        error = null,
+                        paginationByScope =
+                            state.paginationByScope
+                                .toMutableMap()
+                                .apply {
+                                    put(scope, ScopePaginationState())
+                                }.toImmutableMap(),
+                    )
+                }
+
+                if (recordHistory && effectiveQuery.length >= MIN_HISTORY_QUERY_LENGTH) {
+                    repository.recordSearchHistory(query = effectiveQuery, scope = scope.name)
+                }
+
+                executePagedSearch(
+                    activeQuery = effectiveQuery,
+                    scope = scope,
+                    repoSort = current.repoSort,
+                    issuePrStateFilter = current.issuePrStateFilter,
+                    issuePrSort = current.issuePrSort,
+                    organizationsOnly = current.organizationsOnly,
+                    page = 1,
+                    append = false,
                 )
             }
-
-            if (recordHistory && effectiveQuery.length >= MIN_HISTORY_QUERY_LENGTH) {
-                repository.recordSearchHistory(query = effectiveQuery, scope = scope.name)
-            }
-
-            executePagedSearch(
-                activeQuery = effectiveQuery,
-                scope = scope,
-                repoSort = current.repoSort,
-                issuePrStateFilter = current.issuePrStateFilter,
-                issuePrSort = current.issuePrSort,
-                organizationsOnly = current.organizationsOnly,
-                page = 1,
-                append = false,
-            )
-        }
     }
 
     private suspend fun executePagedSearch(
@@ -990,12 +1056,14 @@ class SearchViewModel private constructor(
         try {
             when (scope) {
                 SearchScope.REPOSITORIES -> {
-                    val paged = repository.searchReposPaged(
-                        query = activeQuery,
-                        sort = repoSort.apiValue,
-                        page = page,
-                        perPage = SEARCH_PAGE_SIZE,
-                    ).getOrThrow()
+                    val paged =
+                        repository
+                            .searchReposPaged(
+                                query = activeQuery,
+                                sort = repoSort.apiValue,
+                                page = page,
+                                perPage = SEARCH_PAGE_SIZE,
+                            ).getOrThrow()
                     applyPagedScopeResult(
                         scope = scope,
                         incoming = paged.items,
@@ -1009,11 +1077,13 @@ class SearchViewModel private constructor(
                 }
                 SearchScope.USERS -> {
                     val qualified = buildQualifiedUserQuery(activeQuery, organizationsOnly)
-                    val paged = repository.searchUsersPaged(
-                        query = qualified,
-                        page = page,
-                        perPage = SEARCH_PAGE_SIZE,
-                    ).getOrThrow()
+                    val paged =
+                        repository
+                            .searchUsersPaged(
+                                query = qualified,
+                                page = page,
+                                perPage = SEARCH_PAGE_SIZE,
+                            ).getOrThrow()
                     applyPagedScopeResult(
                         scope = scope,
                         incoming = paged.items,
@@ -1027,12 +1097,14 @@ class SearchViewModel private constructor(
                 }
                 SearchScope.ISSUES -> {
                     val qualified = buildQualifiedIssuePrQuery(activeQuery, issuePrStateFilter)
-                    val paged = repository.searchIssuesPaged(
-                        query = qualified,
-                        sort = issuePrSort.apiValue,
-                        page = page,
-                        perPage = SEARCH_PAGE_SIZE,
-                    ).getOrThrow()
+                    val paged =
+                        repository
+                            .searchIssuesPaged(
+                                query = qualified,
+                                sort = issuePrSort.apiValue,
+                                page = page,
+                                perPage = SEARCH_PAGE_SIZE,
+                            ).getOrThrow()
                     val mapped = paged.items.map { it.toIssueSearchItem() }
                     applyPagedScopeResult(
                         scope = scope,
@@ -1047,12 +1119,14 @@ class SearchViewModel private constructor(
                 }
                 SearchScope.PULL_REQUESTS -> {
                     val qualified = buildQualifiedIssuePrQuery(activeQuery, issuePrStateFilter)
-                    val paged = repository.searchPullRequestsPaged(
-                        query = qualified,
-                        sort = issuePrSort.apiValue,
-                        page = page,
-                        perPage = SEARCH_PAGE_SIZE,
-                    ).getOrThrow()
+                    val paged =
+                        repository
+                            .searchPullRequestsPaged(
+                                query = qualified,
+                                sort = issuePrSort.apiValue,
+                                page = page,
+                                perPage = SEARCH_PAGE_SIZE,
+                            ).getOrThrow()
                     val mapped = paged.items.map { it.toPrSearchItem() }
                     applyPagedScopeResult(
                         scope = scope,
@@ -1066,11 +1140,13 @@ class SearchViewModel private constructor(
                     )
                 }
                 SearchScope.CODE -> {
-                    val paged = repository.searchCodePaged(
-                        query = activeQuery,
-                        page = page,
-                        perPage = SEARCH_PAGE_SIZE,
-                    ).getOrThrow()
+                    val paged =
+                        repository
+                            .searchCodePaged(
+                                query = activeQuery,
+                                page = page,
+                                perPage = SEARCH_PAGE_SIZE,
+                            ).getOrThrow()
                     applyPagedScopeResult(
                         scope = scope,
                         incoming = paged.items,
@@ -1083,11 +1159,13 @@ class SearchViewModel private constructor(
                     )
                 }
                 SearchScope.COMMITS -> {
-                    val paged = repository.searchCommitsPaged(
-                        query = activeQuery,
-                        page = page,
-                        perPage = SEARCH_PAGE_SIZE,
-                    ).getOrThrow()
+                    val paged =
+                        repository
+                            .searchCommitsPaged(
+                                query = activeQuery,
+                                page = page,
+                                perPage = SEARCH_PAGE_SIZE,
+                            ).getOrThrow()
                     applyPagedScopeResult(
                         scope = scope,
                         incoming = paged.items,
@@ -1131,36 +1209,43 @@ class SearchViewModel private constructor(
         updateItems: (SearchUiState, ImmutableList<T>) -> SearchUiState,
     ) {
         _uiState.update { state ->
-            val merged = if (append) {
-                mergeDistinctBy(existingItems(state), incoming, keySelector)
-            } else {
-                incoming.toImmutableList()
-            }
+            val merged =
+                if (append) {
+                    mergeDistinctBy(existingItems(state), incoming, keySelector)
+                } else {
+                    incoming.toImmutableList()
+                }
             updateItems(state, merged).copy(
                 isLoading = false,
                 error = null,
                 hasSearched = true,
-                paginationByScope = state.paginationByScope.withScopeState(
-                    scope = scope,
-                    value = ScopePaginationState(
-                        currentPage = page,
-                        hasNextPage = hasNextPage,
-                        isLoadingMore = false,
-                        loadMoreError = null,
+                paginationByScope =
+                    state.paginationByScope.withScopeState(
+                        scope = scope,
+                        value =
+                            ScopePaginationState(
+                                currentPage = page,
+                                hasNextPage = hasNextPage,
+                                isLoadingMore = false,
+                                loadMoreError = null,
+                            ),
                     ),
-                ),
             )
         }
     }
 
-    private fun updateScopePagination(scope: SearchScope, transform: (ScopePaginationState) -> ScopePaginationState) {
+    private fun updateScopePagination(
+        scope: SearchScope,
+        transform: (ScopePaginationState) -> ScopePaginationState,
+    ) {
         _uiState.update { state ->
             val existing = state.paginationByScope[scope] ?: ScopePaginationState()
             state.copy(
-                paginationByScope = state.paginationByScope.withScopeState(
-                    scope = scope,
-                    value = transform(existing),
-                ),
+                paginationByScope =
+                    state.paginationByScope.withScopeState(
+                        scope = scope,
+                        value = transform(existing),
+                    ),
             )
         }
     }
@@ -1182,13 +1267,14 @@ class SearchViewModel private constructor(
             searchDebounceMs: Long = 0L,
             autoLoadDiscovery: Boolean = true,
             nowMs: () -> Long = System::currentTimeMillis,
-        ): SearchViewModel = SearchViewModel(
-            repository = repository,
-            externalScope = scope,
-            searchDebounceMs = searchDebounceMs,
-            autoLoadDiscovery = autoLoadDiscovery,
-            nowMs = nowMs,
-        )
+        ): SearchViewModel =
+            SearchViewModel(
+                repository = repository,
+                externalScope = scope,
+                searchDebounceMs = searchDebounceMs,
+                autoLoadDiscovery = autoLoadDiscovery,
+                nowMs = nowMs,
+            )
     }
 }
 
@@ -1198,71 +1284,83 @@ private val ISSUE_STATE_QUALIFIER_REGEX =
 private val USER_TYPE_QUALIFIER_REGEX =
     Regex("""(?:^|\s)-?type:(?:org|user)\b""", RegexOption.IGNORE_CASE)
 
-private val KNOWN_LANGUAGE_TOPICS: Map<String, String> = mapOf(
-    "kotlin" to "Kotlin",
-    "java" to "Java",
-    "javascript" to "JavaScript",
-    "typescript" to "TypeScript",
-    "python" to "Python",
-    "rust" to "Rust",
-    "go" to "Go",
-    "golang" to "Go",
-    "c" to "C",
-    "cpp" to "C++",
-    "c-plus-plus" to "C++",
-    "csharp" to "C#",
-    "swift" to "Swift",
-    "dart" to "Dart",
-    "ruby" to "Ruby",
-    "php" to "PHP",
-    "shell" to "Shell",
-    "bash" to "Bash",
-    "html" to "HTML",
-    "css" to "CSS",
-    "vue" to "Vue",
-    "svelte" to "Svelte",
-    "scala" to "Scala",
-    "elixir" to "Elixir",
-    "haskell" to "Haskell",
-    "lua" to "Lua",
-    "zig" to "Zig",
-    "sql" to "SQL",
-    "nix" to "Nix",
-    "dockerfile" to "Dockerfile",
-    "docker" to "Dockerfile",
-    "solidity" to "Solidity",
-)
+private val KNOWN_LANGUAGE_TOPICS: Map<String, String> =
+    mapOf(
+        "kotlin" to "Kotlin",
+        "java" to "Java",
+        "javascript" to "JavaScript",
+        "typescript" to "TypeScript",
+        "python" to "Python",
+        "rust" to "Rust",
+        "go" to "Go",
+        "golang" to "Go",
+        "c" to "C",
+        "cpp" to "C++",
+        "c-plus-plus" to "C++",
+        "csharp" to "C#",
+        "swift" to "Swift",
+        "dart" to "Dart",
+        "ruby" to "Ruby",
+        "php" to "PHP",
+        "shell" to "Shell",
+        "bash" to "Bash",
+        "html" to "HTML",
+        "css" to "CSS",
+        "vue" to "Vue",
+        "svelte" to "Svelte",
+        "scala" to "Scala",
+        "elixir" to "Elixir",
+        "haskell" to "Haskell",
+        "lua" to "Lua",
+        "zig" to "Zig",
+        "sql" to "SQL",
+        "nix" to "Nix",
+        "dockerfile" to "Dockerfile",
+        "docker" to "Dockerfile",
+        "solidity" to "Solidity",
+    )
 
 internal fun detectKnownLanguage(topicName: String): String? = KNOWN_LANGUAGE_TOPICS[topicName.trim().lowercase()]
 
 internal fun TopicSearchItem.toExploreTopic(): ExploreTopic {
     val slug = name.trim().lowercase()
     val detectedLang = detectKnownLanguage(slug)
-    val conciseDesc = shortDescription.ifBlank {
-        description.lineSequence().firstOrNull().orEmpty().trim()
-    }.ifBlank { "#$slug" }
+    val conciseDesc =
+        shortDescription
+            .ifBlank {
+                description
+                    .lineSequence()
+                    .firstOrNull()
+                    .orEmpty()
+                    .trim()
+            }.ifBlank { "#$slug" }
     return ExploreTopic(
         id = slug,
         label = effectiveTitle,
         subtitle = conciseDesc,
         query = "topic:$slug",
-        category = if (detectedLang != null) {
-            ExploreTopicCategory.LANGUAGES
-        } else {
-            ExploreTopicCategory.TOOLS_AND_INFRA
-        },
+        category =
+            if (detectedLang != null) {
+                ExploreTopicCategory.LANGUAGES
+            } else {
+                ExploreTopicCategory.TOOLS_AND_INFRA
+            },
         language = detectedLang,
         featured = featured,
     )
 }
 
-internal fun buildTrendingQuery(topic: ExploreTopic?): String = if (topic == null) {
-    SearchViewModel.TRENDING_QUERY
-} else {
-    "${topic.query} stars:>300"
-}
+internal fun buildTrendingQuery(topic: ExploreTopic?): String =
+    if (topic == null) {
+        SearchViewModel.TRENDING_QUERY
+    } else {
+        "${topic.query} stars:>300"
+    }
 
-internal fun buildQualifiedIssuePrQuery(rawQuery: String, stateFilter: IssuePrStateFilter): String {
+internal fun buildQualifiedIssuePrQuery(
+    rawQuery: String,
+    stateFilter: IssuePrStateFilter,
+): String {
     val trimmed = rawQuery.trim()
     if (trimmed.isEmpty()) return ""
     val qualifier = stateFilter.qualifier ?: return trimmed
@@ -1270,7 +1368,10 @@ internal fun buildQualifiedIssuePrQuery(rawQuery: String, stateFilter: IssuePrSt
     return "$trimmed $qualifier"
 }
 
-internal fun buildQualifiedUserQuery(rawQuery: String, organizationsOnly: Boolean): String {
+internal fun buildQualifiedUserQuery(
+    rawQuery: String,
+    organizationsOnly: Boolean,
+): String {
     val trimmed = rawQuery.trim()
     if (trimmed.isEmpty()) return ""
     if (!organizationsOnly) return trimmed
@@ -1278,7 +1379,11 @@ internal fun buildQualifiedUserQuery(rawQuery: String, organizationsOnly: Boolea
     return "$trimmed type:org"
 }
 
-private fun <T, K> mergeDistinctBy(existing: List<T>, incoming: List<T>, keySelector: (T) -> K): ImmutableList<T> {
+private fun <T, K> mergeDistinctBy(
+    existing: List<T>,
+    incoming: List<T>,
+    keySelector: (T) -> K,
+): ImmutableList<T> {
     if (incoming.isEmpty()) return existing.toImmutableList()
     val seen = LinkedHashSet<K>(existing.size + incoming.size)
     val merged = ArrayList<T>(existing.size + incoming.size)
@@ -1313,10 +1418,11 @@ internal fun IssueSummary.toIssueSearchItem(): IssueSearchItem {
         authorAvatarUrl = authorAvatarUrl,
         updatedAt = updatedAt,
         isOpen = state.equals("OPEN", ignoreCase = true),
-        labels = labels
-            .filter { it.isNotBlank() }
-            .map { SearchLabel(name = it, colorHex = null) }
-            .toImmutableList(),
+        labels =
+            labels
+                .filter { it.isNotBlank() }
+                .map { SearchLabel(name = it, colorHex = null) }
+                .toImmutableList(),
     )
 }
 
@@ -1334,18 +1440,21 @@ internal fun IssueSummary.toPrSearchItem(): PrSearchItem {
         updatedAt = updatedAt,
         isOpen = state.equals("OPEN", ignoreCase = true),
         isDraft = false,
-        labels = labels
-            .filter { it.isNotBlank() }
-            .map { SearchLabel(name = it, colorHex = null) }
-            .toImmutableList(),
+        labels =
+            labels
+                .filter { it.isNotBlank() }
+                .map { SearchLabel(name = it, colorHex = null) }
+                .toImmutableList(),
     )
 }
 
 private val TOPIC_WHITESPACE_REGEX = Regex("""\s+""")
 private val TOPIC_INVALID_CHARS_REGEX = Regex("""[^a-z0-9-]""")
 
-internal fun normalizeTopicSlug(raw: String): String = raw.trim()
-    .lowercase()
-    .replace(TOPIC_WHITESPACE_REGEX, "-")
-    .replace(TOPIC_INVALID_CHARS_REGEX, "")
-    .trim('-')
+internal fun normalizeTopicSlug(raw: String): String =
+    raw
+        .trim()
+        .lowercase()
+        .replace(TOPIC_WHITESPACE_REGEX, "-")
+        .replace(TOPIC_INVALID_CHARS_REGEX, "")
+        .trim('-')

@@ -110,7 +110,11 @@ class DarkModeSvgDecoder(
         val renderToBitmap: Boolean = true,
         val scaleToDensity: Boolean = false,
     ) : Decoder.Factory {
-        override fun create(result: SourceFetchResult, options: Options, imageLoader: ImageLoader): Decoder? {
+        override fun create(
+            result: SourceFetchResult,
+            options: Options,
+            imageLoader: ImageLoader,
+        ): Decoder? {
             if (!isSvgPayload(result.mimeType, result.source.source())) {
                 return null
             }
@@ -150,7 +154,10 @@ class DarkModeSvgDecoder(
         private const val PEEK_HEADER_BYTES = 1024L
         private const val MAX_REWRITE_BYTES = 2 * 1024 * 1024
 
-        internal fun isSvgPayload(mimeType: String?, source: BufferedSource): Boolean {
+        internal fun isSvgPayload(
+            mimeType: String?,
+            source: BufferedSource,
+        ): Boolean {
             if (mimeType != null && mimeType.substringBefore(';').trim().equals(MIME_TYPE_SVG, ignoreCase = true)) {
                 return true
             }

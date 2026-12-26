@@ -9,10 +9,12 @@ object IssueTemplateParser {
     private const val FRONTMATTER_DELIMITER = "---"
     private const val DEFAULT_CODE_FENCE_LENGTH = 3
 
-    private val yamlSettings: LoadSettings = LoadSettings.builder()
-        .setAllowDuplicateKeys(true)
-        .setMaxAliasesForCollections(50)
-        .build()
+    private val yamlSettings: LoadSettings =
+        LoadSettings
+            .builder()
+            .setAllowDuplicateKeys(true)
+            .setMaxAliasesForCollections(50)
+            .build()
 
     private fun parseYamlDocument(raw: String): Any? {
         val loader = Load(yamlSettings)
@@ -22,28 +24,34 @@ object IssueTemplateParser {
     fun parseConfigYml(raw: String): IssueTemplateConfig {
         val normalized = normalizeLineEndings(raw)
         if (normalized.isBlank()) return IssueTemplateConfig()
-        val parsed = runCatching { parseYamlDocument(normalized) }.getOrNull() as? Map<*, *>
-            ?: return IssueTemplateConfig()
+        val parsed =
+            runCatching { parseYamlDocument(normalized) }.getOrNull() as? Map<*, *>
+                ?: return IssueTemplateConfig()
         val blankEnabled = parsed["blank_issues_enabled"].asBooleanOrDefault(default = true)
         val rawLinks = parsed["contact_links"] as? List<*> ?: emptyList<Any?>()
-        val links = rawLinks.mapNotNull { entry ->
-            val map = entry as? Map<*, *> ?: return@mapNotNull null
-            val name = map["name"].asCleanString()
-            val url = map["url"].asCleanString()
-            val about = map["about"].asCleanString()
-            if (name.isBlank() || url.isBlank()) {
-                null
-            } else {
-                IssueContactLink(name = name, url = url, about = about)
+        val links =
+            rawLinks.mapNotNull { entry ->
+                val map = entry as? Map<*, *> ?: return@mapNotNull null
+                val name = map["name"].asCleanString()
+                val url = map["url"].asCleanString()
+                val about = map["about"].asCleanString()
+                if (name.isBlank() || url.isBlank()) {
+                    null
+                } else {
+                    IssueContactLink(name = name, url = url, about = about)
+                }
             }
-        }
         return IssueTemplateConfig(
             blankIssuesEnabled = blankEnabled,
             contactLinks = links,
         )
     }
 
-    fun parseMarkdownTemplate(fileName: String, path: String, raw: String): IssueTemplate.Markdown {
+    fun parseMarkdownTemplate(
+        fileName: String,
+        path: String,
+        raw: String,
+    ): IssueTemplate.Markdown {
         val normalized = normalizeLineEndings(raw)
         val (frontmatterRaw, bodyContent) = splitFrontmatter(normalized)
         val fallbackName = beautifyTemplateFileName(fileName)
@@ -72,10 +80,11 @@ object IssueTemplateParser {
         val about = parsed["about"].asCleanString()
         val title = parsed["title"].asRawString()
         val labels = parseStringList(parsed["labels"])
-        val assignees = parseStringList(parsed["assignees"])
-            .map { it.removePrefix("@").trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
+        val assignees =
+            parseStringList(parsed["assignees"])
+                .map { it.removePrefix("@").trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
 
         return IssueTemplate.Markdown(
             id = path.ifBlank { fileName },
@@ -90,37 +99,47 @@ object IssueTemplateParser {
         )
     }
 
-    fun parseYamlFormTemplate(fileName: String, path: String, raw: String): IssueTemplate {
+    fun parseYamlFormTemplate(
+        fileName: String,
+        path: String,
+        raw: String,
+    ): IssueTemplate {
         val normalized = normalizeLineEndings(raw)
         val id = path.ifBlank { fileName }
-        val root = try {
-            parseYamlDocument(normalized)
-        } catch (e: YamlEngineException) {
-            return IssueTemplate.Malformed(
-                id = id,
-                fileName = fileName,
-                path = path,
-                rawContent = normalized,
-                errorMessage = e.message?.lineSequence()?.firstOrNull().orEmpty()
-                    .ifBlank { "Invalid YAML syntax" },
-            )
-        } catch (e: IllegalArgumentException) {
-            return IssueTemplate.Malformed(
-                id = id,
-                fileName = fileName,
-                path = path,
-                rawContent = normalized,
-                errorMessage = e.message.orEmpty().ifBlank { "Invalid YAML syntax" },
-            )
-        }
+        val root =
+            try {
+                parseYamlDocument(normalized)
+            } catch (e: YamlEngineException) {
+                return IssueTemplate.Malformed(
+                    id = id,
+                    fileName = fileName,
+                    path = path,
+                    rawContent = normalized,
+                    errorMessage =
+                        e.message
+                            ?.lineSequence()
+                            ?.firstOrNull()
+                            .orEmpty()
+                            .ifBlank { "Invalid YAML syntax" },
+                )
+            } catch (e: IllegalArgumentException) {
+                return IssueTemplate.Malformed(
+                    id = id,
+                    fileName = fileName,
+                    path = path,
+                    rawContent = normalized,
+                    errorMessage = e.message.orEmpty().ifBlank { "Invalid YAML syntax" },
+                )
+            }
 
-        val rootMap = root as? Map<*, *> ?: return IssueTemplate.Malformed(
-            id = id,
-            fileName = fileName,
-            path = path,
-            rawContent = normalized,
-            errorMessage = "YAML issue form must define a top-level mapping.",
-        )
+        val rootMap =
+            root as? Map<*, *> ?: return IssueTemplate.Malformed(
+                id = id,
+                fileName = fileName,
+                path = path,
+                rawContent = normalized,
+                errorMessage = "YAML issue form must define a top-level mapping.",
+            )
 
         val name = rootMap["name"].asCleanString()
         val rawBody = rootMap["body"] as? List<*>
@@ -134,9 +153,10 @@ object IssueTemplateParser {
             )
         }
 
-        val elements = rawBody.mapIndexedNotNull { index, item ->
-            parseFormElement(index = index, rawItem = item)
-        }
+        val elements =
+            rawBody.mapIndexedNotNull { index, item ->
+                parseFormElement(index = index, rawItem = item)
+            }
         if (elements.isEmpty()) {
             return IssueTemplate.Malformed(
                 id = id,
@@ -150,10 +170,11 @@ object IssueTemplateParser {
         val description = rootMap["description"].asCleanString()
         val title = rootMap["title"].asRawString()
         val labels = parseStringList(rootMap["labels"])
-        val assignees = parseStringList(rootMap["assignees"])
-            .map { it.removePrefix("@").trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
+        val assignees =
+            parseStringList(rootMap["assignees"])
+                .map { it.removePrefix("@").trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
 
         return IssueTemplate.YamlForm(
             id = id,
@@ -179,10 +200,11 @@ object IssueTemplateParser {
                 is IssueFormElement.Input -> textValues[element.fieldKey] = element.value
                 is IssueFormElement.Textarea -> textValues[element.fieldKey] = element.value
                 is IssueFormElement.Dropdown -> {
-                    val defaultOption = element.defaultIndex
-                        ?.takeIf { !element.multiple && it in element.options.indices }
-                        ?.let { listOf(element.options[it]) }
-                        ?: emptyList()
+                    val defaultOption =
+                        element.defaultIndex
+                            ?.takeIf { !element.multiple && it in element.options.indices }
+                            ?.let { listOf(element.options[it]) }
+                            ?: emptyList()
                     dropdownSelections[element.fieldKey] = defaultOption
                 }
                 is IssueFormElement.Checkboxes -> checkboxSelections[element.fieldKey] = emptySet()
@@ -196,7 +218,10 @@ object IssueTemplateParser {
         )
     }
 
-    fun validateYamlForm(elements: List<IssueFormElement>, values: IssueFormValues): Set<String> {
+    fun validateYamlForm(
+        elements: List<IssueFormElement>,
+        values: IssueFormValues,
+    ): Set<String> {
         val invalidKeys = mutableSetOf<String>()
         elements.forEach { element ->
             when (element) {
@@ -212,17 +237,20 @@ object IssueTemplateParser {
                     }
                 }
                 is IssueFormElement.Dropdown -> {
-                    val selected = values.dropdownSelections[element.fieldKey].orEmpty()
-                        .filter { it.isNotBlank() }
+                    val selected =
+                        values.dropdownSelections[element.fieldKey]
+                            .orEmpty()
+                            .filter { it.isNotBlank() }
                     if (element.required && selected.isEmpty()) {
                         invalidKeys += element.fieldKey
                     }
                 }
                 is IssueFormElement.Checkboxes -> {
                     val checked = values.checkboxSelections[element.fieldKey].orEmpty()
-                    val missingRequired = element.options.withIndex().any { (index, option) ->
-                        option.required && index !in checked
-                    }
+                    val missingRequired =
+                        element.options.withIndex().any { (index, option) ->
+                            option.required && index !in checked
+                        }
                     if (missingRequired) {
                         invalidKeys += element.fieldKey
                     }
@@ -232,38 +260,45 @@ object IssueTemplateParser {
         return invalidKeys
     }
 
-    fun serializeYamlFormToMarkdown(elements: List<IssueFormElement>, values: IssueFormValues): String {
-        val sections = elements.mapNotNull { element ->
-            when (element) {
-                is IssueFormElement.MarkdownText -> null
-                is IssueFormElement.Input -> {
-                    val rawValue = values.textValues[element.fieldKey].orEmpty().trim()
-                    val body = rawValue.ifEmpty { NO_RESPONSE }
-                    "### ${element.label}\n\n$body"
-                }
-                is IssueFormElement.Textarea -> {
-                    val rawValue = values.textValues[element.fieldKey].orEmpty().trim()
-                    val body = formatTextareaValue(rawValue, element.render)
-                    "### ${element.label}\n\n$body"
-                }
-                is IssueFormElement.Dropdown -> {
-                    val selected = values.dropdownSelections[element.fieldKey].orEmpty()
-                        .map { it.trim() }
-                        .filter { it.isNotEmpty() }
-                    val body = if (selected.isEmpty()) NO_RESPONSE else selected.joinToString(", ")
-                    "### ${element.label}\n\n$body"
-                }
-                is IssueFormElement.Checkboxes -> {
-                    val checked = values.checkboxSelections[element.fieldKey].orEmpty()
-                    val lines = element.options.mapIndexed { index, option ->
-                        val mark = if (index in checked) "x" else " "
-                        "- [$mark] ${option.label}"
+    fun serializeYamlFormToMarkdown(
+        elements: List<IssueFormElement>,
+        values: IssueFormValues,
+    ): String {
+        val sections =
+            elements.mapNotNull { element ->
+                when (element) {
+                    is IssueFormElement.MarkdownText -> null
+                    is IssueFormElement.Input -> {
+                        val rawValue = values.textValues[element.fieldKey].orEmpty().trim()
+                        val body = rawValue.ifEmpty { NO_RESPONSE }
+                        "### ${element.label}\n\n$body"
                     }
-                    val body = if (lines.isEmpty()) NO_RESPONSE else lines.joinToString("\n")
-                    "### ${element.label}\n\n$body"
+                    is IssueFormElement.Textarea -> {
+                        val rawValue = values.textValues[element.fieldKey].orEmpty().trim()
+                        val body = formatTextareaValue(rawValue, element.render)
+                        "### ${element.label}\n\n$body"
+                    }
+                    is IssueFormElement.Dropdown -> {
+                        val selected =
+                            values.dropdownSelections[element.fieldKey]
+                                .orEmpty()
+                                .map { it.trim() }
+                                .filter { it.isNotEmpty() }
+                        val body = if (selected.isEmpty()) NO_RESPONSE else selected.joinToString(", ")
+                        "### ${element.label}\n\n$body"
+                    }
+                    is IssueFormElement.Checkboxes -> {
+                        val checked = values.checkboxSelections[element.fieldKey].orEmpty()
+                        val lines =
+                            element.options.mapIndexed { index, option ->
+                                val mark = if (index in checked) "x" else " "
+                                "- [$mark] ${option.label}"
+                            }
+                        val body = if (lines.isEmpty()) NO_RESPONSE else lines.joinToString("\n")
+                        "### ${element.label}\n\n$body"
+                    }
                 }
             }
-        }
         return sections.joinToString("\n\n")
     }
 
@@ -276,7 +311,10 @@ object IssueTemplateParser {
         }
     }
 
-    private fun parseFormElement(index: Int, rawItem: Any?): IssueFormElement? {
+    private fun parseFormElement(
+        index: Int,
+        rawItem: Any?,
+    ): IssueFormElement? {
         val map = rawItem as? Map<*, *> ?: return null
         val type = map["type"].asCleanString().lowercase()
         val attributes = map["attributes"] as? Map<*, *> ?: return null
@@ -348,8 +386,9 @@ object IssueTemplateParser {
         val options = rawOptions.mapNotNull { it.asCleanString().ifBlank { null } }
         if (label.isBlank() || options.isEmpty()) return null
         val multiple = attributes["multiple"].asBooleanOrDefault(default = false)
-        val defaultIndex = (attributes["default"] as? Number)?.toInt()
-            ?: attributes["default"]?.toString()?.trim()?.toIntOrNull()
+        val defaultIndex =
+            (attributes["default"] as? Number)?.toInt()
+                ?: attributes["default"]?.toString()?.trim()?.toIntOrNull()
         return IssueFormElement.Dropdown(
             fieldKey = fieldKey,
             id = id,
@@ -369,18 +408,19 @@ object IssueTemplateParser {
     ): IssueFormElement.Checkboxes? {
         val label = attributes["label"].asCleanString()
         val rawOptions = attributes["options"] as? List<*> ?: return null
-        val options = rawOptions.mapNotNull { entry ->
-            val optMap = entry as? Map<*, *> ?: return@mapNotNull null
-            val optLabel = optMap["label"].asCleanString()
-            if (optLabel.isBlank()) {
-                null
-            } else {
-                IssueFormCheckboxOption(
-                    label = optLabel,
-                    required = optMap["required"].asBooleanOrDefault(default = false),
-                )
+        val options =
+            rawOptions.mapNotNull { entry ->
+                val optMap = entry as? Map<*, *> ?: return@mapNotNull null
+                val optLabel = optMap["label"].asCleanString()
+                if (optLabel.isBlank()) {
+                    null
+                } else {
+                    IssueFormCheckboxOption(
+                        label = optLabel,
+                        required = optMap["required"].asBooleanOrDefault(default = false),
+                    )
+                }
             }
-        }
         if (label.isBlank() || options.isEmpty()) return null
         return IssueFormElement.Checkboxes(
             fieldKey = fieldKey,
@@ -391,7 +431,10 @@ object IssueTemplateParser {
         )
     }
 
-    private fun formatTextareaValue(rawValue: String, render: String?): String {
+    private fun formatTextareaValue(
+        rawValue: String,
+        render: String?,
+    ): String {
         if (rawValue.isEmpty()) return NO_RESPONSE
         val lang = render?.trim().orEmpty()
         if (lang.isEmpty()) return rawValue
@@ -415,14 +458,17 @@ object IssueTemplateParser {
         return frontmatter to body
     }
 
-    private fun parseStringList(raw: Any?): List<String> = when (raw) {
-        is List<*> -> raw.mapNotNull { it.asCleanString().ifBlank { null } }.distinct()
-        is String -> raw.split(',')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-        else -> emptyList()
-    }
+    private fun parseStringList(raw: Any?): List<String> =
+        when (raw) {
+            is List<*> -> raw.mapNotNull { it.asCleanString().ifBlank { null } }.distinct()
+            is String ->
+                raw
+                    .split(',')
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+            else -> emptyList()
+        }
 
     private fun normalizeLineEndings(raw: String): String = raw.replace("\r\n", "\n").replace("\r", "\n")
 
@@ -430,13 +476,15 @@ object IssueTemplateParser {
 
     private fun Any?.asRawString(): String = this?.toString().orEmpty()
 
-    private fun Any?.asBooleanOrDefault(default: Boolean): Boolean = when (this) {
-        is Boolean -> this
-        is String -> when (this.trim().lowercase()) {
-            "true", "yes" -> true
-            "false", "no" -> false
+    private fun Any?.asBooleanOrDefault(default: Boolean): Boolean =
+        when (this) {
+            is Boolean -> this
+            is String ->
+                when (this.trim().lowercase()) {
+                    "true", "yes" -> true
+                    "false", "no" -> false
+                    else -> default
+                }
             else -> default
         }
-        else -> default
-    }
 }

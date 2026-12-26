@@ -89,25 +89,28 @@ class RepoStatusPillAndCodeBrowserTest {
         var branchClicks = 0
         val navigatedPaths = mutableListOf<String>()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val powerViewModel = RepoCodePowerViewModel(
-            repository = noopRepoProxy(),
-            customScope = scope,
-        )
+        val powerViewModel =
+            RepoCodePowerViewModel(
+                repository = noopRepoProxy(),
+                customScope = scope,
+            )
 
-        val browserState = RepoCodeBrowserState(
-            currentPath = "src/main/App.kt",
-            entries = persistentListOf(),
-            selectedFile = CodeFile(
-                repoFullName = "xihale/lithub",
-                branch = "release/v1",
-                path = "src/main/App.kt",
-                language = "kotlin",
-                lines = listOf("package com.lithub", "fun main() = Unit"),
-            ),
-            isLoading = false,
-            isRefreshing = false,
-            errorMessage = GitHubError.CustomMessage("Could not refresh file"),
-        )
+        val browserState =
+            RepoCodeBrowserState(
+                currentPath = "src/main/App.kt",
+                entries = persistentListOf(),
+                selectedFile =
+                    CodeFile(
+                        repoFullName = "xihale/lithub",
+                        branch = "release/v1",
+                        path = "src/main/App.kt",
+                        language = "kotlin",
+                        lines = listOf("package com.lithub", "fun main() = Unit"),
+                    ),
+                isLoading = false,
+                isRefreshing = false,
+                errorMessage = GitHubError.CustomMessage("Could not refresh file"),
+            )
 
         try {
             composeRule.setContent {
@@ -150,26 +153,29 @@ class RepoStatusPillAndCodeBrowserTest {
     fun codeBrowserScreen_directoryView_preservesEntriesUnderStatusPillOnError() {
         var retryClicks = 0
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val powerViewModel = RepoCodePowerViewModel(
-            repository = noopRepoProxy(),
-            customScope = scope,
-        )
+        val powerViewModel =
+            RepoCodePowerViewModel(
+                repository = noopRepoProxy(),
+                customScope = scope,
+            )
 
-        val browserState = RepoCodeBrowserState(
-            currentPath = "src",
-            entries = persistentListOf(
-                RepoContentItem(
-                    name = "Main.kt",
-                    path = "src/Main.kt",
-                    type = "file",
-                    size = 128L,
-                ),
-            ),
-            selectedFile = null,
-            isLoading = false,
-            isRefreshing = false,
-            errorMessage = GitHubError.CustomMessage("Directory refresh failed"),
-        )
+        val browserState =
+            RepoCodeBrowserState(
+                currentPath = "src",
+                entries =
+                    persistentListOf(
+                        RepoContentItem(
+                            name = "Main.kt",
+                            path = "src/Main.kt",
+                            type = "file",
+                            size = 128L,
+                        ),
+                    ),
+                selectedFile = null,
+                isLoading = false,
+                isRefreshing = false,
+                errorMessage = GitHubError.CustomMessage("Directory refresh failed"),
+            )
 
         try {
             composeRule.setContent {
@@ -208,14 +214,16 @@ class RepoStatusPillAndCodeBrowserTest {
 
         composeRule.setContent {
             LitHubTheme {
-                scopeMessage = formatDiscussionBannerMessage(
-                    error = GitHubError.CustomMessage("Request forbidden"),
-                    isScopeError = true,
-                )
-                plainMessage = formatDiscussionBannerMessage(
-                    error = GitHubError.CustomMessage("Network unavailable"),
-                    isScopeError = false,
-                )
+                scopeMessage =
+                    formatDiscussionBannerMessage(
+                        error = GitHubError.CustomMessage("Request forbidden"),
+                        isScopeError = true,
+                    )
+                plainMessage =
+                    formatDiscussionBannerMessage(
+                        error = GitHubError.CustomMessage("Network unavailable"),
+                        isScopeError = false,
+                    )
             }
         }
 
@@ -224,10 +232,11 @@ class RepoStatusPillAndCodeBrowserTest {
         assertEquals("Network unavailable", plainMessage)
     }
 
-    private fun noopRepoProxy(): LitHubRepository = Proxy.newProxyInstance(
-        LitHubRepository::class.java.classLoader,
-        arrayOf(LitHubRepository::class.java),
-    ) { _, method, _ ->
-        throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
-    } as LitHubRepository
+    private fun noopRepoProxy(): LitHubRepository =
+        Proxy.newProxyInstance(
+            LitHubRepository::class.java.classLoader,
+            arrayOf(LitHubRepository::class.java),
+        ) { _, method, _ ->
+            throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
+        } as LitHubRepository
 }

@@ -37,11 +37,18 @@ data class DownloadProgressSnapshot(
 )
 
 fun interface DownloadFileExporter {
-    suspend fun export(partFile: File, fileName: String, mimeType: String?, overwriteExisting: Boolean): String
+    suspend fun export(
+        partFile: File,
+        fileName: String,
+        mimeType: String?,
+        overwriteExisting: Boolean,
+    ): String
 }
 
-class ChecksumMismatchException(val expectedSha256: String, val actualSha256: String) :
-    IOException("SHA-256 verification failed")
+class ChecksumMismatchException(
+    val expectedSha256: String,
+    val actualSha256: String,
+) : IOException("SHA-256 verification failed")
 
 object DownloadHashUtils {
     fun computeSha256Hex(file: File): String = file.inputStream().use(::computeSha256Hex)
@@ -82,7 +89,10 @@ class MultiThreadDownloadEngine(
 
     private class RangeNotHonoredException : IOException("Server ignored Range header and returned 200 OK")
 
-    suspend fun download(taskId: String, onProgress: (DownloadProgressSnapshot) -> Unit): DownloadTaskEntity =
+    suspend fun download(
+        taskId: String,
+        onProgress: (DownloadProgressSnapshot) -> Unit,
+    ): DownloadTaskEntity =
         withContext(Dispatchers.IO) {
             val initialTask =
                 downloadDao.getTask(taskId)
@@ -616,7 +626,10 @@ class MultiThreadDownloadEngine(
             emitNow(downloadedBytes, force = false)
         }
 
-        fun emitNow(downloadedBytes: Long, force: Boolean) {
+        fun emitNow(
+            downloadedBytes: Long,
+            force: Boolean,
+        ) {
             val snapshot =
                 synchronized(lock) {
                     val now = System.currentTimeMillis()
@@ -656,18 +669,19 @@ class MultiThreadDownloadEngine(
         private const val PROGRESS_EMIT_INTERVAL_MS = 350L
         private const val USER_AGENT = "LitHub-Android/1.0"
 
-        fun createDownloadOkHttpClient(baseClient: OkHttpClient): OkHttpClient = baseClient
-            .newBuilder()
-            .cache(null)
-            .apply { interceptors().clear() }
-            .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS))
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .callTimeout(0, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(false)
-            .build()
+        fun createDownloadOkHttpClient(baseClient: OkHttpClient): OkHttpClient =
+            baseClient
+                .newBuilder()
+                .cache(null)
+                .apply { interceptors().clear() }
+                .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS))
+                .connectTimeout(20, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
+                .callTimeout(0, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .followSslRedirects(false)
+                .build()
 
         internal fun parseTotalLengthFromContentRange(header: String?): Long? {
             if (header.isNullOrBlank()) return null
@@ -678,7 +692,10 @@ class MultiThreadDownloadEngine(
             return totalPart.toLongOrNull()?.takeIf { it > 0L }
         }
 
-        internal fun chooseThreadCount(totalBytes: Long, maxThreads: Int = DEFAULT_MAX_THREADS): Int {
+        internal fun chooseThreadCount(
+            totalBytes: Long,
+            maxThreads: Int = DEFAULT_MAX_THREADS,
+        ): Int {
             val clampedMax = maxThreads.coerceIn(1, 8)
             return when {
                 totalBytes < MIN_MULTI_THREAD_BYTES -> 1

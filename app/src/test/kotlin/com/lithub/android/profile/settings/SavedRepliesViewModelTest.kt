@@ -16,9 +16,9 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class SavedRepliesViewModelTest {
-
-    private class FakeSavedRepliesRepository(initialSavedReplies: List<SavedReply> = emptyList()) :
-        LitHubRepository by unimplementedRepo {
+    private class FakeSavedRepliesRepository(
+        initialSavedReplies: List<SavedReply> = emptyList(),
+    ) : LitHubRepository by unimplementedRepo {
         val savedRepliesFlow = MutableStateFlow(initialSavedReplies)
         val savedCalls = mutableListOf<Pair<String, String>>()
         val deletedIds = mutableListOf<Long>()
@@ -31,25 +31,31 @@ class SavedRepliesViewModelTest {
             return Result.success(Unit)
         }
 
-        override suspend fun saveSavedReply(title: String, body: String, id: Long): Result<Long> {
+        override suspend fun saveSavedReply(
+            title: String,
+            body: String,
+            id: Long,
+        ): Result<Long> {
             savedCalls += title to body
             val nextId = (savedRepliesFlow.value.maxOfOrNull { it.id } ?: 0L) + 1L
-            savedRepliesFlow.value = savedRepliesFlow.value + SavedReply(
-                id = nextId,
-                title = title,
-                body = body,
-                updatedAtMs = 1L,
-            )
+            savedRepliesFlow.value = savedRepliesFlow.value +
+                SavedReply(
+                    id = nextId,
+                    title = title,
+                    body = body,
+                    updatedAtMs = 1L,
+                )
             return Result.success(nextId)
         }
 
         private companion object {
-            val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
-            } as LitHubRepository
+            val unimplementedRepo: LitHubRepository =
+                Proxy.newProxyInstance(
+                    LitHubRepository::class.java.classLoader,
+                    arrayOf(LitHubRepository::class.java),
+                ) { _, method, _ ->
+                    throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
+                } as LitHubRepository
         }
     }
 
@@ -70,15 +76,28 @@ class SavedRepliesViewModelTest {
                 "Should not emit duplicate statusMessage when undo snackbar is shown",
                 vm.uiState.value.statusMessage,
             )
-            assertTrue(vm.uiState.value.savedReplies.isEmpty())
+            assertTrue(
+                vm.uiState.value.savedReplies
+                    .isEmpty(),
+            )
 
             vm.undoDeleteSavedReply()
 
             assertNull(vm.uiState.value.pendingUndoSavedReply)
             assertEquals(listOf("LGTM" to "Looks good to me!"), fakeRepo.savedCalls)
             assertEquals(1, vm.uiState.value.savedReplies.size)
-            assertEquals("LGTM", vm.uiState.value.savedReplies.first().title)
-            assertEquals("Looks good to me!", vm.uiState.value.savedReplies.first().body)
+            assertEquals(
+                "LGTM",
+                vm.uiState.value.savedReplies
+                    .first()
+                    .title,
+            )
+            assertEquals(
+                "Looks good to me!",
+                vm.uiState.value.savedReplies
+                    .first()
+                    .body,
+            )
 
             collector.cancel()
         } finally {

@@ -41,7 +41,11 @@ class FileDownloadService : Service() {
         )
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
         val taskId = intent?.getStringExtra(EXTRA_TASK_ID)
         val fileName = intent?.getStringExtra(EXTRA_FILE_NAME).orEmpty().ifBlank { "Download" }
         val notificationId =
@@ -74,7 +78,10 @@ class FileDownloadService : Service() {
         return START_NOT_STICKY
     }
 
-    override fun onTimeout(startId: Int, fgsType: Int) {
+    override fun onTimeout(
+        startId: Int,
+        fgsType: Int,
+    ) {
         Timber.w("FileDownloadService hit foreground timeout; pausing active downloads cleanly")
         controller.pauseAllActive()
         handleAllActiveFinished(removeForegroundNotification = false)
@@ -86,7 +93,10 @@ class FileDownloadService : Service() {
         super.onDestroy()
     }
 
-    private fun handleTaskNotificationUpdated(task: DownloadTask, nextActiveTask: DownloadTask?) {
+    private fun handleTaskNotificationUpdated(
+        task: DownloadTask,
+        nextActiveTask: DownloadTask?,
+    ) {
         serviceScope.launch {
             if (task.isActive) {
                 if (foregroundNotificationId == null || foregroundNotificationId == task.notificationId) {
@@ -159,7 +169,12 @@ class FileDownloadService : Service() {
         private const val EXTRA_FILE_NAME = "extra_file_name"
         private const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
 
-        fun startForTask(context: Context, taskId: String, fileName: String, notificationId: Int) {
+        fun startForTask(
+            context: Context,
+            taskId: String,
+            fileName: String,
+            notificationId: Int,
+        ) {
             val intent =
                 Intent(context, FileDownloadService::class.java).apply {
                     putExtra(EXTRA_TASK_ID, taskId)

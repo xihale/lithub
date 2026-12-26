@@ -44,7 +44,11 @@ private data class TrackedWidgetSnapshot(
 )
 
 class RefreshTrackedWidgetAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+    override suspend fun onAction(
+        context: Context,
+        glanceId: GlanceId,
+        parameters: ActionParameters,
+    ) {
         val appContext = context.applicationContext
         runCatching {
             val entryPoint =
@@ -106,14 +110,20 @@ class TrackedItemsWidget : GlanceAppWidget() {
             ),
         )
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
+    override suspend fun provideGlance(
+        context: Context,
+        id: GlanceId,
+    ) {
         val snapshot = loadSnapshot(context, id)
         provideContent {
             TrackedItemsWidgetContent(context = context, snapshot = snapshot)
         }
     }
 
-    override suspend fun onDelete(context: Context, glanceId: GlanceId) {
+    override suspend fun onDelete(
+        context: Context,
+        glanceId: GlanceId,
+    ) {
         super.onDelete(context, glanceId)
         runCatching {
             val appContext = context.applicationContext
@@ -127,7 +137,10 @@ class TrackedItemsWidget : GlanceAppWidget() {
         }
     }
 
-    private suspend fun loadSnapshot(context: Context, glanceId: GlanceId): TrackedWidgetSnapshot {
+    private suspend fun loadSnapshot(
+        context: Context,
+        glanceId: GlanceId,
+    ): TrackedWidgetSnapshot {
         var resolvedThemeMode = ThemeMode.SYSTEM
         var resolvedSignedIn = false
         return try {
@@ -246,7 +259,10 @@ class TrackedItemsWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun TrackedItemsWidgetContent(context: Context, snapshot: TrackedWidgetSnapshot) {
+private fun TrackedItemsWidgetContent(
+    context: Context,
+    snapshot: TrackedWidgetSnapshot,
+) {
     val size = LocalSize.current
     val isCompact = size.width < 200.dp
     val isTall = size.height >= 160.dp
@@ -275,15 +291,15 @@ private fun TrackedItemsWidgetContent(context: Context, snapshot: TrackedWidgetS
             LitHubWidgetLogic.formatTrackedHeaderLabel(
                 filterLabel = trackedFilterDisplayLabel(context, snapshot.filter),
                 kindLabel =
-                trackedKindDisplayLabel(
-                    context = context,
-                    kind =
-                    if (snapshot.filter == TrackedFilter.REVIEW_REQUESTED) {
-                        TrackedItemKind.PR
-                    } else {
-                        snapshot.kind
-                    },
-                ),
+                    trackedKindDisplayLabel(
+                        context = context,
+                        kind =
+                            if (snapshot.filter == TrackedFilter.REVIEW_REQUESTED) {
+                                TrackedItemKind.PR
+                            } else {
+                                snapshot.kind
+                            },
+                    ),
                 watchedReposCount = snapshot.watchedReposCount,
             )
         EditorialListHeader(
@@ -319,9 +335,9 @@ private fun TrackedItemsWidgetContent(context: Context, snapshot: TrackedWidgetS
                     .equals("zh", ignoreCase = true)
             Column(
                 modifier =
-                GlanceModifier
-                    .fillMaxWidth()
-                    .defaultWeight(),
+                    GlanceModifier
+                        .fillMaxWidth()
+                        .defaultWeight(),
                 verticalAlignment = Alignment.Top,
             ) {
                 visibleItems.forEachIndexed { index, item ->

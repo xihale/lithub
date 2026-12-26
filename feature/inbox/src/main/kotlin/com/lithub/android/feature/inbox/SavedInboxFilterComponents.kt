@@ -73,15 +73,17 @@ internal fun ManageInboxFiltersSheet(
 ) {
     LitHubModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -118,9 +120,10 @@ internal fun ManageInboxFiltersSheet(
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp),
                     contentPadding = PaddingValues(vertical = 8.dp),
                 ) {
                     itemsIndexed(
@@ -130,13 +133,13 @@ internal fun ManageInboxFiltersSheet(
                         val isActive = preset.id == activePresetId
                         val criteriaSummary = formatPresetCriteriaSummary(preset)
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onSelectPreset(preset)
-                                    onDismiss()
-                                }
-                                .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onSelectPreset(preset)
+                                        onDismiss()
+                                    }.padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(
@@ -149,14 +152,16 @@ internal fun ManageInboxFiltersSheet(
                                 ) {
                                     Text(
                                         text = preset.name,
-                                        style = MaterialTheme.typography.bodyLarge.copy(
-                                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
-                                        ),
-                                        color = if (isActive) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
+                                        style =
+                                            MaterialTheme.typography.bodyLarge.copy(
+                                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                            ),
+                                        color =
+                                            if (isActive) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false),
@@ -254,45 +259,49 @@ internal fun SaveInboxFilterDialog(
     var repoMenuExpanded by remember { mutableStateOf(false) }
     var reasonMenuExpanded by remember { mutableStateOf(false) }
 
-    val repoOptions = remember(availableRepos, selectedRepo) {
-        buildList {
-            availableRepos.forEach(::add)
-            val current = selectedRepo
-            if (!current.isNullOrBlank() && current !in this) {
-                add(current)
+    val repoOptions =
+        remember(availableRepos, selectedRepo) {
+            buildList {
+                availableRepos.forEach(::add)
+                val current = selectedRepo
+                if (!current.isNullOrBlank() && current !in this) {
+                    add(current)
+                }
             }
         }
-    }
 
     val normalizedName = SavedInboxFilter.normalizeName(name)
     val isNameBlank = normalizedName.isEmpty()
     val isNameTooLong = normalizedName.length > SavedInboxFilter.MAX_NAME_LENGTH
-    val hasCriteria = SavedInboxFilter.hasActiveCriteria(
-        baseFilterKey = baseFilter.name,
-        repoFullName = selectedRepo,
-        reason = selectedReason,
-        searchQuery = searchQuery,
-    )
+    val hasCriteria =
+        SavedInboxFilter.hasActiveCriteria(
+            baseFilterKey = baseFilter.name,
+            repoFullName = selectedRepo,
+            reason = selectedReason,
+            searchQuery = searchQuery,
+        )
     val canSave = !isNameBlank && !isNameTooLong && hasCriteria
 
     LitHubAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = stringResource(
-                    if (draft.editingId > 0L) {
-                        R.string.inbox_filter_dialog_edit_title
-                    } else {
-                        R.string.inbox_filter_dialog_create_title
-                    },
-                ),
+                text =
+                    stringResource(
+                        if (draft.editingId > 0L) {
+                            R.string.inbox_filter_dialog_edit_title
+                        } else {
+                            R.string.inbox_filter_dialog_create_title
+                        },
+                    ),
             )
         },
         text = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OutlinedTextField(
@@ -312,14 +321,16 @@ internal fun SaveInboxFilterDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = when {
-                                    isNameTooLong -> stringResource(
-                                        R.string.inbox_filter_name_error_length,
-                                        SavedInboxFilter.MAX_NAME_LENGTH,
-                                    )
-                                    isNameBlank -> stringResource(R.string.inbox_filter_name_error_blank)
-                                    else -> ""
-                                },
+                                text =
+                                    when {
+                                        isNameTooLong ->
+                                            stringResource(
+                                                R.string.inbox_filter_name_error_length,
+                                                SavedInboxFilter.MAX_NAME_LENGTH,
+                                            )
+                                        isNameBlank -> stringResource(R.string.inbox_filter_name_error_blank)
+                                        else -> ""
+                                    },
                             )
                             Text(
                                 text = "${normalizedName.length}/${SavedInboxFilter.MAX_NAME_LENGTH}",
@@ -336,9 +347,10 @@ internal fun SaveInboxFilterDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         InboxFilter.entries.forEach { filter ->
@@ -362,8 +374,9 @@ internal fun SaveInboxFilterDialog(
                                 onClick = { repoMenuExpanded = true },
                                 label = {
                                     Text(
-                                        text = selectedRepo?.substringAfter('/')
-                                            ?: stringResource(R.string.inbox_filter_repository),
+                                        text =
+                                            selectedRepo?.substringAfter('/')
+                                                ?: stringResource(R.string.inbox_filter_repository),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.widthIn(max = 120.dp),
@@ -407,8 +420,9 @@ internal fun SaveInboxFilterDialog(
                             onClick = { reasonMenuExpanded = true },
                             label = {
                                 Text(
-                                    text = selectedReason?.localizedFilterLabel()
-                                        ?: stringResource(R.string.inbox_filter_reason),
+                                    text =
+                                        selectedReason?.localizedFilterLabel()
+                                            ?: stringResource(R.string.inbox_filter_reason),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.widthIn(max = 120.dp),
@@ -492,14 +506,18 @@ internal fun SaveInboxFilterDialog(
 
 @Composable
 private fun formatPresetCriteriaSummary(preset: SavedInboxFilter): String {
-    val parts = buildList {
-        val baseFilter = InboxFilter.fromStorageKey(preset.baseFilterKey)
-        if (baseFilter != InboxFilter.ALL) {
-            add(baseFilter.localizedLabel())
+    val parts =
+        buildList {
+            val baseFilter = InboxFilter.fromStorageKey(preset.baseFilterKey)
+            if (baseFilter != InboxFilter.ALL) {
+                add(baseFilter.localizedLabel())
+            }
+            preset.repoFullName?.takeIf(String::isNotBlank)?.let(::add)
+            preset.reason?.let { add(it.localizedFilterLabel()) }
+            preset.searchQuery
+                .trim()
+                .takeIf(String::isNotEmpty)
+                ?.let { add("\"$it\"") }
         }
-        preset.repoFullName?.takeIf(String::isNotBlank)?.let(::add)
-        preset.reason?.let { add(it.localizedFilterLabel()) }
-        preset.searchQuery.trim().takeIf(String::isNotEmpty)?.let { add("\"$it\"") }
-    }
     return parts.joinToString(" · ")
 }

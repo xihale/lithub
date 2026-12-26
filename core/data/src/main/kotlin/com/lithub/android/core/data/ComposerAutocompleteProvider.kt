@@ -56,7 +56,10 @@ class ComposerAutocompleteController(
     private var activeKind: ComposerTriggerKind? = null
     private var activeQuery: String = ""
 
-    fun bindRepo(owner: String, repo: String) {
+    fun bindRepo(
+        owner: String,
+        repo: String,
+    ) {
         val cleanOwner = owner.trim()
         val cleanRepo = repo.trim()
         if (cleanOwner.equals(boundOwner, ignoreCase = true) && cleanRepo.equals(boundRepo, ignoreCase = true)) {
@@ -81,9 +84,10 @@ class ComposerAutocompleteController(
     }
 
     fun seedParticipants(users: Collection<SimpleUser>) {
-        participantSeeds = users
-            .filter { it.login.isNotBlank() }
-            .distinctBy { it.login.lowercase() }
+        participantSeeds =
+            users
+                .filter { it.login.isNotBlank() }
+                .distinctBy { it.login.lowercase() }
         if (activeKind == ComposerTriggerKind.MENTION) {
             refreshLocalOnly()
         }
@@ -121,7 +125,10 @@ class ComposerAutocompleteController(
         _state.value = ComposerAutocompleteUiState()
     }
 
-    fun onTriggerChanged(kind: ComposerTriggerKind?, query: String) {
+    fun onTriggerChanged(
+        kind: ComposerTriggerKind?,
+        query: String,
+    ) {
         if (kind == null) {
             clear()
             return
@@ -144,61 +151,76 @@ class ComposerAutocompleteController(
         ensureRepoPeopleLoaded()
         val local = filterLocalMentions(query)
         val shouldSearchRemote = query.length >= MIN_REMOTE_QUERY_LENGTH && local.size < REMOTE_FALLBACK_THRESHOLD
-        _state.value = ComposerAutocompleteUiState(
-            suggestions = local,
-            isLoading = shouldSearchRemote || (!hasLoadedRepoPeople && local.isEmpty()),
-        )
+        _state.value =
+            ComposerAutocompleteUiState(
+                suggestions = local,
+                isLoading = shouldSearchRemote || (!hasLoadedRepoPeople && local.isEmpty()),
+            )
         if (!shouldSearchRemote) return
 
-        activeQueryJob = scope.launch {
-            delay(debounceMs.coerceAtLeast(MIN_DEBOUNCE_MS))
-            val remote = repository.searchUsersPaged(query = query, page = 1, perPage = MAX_SUGGESTIONS)
-                .getOrNull()
-                ?.items
-                .orEmpty()
-                .map { it.toMentionSuggestion() }
-            if (activeKind != ComposerTriggerKind.MENTION || activeQuery != query) return@launch
-            val merged = mergeSuggestions(filterLocalMentions(query), remote)
-            _state.value = ComposerAutocompleteUiState(suggestions = merged, isLoading = false)
-        }
+        activeQueryJob =
+            scope.launch {
+                delay(debounceMs.coerceAtLeast(MIN_DEBOUNCE_MS))
+                val remote =
+                    repository
+                        .searchUsersPaged(query = query, page = 1, perPage = MAX_SUGGESTIONS)
+                        .getOrNull()
+                        ?.items
+                        .orEmpty()
+                        .map { it.toMentionSuggestion() }
+                if (activeKind != ComposerTriggerKind.MENTION || activeQuery != query) return@launch
+                val merged = mergeSuggestions(filterLocalMentions(query), remote)
+                _state.value = ComposerAutocompleteUiState(suggestions = merged, isLoading = false)
+            }
     }
 
     private fun handleReferenceTrigger(query: String) {
         ensureRepoIssuesLoaded()
         val local = filterLocalReferences(query)
         val hasRepo = boundOwner.isNotBlank() && boundRepo.isNotBlank()
-        val shouldSearchRemote = hasRepo &&
-            query.isNotEmpty() &&
-            local.size < REMOTE_FALLBACK_THRESHOLD
-        _state.value = ComposerAutocompleteUiState(
-            suggestions = local,
-            isLoading = shouldSearchRemote || (!hasLoadedRepoIssues && local.isEmpty()),
-        )
+        val shouldSearchRemote =
+            hasRepo &&
+                query.isNotEmpty() &&
+                local.size < REMOTE_FALLBACK_THRESHOLD
+        _state.value =
+            ComposerAutocompleteUiState(
+                suggestions = local,
+                isLoading = shouldSearchRemote || (!hasLoadedRepoIssues && local.isEmpty()),
+            )
         if (!shouldSearchRemote) return
 
         val owner = boundOwner
         val repo = boundRepo
-        activeQueryJob = scope.launch {
-            delay(debounceMs.coerceAtLeast(MIN_DEBOUNCE_MS))
-            val issuesResult = repository.searchRepoIssuesPaged(
-                owner = owner,
-                repo = repo,
-                isPullRequest = false,
-                query = query,
-                page = 1,
-            ).getOrNull()?.items.orEmpty()
-            val prsResult = repository.searchRepoIssuesPaged(
-                owner = owner,
-                repo = repo,
-                isPullRequest = true,
-                query = query,
-                page = 1,
-            ).getOrNull()?.items.orEmpty()
-            if (activeKind != ComposerTriggerKind.REFERENCE || activeQuery != query) return@launch
-            val remote = (issuesResult + prsResult).map { it.toReferenceSuggestion() }
-            val merged = mergeSuggestions(filterLocalReferences(query), remote)
-            _state.value = ComposerAutocompleteUiState(suggestions = merged, isLoading = false)
-        }
+        activeQueryJob =
+            scope.launch {
+                delay(debounceMs.coerceAtLeast(MIN_DEBOUNCE_MS))
+                val issuesResult =
+                    repository
+                        .searchRepoIssuesPaged(
+                            owner = owner,
+                            repo = repo,
+                            isPullRequest = false,
+                            query = query,
+                            page = 1,
+                        ).getOrNull()
+                        ?.items
+                        .orEmpty()
+                val prsResult =
+                    repository
+                        .searchRepoIssuesPaged(
+                            owner = owner,
+                            repo = repo,
+                            isPullRequest = true,
+                            query = query,
+                            page = 1,
+                        ).getOrNull()
+                        ?.items
+                        .orEmpty()
+                if (activeKind != ComposerTriggerKind.REFERENCE || activeQuery != query) return@launch
+                val remote = (issuesResult + prsResult).map { it.toReferenceSuggestion() }
+                val merged = mergeSuggestions(filterLocalReferences(query), remote)
+                _state.value = ComposerAutocompleteUiState(suggestions = merged, isLoading = false)
+            }
     }
 
     private fun ensureRepoPeopleLoaded() {
@@ -206,26 +228,27 @@ class ComposerAutocompleteController(
         val owner = boundOwner
         val repo = boundRepo
         if (owner.isBlank() || repo.isBlank()) return
-        repoPeopleJob = scope.launch {
-            if (assigneeCache.isEmpty()) {
-                repository.getRepoAssignees(owner, repo).onSuccess { assignees ->
+        repoPeopleJob =
+            scope.launch {
+                if (assigneeCache.isEmpty()) {
+                    repository.getRepoAssignees(owner, repo).onSuccess { assignees ->
+                        if (owner == boundOwner && repo == boundRepo) {
+                            assigneeCache = assignees.filter { it.login.isNotBlank() }
+                        }
+                    }
+                }
+                repository.getRepoContributors(owner, repo).onSuccess { contributors ->
                     if (owner == boundOwner && repo == boundRepo) {
-                        assigneeCache = assignees.filter { it.login.isNotBlank() }
+                        contributorCache = contributors.filter { it.login.isNotBlank() }
+                    }
+                }
+                if (owner == boundOwner && repo == boundRepo) {
+                    hasLoadedRepoPeople = true
+                    if (activeKind == ComposerTriggerKind.MENTION) {
+                        refreshLocalOnly()
                     }
                 }
             }
-            repository.getRepoContributors(owner, repo).onSuccess { contributors ->
-                if (owner == boundOwner && repo == boundRepo) {
-                    contributorCache = contributors.filter { it.login.isNotBlank() }
-                }
-            }
-            if (owner == boundOwner && repo == boundRepo) {
-                hasLoadedRepoPeople = true
-                if (activeKind == ComposerTriggerKind.MENTION) {
-                    refreshLocalOnly()
-                }
-            }
-        }
     }
 
     private fun ensureRepoIssuesLoaded() {
@@ -233,32 +256,35 @@ class ComposerAutocompleteController(
         val owner = boundOwner
         val repo = boundRepo
         if (owner.isBlank() || repo.isBlank()) return
-        repoIssuesJob = scope.launch {
-            repository.getRepoIssues(
-                owner = owner,
-                repo = repo,
-                state = "all",
-                includePullRequests = true,
-            ).onSuccess { issues ->
+        repoIssuesJob =
+            scope.launch {
+                repository
+                    .getRepoIssues(
+                        owner = owner,
+                        repo = repo,
+                        state = "all",
+                        includePullRequests = true,
+                    ).onSuccess { issues ->
+                        if (owner == boundOwner && repo == boundRepo) {
+                            repoIssuesCache = issues
+                        }
+                    }
                 if (owner == boundOwner && repo == boundRepo) {
-                    repoIssuesCache = issues
+                    hasLoadedRepoIssues = true
+                    if (activeKind == ComposerTriggerKind.REFERENCE) {
+                        refreshLocalOnly()
+                    }
                 }
             }
-            if (owner == boundOwner && repo == boundRepo) {
-                hasLoadedRepoIssues = true
-                if (activeKind == ComposerTriggerKind.REFERENCE) {
-                    refreshLocalOnly()
-                }
-            }
-        }
     }
 
     private fun refreshLocalOnly() {
         val kind = activeKind ?: return
-        val local = when (kind) {
-            ComposerTriggerKind.MENTION -> filterLocalMentions(activeQuery)
-            ComposerTriggerKind.REFERENCE -> filterLocalReferences(activeQuery)
-        }
+        val local =
+            when (kind) {
+                ComposerTriggerKind.MENTION -> filterLocalMentions(activeQuery)
+                ComposerTriggerKind.REFERENCE -> filterLocalReferences(activeQuery)
+            }
         _state.update { current ->
             val merged = mergeSuggestions(local, current.suggestions)
             current.copy(
@@ -269,42 +295,48 @@ class ComposerAutocompleteController(
     }
 
     private fun filterLocalMentions(query: String): List<ComposerSuggestion> {
-        val candidates = buildList {
-            participantSeeds.forEach { add(it.toMentionSuggestion()) }
-            assigneeCache.forEach { add(it.toMentionSuggestion()) }
-            contributorCache.forEach { add(it.toMentionSuggestion()) }
-        }
-        val filtered = if (query.isEmpty()) {
-            candidates
-        } else {
-            candidates.filter { suggestion ->
-                val login = suggestion.primaryText.removePrefix("@")
-                login.contains(query, ignoreCase = true) ||
-                    suggestion.secondaryText.contains(query, ignoreCase = true)
-            }.sortedByDescending { suggestion ->
-                suggestion.primaryText.removePrefix("@").startsWith(query, ignoreCase = true)
+        val candidates =
+            buildList {
+                participantSeeds.forEach { add(it.toMentionSuggestion()) }
+                assigneeCache.forEach { add(it.toMentionSuggestion()) }
+                contributorCache.forEach { add(it.toMentionSuggestion()) }
             }
-        }
+        val filtered =
+            if (query.isEmpty()) {
+                candidates
+            } else {
+                candidates
+                    .filter { suggestion ->
+                        val login = suggestion.primaryText.removePrefix("@")
+                        login.contains(query, ignoreCase = true) ||
+                            suggestion.secondaryText.contains(query, ignoreCase = true)
+                    }.sortedByDescending { suggestion ->
+                        suggestion.primaryText.removePrefix("@").startsWith(query, ignoreCase = true)
+                    }
+            }
         return dedupeSuggestions(filtered)
     }
 
     private fun filterLocalReferences(query: String): List<ComposerSuggestion> {
-        val candidates = buildList {
-            issueReferenceSeeds.forEach { add(it.toReferenceSuggestion()) }
-            prReferenceSeeds.forEach { add(it.toReferenceSuggestion()) }
-            repoIssuesCache.forEach { add(it.toReferenceSuggestion()) }
-        }
-        val filtered = if (query.isEmpty()) {
-            candidates
-        } else {
-            candidates.filter { suggestion ->
-                val numberText = suggestion.insertToken.removePrefix("#")
-                numberText.startsWith(query, ignoreCase = true) ||
-                    suggestion.secondaryText.contains(query, ignoreCase = true)
-            }.sortedByDescending { suggestion ->
-                suggestion.insertToken.removePrefix("#").startsWith(query, ignoreCase = true)
+        val candidates =
+            buildList {
+                issueReferenceSeeds.forEach { add(it.toReferenceSuggestion()) }
+                prReferenceSeeds.forEach { add(it.toReferenceSuggestion()) }
+                repoIssuesCache.forEach { add(it.toReferenceSuggestion()) }
             }
-        }
+        val filtered =
+            if (query.isEmpty()) {
+                candidates
+            } else {
+                candidates
+                    .filter { suggestion ->
+                        val numberText = suggestion.insertToken.removePrefix("#")
+                        numberText.startsWith(query, ignoreCase = true) ||
+                            suggestion.secondaryText.contains(query, ignoreCase = true)
+                    }.sortedByDescending { suggestion ->
+                        suggestion.insertToken.removePrefix("#").startsWith(query, ignoreCase = true)
+                    }
+            }
         return dedupeSuggestions(filtered)
     }
 
@@ -334,33 +366,37 @@ class ComposerAutocompleteController(
     }
 }
 
-private fun SimpleUser.toMentionSuggestion(): ComposerSuggestion = ComposerSuggestion(
-    kind = ComposerSuggestionKind.USER,
-    insertToken = "@$login",
-    primaryText = "@$login",
-    avatarUrl = avatarUrl,
-)
+private fun SimpleUser.toMentionSuggestion(): ComposerSuggestion =
+    ComposerSuggestion(
+        kind = ComposerSuggestionKind.USER,
+        insertToken = "@$login",
+        primaryText = "@$login",
+        avatarUrl = avatarUrl,
+    )
 
-private fun UserSummary.toMentionSuggestion(): ComposerSuggestion = ComposerSuggestion(
-    kind = ComposerSuggestionKind.USER,
-    insertToken = "@$login",
-    primaryText = "@$login",
-    secondaryText = name.orEmpty(),
-    avatarUrl = avatarUrl,
-)
+private fun UserSummary.toMentionSuggestion(): ComposerSuggestion =
+    ComposerSuggestion(
+        kind = ComposerSuggestionKind.USER,
+        insertToken = "@$login",
+        primaryText = "@$login",
+        secondaryText = name.orEmpty(),
+        avatarUrl = avatarUrl,
+    )
 
-private fun IssueSummary.toReferenceSuggestion(): ComposerSuggestion = ComposerSuggestion(
-    kind = if (isPullRequest) ComposerSuggestionKind.PULL_REQUEST else ComposerSuggestionKind.ISSUE,
-    insertToken = "#$number",
-    primaryText = "#$number",
-    secondaryText = title,
-    badgeText = state.lowercase(),
-)
+private fun IssueSummary.toReferenceSuggestion(): ComposerSuggestion =
+    ComposerSuggestion(
+        kind = if (isPullRequest) ComposerSuggestionKind.PULL_REQUEST else ComposerSuggestionKind.ISSUE,
+        insertToken = "#$number",
+        primaryText = "#$number",
+        secondaryText = title,
+        badgeText = state.lowercase(),
+    )
 
-private fun PullRequestDetail.toReferenceSuggestion(): ComposerSuggestion = ComposerSuggestion(
-    kind = ComposerSuggestionKind.PULL_REQUEST,
-    insertToken = "#$number",
-    primaryText = "#$number",
-    secondaryText = title,
-    badgeText = state.name.lowercase(),
-)
+private fun PullRequestDetail.toReferenceSuggestion(): ComposerSuggestion =
+    ComposerSuggestion(
+        kind = ComposerSuggestionKind.PULL_REQUEST,
+        insertToken = "#$number",
+        primaryText = "#$number",
+        secondaryText = title,
+        badgeText = state.name.lowercase(),
+    )

@@ -159,11 +159,12 @@ internal fun RepoMicroTag(
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        modifier = modifier
-            .clip(LitHubControlShape)
-            .background(containerColor)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+        modifier =
+            modifier
+                .clip(LitHubControlShape)
+                .background(containerColor)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -209,15 +210,17 @@ internal fun StarListsSheet(
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(bottom = 20.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    .padding(bottom = 20.dp),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -262,9 +265,10 @@ internal fun StarListsSheet(
 
             if (showCreateForm) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     LitHubOutlinedTextField(
@@ -341,9 +345,10 @@ internal fun StarListsSheet(
 
             if (state.errorMessage != null) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -364,9 +369,10 @@ internal fun StarListsSheet(
             when {
                 state.isLoading && state.lists.isEmpty() -> {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 24.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 24.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                     ) {
@@ -384,9 +390,10 @@ internal fun StarListsSheet(
 
                 state.lists.isEmpty() -> {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 22.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 22.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
@@ -404,9 +411,10 @@ internal fun StarListsSheet(
 
                 else -> {
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 300.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 300.dp),
                     ) {
                         itemsIndexed(
                             items = state.lists,
@@ -428,18 +436,20 @@ internal fun StarListsSheet(
             }
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 TextButton(
                     onClick = onUnstar,
                     enabled = !state.isSaving,
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
+                    colors =
+                        ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
                 ) {
                     Icon(
                         imageVector = LitHubIcons.StarBorder,
@@ -484,9 +494,10 @@ internal fun StarListsSheet(
                         listToDelete = null
                         onDeleteList(id)
                     },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
+                    colors =
+                        ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
                 ) {
                     Text("Delete")
                 }
@@ -510,10 +521,11 @@ private fun StarListOptionRow(
     onDeleteClick: () -> Unit = {},
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = enabled, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -533,9 +545,10 @@ private fun StarListOptionRow(
             ) {
                 Text(
                     text = list.name,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
+                    style =
+                        MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -632,8 +645,9 @@ internal fun ForkRepoSheet(
                     }
                 }
                 Text(
-                    text = "Create a copy of $repoFullName under your GitHub account so you can experiment " +
-                        "freely or open pull requests.",
+                    text =
+                        "Create a copy of $repoFullName under your GitHub account so you can experiment " +
+                            "freely or open pull requests.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -682,15 +696,17 @@ internal fun WatchOptionsSheet(
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(bottom = 24.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 24.dp),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
@@ -743,10 +759,11 @@ private fun WatchOptionRow(
     onClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -762,9 +779,10 @@ private fun WatchOptionRow(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                ),
+                style =
+                    MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
             Text(
@@ -810,16 +828,18 @@ internal fun BranchTagSwitcherSheet(
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(bottom = 24.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -866,9 +886,10 @@ internal fun BranchTagSwitcherSheet(
 
             if (showCreateBranchForm && canManageBranches && state.selectedTab == 0) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     LitHubOutlinedTextField(
@@ -912,10 +933,11 @@ internal fun BranchTagSwitcherSheet(
             }
 
             LitHubSegmentedControl(
-                options = listOf(
-                    if (state.branches.isNotEmpty()) "Branches (${state.branches.size})" else "Branches",
-                    if (state.tags.isNotEmpty()) "Tags (${state.tags.size})" else "Tags",
-                ),
+                options =
+                    listOf(
+                        if (state.branches.isNotEmpty()) "Branches (${state.branches.size})" else "Branches",
+                        if (state.tags.isNotEmpty()) "Tags (${state.tags.size})" else "Tags",
+                    ),
                 selectedIndex = state.selectedTab,
                 onSelect = onSelectTab,
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -942,11 +964,12 @@ internal fun BranchTagSwitcherSheet(
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         LitHubEmptyState(
                             title = if (state.selectedTab == 0) "No branches found" else "No tags found",
-                            subtitle = if (state.selectedTab == 0) {
-                                "This repository has no visible branches."
-                            } else {
-                                "No Git tags have been published yet."
-                            },
+                            subtitle =
+                                if (state.selectedTab == 0) {
+                                    "This repository has no visible branches."
+                                } else {
+                                    "No Git tags have been published yet."
+                                },
                             icon = if (state.selectedTab == 0) LitHubIcons.AccountTree else LitHubIcons.LocalOffer,
                         )
                     }
@@ -955,9 +978,10 @@ internal fun BranchTagSwitcherSheet(
                 else -> {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 420.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 420.dp),
                         ) {
                             itemsIndexed(
                                 items = items,
@@ -969,10 +993,11 @@ internal fun BranchTagSwitcherSheet(
                                     isTag = state.selectedTab == 1,
                                     isSelected = item.name == activeBranch,
                                     isDefault = state.selectedTab == 0 && item.name == defaultBranch,
-                                    canDelete = canManageBranches &&
-                                        state.selectedTab == 0 &&
-                                        item.name != defaultBranch &&
-                                        !item.isProtected,
+                                    canDelete =
+                                        canManageBranches &&
+                                            state.selectedTab == 0 &&
+                                            item.name != defaultBranch &&
+                                            !item.isProtected,
                                     isDeleting = state.deletingBranchName == item.name,
                                     onClick = { onSelectRef(item.name) },
                                     onDeleteClick = { branchToDelete = item.name },
@@ -998,9 +1023,10 @@ internal fun BranchTagSwitcherSheet(
                         branchToDelete = null
                         onDeleteBranch(target)
                     },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
+                    colors =
+                        ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
                 ) {
                     Text("Delete")
                 }
@@ -1026,10 +1052,11 @@ private fun BranchTagRow(
     onDeleteClick: () -> Unit = {},
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1049,9 +1076,10 @@ private fun BranchTagRow(
             ) {
                 Text(
                     text = item.name,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
+                    style =
+                        MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1147,9 +1175,10 @@ internal fun RepoIssuesScreen(
     isLoadingComposerSuggestions: Boolean = false,
     onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
-    val labelColors = remember(state.availableLabels) {
-        state.availableLabels.associate { it.name to it.colorHex }
-    }
+    val labelColors =
+        remember(state.availableLabels) {
+            state.availableLabels.associate { it.name to it.colorHex }
+        }
 
     RepoWorkItemListScaffold(
         title = "Issues",
@@ -1202,20 +1231,22 @@ internal fun RepoIssuesScreen(
                 Spacer(modifier = Modifier.width(3.dp))
                 Text(
                     text = "New",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
+                    style =
+                        MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
         },
         emptyContent = {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = 32.dp)
-                    .padding(bottom = 48.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 32.dp)
+                        .padding(bottom = 48.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
@@ -1231,18 +1262,20 @@ internal fun RepoIssuesScreen(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = if (state.hasActiveFilters) "No matching issues" else "No ${state.filterState} issues",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
+                        style =
+                            MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
                     )
                     Text(
-                        text = if (state.hasActiveFilters) {
-                            "Try adjusting or clearing your active filters."
-                        } else {
-                            "Issues for $owner/$repoName will appear here."
-                        },
+                        text =
+                            if (state.hasActiveFilters) {
+                                "Try adjusting or clearing your active filters."
+                            } else {
+                                "Issues for $owner/$repoName will appear here."
+                            },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -1251,9 +1284,10 @@ internal fun RepoIssuesScreen(
                         TextButton(onClick = onClearFilters) {
                             Text(
                                 text = "Clear filters",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
+                                style =
+                                    MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         }
@@ -1268,9 +1302,10 @@ internal fun RepoIssuesScreen(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "New Issue",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
+                                style =
+                                    MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         }
@@ -1300,47 +1335,57 @@ internal fun RepoIssuesScreen(
 }
 
 @Composable
-private fun RepoIssueRow(issue: IssueSummary, labelColors: Map<String, String> = emptyMap(), onClick: () -> Unit) {
+private fun RepoIssueRow(
+    issue: IssueSummary,
+    labelColors: Map<String, String> = emptyMap(),
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     val isClosed = issue.state.equals("closed", ignoreCase = true)
     val normalizedReason = issue.stateReason?.lowercase()
     val isMutedClose = isClosed && (normalizedReason == "not_planned" || normalizedReason == "duplicate")
-    val statusColor = when {
-        !isClosed -> extended.emerald
-        isMutedClose -> extended.textTertiary
-        else -> extended.purple
-    }
-    val statusBg = when {
-        !isClosed -> extended.emeraldContainer
-        isMutedClose -> extended.surfaceInset
-        else -> extended.purpleContainer
-    }
-    val statusLabel = when {
-        !isClosed -> "Open"
-        normalizedReason == "not_planned" -> "Not planned"
-        normalizedReason == "duplicate" -> "Duplicate"
-        normalizedReason == "completed" -> "Completed"
-        else -> "Closed"
-    }
-    val statusIcon = when {
-        !isClosed -> LitHubIcons.IssueOpened
-        isMutedClose -> LitHubIcons.Close
-        else -> LitHubIcons.CheckCircleOutline
-    }
-    val statusDescription = when {
-        !isClosed -> "Open"
-        normalizedReason == "not_planned" -> "Closed as not planned"
-        normalizedReason == "duplicate" -> "Closed as duplicate"
-        normalizedReason == "completed" -> "Closed as completed"
-        else -> "Closed"
-    }
+    val statusColor =
+        when {
+            !isClosed -> extended.emerald
+            isMutedClose -> extended.textTertiary
+            else -> extended.purple
+        }
+    val statusBg =
+        when {
+            !isClosed -> extended.emeraldContainer
+            isMutedClose -> extended.surfaceInset
+            else -> extended.purpleContainer
+        }
+    val statusLabel =
+        when {
+            !isClosed -> "Open"
+            normalizedReason == "not_planned" -> "Not planned"
+            normalizedReason == "duplicate" -> "Duplicate"
+            normalizedReason == "completed" -> "Completed"
+            else -> "Closed"
+        }
+    val statusIcon =
+        when {
+            !isClosed -> LitHubIcons.IssueOpened
+            isMutedClose -> LitHubIcons.Close
+            else -> LitHubIcons.CheckCircleOutline
+        }
+    val statusDescription =
+        when {
+            !isClosed -> "Open"
+            normalizedReason == "not_planned" -> "Closed as not planned"
+            normalizedReason == "duplicate" -> "Closed as duplicate"
+            normalizedReason == "completed" -> "Closed as completed"
+            else -> "Closed"
+        }
     val relativeTime = rememberFormattedRelativeTime(issue.updatedAt)
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Row(
@@ -1352,9 +1397,10 @@ private fun RepoIssueRow(issue: IssueSummary, labelColors: Map<String, String> =
                 imageVector = statusIcon,
                 contentDescription = statusDescription,
                 tint = statusColor,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(16.dp),
+                modifier =
+                    Modifier
+                        .padding(top = 2.dp)
+                        .size(16.dp),
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -1401,9 +1447,10 @@ private fun RepoIssueRow(issue: IssueSummary, labelColors: Map<String, String> =
         }
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 26.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 26.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1417,9 +1464,10 @@ private fun RepoIssueRow(issue: IssueSummary, labelColors: Map<String, String> =
                 fallbackName = issue.author,
                 size = 18.dp,
             )
-            val metaText = remember(issue.number, issue.author) {
-                listOf("#${issue.number}", issue.author).filter { it.isNotBlank() }.joinToString(" · ")
-            }
+            val metaText =
+                remember(issue.number, issue.author) {
+                    listOf("#${issue.number}", issue.author).filter { it.isNotBlank() }.joinToString(" · ")
+                }
             Text(
                 text = metaText,
                 style = MaterialTheme.typography.bodySmall.tabularNumbers(),
@@ -1484,9 +1532,10 @@ internal fun RepoPullRequestsScreen(
     isLoadingComposerSuggestions: Boolean = false,
     onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
-    val labelColors = remember(state.availableLabels) {
-        state.availableLabels.associate { it.name to it.colorHex }
-    }
+    val labelColors =
+        remember(state.availableLabels) {
+            state.availableLabels.associate { it.name to it.colorHex }
+        }
 
     RepoWorkItemListScaffold(
         title = "Pull Requests",
@@ -1530,10 +1579,11 @@ internal fun RepoPullRequestsScreen(
                 onClick = onOpenComposer,
                 shape = LitHubControlShape,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                ),
+                colors =
+                    ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                    ),
                 modifier = Modifier.padding(end = 12.dp),
             ) {
                 Icon(
@@ -1550,9 +1600,10 @@ internal fun RepoPullRequestsScreen(
         },
         emptyContent = {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
             ) {
                 if (state.hasActiveFilters) {
                     LitHubEmptyState(
@@ -1639,15 +1690,16 @@ private fun CreatePullRequestSheetContent(
     onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
-    val branchNames = remember(branches, defaultBranch, activeBranch, initialBaseBranch, initialHeadBranch) {
-        buildList {
-            branches.forEach { add(it.name) }
-            if (defaultBranch.isNotBlank() && none { it == defaultBranch }) add(defaultBranch)
-            if (activeBranch.isNotBlank() && none { it == activeBranch }) add(activeBranch)
-            if (!initialBaseBranch.isNullOrBlank() && none { it == initialBaseBranch }) add(initialBaseBranch)
-            if (!initialHeadBranch.isNullOrBlank() && none { it == initialHeadBranch }) add(initialHeadBranch)
-        }.distinct()
-    }
+    val branchNames =
+        remember(branches, defaultBranch, activeBranch, initialBaseBranch, initialHeadBranch) {
+            buildList {
+                branches.forEach { add(it.name) }
+                if (defaultBranch.isNotBlank() && none { it == defaultBranch }) add(defaultBranch)
+                if (activeBranch.isNotBlank() && none { it == activeBranch }) add(activeBranch)
+                if (!initialBaseBranch.isNullOrBlank() && none { it == initialBaseBranch }) add(initialBaseBranch)
+                if (!initialHeadBranch.isNullOrBlank() && none { it == initialHeadBranch }) add(initialHeadBranch)
+            }.distinct()
+        }
 
     var baseBranch by remember(defaultBranch, initialBaseBranch) {
         mutableStateOf(initialBaseBranch?.takeIf { it.isNotBlank() } ?: defaultBranch)
@@ -1747,19 +1799,21 @@ private fun CreatePullRequestSheetContent(
         val end = bodyValue.selection.end.coerceIn(start, text.length)
         val updated = text.substring(0, start) + snippet + text.substring(end)
         val nextCursor = (start + cursorOffset).coerceIn(0, updated.length)
-        bodyValue = TextFieldValue(
-            text = updated,
-            selection = TextRange(nextCursor),
-        )
+        bodyValue =
+            TextFieldValue(
+                text = updated,
+                selection = TextRange(nextCursor),
+            )
         bodyFocusRequester.requestFocus()
     }
 
     val sameBranchError = headBranch.isNotBlank() && baseBranch.isNotBlank() && headBranch == baseBranch
-    val canSubmit = title.isNotBlank() &&
-        headBranch.isNotBlank() &&
-        baseBranch.isNotBlank() &&
-        !sameBranchError &&
-        !isSubmitting
+    val canSubmit =
+        title.isNotBlank() &&
+            headBranch.isNotBlank() &&
+            baseBranch.isNotBlank() &&
+            !sameBranchError &&
+            !isSubmitting
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -1786,9 +1840,10 @@ private fun CreatePullRequestSheetContent(
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
                                 text = "New Pull Request",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
+                                style =
+                                    MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1814,18 +1869,20 @@ private fun CreatePullRequestSheetContent(
         },
     ) { innerPadding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .navigationBarsPadding()
-                .imePadding(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding(),
         ) {
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Branch pickers: Base <- Head
@@ -1911,31 +1968,34 @@ private fun CreatePullRequestSheetContent(
                             color = extended.textTertiary,
                         )
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             prTemplates.forEach { template ->
                                 val isSelected = selectedTemplatePath == template.path
-                                val containerColor = if (isSelected) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    extended.surfaceInset
-                                }
-                                val contentColor = if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                                val containerColor =
+                                    if (isSelected) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        extended.surfaceInset
+                                    }
+                                val contentColor =
+                                    if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
                                 Row(
-                                    modifier = Modifier
-                                        .clip(LitHubControlShape)
-                                        .background(containerColor)
-                                        .clickable(enabled = !isSubmitting) {
-                                            requestPrTemplate(template)
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier =
+                                        Modifier
+                                            .clip(LitHubControlShape)
+                                            .background(containerColor)
+                                            .clickable(enabled = !isSubmitting) {
+                                                requestPrTemplate(template)
+                                            }.padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
@@ -1983,11 +2043,12 @@ private fun CreatePullRequestSheetContent(
 
                 if (activeTab == 1) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 140.dp)
-                            .background(extended.codeWell, LitHubControlShape)
-                            .padding(12.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 140.dp)
+                                .background(extended.codeWell, LitHubControlShape)
+                                .padding(12.dp),
                     ) {
                         if (bodyValue.text.isBlank()) {
                             Text(
@@ -2004,12 +2065,13 @@ private fun CreatePullRequestSheetContent(
                     }
                 } else {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 140.dp)
-                            .background(extended.codeWell, LitHubControlShape)
-                            .clickable(enabled = !isSubmitting) { bodyFocusRequester.requestFocus() }
-                            .padding(12.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 140.dp)
+                                .background(extended.codeWell, LitHubControlShape)
+                                .clickable(enabled = !isSubmitting) { bodyFocusRequester.requestFocus() }
+                                .padding(12.dp),
                     ) {
                         if (bodyValue.text.isEmpty()) {
                             Text(
@@ -2022,26 +2084,30 @@ private fun CreatePullRequestSheetContent(
                             value = bodyValue,
                             onValueChange = { bodyValue = it },
                             enabled = !isSubmitting,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
+                            textStyle =
+                                MaterialTheme.typography.bodyLarge.copy(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Sentences,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 120.dp)
-                                .focusRequester(bodyFocusRequester),
+                            keyboardOptions =
+                                KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Sentences,
+                                ),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 120.dp)
+                                    .focusRequester(bodyFocusRequester),
                         )
                     }
                 }
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !isSubmitting) { isDraft = !isDraft }
-                        .padding(vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !isSubmitting) { isDraft = !isDraft }
+                            .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -2115,16 +2181,16 @@ internal fun FlatBranchPickerField(
 
     Box(modifier = modifier) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(LitHubControlShape)
-                .border(
-                    width = 1.dp,
-                    color = extended.cardBorder,
-                    shape = LitHubControlShape,
-                )
-                .clickable(enabled = enabled && branches.isNotEmpty()) { expanded = true }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(LitHubControlShape)
+                    .border(
+                        width = 1.dp,
+                        color = extended.cardBorder,
+                        shape = LitHubControlShape,
+                    ).clickable(enabled = enabled && branches.isNotEmpty()) { expanded = true }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
@@ -2176,18 +2242,19 @@ internal fun FlatBranchPickerField(
             branches.forEach { branchName ->
                 LitHubDropdownMenuItem(
                     text = branchName,
-                    trailingIcon = if (branchName == selectedBranch) {
-                        {
-                            Icon(
-                                imageVector = LitHubIcons.Check,
-                                contentDescription = "Selected",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    } else {
-                        null
-                    },
+                    trailingIcon =
+                        if (branchName == selectedBranch) {
+                            {
+                                Icon(
+                                    imageVector = LitHubIcons.Check,
+                                    contentDescription = "Selected",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
                     onClick = {
                         expanded = false
                         onSelect(branchName)
@@ -2207,20 +2274,22 @@ private fun RepoPullRequestRow(
 ) {
     val extended = LitHubTheme.extendedColors
     val isDraft = pr.isDraft || pr.state == PrState.DRAFT
-    val (statusLabel, statusBg, statusFg) = when (pr.state) {
-        PrState.OPEN -> Triple("Open", extended.emeraldContainer, extended.emerald)
-        PrState.DRAFT -> Triple("Draft", extended.surfaceInset, MaterialTheme.colorScheme.onSurfaceVariant)
-        PrState.MERGED -> Triple("Merged", extended.purpleContainer, extended.purple)
-        PrState.CLOSED -> Triple("Closed", extended.coralContainer, extended.coral)
-    }
+    val (statusLabel, statusBg, statusFg) =
+        when (pr.state) {
+            PrState.OPEN -> Triple("Open", extended.emeraldContainer, extended.emerald)
+            PrState.DRAFT -> Triple("Draft", extended.surfaceInset, MaterialTheme.colorScheme.onSurfaceVariant)
+            PrState.MERGED -> Triple("Merged", extended.purpleContainer, extended.purple)
+            PrState.CLOSED -> Triple("Closed", extended.coralContainer, extended.coral)
+        }
     val relativeTime = rememberFormattedRelativeTime(pr.createdAtRelative)
     val effectiveComments = maxOf(commentCount, pr.comments.size)
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -2293,9 +2362,10 @@ private fun RepoPullRequestRow(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                val metaText = remember(pr.number, pr.authorLogin) {
-                    listOf("#${pr.number}", pr.authorLogin).filter { it.isNotBlank() }.joinToString(" · ")
-                }
+                val metaText =
+                    remember(pr.number, pr.authorLogin) {
+                        listOf("#${pr.number}", pr.authorLogin).filter { it.isNotBlank() }.joinToString(" · ")
+                    }
                 Text(
                     text = metaText,
                     style = MaterialTheme.typography.bodySmall.tabularNumbers(),
@@ -2380,24 +2450,28 @@ internal fun RepoReleasesScreen(
     val downloadsByUrl by downloadsByUrlFlow.collectAsStateWithLifecycle()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val listState = rememberLazyListState()
-    val baseRawImageUrl = remember(owner, repoName, branch) {
-        val ref = branch.ifBlank { "HEAD" }
-        "https://raw.githubusercontent.com/$owner/$repoName/$ref/"
-    }
-    val baseWebUrl = remember(owner, repoName, branch) {
-        val ref = branch.ifBlank { "HEAD" }
-        "https://github.com/$owner/$repoName/blob/$ref/"
-    }
-    val latestReleaseId = remember(state.releases) {
-        state.releases.firstOrNull { !it.isPrerelease && !it.isDraft }?.id
-    }
+    val baseRawImageUrl =
+        remember(owner, repoName, branch) {
+            val ref = branch.ifBlank { "HEAD" }
+            "https://raw.githubusercontent.com/$owner/$repoName/$ref/"
+        }
+    val baseWebUrl =
+        remember(owner, repoName, branch) {
+            val ref = branch.ifBlank { "HEAD" }
+            "https://github.com/$owner/$repoName/blob/$ref/"
+        }
+    val latestReleaseId =
+        remember(state.releases) {
+            state.releases.firstOrNull { !it.isPrerelease && !it.isDraft }?.id
+        }
 
-    val releasesPaginationState = LitHubPaginationState(
-        hasMore = state.hasMore,
-        isLoading = state.isLoading,
-        isLoadingMore = state.isLoadingMore,
-        loadMoreError = state.loadMoreError,
-    )
+    val releasesPaginationState =
+        LitHubPaginationState(
+            hasMore = state.hasMore,
+            isLoading = state.isLoading,
+            isLoadingMore = state.isLoadingMore,
+            loadMoreError = state.loadMoreError,
+        )
     LitHubPaginationEffect(
         listState = listState,
         itemCount = state.releases.size,
@@ -2418,10 +2492,11 @@ internal fun RepoReleasesScreen(
                     onClick = onOpenCreateRelease,
                     shape = LitHubControlShape,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                    ),
+                    colors =
+                        ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                        ),
                     modifier = Modifier.padding(end = 12.dp),
                 ) {
                     Icon(
@@ -2443,33 +2518,38 @@ internal fun RepoReleasesScreen(
         ) {
             when {
                 state.isLoading && state.releases.isEmpty() -> LitHubListSkeleton(itemCount = 6)
-                state.errorMessage != null && state.releases.isEmpty() -> Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                ) {
-                    LitHubErrorState(
-                        error = state.errorMessage,
-                        onRetry = onRetry,
-                    )
-                }
-                state.releases.isEmpty() -> Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                ) {
-                    LitHubEmptyState(
-                        title = "No releases yet",
-                        subtitle = "Published releases and downloadable assets will appear here.",
-                        icon = LitHubIcons.LocalOffer,
-                    )
-                }
+                state.errorMessage != null && state.releases.isEmpty() ->
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                    ) {
+                        LitHubErrorState(
+                            error = state.errorMessage,
+                            onRetry = onRetry,
+                        )
+                    }
+                state.releases.isEmpty() ->
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                    ) {
+                        LitHubEmptyState(
+                            title = "No releases yet",
+                            subtitle = "Published releases and downloadable assets will appear here.",
+                            icon = LitHubIcons.LocalOffer,
+                        )
+                    }
                 else -> {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
                         contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
                     ) {
                         itemsIndexed(
@@ -2569,10 +2649,11 @@ internal fun ReleaseCard(
     val publishedRelative = rememberFormattedRelativeTime(release.publishedAt)
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
@@ -2617,22 +2698,27 @@ internal fun ReleaseCard(
         )
 
         if (release.body.isNotBlank()) {
-            val (previewMarkdown, isTruncated) = remember(release.body) {
-                val lines = release.body.lines()
-                val exceedsLines = lines.size > 12
-                val exceedsChars = release.body.length > 600
-                if (!exceedsLines && !exceedsChars) {
-                    release.body to false
-                } else {
-                    val lineCapped = if (exceedsLines) lines.take(12).joinToString("\n") else release.body
-                    val charCapped = if (lineCapped.length > 600) {
-                        lineCapped.take(600).substringBeforeLast('\n', missingDelimiterValue = lineCapped.take(600))
+            val (previewMarkdown, isTruncated) =
+                remember(release.body) {
+                    val lines = release.body.lines()
+                    val exceedsLines = lines.size > 12
+                    val exceedsChars = release.body.length > 600
+                    if (!exceedsLines && !exceedsChars) {
+                        release.body to false
                     } else {
-                        lineCapped
+                        val lineCapped = if (exceedsLines) lines.take(12).joinToString("\n") else release.body
+                        val charCapped =
+                            if (lineCapped.length > 600) {
+                                lineCapped
+                                    .take(
+                                        600,
+                                    ).substringBeforeLast('\n', missingDelimiterValue = lineCapped.take(600))
+                            } else {
+                                lineCapped
+                            }
+                        charCapped.trimEnd() + "\n…" to true
                     }
-                    charCapped.trimEnd() + "\n…" to true
                 }
-            }
             LitHubMarkdown(
                 markdown = previewMarkdown,
                 baseRawImageUrl = baseRawImageUrl,
@@ -2656,10 +2742,11 @@ internal fun ReleaseCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(LitHubControlShape)
-                    .background(extended.surfaceInset),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(LitHubControlShape)
+                        .background(extended.surfaceInset),
             ) {
                 release.assets.forEachIndexed { index, asset ->
                     ReleaseAssetRow(
@@ -2692,23 +2779,24 @@ private fun ReleaseAssetRow(
     val context = LocalContext.current
     val extended = LitHubTheme.extendedColors
     val imagePreviewer = LocalImagePreviewer.current
-    val isPreviewableImage = remember(asset.name, asset.downloadUrl) {
-        asset.downloadUrl.isNotBlank() && isImageFilePath(asset.name)
-    }
+    val isPreviewableImage =
+        remember(asset.name, asset.downloadUrl) {
+            asset.downloadUrl.isNotBlank() && isImageFilePath(asset.name)
+        }
     val activeTask = downloadTask?.takeIf { it.status != DownloadStatus.CANCELLED }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = asset.downloadUrl.isNotBlank()) {
-                when (activeTask?.status) {
-                    DownloadStatus.RUNNING, DownloadStatus.QUEUED -> onPauseDownload(activeTask.id)
-                    DownloadStatus.PAUSED -> onResumeDownload(activeTask.id)
-                    DownloadStatus.FAILED -> onRetryDownload(activeTask.id)
-                    else -> onDownloadAsset(asset)
-                }
-            }
-            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = asset.downloadUrl.isNotBlank()) {
+                    when (activeTask?.status) {
+                        DownloadStatus.RUNNING, DownloadStatus.QUEUED -> onPauseDownload(activeTask.id)
+                        DownloadStatus.PAUSED -> onResumeDownload(activeTask.id)
+                        DownloadStatus.FAILED -> onRetryDownload(activeTask.id)
+                        else -> onDownloadAsset(asset)
+                    }
+                }.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
@@ -2717,17 +2805,19 @@ private fun ReleaseAssetRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = when (activeTask?.status) {
-                    DownloadStatus.COMPLETED -> LitHubIcons.CheckCircle
-                    DownloadStatus.PAUSED -> LitHubIcons.Pause
-                    else -> LitHubIcons.Download
-                },
+                imageVector =
+                    when (activeTask?.status) {
+                        DownloadStatus.COMPLETED -> LitHubIcons.CheckCircle
+                        DownloadStatus.PAUSED -> LitHubIcons.Pause
+                        else -> LitHubIcons.Download
+                    },
                 contentDescription = "Download ${asset.name}",
-                tint = when (activeTask?.status) {
-                    DownloadStatus.COMPLETED -> MaterialTheme.colorScheme.primary
-                    DownloadStatus.FAILED -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.primary
-                },
+                tint =
+                    when (activeTask?.status) {
+                        DownloadStatus.COMPLETED -> MaterialTheme.colorScheme.primary
+                        DownloadStatus.FAILED -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.primary
+                    },
                 modifier = Modifier.size(16.dp),
             )
             Column(
@@ -2741,56 +2831,73 @@ private fun ReleaseAssetRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val subtitle = when (activeTask?.status) {
-                    DownloadStatus.QUEUED -> "Preparing download…"
-                    DownloadStatus.RUNNING -> {
-                        val downloaded = Formatter.formatShortFileSize(
-                            context,
-                            activeTask.downloadedBytes.coerceAtLeast(0L),
-                        )
-                        val total = activeTask.totalBytes.takeIf { it > 0L }
-                            ?.let { Formatter.formatShortFileSize(context, it) }
-                        val sizePart = if (total != null) "$downloaded / $total" else downloaded
-                        listOfNotNull(
-                            if (!activeTask.isIndeterminate) "${activeTask.progressPercent}%" else null,
-                            sizePart,
-                            activeTask.speedBytesPerSec.takeIf { it > 0L }
-                                ?.let { "${Formatter.formatShortFileSize(context, it)}/s" },
-                            activeTask.threadCount.takeIf { it > 1 }?.let { "${it}T" },
-                        ).joinToString(" · ")
+                val subtitle =
+                    when (activeTask?.status) {
+                        DownloadStatus.QUEUED -> "Preparing download…"
+                        DownloadStatus.RUNNING -> {
+                            val downloaded =
+                                Formatter.formatShortFileSize(
+                                    context,
+                                    activeTask.downloadedBytes.coerceAtLeast(0L),
+                                )
+                            val total =
+                                activeTask.totalBytes
+                                    .takeIf { it > 0L }
+                                    ?.let { Formatter.formatShortFileSize(context, it) }
+                            val sizePart = if (total != null) "$downloaded / $total" else downloaded
+                            listOfNotNull(
+                                if (!activeTask.isIndeterminate) "${activeTask.progressPercent}%" else null,
+                                sizePart,
+                                activeTask.speedBytesPerSec
+                                    .takeIf { it > 0L }
+                                    ?.let { "${Formatter.formatShortFileSize(context, it)}/s" },
+                                activeTask.threadCount.takeIf { it > 1 }?.let { "${it}T" },
+                            ).joinToString(" · ")
+                        }
+                        DownloadStatus.PAUSED -> {
+                            val downloaded =
+                                Formatter.formatShortFileSize(
+                                    context,
+                                    activeTask.downloadedBytes.coerceAtLeast(0L),
+                                )
+                            val total =
+                                activeTask.totalBytes
+                                    .takeIf { it > 0L }
+                                    ?.let { Formatter.formatShortFileSize(context, it) }
+                            val sizePart = if (total != null) "$downloaded / $total" else downloaded
+                            "Paused · ${activeTask.progressPercent}% · $sizePart"
+                        }
+                        DownloadStatus.FAILED -> {
+                            "Failed · ${activeTask.errorMessage ?: "Tap to retry"}"
+                        }
+                        DownloadStatus.COMPLETED -> {
+                            val size =
+                                activeTask.totalBytes
+                                    .takeIf { it > 0L }
+                                    ?.let { Formatter.formatShortFileSize(context, it) }
+                                    ?: asset.sizeBytes.takeIf { it > 0L }?.let {
+                                        Formatter.formatShortFileSize(
+                                            context,
+                                            it,
+                                        )
+                                    }
+                            listOfNotNull("Downloaded", size).joinToString(" · ")
+                        }
+                        else ->
+                            listOfNotNull(
+                                asset.sizeBytes.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) },
+                                "${formatCompactCount(asset.downloadCount)} downloads",
+                            ).joinToString(" · ")
                     }
-                    DownloadStatus.PAUSED -> {
-                        val downloaded = Formatter.formatShortFileSize(
-                            context,
-                            activeTask.downloadedBytes.coerceAtLeast(0L),
-                        )
-                        val total = activeTask.totalBytes.takeIf { it > 0L }
-                            ?.let { Formatter.formatShortFileSize(context, it) }
-                        val sizePart = if (total != null) "$downloaded / $total" else downloaded
-                        "Paused · ${activeTask.progressPercent}% · $sizePart"
-                    }
-                    DownloadStatus.FAILED -> {
-                        "Failed · ${activeTask.errorMessage ?: "Tap to retry"}"
-                    }
-                    DownloadStatus.COMPLETED -> {
-                        val size = activeTask.totalBytes.takeIf { it > 0L }
-                            ?.let { Formatter.formatShortFileSize(context, it) }
-                            ?: asset.sizeBytes.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) }
-                        listOfNotNull("Downloaded", size).joinToString(" · ")
-                    }
-                    else -> listOfNotNull(
-                        asset.sizeBytes.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) },
-                        "${formatCompactCount(asset.downloadCount)} downloads",
-                    ).joinToString(" · ")
-                }
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                    color = if (activeTask?.status == DownloadStatus.FAILED) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        extended.textTertiary
-                    },
+                    color =
+                        if (activeTask?.status == DownloadStatus.FAILED) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            extended.textTertiary
+                        },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -2920,20 +3027,22 @@ private fun ReleaseAssetRow(
                 activeTask.status == DownloadStatus.QUEUED ||
                     activeTask.status == DownloadStatus.RUNNING ||
                     activeTask.status == DownloadStatus.PAUSED
-                )
+            )
         ) {
             if (activeTask.isIndeterminate && activeTask.status != DownloadStatus.PAUSED) {
                 LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 26.dp, end = 8.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 26.dp, end = 8.dp),
                 )
             } else {
                 LinearProgressIndicator(
                     progress = { (activeTask.progressPercent / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 26.dp, end = 8.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 26.dp, end = 8.dp),
                 )
             }
         }
@@ -2975,11 +3084,12 @@ internal fun ReleaseDetailSheet(
         )
     val copiedValueFormat = stringResource(DesignSystemR.string.designsystem_clipboard_copied_value)
     val copyFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_failed)
-    val releaseMarkdownBlocks = rememberParsedMarkdown(
-        markdown = release.body,
-        baseRawImageUrl = baseRawImageUrl,
-        baseWebUrl = baseWebUrl,
-    )
+    val releaseMarkdownBlocks =
+        rememberParsedMarkdown(
+            markdown = release.body,
+            baseRawImageUrl = baseRawImageUrl,
+            baseWebUrl = baseWebUrl,
+        )
     val releaseDetailsState = rememberMarkdownDetailsState(release.id, release.tagName)
     var confirmDelete by remember { mutableStateOf(false) }
     var overflowExpanded by remember(release.id) { mutableStateOf(false) }
@@ -3014,16 +3124,18 @@ internal fun ReleaseDetailSheet(
                             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text(
                                     text = releaseTitle,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
+                                    style =
+                                        MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                val showReleaseTag = release.name.isNotBlank() &&
-                                    release.tagName.isNotBlank() &&
-                                    release.name != release.tagName
+                                val showReleaseTag =
+                                    release.name.isNotBlank() &&
+                                        release.tagName.isNotBlank() &&
+                                        release.name != release.tagName
                                 if (showReleaseTag) {
                                     Text(
                                         text = release.tagName,
@@ -3073,9 +3185,10 @@ internal fun ReleaseDetailSheet(
                                     IconButton(onClick = { overflowExpanded = true }) {
                                         Icon(
                                             imageVector = LitHubIcons.MoreVert,
-                                            contentDescription = stringResource(
-                                                DesignSystemR.string.designsystem_action_more_options,
-                                            ),
+                                            contentDescription =
+                                                stringResource(
+                                                    DesignSystemR.string.designsystem_action_more_options,
+                                                ),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(20.dp),
                                         )
@@ -3105,27 +3218,30 @@ internal fun ReleaseDetailSheet(
                                                 overflowExpanded = false
                                                 copyTextWithFeedback(
                                                     context = context,
-                                                    request = ClipboardCopyRequest(
-                                                        label = "Release URL",
-                                                        text = release.htmlUrl,
-                                                    ),
+                                                    request =
+                                                        ClipboardCopyRequest(
+                                                            label = "Release URL",
+                                                            text = release.htmlUrl,
+                                                        ),
                                                     messages =
-                                                    ClipboardFeedbackMessages(
-                                                        copied = String.format(copiedValueFormat, release.htmlUrl),
-                                                        failed = copyFailedMessage,
-                                                    ),
-                                                    feedbackHost = ClipboardFeedbackHost(
-                                                        coroutineScope,
-                                                        snackbarHostState,
-                                                        haptics,
-                                                    ),
+                                                        ClipboardFeedbackMessages(
+                                                            copied = String.format(copiedValueFormat, release.htmlUrl),
+                                                            failed = copyFailedMessage,
+                                                        ),
+                                                    feedbackHost =
+                                                        ClipboardFeedbackHost(
+                                                            coroutineScope,
+                                                            snackbarHostState,
+                                                            haptics,
+                                                        ),
                                                 )
                                             },
                                         )
                                         LitHubDropdownMenuItem(
-                                            text = stringResource(
-                                                DesignSystemR.string.designsystem_action_open_in_browser,
-                                            ),
+                                            text =
+                                                stringResource(
+                                                    DesignSystemR.string.designsystem_action_open_in_browser,
+                                                ),
                                             leadingIcon = LitHubIcons.OpenInNew,
                                             onClick = {
                                                 overflowExpanded = false
@@ -3142,26 +3258,29 @@ internal fun ReleaseDetailSheet(
         ) { innerPadding ->
             val releaseListState = rememberLazyListState()
             val releaseKeyPrefix = "release_md_${release.id}"
-            val onReleaseAnchorClick = rememberMarkdownAnchorNavigator(
-                listState = releaseListState,
-                blocks = releaseMarkdownBlocks,
-                keyPrefix = releaseKeyPrefix,
-                headerItemCount = { 1 },
-                detailsState = releaseDetailsState,
-            )
+            val onReleaseAnchorClick =
+                rememberMarkdownAnchorNavigator(
+                    listState = releaseListState,
+                    blocks = releaseMarkdownBlocks,
+                    keyPrefix = releaseKeyPrefix,
+                    headerItemCount = { 1 },
+                    detailsState = releaseDetailsState,
+                )
             LazyColumn(
                 state = releaseListState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .navigationBarsPadding(),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .navigationBarsPadding(),
                 contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
             ) {
                 item(key = "release_detail_header") {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         ReleaseTagBadgesRow(
@@ -3206,10 +3325,11 @@ internal fun ReleaseDetailSheet(
                 if (release.assets.isNotEmpty()) {
                     item(key = "release_detail_assets_header") {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .padding(top = 12.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Text(
@@ -3229,19 +3349,19 @@ internal fun ReleaseDetailSheet(
                         val topRadius = if (isFirst) 10.dp else 0.dp
                         val bottomRadius = if (isLast) 10.dp else 0.dp
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .padding(top = if (isFirst) 12.dp else 0.dp)
-                                .clip(
-                                    RoundedCornerShape(
-                                        topStart = topRadius,
-                                        topEnd = topRadius,
-                                        bottomStart = bottomRadius,
-                                        bottomEnd = bottomRadius,
-                                    ),
-                                )
-                                .background(extended.surfaceInset),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = if (isFirst) 12.dp else 0.dp)
+                                    .clip(
+                                        RoundedCornerShape(
+                                            topStart = topRadius,
+                                            topEnd = topRadius,
+                                            bottomStart = bottomRadius,
+                                            bottomEnd = bottomRadius,
+                                        ),
+                                    ).background(extended.surfaceInset),
                         ) {
                             ReleaseAssetRow(
                                 asset = asset,
@@ -3274,9 +3394,10 @@ internal fun ReleaseDetailSheet(
                         confirmDelete = false
                         onDelete()
                     },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
+                    colors =
+                        ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
                 ) {
                     Text("Delete")
                 }
@@ -3334,9 +3455,10 @@ private fun ReleaseComposerSheet(
                         title = {
                             Text(
                                 text = if (isEditing) "Edit release" else "New release",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
+                                style =
+                                    MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -3347,13 +3469,14 @@ private fun ReleaseComposerSheet(
             },
         ) { innerPadding ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 LitHubOutlinedTextField(
@@ -3389,11 +3512,12 @@ private fun ReleaseComposerSheet(
                     TextButton(
                         onClick = {
                             onGenerateNotes(tagName.trim()) { generated ->
-                                releaseBody = if (releaseBody.isBlank()) {
-                                    generated
-                                } else {
-                                    "${releaseBody.trimEnd()}\n\n$generated"
-                                }
+                                releaseBody =
+                                    if (releaseBody.isBlank()) {
+                                        generated
+                                    } else {
+                                        "${releaseBody.trimEnd()}\n\n$generated"
+                                    }
                             }
                         },
                         enabled = tagName.isNotBlank() && !isSaving && !isGeneratingNotes,
@@ -3537,36 +3661,42 @@ internal fun RepoPeopleScreen(
 
             when {
                 isLoading && users.isEmpty() -> LitHubListSkeleton(itemCount = 7)
-                state.errorMessage != null && users.isEmpty() -> Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                ) {
-                    LitHubErrorState(
-                        error = state.errorMessage,
-                        onRetry = onRetry,
-                    )
-                }
-                users.isEmpty() -> Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                ) {
-                    LitHubEmptyState(
-                        title = if (state.selectedTab == 0) "No contributors found" else "No stargazers yet",
-                        subtitle = if (state.selectedTab == 0) {
-                            "Contributor stats are not available for this repository."
-                        } else {
-                            "Be the first to star this repository."
-                        },
-                        icon = LitHubIcons.Group,
-                    )
-                }
+                state.errorMessage != null && users.isEmpty() ->
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                    ) {
+                        LitHubErrorState(
+                            error = state.errorMessage,
+                            onRetry = onRetry,
+                        )
+                    }
+                users.isEmpty() ->
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                    ) {
+                        LitHubEmptyState(
+                            title = if (state.selectedTab == 0) "No contributors found" else "No stargazers yet",
+                            subtitle =
+                                if (state.selectedTab == 0) {
+                                    "Contributor stats are not available for this repository."
+                                } else {
+                                    "Be the first to star this repository."
+                                },
+                            icon = LitHubIcons.Group,
+                        )
+                    }
                 else -> {
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
                         contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
                     ) {
                         if (state.selectedTab == 0 && state.contributorStats.isNotEmpty()) {
@@ -3606,12 +3736,16 @@ internal fun RepoPeopleScreen(
 }
 
 @Composable
-private fun RepoUserRow(user: UserSummary, onClick: () -> Unit) {
+private fun RepoUserRow(
+    user: UserSummary,
+    onClick: () -> Unit,
+) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 11.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -3631,9 +3765,10 @@ private fun RepoUserRow(user: UserSummary, onClick: () -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val subtitle = listOf(user.name, user.bio)
-                .firstOrNull { it.isNotBlank() && !it.equals(user.login, ignoreCase = true) }
-                ?: user.type.takeIf { it.isNotBlank() && !it.equals("User", ignoreCase = true) }
+            val subtitle =
+                listOf(user.name, user.bio)
+                    .firstOrNull { it.isNotBlank() && !it.equals(user.login, ignoreCase = true) }
+                    ?: user.type.takeIf { it.isNotBlank() && !it.equals("User", ignoreCase = true) }
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
@@ -3654,12 +3789,16 @@ private fun RepoUserRow(user: UserSummary, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RepoContributorRow(contributor: RepoContributor, onClick: () -> Unit) {
+private fun RepoContributorRow(
+    contributor: RepoContributor,
+    onClick: () -> Unit,
+) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 11.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -3740,35 +3879,40 @@ internal fun RepoForksScreen(
 
             when {
                 state.isLoading && state.forks.isEmpty() -> LitHubListSkeleton(itemCount = 7)
-                state.errorMessage != null && state.forks.isEmpty() -> Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                ) {
-                    LitHubErrorState(
-                        error = state.errorMessage,
-                        onRetry = onRetry,
-                    )
-                }
-                state.forks.isEmpty() -> Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                ) {
-                    LitHubEmptyState(
-                        title = "No forks yet",
-                        subtitle = "Forks of this repository will appear here.",
-                        icon = LitHubIcons.CallSplit,
-                    )
-                }
+                state.errorMessage != null && state.forks.isEmpty() ->
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                    ) {
+                        LitHubErrorState(
+                            error = state.errorMessage,
+                            onRetry = onRetry,
+                        )
+                    }
+                state.forks.isEmpty() ->
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                    ) {
+                        LitHubEmptyState(
+                            title = "No forks yet",
+                            subtitle = "Forks of this repository will appear here.",
+                            icon = LitHubIcons.CallSplit,
+                        )
+                    }
                 else -> {
                     val forksListState = rememberLazyListState()
-                    val forksPaginationState = LitHubPaginationState(
-                        hasMore = state.hasMore,
-                        isLoading = state.isLoading,
-                        isLoadingMore = state.isLoadingMore,
-                        loadMoreError = state.loadMoreError,
-                    )
+                    val forksPaginationState =
+                        LitHubPaginationState(
+                            hasMore = state.hasMore,
+                            isLoading = state.isLoading,
+                            isLoadingMore = state.isLoadingMore,
+                            loadMoreError = state.loadMoreError,
+                        )
                     LitHubPaginationEffect(
                         listState = forksListState,
                         itemCount = state.forks.size,
@@ -3777,9 +3921,10 @@ internal fun RepoForksScreen(
                     )
                     LazyColumn(
                         state = forksListState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
                         contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
                     ) {
                         itemsIndexed(
@@ -3816,7 +3961,11 @@ internal fun RepoForksScreen(
 }
 
 @Composable
-private fun ReleaseAuthorMetaRow(authorLogin: String, publishedRelative: String, onUserClick: (String) -> Unit) {
+private fun ReleaseAuthorMetaRow(
+    authorLogin: String,
+    publishedRelative: String,
+    onUserClick: (String) -> Unit,
+) {
     val rawAuthor = authorLogin.trim()
     val clickableAuthor = rawAuthor.takeIf { it.isNotEmpty() && !it.equals("ghost", ignoreCase = true) }
     val hasPublished = publishedRelative.isNotBlank()
@@ -3831,13 +3980,14 @@ private fun ReleaseAuthorMetaRow(authorLogin: String, publishedRelative: String,
                 text = rawAuthor,
                 style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = if (clickableAuthor != null) {
-                    Modifier
-                        .clip(LitHubControlShape)
-                        .clickable { onUserClick(clickableAuthor) }
-                } else {
-                    Modifier
-                },
+                modifier =
+                    if (clickableAuthor != null) {
+                        Modifier
+                            .clip(LitHubControlShape)
+                            .clickable { onUserClick(clickableAuthor) }
+                    } else {
+                        Modifier
+                    },
             )
         }
         if (rawAuthor.isNotEmpty() && hasPublished) {

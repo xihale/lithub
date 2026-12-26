@@ -9,7 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppLockOverlayTest {
-
     @Test
     fun `BIOMETRIC_SUCCESS launches prompt with strong biometric and device credential authenticators`() {
         var authenticatedWith: Int? = null
@@ -30,13 +29,14 @@ class AppLockOverlayTest {
 
     @Test
     fun `transient hardware, security update, unsupported, and unknown errors fail closed without device credential`() {
-        val failClosedStatuses = listOf(
-            BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE,
-            BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED,
-            BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED,
-            BiometricManager.BIOMETRIC_STATUS_UNKNOWN,
-            999,
-        )
+        val failClosedStatuses =
+            listOf(
+                BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE,
+                BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED,
+                BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED,
+                BiometricManager.BIOMETRIC_STATUS_UNKNOWN,
+                999,
+            )
 
         for (status in failClosedStatuses) {
             for (deviceCredentialStatus in listOf(
@@ -76,12 +76,13 @@ class AppLockOverlayTest {
 
     @Test
     fun `hardware, security update, unsupported, and unknown errors fall back to device credential when available`() {
-        val fallbackStatuses = listOf(
-            BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE,
-            BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED,
-            BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED,
-            BiometricManager.BIOMETRIC_STATUS_UNKNOWN,
-        )
+        val fallbackStatuses =
+            listOf(
+                BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE,
+                BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED,
+                BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED,
+                BiometricManager.BIOMETRIC_STATUS_UNKNOWN,
+            )
 
         for (status in fallbackStatuses) {
             var authenticatedWith: Int? = null

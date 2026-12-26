@@ -33,8 +33,11 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class PrAndIssueTieredSafetyTest {
-
-    private data class PrUpdateCall(val repoFullName: String, val prNumber: Int, val state: String?)
+    private data class PrUpdateCall(
+        val repoFullName: String,
+        val prNumber: Int,
+        val state: String?,
+    )
 
     private data class IssueUpdateCall(
         val owner: String,
@@ -57,10 +60,15 @@ class PrAndIssueTieredSafetyTest {
 
         override suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
 
-        override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> =
-            flowOf(prDetail.copy(repoFullName = repoFullName, number = number))
+        override fun observePullRequest(
+            repoFullName: String,
+            number: Int,
+        ): Flow<PullRequestDetail?> = flowOf(prDetail.copy(repoFullName = repoFullName, number = number))
 
-        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail {
+        override suspend fun getPullRequestDetail(
+            repoFullName: String,
+            number: Int,
+        ): PullRequestDetail {
             prDetailFetches += repoFullName to number
             return prDetail.copy(repoFullName = repoFullName, number = number)
         }
@@ -100,8 +108,10 @@ class PrAndIssueTieredSafetyTest {
             number: Int,
         ): Result<List<CommentReaction>> = Result.success(emptyList())
 
-        override suspend fun getRepoSettings(owner: String, repo: String): Result<RepoSettings> =
-            Result.success(RepoSettings(owner = owner, name = repo))
+        override suspend fun getRepoSettings(
+            owner: String,
+            repo: String,
+        ): Result<RepoSettings> = Result.success(RepoSettings(owner = owner, name = repo))
 
         override suspend fun updatePullRequest(
             repoFullName: String,
@@ -112,9 +122,10 @@ class PrAndIssueTieredSafetyTest {
         ): Result<PullRequestDetail> {
             updatePrCalls += PrUpdateCall(repoFullName, prNumber, state)
             if (state != null) {
-                prDetail = prDetail.copy(
-                    state = if (state == "closed") PrState.CLOSED else PrState.OPEN,
-                )
+                prDetail =
+                    prDetail.copy(
+                        state = if (state == "closed") PrState.CLOSED else PrState.OPEN,
+                    )
             }
             return Result.success(prDetail.copy(repoFullName = repoFullName, number = prNumber))
         }
@@ -131,8 +142,11 @@ class PrAndIssueTieredSafetyTest {
             return Result.success(Unit)
         }
 
-        override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> =
-            Result.success(issueDetail.copy(owner = owner, repo = repo, number = number))
+        override suspend fun getIssueDetail(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<IssueDetail> = Result.success(issueDetail.copy(owner = owner, repo = repo, number = number))
 
         override suspend fun updateIssue(
             owner: String,
@@ -146,27 +160,32 @@ class PrAndIssueTieredSafetyTest {
             milestone: Int?,
         ): Result<IssueDetail> {
             updateIssueCalls += IssueUpdateCall(owner, repo, number, state, stateReason)
-            val nextState = when (state?.lowercase()) {
-                "closed" -> "CLOSED"
-                "open" -> "OPEN"
-                else -> issueDetail.state
-            }
-            val updated = issueDetail.copy(
-                owner = owner,
-                repo = repo,
-                number = number,
-                state = nextState,
-                stateReason = if (nextState == "CLOSED") stateReason else null,
-            )
+            val nextState =
+                when (state?.lowercase()) {
+                    "closed" -> "CLOSED"
+                    "open" -> "OPEN"
+                    else -> issueDetail.state
+                }
+            val updated =
+                issueDetail.copy(
+                    owner = owner,
+                    repo = repo,
+                    number = number,
+                    state = nextState,
+                    stateReason = if (nextState == "CLOSED") stateReason else null,
+                )
             issueDetail = updated
             return Result.success(updated)
         }
     }
 
-    private class FakeAuthRepository(login: String = "alice") : AuthRepository by unimplementedAuth() {
-        override val authState: StateFlow<AuthState> = MutableStateFlow(
-            AuthState.SignedIn(GitHubUser(login = login, name = login, avatarUrl = "")),
-        )
+    private class FakeAuthRepository(
+        login: String = "alice",
+    ) : AuthRepository by unimplementedAuth() {
+        override val authState: StateFlow<AuthState> =
+            MutableStateFlow(
+                AuthState.SignedIn(GitHubUser(login = login, name = login, avatarUrl = "")),
+            )
     }
 
     @Test
@@ -206,7 +225,10 @@ class PrAndIssueTieredSafetyTest {
             assertEquals(listOf(PrUpdateCall("acme/lithub", 42, "closed")), repo.updatePrCalls)
             assertEquals(PrState.CLOSED, vm.uiState.value.effectivePrState)
             assertEquals("Closed PR #42", vm.uiState.value.snackbarMessage)
-            assertNull(vm.uiState.value.snackbar?.undoAction)
+            assertNull(
+                vm.uiState.value.snackbar
+                    ?.undoAction,
+            )
         } finally {
             scope.cancel()
         }
@@ -259,7 +281,10 @@ class PrAndIssueTieredSafetyTest {
             assertEquals(listOf("PR_node_42"), repo.markReadyCalls)
             assertFalse(vm.uiState.value.effectiveIsDraft)
             assertEquals(PrState.OPEN, vm.uiState.value.effectivePrState)
-            assertNull(vm.uiState.value.snackbar?.undoAction)
+            assertNull(
+                vm.uiState.value.snackbar
+                    ?.undoAction,
+            )
             assertTrue(repo.timelineFetches.size > timelineAfterToggle)
         } finally {
             scope.cancel()
@@ -277,7 +302,9 @@ class PrAndIssueTieredSafetyTest {
             vm.toggleDraftState()
             assertEquals(listOf("PR_node_42"), repo.markReadyCalls)
             assertFalse(vm.uiState.value.effectiveIsDraft)
-            val undoAction = vm.uiState.value.snackbar?.undoAction as? PrSnackbarUndoAction.RevertDraftState
+            val undoAction =
+                vm.uiState.value.snackbar
+                    ?.undoAction as? PrSnackbarUndoAction.RevertDraftState
             assertNotNull(undoAction)
             assertTrue(undoAction!!.targetIsDraft)
 
@@ -298,7 +325,9 @@ class PrAndIssueTieredSafetyTest {
         try {
             vm.bind("acme/lithub", 42)
             vm.toggleDraftState()
-            val firstUndo = vm.uiState.value.snackbar?.undoAction as PrSnackbarUndoAction.RevertDraftState
+            val firstUndo =
+                vm.uiState.value.snackbar
+                    ?.undoAction as PrSnackbarUndoAction.RevertDraftState
 
             // Duplicate Undo only executes once
             vm.performSnackbarUndo(firstUndo)
@@ -307,7 +336,9 @@ class PrAndIssueTieredSafetyTest {
 
             // Undo after PR close is ignored
             vm.toggleDraftState()
-            val secondUndo = vm.uiState.value.snackbar?.undoAction as PrSnackbarUndoAction.RevertDraftState
+            val secondUndo =
+                vm.uiState.value.snackbar
+                    ?.undoAction as PrSnackbarUndoAction.RevertDraftState
             vm.togglePullRequestState()
             vm.performSnackbarUndo(secondUndo)
             assertEquals(1, repo.markReadyCalls.size)
@@ -315,7 +346,9 @@ class PrAndIssueTieredSafetyTest {
             // Reopen and toggle draft, then switch PR -> Undo ignored
             vm.togglePullRequestState()
             vm.toggleDraftState()
-            val thirdUndo = vm.uiState.value.snackbar?.undoAction as PrSnackbarUndoAction.RevertDraftState
+            val thirdUndo =
+                vm.uiState.value.snackbar
+                    ?.undoAction as PrSnackbarUndoAction.RevertDraftState
             vm.bind("acme/lithub", 99)
             vm.performSnackbarUndo(thirdUndo)
             assertEquals(1, repo.markReadyCalls.size)
@@ -354,7 +387,10 @@ class PrAndIssueTieredSafetyTest {
                     ),
                     repo.updateIssueCalls,
                 )
-                assertNull(vm.uiState.value.snackbar?.undoAction)
+                assertNull(
+                    vm.uiState.value.snackbar
+                        ?.undoAction,
+                )
                 assertTrue(repo.timelineFetches.size > timelinesAfterClose)
             } finally {
                 scope.cancel()
@@ -374,8 +410,14 @@ class PrAndIssueTieredSafetyTest {
             vm.toggleIssueState(null)
             assertTrue(vm.uiState.value.isOpen)
             assertEquals("Reopened issue #7", vm.uiState.value.snackbarMessage)
-            assertNull(vm.uiState.value.snackbar?.actionLabel)
-            assertNull(vm.uiState.value.snackbar?.undoAction)
+            assertNull(
+                vm.uiState.value.snackbar
+                    ?.actionLabel,
+            )
+            assertNull(
+                vm.uiState.value.snackbar
+                    ?.undoAction,
+            )
         } finally {
             scope.cancel()
         }
@@ -389,7 +431,9 @@ class PrAndIssueTieredSafetyTest {
         try {
             vm.bind("acme", "lithub", 7)
             vm.toggleIssueState("completed")
-            val firstUndo = vm.uiState.value.snackbar?.undoAction as IssueSnackbarUndoAction.ReopenIssue
+            val firstUndo =
+                vm.uiState.value.snackbar
+                    ?.undoAction as IssueSnackbarUndoAction.ReopenIssue
 
             // Duplicate tap only reopens once
             vm.performSnackbarUndo(firstUndo)
@@ -398,7 +442,9 @@ class PrAndIssueTieredSafetyTest {
 
             // Close, manually reopen, then tap stale Undo -> no extra reopen
             vm.toggleIssueState("not_planned")
-            val secondUndo = vm.uiState.value.snackbar?.undoAction as IssueSnackbarUndoAction.ReopenIssue
+            val secondUndo =
+                vm.uiState.value.snackbar
+                    ?.undoAction as IssueSnackbarUndoAction.ReopenIssue
             vm.toggleIssueState(null)
             val reopenCountBeforeStale = repo.updateIssueCalls.count { it.state == "open" }
             vm.performSnackbarUndo(secondUndo)
@@ -406,7 +452,9 @@ class PrAndIssueTieredSafetyTest {
 
             // Close on #7, switch to #8, tap stale Undo -> ignored
             vm.toggleIssueState("duplicate")
-            val thirdUndo = vm.uiState.value.snackbar?.undoAction as IssueSnackbarUndoAction.ReopenIssue
+            val thirdUndo =
+                vm.uiState.value.snackbar
+                    ?.undoAction as IssueSnackbarUndoAction.ReopenIssue
             vm.bind("acme", "lithub", 8)
             vm.performSnackbarUndo(thirdUndo)
             assertEquals(reopenCountBeforeStale, repo.updateIssueCalls.count { it.state == "open" })
@@ -416,7 +464,10 @@ class PrAndIssueTieredSafetyTest {
     }
 
     companion object {
-        private fun samplePr(state: PrState = PrState.OPEN, isDraft: Boolean = false): PullRequestDetail =
+        private fun samplePr(
+            state: PrState = PrState.OPEN,
+            isDraft: Boolean = false,
+        ): PullRequestDetail =
             PullRequestDetail(
                 id = "pr-42",
                 nodeId = "PR_node_42",
@@ -439,29 +490,32 @@ class PrAndIssueTieredSafetyTest {
                 viewerCanClose = true,
             )
 
-        private fun sampleIssue(state: String = "OPEN"): IssueDetail = IssueDetail(
-            owner = "acme",
-            repo = "lithub",
-            number = 7,
-            title = "Sample issue",
-            body = "Issue body",
-            state = state,
-            author = "alice",
-            viewerCanEdit = true,
-        )
+        private fun sampleIssue(state: String = "OPEN"): IssueDetail =
+            IssueDetail(
+                owner = "acme",
+                repo = "lithub",
+                number = 7,
+                title = "Sample issue",
+                body = "Issue body",
+                state = state,
+                author = "alice",
+                viewerCanEdit = true,
+            )
 
-        private fun unimplementedRepo(): LitHubRepository = Proxy.newProxyInstance(
-            LitHubRepository::class.java.classLoader,
-            arrayOf(LitHubRepository::class.java),
-        ) { _, method, _ ->
-            throw UnsupportedOperationException("Unexpected repo call: ${method.name}")
-        } as LitHubRepository
+        private fun unimplementedRepo(): LitHubRepository =
+            Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, _ ->
+                throw UnsupportedOperationException("Unexpected repo call: ${method.name}")
+            } as LitHubRepository
 
-        private fun unimplementedAuth(): AuthRepository = Proxy.newProxyInstance(
-            AuthRepository::class.java.classLoader,
-            arrayOf(AuthRepository::class.java),
-        ) { _, method, _ ->
-            throw UnsupportedOperationException("Unexpected auth call: ${method.name}")
-        } as AuthRepository
+        private fun unimplementedAuth(): AuthRepository =
+            Proxy.newProxyInstance(
+                AuthRepository::class.java.classLoader,
+                arrayOf(AuthRepository::class.java),
+            ) { _, method, _ ->
+                throw UnsupportedOperationException("Unexpected auth call: ${method.name}")
+            } as AuthRepository
     }
 }

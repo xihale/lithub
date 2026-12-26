@@ -50,11 +50,11 @@ class ReactionViewModelTest {
             FakeReactionRepository(
                 prDetail = samplePr(),
                 issueReactions =
-                listOf(
-                    CommentReaction(id = 1L, content = "+1", userLogin = "octocat"),
-                    CommentReaction(id = 2L, content = "+1", userLogin = "alice"),
-                    CommentReaction(id = 3L, content = "laugh", userLogin = "bob"),
-                ),
+                    listOf(
+                        CommentReaction(id = 1L, content = "+1", userLogin = "octocat"),
+                        CommentReaction(id = 2L, content = "+1", userLogin = "alice"),
+                        CommentReaction(id = 3L, content = "laugh", userLogin = "bob"),
+                    ),
             )
         val auth = FakeAuthRepository(signedInLogin = "octocat")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -109,16 +109,16 @@ class ReactionViewModelTest {
         val repo =
             FakeReactionRepository(
                 issueDetail =
-                sampleIssue(
-                    reactions = mapOf("+1" to 150, "heart" to 3),
-                ),
+                    sampleIssue(
+                        reactions = mapOf("+1" to 150, "heart" to 3),
+                    ),
                 issueReactions =
-                listOf(
-                    CommentReaction(id = 10L, content = "+1", userLogin = "octocat"),
-                    CommentReaction(id = 11L, content = "heart", userLogin = "alice"),
-                    CommentReaction(id = 12L, content = "heart", userLogin = "bob"),
-                    CommentReaction(id = 13L, content = "heart", userLogin = "carol"),
-                ),
+                    listOf(
+                        CommentReaction(id = 10L, content = "+1", userLogin = "octocat"),
+                        CommentReaction(id = 11L, content = "heart", userLogin = "alice"),
+                        CommentReaction(id = 12L, content = "heart", userLogin = "bob"),
+                        CommentReaction(id = 13L, content = "heart", userLogin = "carol"),
+                    ),
             )
         val auth = FakeAuthRepository(signedInLogin = "octocat")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -171,35 +171,39 @@ class ReactionViewModelTest {
         }
     }
 
-    private fun samplePr(): PullRequestDetail = PullRequestDetail(
-        id = "pr-42",
-        repoFullName = "square/okhttp",
-        number = 42,
-        title = "Wire reaction bars",
-        body = "Description body",
-        authorLogin = "octocat",
-        state = PrState.OPEN,
-        sourceBranch = "feat/reactions",
-        targetBranch = "main",
-        createdAtRelative = "1h ago",
-        additions = 10,
-        deletions = 2,
-        changedFilesCount = 3,
-        checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
-    )
+    private fun samplePr(): PullRequestDetail =
+        PullRequestDetail(
+            id = "pr-42",
+            repoFullName = "square/okhttp",
+            number = 42,
+            title = "Wire reaction bars",
+            body = "Description body",
+            authorLogin = "octocat",
+            state = PrState.OPEN,
+            sourceBranch = "feat/reactions",
+            targetBranch = "main",
+            createdAtRelative = "1h ago",
+            additions = 10,
+            deletions = 2,
+            changedFilesCount = 3,
+            checks = PrCheckSummary(passed = 1, total = 1, status = CheckStatus.PASSING),
+        )
 
-    private fun sampleIssue(reactions: Map<String, Int>): IssueDetail = IssueDetail(
-        owner = "square",
-        repo = "okhttp",
-        number = 99,
-        title = "Support all 8 reactions",
-        body = "",
-        state = "OPEN",
-        author = "octocat",
-        reactions = reactions,
-    )
+    private fun sampleIssue(reactions: Map<String, Int>): IssueDetail =
+        IssueDetail(
+            owner = "square",
+            repo = "okhttp",
+            number = 99,
+            title = "Support all 8 reactions",
+            body = "",
+            state = "OPEN",
+            author = "octocat",
+            reactions = reactions,
+        )
 
-    private class FakeAuthRepository(signedInLogin: String?) : AuthRepository {
+    private class FakeAuthRepository(
+        signedInLogin: String?,
+    ) : AuthRepository {
         override val authState: StateFlow<AuthState> =
             MutableStateFlow(
                 if (signedInLogin != null) {
@@ -216,8 +220,10 @@ class ReactionViewModelTest {
 
         override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? = null
 
-        override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> =
-            Result.failure(UnsupportedOperationException("unused"))
+        override suspend fun completePkceCallback(
+            code: String,
+            state: String,
+        ): Result<AuthSession> = Result.failure(UnsupportedOperationException("unused"))
 
         override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> =
             Result.failure(UnsupportedOperationException("unused"))
@@ -234,11 +240,21 @@ class ReactionViewModelTest {
     ) : LitHubRepository by unimplementedRepo {
         var nextToggleDeferred: CompletableDeferred<Result<Boolean>>? = null
 
-        override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> = flowOf(prDetail)
+        override fun observePullRequest(
+            repoFullName: String,
+            number: Int,
+        ): Flow<PullRequestDetail?> = flowOf(prDetail)
 
-        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? = prDetail
+        override suspend fun getPullRequestDetail(
+            repoFullName: String,
+            number: Int,
+        ): PullRequestDetail? = prDetail
 
-        override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> =
+        override suspend fun getIssueDetail(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<IssueDetail> =
             issueDetail?.let { Result.success(it) } ?: Result.failure(IllegalStateException("Missing issue"))
 
         override suspend fun getIssueTimeline(

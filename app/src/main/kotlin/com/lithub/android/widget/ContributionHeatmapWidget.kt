@@ -55,7 +55,10 @@ class ContributionHeatmapWidget : GlanceAppWidget() {
             ),
         )
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
+    override suspend fun provideGlance(
+        context: Context,
+        id: GlanceId,
+    ) {
         val snapshot = loadSnapshot(context)
         provideContent {
             ContributionHeatmapContent(context = context, snapshot = snapshot)
@@ -75,7 +78,10 @@ class ContributionHeatmapWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun ContributionHeatmapContent(context: Context, snapshot: HeatmapWidgetSnapshot) {
+private fun ContributionHeatmapContent(
+    context: Context,
+    snapshot: HeatmapWidgetSnapshot,
+) {
     val size = LocalSize.current
     val isCompact = size.width < 200.dp
     val isWide = size.width >= 300.dp
@@ -122,11 +128,11 @@ private fun ContributionHeatmapContent(context: Context, snapshot: HeatmapWidget
                     text = LitHubWidgetLogic.formatNumberWithCommas(snapshot.stats.totalContributions),
                     maxLines = 1,
                     style =
-                    TextStyle(
-                        color = palette.primaryInk,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
+                        TextStyle(
+                            color = palette.primaryInk,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
                 )
                 if (!isCompact) {
                     Spacer(modifier = GlanceModifier.width(6.dp))
@@ -134,10 +140,10 @@ private fun ContributionHeatmapContent(context: Context, snapshot: HeatmapWidget
                         text = context.getString(R.string.widget_contributions_suffix),
                         maxLines = 1,
                         style =
-                        TextStyle(
-                            color = palette.mutedInk,
-                            fontSize = 12.sp,
-                        ),
+                            TextStyle(
+                                color = palette.mutedInk,
+                                fontSize = 12.sp,
+                            ),
                     )
                 }
             }
@@ -147,21 +153,21 @@ private fun ContributionHeatmapContent(context: Context, snapshot: HeatmapWidget
                     text = context.getString(R.string.widget_today_plus, snapshot.stats.todayCount),
                     maxLines = 1,
                     style =
-                    TextStyle(
-                        color = palette.emerald,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
+                        TextStyle(
+                            color = palette.emerald,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
                 )
             } else if (snapshot.userLogin.isNotBlank()) {
                 Text(
                     text = "@${snapshot.userLogin}",
                     maxLines = 1,
                     style =
-                    TextStyle(
-                        color = palette.mutedInk,
-                        fontSize = 11.sp,
-                    ),
+                        TextStyle(
+                            color = palette.mutedInk,
+                            fontSize = 11.sp,
+                        ),
                 )
             }
         }
@@ -184,9 +190,9 @@ private fun ContributionHeatmapContent(context: Context, snapshot: HeatmapWidget
 
         Box(
             modifier =
-            GlanceModifier
-                .fillMaxWidth()
-                .defaultWeight(),
+                GlanceModifier
+                    .fillMaxWidth()
+                    .defaultWeight(),
             contentAlignment = Alignment.Center,
         ) {
             Image(

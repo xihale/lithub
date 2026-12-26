@@ -40,24 +40,31 @@ private const val LINK_PLACEHOLDER_URL = "url"
  * When a non-empty text range is selected, wraps or prefixes the selected text instead of overwriting it.
  * When the selection is collapsed, inserts syntax markers and places the cursor inside them.
  */
-fun applyMarkdownFormat(value: TextFieldValue, action: MarkdownFormatAction): TextFieldValue = when (action) {
-    MarkdownFormatAction.HEADING -> applyLinePrefix(value, "## ")
-    MarkdownFormatAction.BOLD -> applyInlineWrap(value, "**", "**")
-    MarkdownFormatAction.ITALIC -> applyInlineWrap(value, "*", "*")
-    MarkdownFormatAction.STRIKETHROUGH -> applyInlineWrap(value, "~~", "~~")
-    MarkdownFormatAction.INLINE_CODE -> applyInlineWrap(value, "`", "`")
-    MarkdownFormatAction.CODE_BLOCK -> applyCodeBlock(value)
-    MarkdownFormatAction.QUOTE -> applyLinePrefix(value, "> ")
-    MarkdownFormatAction.BULLET_LIST -> applyLinePrefix(value, "- ")
-    MarkdownFormatAction.TASK_LIST -> applyLinePrefix(value, "- [ ] ")
-    MarkdownFormatAction.LINK -> applyLinkFormat(value)
-}
+fun applyMarkdownFormat(
+    value: TextFieldValue,
+    action: MarkdownFormatAction,
+): TextFieldValue =
+    when (action) {
+        MarkdownFormatAction.HEADING -> applyLinePrefix(value, "## ")
+        MarkdownFormatAction.BOLD -> applyInlineWrap(value, "**", "**")
+        MarkdownFormatAction.ITALIC -> applyInlineWrap(value, "*", "*")
+        MarkdownFormatAction.STRIKETHROUGH -> applyInlineWrap(value, "~~", "~~")
+        MarkdownFormatAction.INLINE_CODE -> applyInlineWrap(value, "`", "`")
+        MarkdownFormatAction.CODE_BLOCK -> applyCodeBlock(value)
+        MarkdownFormatAction.QUOTE -> applyLinePrefix(value, "> ")
+        MarkdownFormatAction.BULLET_LIST -> applyLinePrefix(value, "- ")
+        MarkdownFormatAction.TASK_LIST -> applyLinePrefix(value, "- [ ] ")
+        MarkdownFormatAction.LINK -> applyLinkFormat(value)
+    }
 
 /**
  * Inserts [snippet] at the current selection (replacing any selected range) and advances the cursor
  * to the end of the inserted snippet.
  */
-fun insertSnippetAtCursor(value: TextFieldValue, snippet: String): TextFieldValue {
+fun insertSnippetAtCursor(
+    value: TextFieldValue,
+    snippet: String,
+): TextFieldValue {
     val text = value.text
     val start = value.selection.min.coerceIn(0, text.length)
     val end = value.selection.max.coerceIn(start, text.length)
@@ -107,7 +114,11 @@ fun detectComposerTrigger(value: TextFieldValue): ComposerTriggerToken? {
  * Replaces [token] in [value] with [insertToken] followed by a single trailing space (avoiding
  * duplicate whitespace if a space already follows the token) and advances the cursor.
  */
-fun applyComposerSuggestion(value: TextFieldValue, token: ComposerTriggerToken, insertToken: String): TextFieldValue {
+fun applyComposerSuggestion(
+    value: TextFieldValue,
+    token: ComposerTriggerToken,
+    insertToken: String,
+): TextFieldValue {
     val text = value.text
     val safeStart = token.startIndex.coerceIn(0, text.length)
     val safeEnd = token.endIndex.coerceIn(safeStart, text.length)
@@ -115,18 +126,23 @@ fun applyComposerSuggestion(value: TextFieldValue, token: ComposerTriggerToken, 
     val hasTrailingWhitespace = safeEnd < text.length && text[safeEnd].isWhitespace()
     val replacement = if (hasTrailingWhitespace) normalizedToken else "$normalizedToken "
     val updated = text.substring(0, safeStart) + replacement + text.substring(safeEnd)
-    val nextCursor = if (hasTrailingWhitespace) {
-        (safeStart + normalizedToken.length + 1).coerceIn(0, updated.length)
-    } else {
-        (safeStart + replacement.length).coerceIn(0, updated.length)
-    }
+    val nextCursor =
+        if (hasTrailingWhitespace) {
+            (safeStart + normalizedToken.length + 1).coerceIn(0, updated.length)
+        } else {
+            (safeStart + replacement.length).coerceIn(0, updated.length)
+        }
     return TextFieldValue(
         text = updated,
         selection = TextRange(nextCursor),
     )
 }
 
-private fun applyInlineWrap(value: TextFieldValue, prefix: String, suffix: String): TextFieldValue {
+private fun applyInlineWrap(
+    value: TextFieldValue,
+    prefix: String,
+    suffix: String,
+): TextFieldValue {
     val text = value.text
     val start = value.selection.min.coerceIn(0, text.length)
     val end = value.selection.max.coerceIn(start, text.length)
@@ -164,7 +180,10 @@ private fun applyCodeBlock(value: TextFieldValue): TextFieldValue {
     }
 }
 
-private fun applyLinePrefix(value: TextFieldValue, prefix: String): TextFieldValue {
+private fun applyLinePrefix(
+    value: TextFieldValue,
+    prefix: String,
+): TextFieldValue {
     val text = value.text
     val start = value.selection.min.coerceIn(0, text.length)
     val end = value.selection.max.coerceIn(start, text.length)

@@ -40,20 +40,22 @@ class RepoInteractiveSurfacesTest {
         val clickedUsers = mutableListOf<String>()
         var cardClicks = 0
 
-        val validDiscussion = DiscussionSummary(
-            id = "d1",
-            number = 42,
-            title = "Roadmap Q4",
-            authorLogin = "octocat",
-            createdAt = "2026-12-24T09:00:00Z",
-        )
-        val ghostDiscussion = DiscussionSummary(
-            id = "d2",
-            number = 43,
-            title = "Deleted Author Thread",
-            authorLogin = "ghost",
-            createdAt = "2026-12-24T09:00:00Z",
-        )
+        val validDiscussion =
+            DiscussionSummary(
+                id = "d1",
+                number = 42,
+                title = "Roadmap Q4",
+                authorLogin = "octocat",
+                createdAt = "2026-12-24T09:00:00Z",
+            )
+        val ghostDiscussion =
+            DiscussionSummary(
+                id = "d2",
+                number = 43,
+                title = "Deleted Author Thread",
+                authorLogin = "ghost",
+                createdAt = "2026-12-24T09:00:00Z",
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -87,36 +89,40 @@ class RepoInteractiveSurfacesTest {
     fun discussionDetailHeaderCommentAndReply_authorClicksOpenProfileAndGuardGhost() {
         val clickedUsers = mutableListOf<String>()
 
-        val detail = DiscussionDetail(
-            summary = DiscussionSummary(
-                id = "d1",
-                number = 10,
-                title = "Compose Architecture",
-                authorLogin = "alice",
-                createdAt = "2026-12-24T08:00:00Z",
-            ),
-            body = "Details",
-        )
-        val comment = DiscussionComment(
-            id = "c1",
-            authorLogin = "bob",
-            body = "Looks good",
-            createdAt = "2026-12-24T09:00:00Z",
-            replies = listOf(
-                DiscussionComment(
-                    id = "r1",
-                    authorLogin = "carol",
-                    body = "Agreed",
-                    createdAt = "2026-12-24T09:30:00Z",
-                ),
-                DiscussionComment(
-                    id = "r2",
-                    authorLogin = "",
-                    body = "Anonymous reply",
-                    createdAt = "2026-12-24T09:45:00Z",
-                ),
-            ),
-        )
+        val detail =
+            DiscussionDetail(
+                summary =
+                    DiscussionSummary(
+                        id = "d1",
+                        number = 10,
+                        title = "Compose Architecture",
+                        authorLogin = "alice",
+                        createdAt = "2026-12-24T08:00:00Z",
+                    ),
+                body = "Details",
+            )
+        val comment =
+            DiscussionComment(
+                id = "c1",
+                authorLogin = "bob",
+                body = "Looks good",
+                createdAt = "2026-12-24T09:00:00Z",
+                replies =
+                    listOf(
+                        DiscussionComment(
+                            id = "r1",
+                            authorLogin = "carol",
+                            body = "Agreed",
+                            createdAt = "2026-12-24T09:30:00Z",
+                        ),
+                        DiscussionComment(
+                            id = "r2",
+                            authorLogin = "",
+                            body = "Anonymous reply",
+                            createdAt = "2026-12-24T09:45:00Z",
+                        ),
+                    ),
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -152,18 +158,19 @@ class RepoInteractiveSurfacesTest {
     fun repoHeroCard_topicChipClicksInvokeCallbackAndIgnoreBlankTopics() {
         val clickedTopics = mutableListOf<String>()
 
-        val repo = RepoSummary(
-            id = "r1",
-            owner = "xihale",
-            name = "lithub",
-            description = "Native Android GitHub client",
-            primaryLanguage = "Kotlin",
-            languageColorHex = 0xFFA97BFF,
-            starsCount = 100,
-            forksCount = 10,
-            openIssuesCount = 5,
-            openPrsCount = 2,
-        )
+        val repo =
+            RepoSummary(
+                id = "r1",
+                owner = "xihale",
+                name = "lithub",
+                description = "Native Android GitHub client",
+                primaryLanguage = "Kotlin",
+                languageColorHex = 0xFFA97BFF,
+                starsCount = 100,
+                forksCount = 10,
+                openIssuesCount = 5,
+                openPrsCount = 2,
+            )
 
         composeRule.setContent {
             LitHubTheme(zenMode = ZenModeConfig.Off) {
@@ -203,15 +210,16 @@ class RepoInteractiveSurfacesTest {
         val openedExternalUrls = mutableListOf<String>()
         var cardClicks = 0
 
-        val release = ReleaseItem(
-            id = "rel-1",
-            tagName = "v1.4.0",
-            name = "Spring Release",
-            body = "Release notes",
-            authorLogin = "octocat",
-            publishedAt = "2026-12-24T08:00:00Z",
-            htmlUrl = "https://github.com/xihale/lithub/releases/tag/v1.4.0",
-        )
+        val release =
+            ReleaseItem(
+                id = "rel-1",
+                tagName = "v1.4.0",
+                name = "Spring Release",
+                body = "Release notes",
+                authorLogin = "octocat",
+                publishedAt = "2026-12-24T08:00:00Z",
+                htmlUrl = "https://github.com/xihale/lithub/releases/tag/v1.4.0",
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -252,14 +260,15 @@ class RepoInteractiveSurfacesTest {
         val clickedTags = mutableListOf<String>()
         val clickedUsers = mutableListOf<String>()
 
-        val draftRelease = ReleaseItem(
-            id = "rel-draft",
-            tagName = "v2.0.0-draft",
-            name = "Draft Release",
-            authorLogin = "ghost",
-            isDraft = true,
-            publishedAt = "2026-12-24T08:00:00Z",
-        )
+        val draftRelease =
+            ReleaseItem(
+                id = "rel-draft",
+                tagName = "v2.0.0-draft",
+                name = "Draft Release",
+                authorLogin = "ghost",
+                isDraft = true,
+                publishedAt = "2026-12-24T08:00:00Z",
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -294,14 +303,15 @@ class RepoInteractiveSurfacesTest {
         val clickedTags = mutableListOf<String>()
         val clickedUsers = mutableListOf<String>()
 
-        val release = ReleaseItem(
-            id = "rel-2",
-            tagName = "v1.5.0",
-            name = "Summer Release",
-            authorLogin = "octocat",
-            isDraft = false,
-            publishedAt = "2026-12-24T08:00:00Z",
-        )
+        val release =
+            ReleaseItem(
+                id = "rel-2",
+                tagName = "v1.5.0",
+                name = "Summer Release",
+                authorLogin = "octocat",
+                isDraft = false,
+                publishedAt = "2026-12-24T08:00:00Z",
+            )
 
         composeRule.setContent {
             LitHubTheme {

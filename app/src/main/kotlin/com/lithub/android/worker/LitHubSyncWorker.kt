@@ -35,283 +35,320 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 @HiltWorker
-class LitHubSyncWorker @AssistedInject constructor(
-    @Assisted appContext: Context,
-    @Assisted workerParams: WorkerParameters,
-    private val repository: LitHubRepository,
-    private val preferences: UserPreferencesDataStore,
-    private val tokenRefresher: TokenRefresher,
-) : CoroutineWorker(appContext, workerParams) {
-
-    override suspend fun doWork(): Result = executeSync(
-        repository = repository,
-        preferences = preferences,
-        tokenRefresher = tokenRefresher,
-        runAttemptCount = runAttemptCount,
-        onPostNotifications = ::postGroupedInboxNotifications,
-        onUpdateWidgets = { LitHubWidgetUpdater.updateAll(applicationContext) },
-    )
-
-    private fun postGroupedInboxNotifications(items: List<NotificationItem>) {
-        val notificationManager =
-            applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-        if (!canPostNotifications(notificationManager)) return
-        ensureInboxAlertChannel(notificationManager)
-
-        val visibleItems = items.take(MAX_INDIVIDUAL_NOTIFICATIONS)
-        visibleItems.forEach { item ->
-            val notificationId = NOTIFICATION_ID_BASE +
-                ((item.id.hashCode() and 0x7FFFFFFF) % NOTIFICATION_ID_RANGE)
-            val contentIntent = buildPendingIntent(
-                requestCode = notificationId,
-                deepLinkUri = deepLinkUriFor(item),
+class LitHubSyncWorker
+    @AssistedInject
+    constructor(
+        @Assisted appContext: Context,
+        @Assisted workerParams: WorkerParameters,
+        private val repository: LitHubRepository,
+        private val preferences: UserPreferencesDataStore,
+        private val tokenRefresher: TokenRefresher,
+    ) : CoroutineWorker(appContext, workerParams) {
+        override suspend fun doWork(): Result =
+            executeSync(
+                repository = repository,
+                preferences = preferences,
+                tokenRefresher = tokenRefresher,
+                runAttemptCount = runAttemptCount,
+                onPostNotifications = ::postGroupedInboxNotifications,
+                onUpdateWidgets = { LitHubWidgetUpdater.updateAll(applicationContext) },
             )
-            val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID_INBOX_ALERTS)
-                .setSmallIcon(R.drawable.ic_launcher_monochrome)
-                .setContentTitle(item.title)
-                .setContentText("${item.repoFullName} · ${reasonLabel(item.reason)}")
-                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setAutoCancel(true)
-                .setGroup(GROUP_KEY_INBOX_ALERTS)
-                .setContentIntent(contentIntent)
-                .build()
 
-            notificationManager.notify(notificationId, notification)
-        }
+        private fun postGroupedInboxNotifications(items: List<NotificationItem>) {
+            val notificationManager =
+                applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        if (items.size > 1) {
-            val inboxStyle = NotificationCompat.InboxStyle()
-                .setBigContentTitle("${items.size} new GitHub alerts")
+            if (!canPostNotifications(notificationManager)) return
+            ensureInboxAlertChannel(notificationManager)
+
+            val visibleItems = items.take(MAX_INDIVIDUAL_NOTIFICATIONS)
             visibleItems.forEach { item ->
-                inboxStyle.addLine("${item.repoFullName}: ${item.title}")
-            }
-            if (items.size > visibleItems.size) {
-                inboxStyle.setSummaryText("+${items.size - visibleItems.size} more in Inbox")
+                val notificationId =
+                    NOTIFICATION_ID_BASE +
+                        ((item.id.hashCode() and 0x7FFFFFFF) % NOTIFICATION_ID_RANGE)
+                val contentIntent =
+                    buildPendingIntent(
+                        requestCode = notificationId,
+                        deepLinkUri = deepLinkUriFor(item),
+                    )
+                val notification =
+                    NotificationCompat
+                        .Builder(applicationContext, CHANNEL_ID_INBOX_ALERTS)
+                        .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                        .setContentTitle(item.title)
+                        .setContentText("${item.repoFullName} · ${reasonLabel(item.reason)}")
+                        .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                        .setAutoCancel(true)
+                        .setGroup(GROUP_KEY_INBOX_ALERTS)
+                        .setContentIntent(contentIntent)
+                        .build()
+
+                notificationManager.notify(notificationId, notification)
             }
 
-            val summaryIntent = buildPendingIntent(
-                requestCode = SUMMARY_NOTIFICATION_ID,
-                deepLinkUri = INBOX_DEEP_LINK_URI,
-            )
-            val summaryNotification = NotificationCompat.Builder(applicationContext, CHANNEL_ID_INBOX_ALERTS)
-                .setSmallIcon(R.drawable.ic_launcher_monochrome)
-                .setContentTitle("${items.size} new GitHub alerts")
-                .setContentText(visibleItems.first().title)
-                .setStyle(inboxStyle)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setAutoCancel(true)
-                .setGroup(GROUP_KEY_INBOX_ALERTS)
-                .setGroupSummary(true)
-                .setContentIntent(summaryIntent)
-                .build()
+            if (items.size > 1) {
+                val inboxStyle =
+                    NotificationCompat
+                        .InboxStyle()
+                        .setBigContentTitle("${items.size} new GitHub alerts")
+                visibleItems.forEach { item ->
+                    inboxStyle.addLine("${item.repoFullName}: ${item.title}")
+                }
+                if (items.size > visibleItems.size) {
+                    inboxStyle.setSummaryText("+${items.size - visibleItems.size} more in Inbox")
+                }
 
-            notificationManager.notify(SUMMARY_NOTIFICATION_ID, summaryNotification)
+                val summaryIntent =
+                    buildPendingIntent(
+                        requestCode = SUMMARY_NOTIFICATION_ID,
+                        deepLinkUri = INBOX_DEEP_LINK_URI,
+                    )
+                val summaryNotification =
+                    NotificationCompat
+                        .Builder(applicationContext, CHANNEL_ID_INBOX_ALERTS)
+                        .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                        .setContentTitle("${items.size} new GitHub alerts")
+                        .setContentText(visibleItems.first().title)
+                        .setStyle(inboxStyle)
+                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                        .setAutoCancel(true)
+                        .setGroup(GROUP_KEY_INBOX_ALERTS)
+                        .setGroupSummary(true)
+                        .setContentIntent(summaryIntent)
+                        .build()
+
+                notificationManager.notify(SUMMARY_NOTIFICATION_ID, summaryNotification)
+            }
         }
-    }
 
-    private fun canPostNotifications(notificationManager: NotificationManager): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
+        private fun canPostNotifications(notificationManager: NotificationManager): Boolean {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted =
+                    ContextCompat.checkSelfPermission(
+                        applicationContext,
+                        Manifest.permission.POST_NOTIFICATIONS,
+                    ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) return false
+            }
+            return notificationManager.areNotificationsEnabled()
+        }
+
+        private fun ensureInboxAlertChannel(notificationManager: NotificationManager) {
+            if (notificationManager.getNotificationChannel(CHANNEL_ID_INBOX_ALERTS) != null) return
+            val channel =
+                NotificationChannel(
+                    CHANNEL_ID_INBOX_ALERTS,
+                    CHANNEL_NAME_INBOX_ALERTS,
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description = CHANNEL_DESCRIPTION_INBOX_ALERTS
+                }
+            notificationManager.createNotificationChannel(channel)
+        }
+
+        private fun buildPendingIntent(
+            requestCode: Int,
+            deepLinkUri: String,
+        ): PendingIntent {
+            val intent =
+                Intent(
+                    Intent.ACTION_VIEW,
+                    deepLinkUri.toUri(),
+                    applicationContext,
+                    MainActivity::class.java,
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+            return PendingIntent.getActivity(
                 applicationContext,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) return false
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
         }
-        return notificationManager.areNotificationsEnabled()
-    }
 
-    private fun ensureInboxAlertChannel(notificationManager: NotificationManager) {
-        if (notificationManager.getNotificationChannel(CHANNEL_ID_INBOX_ALERTS) != null) return
-        val channel = NotificationChannel(
-            CHANNEL_ID_INBOX_ALERTS,
-            CHANNEL_NAME_INBOX_ALERTS,
-            NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
-            description = CHANNEL_DESCRIPTION_INBOX_ALERTS
-        }
-        notificationManager.createNotificationChannel(channel)
-    }
+        companion object {
+            const val CHANNEL_ID_INBOX_ALERTS = "lithub_inbox_alerts"
+            private const val CHANNEL_NAME_INBOX_ALERTS = "Inbox Alerts"
+            private const val CHANNEL_DESCRIPTION_INBOX_ALERTS =
+                "Mentions, review requests, assignments, and authored thread alerts"
+            private const val GROUP_KEY_INBOX_ALERTS = "com.lithub.android.INBOX_ALERTS"
+            private const val INBOX_DEEP_LINK_URI = "lithub://tab/inbox"
+            private const val SUMMARY_NOTIFICATION_ID = 4100
+            private const val NOTIFICATION_ID_BASE = 4101
+            private const val NOTIFICATION_ID_RANGE = 899 // 4101..4999
+            private const val MAX_INDIVIDUAL_NOTIFICATIONS = 5
+            private const val MAX_RETRY_ATTEMPTS = 3
 
-    private fun buildPendingIntent(requestCode: Int, deepLinkUri: String): PendingIntent {
-        val intent = Intent(
-            Intent.ACTION_VIEW,
-            deepLinkUri.toUri(),
-            applicationContext,
-            MainActivity::class.java,
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            private val HIGH_PRIORITY_REASONS = WorkingHoursConfig.DEFAULT_ALERT_REASONS
 
-        return PendingIntent.getActivity(
-            applicationContext,
-            requestCode,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
+            internal suspend fun executeSync(
+                repository: LitHubRepository,
+                preferences: UserPreferencesStore,
+                tokenRefresher: TokenRefresher,
+                runAttemptCount: Int = 0,
+                nowMs: Long = System.currentTimeMillis(),
+                zoneId: ZoneId = ZoneId.systemDefault(),
+                onPostNotifications: (List<NotificationItem>) -> Unit,
+                onUpdateWidgets: suspend () -> Unit,
+            ): Result {
+                if (preferences.getAccessToken().isNullOrBlank()) {
+                    return Result.success()
+                }
 
-    companion object {
-        const val CHANNEL_ID_INBOX_ALERTS = "lithub_inbox_alerts"
-        private const val CHANNEL_NAME_INBOX_ALERTS = "Inbox Alerts"
-        private const val CHANNEL_DESCRIPTION_INBOX_ALERTS =
-            "Mentions, review requests, assignments, and authored thread alerts"
-        private const val GROUP_KEY_INBOX_ALERTS = "com.lithub.android.INBOX_ALERTS"
-        private const val INBOX_DEEP_LINK_URI = "lithub://tab/inbox"
-        private const val SUMMARY_NOTIFICATION_ID = 4100
-        private const val NOTIFICATION_ID_BASE = 4101
-        private const val NOTIFICATION_ID_RANGE = 899 // 4101..4999
-        private const val MAX_INDIVIDUAL_NOTIFICATIONS = 5
-        private const val MAX_RETRY_ATTEMPTS = 3
+                if (tokenRefresher.refreshIfExpiringSoon() == TokenRefreshResult.PermanentFailure) {
+                    Timber.w("LitHubSyncWorker stopping: session permanently expired")
+                    return Result.success()
+                }
 
-        private val HIGH_PRIORITY_REASONS = WorkingHoursConfig.DEFAULT_ALERT_REASONS
+                // Best-effort replay of queued offline actions whenever background sync runs
+                runCatching {
+                    repository
+                        .replayPendingActions()
+                        .onSuccess { replayedCount ->
+                            if (replayedCount > 0) {
+                                Timber.d("LitHubSyncWorker replayed %d pending offline actions", replayedCount)
+                            }
+                        }.onFailure { error ->
+                            Timber.w(error, "LitHubSyncWorker replayPendingActions failed (non-fatal)")
+                        }
+                }.onFailure { error ->
+                    Timber.w(error, "LitHubSyncWorker replayPendingActions threw (non-fatal)")
+                }
 
-        internal suspend fun executeSync(
-            repository: LitHubRepository,
-            preferences: UserPreferencesStore,
-            tokenRefresher: TokenRefresher,
-            runAttemptCount: Int = 0,
-            nowMs: Long = System.currentTimeMillis(),
-            zoneId: ZoneId = ZoneId.systemDefault(),
-            onPostNotifications: (List<NotificationItem>) -> Unit,
-            onUpdateWidgets: suspend () -> Unit,
-        ): Result {
-            if (preferences.getAccessToken().isNullOrBlank()) {
-                return Result.success()
-            }
+                if (!preferences.getBackgroundSyncEnabled()) {
+                    return Result.success()
+                }
 
-            if (tokenRefresher.refreshIfExpiringSoon() == TokenRefreshResult.PermanentFailure) {
-                Timber.w("LitHubSyncWorker stopping: session permanently expired")
-                return Result.success()
-            }
+                val syncResult = repository.syncNotificationsForBackground()
+                if (syncResult.isFailure) {
+                    Timber.w(syncResult.exceptionOrNull(), "LitHubSyncWorker failed (attempt=%d)", runAttemptCount)
+                    return if (runAttemptCount < MAX_RETRY_ATTEMPTS) Result.retry() else Result.failure()
+                }
 
-            // Best-effort replay of queued offline actions whenever background sync runs
-            runCatching {
-                repository.replayPendingActions()
-                    .onSuccess { replayedCount ->
-                        if (replayedCount > 0) {
-                            Timber.d("LitHubSyncWorker replayed %d pending offline actions", replayedCount)
+                val lastNotifiedMs = preferences.getLastNotifiedTimestampMs()
+                val intervalMinutes = preferences.getBackgroundSyncIntervalMinutes()
+                val cutoffMs =
+                    if (lastNotifiedMs > 0L) {
+                        lastNotifiedMs
+                    } else {
+                        (nowMs - TimeUnit.MINUTES.toMillis(intervalMinutes.toLong())).coerceAtLeast(0L)
+                    }
+
+                val workingHours = preferences.getWorkingHoursConfig()
+                val enabledReasons = preferences.getAlertReasons()
+                val isWithinWorkingHours = workingHours.isWithinWorkingHours(nowMs, zoneId)
+
+                val unreadItems = syncResult.getOrDefault(emptyList())
+                val matchingItems =
+                    unreadItems.filter { item ->
+                        val itemTimestampMs =
+                            item.updatedAtEpochMs
+                                ?: estimateNotificationTimestampMs(item.updatedAtRelative, nowMs)
+                        item.isUnread &&
+                            !item.isDone &&
+                            item.reason in enabledReasons &&
+                            itemTimestampMs > cutoffMs
+                    }
+
+                if (isWithinWorkingHours) {
+                    if (matchingItems.isNotEmpty()) {
+                        onPostNotifications(matchingItems)
+                    }
+                    preferences.setLastNotifiedTimestampMs(nowMs)
+                } else {
+                    if (workingHours.securityAlertsBypassWorkingHours) {
+                        val securityItems = matchingItems.filter { it.reason == NotificationReason.SECURITY_ALERT }
+                        if (securityItems.isNotEmpty()) {
+                            onPostNotifications(securityItems)
                         }
                     }
-                    .onFailure { error ->
-                        Timber.w(error, "LitHubSyncWorker replayPendingActions failed (non-fatal)")
+                    if (workingHours.deferredDigestEnabled) {
+                        // Hold lastNotifiedTimestampMs unchanged during off-hours so the next active
+                        // window posts one grouped catch-up digest. Anchor to cutoffMs only on a fresh
+                        // store (lastNotifiedMs == 0L) so off-hours items are not lost when hours resume.
+                        if (lastNotifiedMs == 0L && cutoffMs > 0L) {
+                            preferences.setLastNotifiedTimestampMs(cutoffMs)
+                        }
+                    } else {
+                        preferences.setLastNotifiedTimestampMs(nowMs)
                     }
-            }.onFailure { error ->
-                Timber.w(error, "LitHubSyncWorker replayPendingActions threw (non-fatal)")
-            }
+                }
 
-            if (!preferences.getBackgroundSyncEnabled()) {
+                onUpdateWidgets()
                 return Result.success()
             }
 
-            val syncResult = repository.syncNotificationsForBackground()
-            if (syncResult.isFailure) {
-                Timber.w(syncResult.exceptionOrNull(), "LitHubSyncWorker failed (attempt=%d)", runAttemptCount)
-                return if (runAttemptCount < MAX_RETRY_ATTEMPTS) Result.retry() else Result.failure()
+            internal fun isHighPriorityReason(reason: NotificationReason): Boolean = reason in HIGH_PRIORITY_REASONS
+
+            internal fun deepLinkUriFor(item: NotificationItem): String =
+                resolveNotificationDestination(item)?.toDeepLinkUri() ?: INBOX_DEEP_LINK_URI
+
+            internal fun estimateNotificationTimestampMs(
+                updatedAtRelative: String,
+                nowMs: Long,
+            ): Long {
+                val trimmed = updatedAtRelative.trim()
+                if (trimmed.isEmpty()) return nowMs
+
+                parseIsoTimestampMs(trimmed)?.let { return it }
+
+                val normalized = trimmed.lowercase()
+                if (normalized == "just now") return nowMs
+
+                val token = normalized.removeSuffix(" ago").trim()
+                val offsetMs =
+                    when {
+                        token.endsWith("mo") ->
+                            token
+                                .removeSuffix("mo")
+                                .toLongOrNull()
+                                ?.let { TimeUnit.DAYS.toMillis(it * 30L) }
+                        token.endsWith("d") ->
+                            token
+                                .removeSuffix("d")
+                                .toLongOrNull()
+                                ?.let { TimeUnit.DAYS.toMillis(it) }
+                        token.endsWith("h") ->
+                            token
+                                .removeSuffix("h")
+                                .toLongOrNull()
+                                ?.let { TimeUnit.HOURS.toMillis(it) }
+                        token.endsWith("m") ->
+                            token
+                                .removeSuffix("m")
+                                .toLongOrNull()
+                                ?.let { TimeUnit.MINUTES.toMillis(it) }
+                        else -> null
+                    } ?: return nowMs
+
+                return (nowMs - offsetMs).coerceAtLeast(0L)
             }
 
-            val lastNotifiedMs = preferences.getLastNotifiedTimestampMs()
-            val intervalMinutes = preferences.getBackgroundSyncIntervalMinutes()
-            val cutoffMs = if (lastNotifiedMs > 0L) {
-                lastNotifiedMs
-            } else {
-                (nowMs - TimeUnit.MINUTES.toMillis(intervalMinutes.toLong())).coerceAtLeast(0L)
+            private fun parseIsoTimestampMs(raw: String): Long? {
+                if (raw.length < 10 || !raw[0].isDigit() || raw[4] != '-') return null
+                return runCatching { Instant.parse(raw).toEpochMilli() }
+                    .recoverCatching { OffsetDateTime.parse(raw).toInstant().toEpochMilli() }
+                    .getOrNull()
+                    ?.coerceAtLeast(0L)
             }
 
-            val workingHours = preferences.getWorkingHoursConfig()
-            val enabledReasons = preferences.getAlertReasons()
-            val isWithinWorkingHours = workingHours.isWithinWorkingHours(nowMs, zoneId)
-
-            val unreadItems = syncResult.getOrDefault(emptyList())
-            val matchingItems = unreadItems.filter { item ->
-                val itemTimestampMs = item.updatedAtEpochMs
-                    ?: estimateNotificationTimestampMs(item.updatedAtRelative, nowMs)
-                item.isUnread &&
-                    !item.isDone &&
-                    item.reason in enabledReasons &&
-                    itemTimestampMs > cutoffMs
-            }
-
-            if (isWithinWorkingHours) {
-                if (matchingItems.isNotEmpty()) {
-                    onPostNotifications(matchingItems)
+            internal fun reasonLabel(reason: NotificationReason): String =
+                when (reason) {
+                    NotificationReason.REVIEW_REQUESTED -> "Review requested"
+                    NotificationReason.MENTION -> "Mentioned"
+                    NotificationReason.TEAM_MENTION -> "Team mentioned"
+                    NotificationReason.ASSIGN -> "Assigned"
+                    NotificationReason.APPROVAL_REQUESTED -> "Approval requested"
+                    NotificationReason.SECURITY_ALERT -> "Security alert"
+                    NotificationReason.COMMENT -> "Comment"
+                    NotificationReason.AUTHOR -> "Authored"
+                    NotificationReason.SUBSCRIBED -> "Subscribed"
+                    NotificationReason.CI_ACTIVITY -> "CI activity"
+                    NotificationReason.STATE_CHANGE -> "State changed"
+                    NotificationReason.MANUAL -> "Manual"
+                    NotificationReason.INVITATION -> "Invitation"
+                    NotificationReason.OTHER -> "Other"
                 }
-                preferences.setLastNotifiedTimestampMs(nowMs)
-            } else {
-                if (workingHours.securityAlertsBypassWorkingHours) {
-                    val securityItems = matchingItems.filter { it.reason == NotificationReason.SECURITY_ALERT }
-                    if (securityItems.isNotEmpty()) {
-                        onPostNotifications(securityItems)
-                    }
-                }
-                if (workingHours.deferredDigestEnabled) {
-                    // Hold lastNotifiedTimestampMs unchanged during off-hours so the next active
-                    // window posts one grouped catch-up digest. Anchor to cutoffMs only on a fresh
-                    // store (lastNotifiedMs == 0L) so off-hours items are not lost when hours resume.
-                    if (lastNotifiedMs == 0L && cutoffMs > 0L) {
-                        preferences.setLastNotifiedTimestampMs(cutoffMs)
-                    }
-                } else {
-                    preferences.setLastNotifiedTimestampMs(nowMs)
-                }
-            }
-
-            onUpdateWidgets()
-            return Result.success()
-        }
-
-        internal fun isHighPriorityReason(reason: NotificationReason): Boolean = reason in HIGH_PRIORITY_REASONS
-
-        internal fun deepLinkUriFor(item: NotificationItem): String =
-            resolveNotificationDestination(item)?.toDeepLinkUri() ?: INBOX_DEEP_LINK_URI
-
-        internal fun estimateNotificationTimestampMs(updatedAtRelative: String, nowMs: Long): Long {
-            val trimmed = updatedAtRelative.trim()
-            if (trimmed.isEmpty()) return nowMs
-
-            parseIsoTimestampMs(trimmed)?.let { return it }
-
-            val normalized = trimmed.lowercase()
-            if (normalized == "just now") return nowMs
-
-            val token = normalized.removeSuffix(" ago").trim()
-            val offsetMs = when {
-                token.endsWith("mo") -> token.removeSuffix("mo").toLongOrNull()
-                    ?.let { TimeUnit.DAYS.toMillis(it * 30L) }
-                token.endsWith("d") -> token.removeSuffix("d").toLongOrNull()
-                    ?.let { TimeUnit.DAYS.toMillis(it) }
-                token.endsWith("h") -> token.removeSuffix("h").toLongOrNull()
-                    ?.let { TimeUnit.HOURS.toMillis(it) }
-                token.endsWith("m") -> token.removeSuffix("m").toLongOrNull()
-                    ?.let { TimeUnit.MINUTES.toMillis(it) }
-                else -> null
-            } ?: return nowMs
-
-            return (nowMs - offsetMs).coerceAtLeast(0L)
-        }
-
-        private fun parseIsoTimestampMs(raw: String): Long? {
-            if (raw.length < 10 || !raw[0].isDigit() || raw[4] != '-') return null
-            return runCatching { Instant.parse(raw).toEpochMilli() }
-                .recoverCatching { OffsetDateTime.parse(raw).toInstant().toEpochMilli() }
-                .getOrNull()
-                ?.coerceAtLeast(0L)
-        }
-
-        internal fun reasonLabel(reason: NotificationReason): String = when (reason) {
-            NotificationReason.REVIEW_REQUESTED -> "Review requested"
-            NotificationReason.MENTION -> "Mentioned"
-            NotificationReason.TEAM_MENTION -> "Team mentioned"
-            NotificationReason.ASSIGN -> "Assigned"
-            NotificationReason.APPROVAL_REQUESTED -> "Approval requested"
-            NotificationReason.SECURITY_ALERT -> "Security alert"
-            NotificationReason.COMMENT -> "Comment"
-            NotificationReason.AUTHOR -> "Authored"
-            NotificationReason.SUBSCRIBED -> "Subscribed"
-            NotificationReason.CI_ACTIVITY -> "CI activity"
-            NotificationReason.STATE_CHANGE -> "State changed"
-            NotificationReason.MANUAL -> "Manual"
-            NotificationReason.INVITATION -> "Invitation"
-            NotificationReason.OTHER -> "Other"
         }
     }
-}

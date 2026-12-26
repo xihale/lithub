@@ -29,26 +29,28 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 
 class LitHubWidgetLogicTest {
-
     @Test
     fun computeContributionStats_activeStreakEndingToday() {
-        val calendar = ContributionCalendar(
-            totalContributions = 42,
-            weeks = listOf(
-                listOf(
-                    ContributionDay("2026-04-10", count = 0, level = 0),
-                    ContributionDay("2026-04-11", count = 2, level = 1),
-                    ContributionDay("2026-04-12", count = 5, level = 2),
-                    ContributionDay("2026-04-13", count = 1, level = 1),
-                    ContributionDay("2026-04-14", count = 4, level = 2),
-                ),
-            ),
-        )
+        val calendar =
+            ContributionCalendar(
+                totalContributions = 42,
+                weeks =
+                    listOf(
+                        listOf(
+                            ContributionDay("2026-04-10", count = 0, level = 0),
+                            ContributionDay("2026-04-11", count = 2, level = 1),
+                            ContributionDay("2026-04-12", count = 5, level = 2),
+                            ContributionDay("2026-04-13", count = 1, level = 1),
+                            ContributionDay("2026-04-14", count = 4, level = 2),
+                        ),
+                    ),
+            )
 
-        val stats = LitHubWidgetLogic.computeContributionStats(
-            calendar = calendar,
-            todayIsoDate = "2026-04-14",
-        )
+        val stats =
+            LitHubWidgetLogic.computeContributionStats(
+                calendar = calendar,
+                todayIsoDate = "2026-04-14",
+            )
 
         assertEquals(42, stats.totalContributions)
         assertEquals(4, stats.currentStreak)
@@ -58,23 +60,26 @@ class LitHubWidgetLogicTest {
 
     @Test
     fun computeContributionStats_streakEndingYesterdayWhenTodayIsZero() {
-        val calendar = ContributionCalendar(
-            totalContributions = 18,
-            weeks = listOf(
-                listOf(
-                    ContributionDay("2026-04-10", count = 0, level = 0),
-                    ContributionDay("2026-04-11", count = 3, level = 1),
-                    ContributionDay("2026-04-12", count = 6, level = 2),
-                    ContributionDay("2026-04-13", count = 2, level = 1),
-                    ContributionDay("2026-04-14", count = 0, level = 0),
-                ),
-            ),
-        )
+        val calendar =
+            ContributionCalendar(
+                totalContributions = 18,
+                weeks =
+                    listOf(
+                        listOf(
+                            ContributionDay("2026-04-10", count = 0, level = 0),
+                            ContributionDay("2026-04-11", count = 3, level = 1),
+                            ContributionDay("2026-04-12", count = 6, level = 2),
+                            ContributionDay("2026-04-13", count = 2, level = 1),
+                            ContributionDay("2026-04-14", count = 0, level = 0),
+                        ),
+                    ),
+            )
 
-        val stats = LitHubWidgetLogic.computeContributionStats(
-            calendar = calendar,
-            todayIsoDate = "2026-04-14",
-        )
+        val stats =
+            LitHubWidgetLogic.computeContributionStats(
+                calendar = calendar,
+                todayIsoDate = "2026-04-14",
+            )
 
         assertEquals(18, stats.totalContributions)
         assertEquals(3, stats.currentStreak)
@@ -83,22 +88,25 @@ class LitHubWidgetLogicTest {
 
     @Test
     fun computeContributionStats_brokenStreakReturnsZero() {
-        val calendar = ContributionCalendar(
-            totalContributions = 10,
-            weeks = listOf(
-                listOf(
-                    ContributionDay("2026-04-11", count = 4, level = 2),
-                    ContributionDay("2026-04-12", count = 6, level = 3),
-                    ContributionDay("2026-04-13", count = 0, level = 0),
-                    ContributionDay("2026-04-14", count = 0, level = 0),
-                ),
-            ),
-        )
+        val calendar =
+            ContributionCalendar(
+                totalContributions = 10,
+                weeks =
+                    listOf(
+                        listOf(
+                            ContributionDay("2026-04-11", count = 4, level = 2),
+                            ContributionDay("2026-04-12", count = 6, level = 3),
+                            ContributionDay("2026-04-13", count = 0, level = 0),
+                            ContributionDay("2026-04-14", count = 0, level = 0),
+                        ),
+                    ),
+            )
 
-        val stats = LitHubWidgetLogic.computeContributionStats(
-            calendar = calendar,
-            todayIsoDate = "2026-04-14",
-        )
+        val stats =
+            LitHubWidgetLogic.computeContributionStats(
+                calendar = calendar,
+                todayIsoDate = "2026-04-14",
+            )
 
         assertEquals(0, stats.currentStreak)
         assertEquals(0, stats.todayCount)
@@ -106,10 +114,11 @@ class LitHubWidgetLogicTest {
 
     @Test
     fun computeContributionStats_emptyCalendar() {
-        val stats = LitHubWidgetLogic.computeContributionStats(
-            calendar = ContributionCalendar(),
-            todayIsoDate = "2026-04-14",
-        )
+        val stats =
+            LitHubWidgetLogic.computeContributionStats(
+                calendar = ContributionCalendar(),
+                todayIsoDate = "2026-04-14",
+            )
 
         assertEquals(0, stats.totalContributions)
         assertEquals(0, stats.currentStreak)
@@ -119,21 +128,24 @@ class LitHubWidgetLogicTest {
 
     @Test
     fun extractLastSevenDays_returnsExactSevenDaysEndingTodayWithPadding() {
-        val calendar = ContributionCalendar(
-            totalContributions = 25,
-            weeks = listOf(
-                listOf(
-                    ContributionDay("2026-04-09", count = 3, level = 1),
-                    ContributionDay("2026-04-11", count = 7, level = 3),
-                    ContributionDay("2026-04-14", count = 5, level = 2),
-                ),
-            ),
-        )
+        val calendar =
+            ContributionCalendar(
+                totalContributions = 25,
+                weeks =
+                    listOf(
+                        listOf(
+                            ContributionDay("2026-04-09", count = 3, level = 1),
+                            ContributionDay("2026-04-11", count = 7, level = 3),
+                            ContributionDay("2026-04-14", count = 5, level = 2),
+                        ),
+                    ),
+            )
 
-        val days = LitHubWidgetLogic.extractLastSevenDays(
-            calendar = calendar,
-            todayIsoDate = "2026-04-14",
-        )
+        val days =
+            LitHubWidgetLogic.extractLastSevenDays(
+                calendar = calendar,
+                todayIsoDate = "2026-04-14",
+            )
 
         assertEquals(7, days.size)
         assertEquals(
@@ -154,10 +166,11 @@ class LitHubWidgetLogicTest {
 
     @Test
     fun extractLastSevenDays_emptyCalendarPadsZeros() {
-        val days = LitHubWidgetLogic.extractLastSevenDays(
-            calendar = ContributionCalendar(),
-            todayIsoDate = "2026-04-14",
-        )
+        val days =
+            LitHubWidgetLogic.extractLastSevenDays(
+                calendar = ContributionCalendar(),
+                todayIsoDate = "2026-04-14",
+            )
 
         assertEquals(7, days.size)
         assertEquals("2026-04-08", days.first().date)
@@ -174,11 +187,12 @@ class LitHubWidgetLogicTest {
         val midStar = fakeRepo(owner = "octo", name = "delta", stars = 80)
         val lowStar = fakeRepo(owner = "octo", name = "epsilon", stars = 3)
 
-        val selected = LitHubWidgetLogic.selectDisplayRepos(
-            pinned = listOf(pinnedA, pinnedB),
-            all = listOf(lowStar, dupAlpha, midStar, highStar),
-            limit = 4,
-        )
+        val selected =
+            LitHubWidgetLogic.selectDisplayRepos(
+                pinned = listOf(pinnedA, pinnedB),
+                all = listOf(lowStar, dupAlpha, midStar, highStar),
+                limit = 4,
+            )
 
         assertEquals(
             listOf("octo/alpha", "octo/beta", "octo/gamma", "octo/delta"),
@@ -188,11 +202,12 @@ class LitHubWidgetLogicTest {
 
     @Test
     fun selectDisplayRepos_respectsZeroLimit() {
-        val selected = LitHubWidgetLogic.selectDisplayRepos(
-            pinned = listOf(fakeRepo("octo", "alpha", 10, isPinned = true)),
-            all = listOf(fakeRepo("octo", "beta", 50)),
-            limit = 0,
-        )
+        val selected =
+            LitHubWidgetLogic.selectDisplayRepos(
+                pinned = listOf(fakeRepo("octo", "alpha", 10, isPinned = true)),
+                all = listOf(fakeRepo("octo", "beta", 50)),
+                limit = 0,
+            )
         assertTrue(selected.isEmpty())
     }
 
@@ -205,69 +220,76 @@ class LitHubWidgetLogicTest {
         val dupAlpha = fakeRepo("Octo", "Alpha", stars = 999)
 
         // Ordered candidates: [alpha, gamma, delta, epsilon]
-        val (primary0, runners0) = LitHubWidgetLogic.pickSpotlightRepos(
-            pinned = listOf(pinnedA),
-            all = listOf(lowStar, dupAlpha, midStar, highStar),
-            selectedIndex = 0,
-        )
+        val (primary0, runners0) =
+            LitHubWidgetLogic.pickSpotlightRepos(
+                pinned = listOf(pinnedA),
+                all = listOf(lowStar, dupAlpha, midStar, highStar),
+                selectedIndex = 0,
+            )
         assertEquals("octo/alpha", primary0?.fullName)
         assertEquals(listOf("octo/gamma", "octo/delta"), runners0.map { it.fullName })
 
         // Wrapping index 6 mod 4 == 2 (delta)
-        val (primaryWrap, runnersWrap) = LitHubWidgetLogic.pickSpotlightRepos(
-            pinned = listOf(pinnedA),
-            all = listOf(lowStar, dupAlpha, midStar, highStar),
-            selectedIndex = 6,
-        )
+        val (primaryWrap, runnersWrap) =
+            LitHubWidgetLogic.pickSpotlightRepos(
+                pinned = listOf(pinnedA),
+                all = listOf(lowStar, dupAlpha, midStar, highStar),
+                selectedIndex = 6,
+            )
         assertEquals("octo/delta", primaryWrap?.fullName)
         assertEquals(listOf("octo/epsilon", "octo/alpha"), runnersWrap.map { it.fullName })
 
         // Negative index -1 mod 4 == 3 (epsilon)
-        val (primaryNeg, runnersNeg) = LitHubWidgetLogic.pickSpotlightRepos(
-            pinned = listOf(pinnedA),
-            all = listOf(lowStar, dupAlpha, midStar, highStar),
-            selectedIndex = -1,
-        )
+        val (primaryNeg, runnersNeg) =
+            LitHubWidgetLogic.pickSpotlightRepos(
+                pinned = listOf(pinnedA),
+                all = listOf(lowStar, dupAlpha, midStar, highStar),
+                selectedIndex = -1,
+            )
         assertEquals("octo/epsilon", primaryNeg?.fullName)
         assertEquals(listOf("octo/alpha", "octo/gamma"), runnersNeg.map { it.fullName })
     }
 
     @Test
     fun pickSpotlightRepos_handlesEmptyAndSingleRepo() {
-        val (emptyPrimary, emptyRunners) = LitHubWidgetLogic.pickSpotlightRepos(
-            pinned = emptyList(),
-            all = emptyList(),
-            selectedIndex = 3,
-        )
+        val (emptyPrimary, emptyRunners) =
+            LitHubWidgetLogic.pickSpotlightRepos(
+                pinned = emptyList(),
+                all = emptyList(),
+                selectedIndex = 3,
+            )
         assertNull(emptyPrimary)
         assertTrue(emptyRunners.isEmpty())
 
         val solo = fakeRepo("octo", "solo", stars = 42, isPinned = true)
-        val (soloPrimary, soloRunners) = LitHubWidgetLogic.pickSpotlightRepos(
-            pinned = listOf(solo),
-            all = listOf(solo),
-            selectedIndex = 5,
-        )
+        val (soloPrimary, soloRunners) =
+            LitHubWidgetLogic.pickSpotlightRepos(
+                pinned = listOf(solo),
+                all = listOf(solo),
+                selectedIndex = 5,
+            )
         assertEquals("octo/solo", soloPrimary?.fullName)
         assertTrue(soloRunners.isEmpty())
     }
 
     @Test
     fun contributionCacheCodec_roundTripsMultiWeekCalendar() {
-        val original = ContributionCalendar(
-            totalContributions = 128,
-            weeks = listOf(
-                listOf(
-                    ContributionDay("2026-04-05", count = 0, level = 0),
-                    ContributionDay("2026-04-06", count = 3, level = 1),
-                    ContributionDay("2026-04-07", count = 9, level = 3),
-                ),
-                listOf(
-                    ContributionDay("2026-04-12", count = 1, level = 1),
-                    ContributionDay("2026-04-13", count = 12, level = 4),
-                ),
-            ),
-        )
+        val original =
+            ContributionCalendar(
+                totalContributions = 128,
+                weeks =
+                    listOf(
+                        listOf(
+                            ContributionDay("2026-04-05", count = 0, level = 0),
+                            ContributionDay("2026-04-06", count = 3, level = 1),
+                            ContributionDay("2026-04-07", count = 9, level = 3),
+                        ),
+                        listOf(
+                            ContributionDay("2026-04-12", count = 1, level = 1),
+                            ContributionDay("2026-04-13", count = 12, level = 4),
+                        ),
+                    ),
+            )
 
         val encoded = ContributionCalendarCacheCodec.encode("octocat", original)
         val decoded = ContributionCalendarCacheCodec.decode(encoded, "OctoCat")
@@ -355,18 +377,20 @@ class LitHubWidgetLogicTest {
         val cachedAlpha = fakeRepo("octo", "alpha", stars = 50, isPinned = false)
         val cachedBeta = fakeRepo("lithub", "android", stars = 240, isPinned = false)
 
-        val matchedPinned = LitHubWidgetLogic.resolveConfiguredRepo(
-            configuredRepoFullName = "https://github.com/octo/alpha.git",
-            pinned = listOf(pinnedAlpha),
-            all = listOf(cachedAlpha, cachedBeta),
-        )
+        val matchedPinned =
+            LitHubWidgetLogic.resolveConfiguredRepo(
+                configuredRepoFullName = "https://github.com/octo/alpha.git",
+                pinned = listOf(pinnedAlpha),
+                all = listOf(cachedAlpha, cachedBeta),
+            )
         assertEquals(pinnedAlpha, matchedPinned)
 
-        val matchedCached = LitHubWidgetLogic.resolveConfiguredRepo(
-            configuredRepoFullName = "LITHUB/ANDROID",
-            pinned = listOf(pinnedAlpha),
-            all = listOf(cachedAlpha, cachedBeta),
-        )
+        val matchedCached =
+            LitHubWidgetLogic.resolveConfiguredRepo(
+                configuredRepoFullName = "LITHUB/ANDROID",
+                pinned = listOf(pinnedAlpha),
+                all = listOf(cachedAlpha, cachedBeta),
+            )
         assertEquals(cachedBeta, matchedCached)
 
         assertNull(
@@ -410,185 +434,202 @@ class LitHubWidgetLogicTest {
     }
 
     @Test
-    fun loadContributionCalendarSnapshot_freshCacheHitSkipsNetworkFetch() = runBlocking {
-        val nowMs = 1_700_000_000_000L
-        val cachedCalendar = sampleCalendar(total = 42, date = "2026-04-14", count = 4)
-        var fetchCalls = 0
-        var saveCalls = 0
+    fun loadContributionCalendarSnapshot_freshCacheHitSkipsNetworkFetch() =
+        runBlocking {
+            val nowMs = 1_700_000_000_000L
+            val cachedCalendar = sampleCalendar(total = 42, date = "2026-04-14", count = 4)
+            var fetchCalls = 0
+            var saveCalls = 0
 
-        val snapshot = loadContributionCalendarSnapshot(
-            readThemeMode = { ThemeMode.DARK },
-            readUserLogin = { "octocat" },
-            resolveAccountKey = { "github.com:octocat" },
-            readCachedEntry = {
-                ContributionCalendarCacheEntry(
-                    accountKey = "github.com:octocat",
-                    updatedAtEpochMs = nowMs - 5_000L,
-                    calendar = cachedCalendar,
+            val snapshot =
+                loadContributionCalendarSnapshot(
+                    readThemeMode = { ThemeMode.DARK },
+                    readUserLogin = { "octocat" },
+                    resolveAccountKey = { "github.com:octocat" },
+                    readCachedEntry = {
+                        ContributionCalendarCacheEntry(
+                            accountKey = "github.com:octocat",
+                            updatedAtEpochMs = nowMs - 5_000L,
+                            calendar = cachedCalendar,
+                        )
+                    },
+                    fetchCalendar = {
+                        fetchCalls += 1
+                        Result.success(sampleCalendar(total = 99, date = "2026-04-14", count = 9))
+                    },
+                    saveCachedEntry = { _, _ -> saveCalls += 1 },
+                    nowMs = nowMs,
                 )
-            },
-            fetchCalendar = {
-                fetchCalls += 1
-                Result.success(sampleCalendar(total = 99, date = "2026-04-14", count = 9))
-            },
-            saveCachedEntry = { _, _ -> saveCalls += 1 },
-            nowMs = nowMs,
-        )
 
-        assertTrue(snapshot.isSignedIn)
-        assertFalse(snapshot.loadError)
-        assertEquals("octocat", snapshot.userLogin)
-        assertEquals(ThemeMode.DARK, snapshot.themeMode)
-        assertEquals(cachedCalendar, snapshot.calendar)
-        assertEquals(0, fetchCalls)
-        assertEquals(0, saveCalls)
-    }
-
-    @Test
-    fun loadContributionCalendarSnapshot_staleCacheRefreshesAndWritesCache() = runBlocking {
-        val nowMs = 1_700_000_000_000L
-        val staleCalendar = sampleCalendar(total = 10, date = "2026-04-13", count = 1)
-        val freshCalendar = sampleCalendar(total = 55, date = "2026-04-14", count = 5)
-        var fetchCalls = 0
-        var savedKey: String? = null
-        var savedCalendar: ContributionCalendar? = null
-
-        val snapshot = loadContributionCalendarSnapshot(
-            readThemeMode = { ThemeMode.LIGHT },
-            readUserLogin = { "octocat" },
-            resolveAccountKey = { "github.com:octocat" },
-            readCachedEntry = {
-                ContributionCalendarCacheEntry(
-                    accountKey = "github.com:octocat",
-                    updatedAtEpochMs = nowMs - ContributionCalendarCacheEntry.DEFAULT_TTL_MS - 1_000L,
-                    calendar = staleCalendar,
-                )
-            },
-            fetchCalendar = {
-                fetchCalls += 1
-                Result.success(freshCalendar)
-            },
-            saveCachedEntry = { key, calendar ->
-                savedKey = key
-                savedCalendar = calendar
-            },
-            nowMs = nowMs,
-        )
-
-        assertTrue(snapshot.isSignedIn)
-        assertFalse(snapshot.loadError)
-        assertEquals("octocat", snapshot.userLogin)
-        assertEquals(ThemeMode.LIGHT, snapshot.themeMode)
-        assertEquals(freshCalendar, snapshot.calendar)
-        assertEquals(1, fetchCalls)
-        assertEquals("github.com:octocat", savedKey)
-        assertEquals(freshCalendar, savedCalendar)
-    }
-
-    @Test
-    fun loadContributionCalendarSnapshot_networkFailureFallsBackToStaleCache() = runBlocking {
-        val nowMs = 1_700_000_000_000L
-        val staleCalendar = sampleCalendar(total = 25, date = "2026-04-13", count = 3)
-        var saveCalls = 0
-
-        val snapshot = loadContributionCalendarSnapshot(
-            readThemeMode = { ThemeMode.SYSTEM },
-            readUserLogin = { "octocat" },
-            resolveAccountKey = { "github.com:octocat" },
-            readCachedEntry = {
-                ContributionCalendarCacheEntry(
-                    accountKey = "github.com:octocat",
-                    updatedAtEpochMs = nowMs - ContributionCalendarCacheEntry.DEFAULT_TTL_MS - 5_000L,
-                    calendar = staleCalendar,
-                )
-            },
-            fetchCalendar = { Result.failure(IllegalStateException("network down")) },
-            saveCachedEntry = { _, _ -> saveCalls += 1 },
-            nowMs = nowMs,
-        )
-
-        assertTrue(snapshot.isSignedIn)
-        assertFalse(snapshot.loadError)
-        assertEquals("octocat", snapshot.userLogin)
-        assertEquals(staleCalendar, snapshot.calendar)
-        assertEquals(0, saveCalls)
-    }
-
-    @Test
-    fun loadContributionCalendarSnapshot_networkFailureWithoutCacheSetsLoadError() = runBlocking {
-        val snapshot = loadContributionCalendarSnapshot(
-            readThemeMode = { ThemeMode.DARK },
-            readUserLogin = { "octocat" },
-            resolveAccountKey = { "github.com:octocat" },
-            readCachedEntry = { null },
-            fetchCalendar = { Result.failure(IllegalStateException("network down")) },
-            saveCachedEntry = { _, _ -> fail("should not save on failure") },
-        )
-
-        assertTrue(snapshot.isSignedIn)
-        assertTrue(snapshot.loadError)
-        assertEquals("octocat", snapshot.userLogin)
-        assertEquals(ThemeMode.DARK, snapshot.themeMode)
-        assertTrue(snapshot.calendar.isEmpty)
-    }
-
-    @Test
-    fun loadContributionCalendarSnapshot_signedOutSkipsCacheAndNetwork() = runBlocking {
-        var accountKeyCalls = 0
-        var cacheReadCalls = 0
-        var fetchCalls = 0
-
-        val snapshot = loadContributionCalendarSnapshot(
-            readThemeMode = { ThemeMode.LIGHT },
-            readUserLogin = { "   " },
-            resolveAccountKey = {
-                accountKeyCalls += 1
-                "github.com:$it"
-            },
-            readCachedEntry = {
-                cacheReadCalls += 1
-                null
-            },
-            fetchCalendar = {
-                fetchCalls += 1
-                Result.success(ContributionCalendar())
-            },
-            saveCachedEntry = { _, _ -> fail("should not save when signed out") },
-        )
-
-        assertFalse(snapshot.isSignedIn)
-        assertFalse(snapshot.loadError)
-        assertEquals("", snapshot.userLogin)
-        assertEquals(ThemeMode.LIGHT, snapshot.themeMode)
-        assertTrue(snapshot.calendar.isEmpty)
-        assertEquals(0, accountKeyCalls)
-        assertEquals(0, cacheReadCalls)
-        assertEquals(0, fetchCalls)
-    }
-
-    @Test
-    fun loadContributionCalendarSnapshot_propagatesCancellationException() = runBlocking {
-        try {
-            loadContributionCalendarSnapshot(
-                readThemeMode = { ThemeMode.SYSTEM },
-                readUserLogin = { "octocat" },
-                resolveAccountKey = { "github.com:octocat" },
-                readCachedEntry = { null },
-                fetchCalendar = { throw CancellationException("cancelled") },
-                saveCachedEntry = { _, _ -> },
-            )
-            fail("Expected CancellationException to propagate")
-        } catch (expected: CancellationException) {
-            assertEquals("cancelled", expected.message)
+            assertTrue(snapshot.isSignedIn)
+            assertFalse(snapshot.loadError)
+            assertEquals("octocat", snapshot.userLogin)
+            assertEquals(ThemeMode.DARK, snapshot.themeMode)
+            assertEquals(cachedCalendar, snapshot.calendar)
+            assertEquals(0, fetchCalls)
+            assertEquals(0, saveCalls)
         }
-    }
 
-    private fun sampleCalendar(total: Int, date: String, count: Int): ContributionCalendar = ContributionCalendar(
-        totalContributions = total,
-        weeks = listOf(
-            listOf(ContributionDay(date = date, count = count, level = 2)),
-        ),
-    )
+    @Test
+    fun loadContributionCalendarSnapshot_staleCacheRefreshesAndWritesCache() =
+        runBlocking {
+            val nowMs = 1_700_000_000_000L
+            val staleCalendar = sampleCalendar(total = 10, date = "2026-04-13", count = 1)
+            val freshCalendar = sampleCalendar(total = 55, date = "2026-04-14", count = 5)
+            var fetchCalls = 0
+            var savedKey: String? = null
+            var savedCalendar: ContributionCalendar? = null
+
+            val snapshot =
+                loadContributionCalendarSnapshot(
+                    readThemeMode = { ThemeMode.LIGHT },
+                    readUserLogin = { "octocat" },
+                    resolveAccountKey = { "github.com:octocat" },
+                    readCachedEntry = {
+                        ContributionCalendarCacheEntry(
+                            accountKey = "github.com:octocat",
+                            updatedAtEpochMs = nowMs - ContributionCalendarCacheEntry.DEFAULT_TTL_MS - 1_000L,
+                            calendar = staleCalendar,
+                        )
+                    },
+                    fetchCalendar = {
+                        fetchCalls += 1
+                        Result.success(freshCalendar)
+                    },
+                    saveCachedEntry = { key, calendar ->
+                        savedKey = key
+                        savedCalendar = calendar
+                    },
+                    nowMs = nowMs,
+                )
+
+            assertTrue(snapshot.isSignedIn)
+            assertFalse(snapshot.loadError)
+            assertEquals("octocat", snapshot.userLogin)
+            assertEquals(ThemeMode.LIGHT, snapshot.themeMode)
+            assertEquals(freshCalendar, snapshot.calendar)
+            assertEquals(1, fetchCalls)
+            assertEquals("github.com:octocat", savedKey)
+            assertEquals(freshCalendar, savedCalendar)
+        }
+
+    @Test
+    fun loadContributionCalendarSnapshot_networkFailureFallsBackToStaleCache() =
+        runBlocking {
+            val nowMs = 1_700_000_000_000L
+            val staleCalendar = sampleCalendar(total = 25, date = "2026-04-13", count = 3)
+            var saveCalls = 0
+
+            val snapshot =
+                loadContributionCalendarSnapshot(
+                    readThemeMode = { ThemeMode.SYSTEM },
+                    readUserLogin = { "octocat" },
+                    resolveAccountKey = { "github.com:octocat" },
+                    readCachedEntry = {
+                        ContributionCalendarCacheEntry(
+                            accountKey = "github.com:octocat",
+                            updatedAtEpochMs = nowMs - ContributionCalendarCacheEntry.DEFAULT_TTL_MS - 5_000L,
+                            calendar = staleCalendar,
+                        )
+                    },
+                    fetchCalendar = { Result.failure(IllegalStateException("network down")) },
+                    saveCachedEntry = { _, _ -> saveCalls += 1 },
+                    nowMs = nowMs,
+                )
+
+            assertTrue(snapshot.isSignedIn)
+            assertFalse(snapshot.loadError)
+            assertEquals("octocat", snapshot.userLogin)
+            assertEquals(staleCalendar, snapshot.calendar)
+            assertEquals(0, saveCalls)
+        }
+
+    @Test
+    fun loadContributionCalendarSnapshot_networkFailureWithoutCacheSetsLoadError() =
+        runBlocking {
+            val snapshot =
+                loadContributionCalendarSnapshot(
+                    readThemeMode = { ThemeMode.DARK },
+                    readUserLogin = { "octocat" },
+                    resolveAccountKey = { "github.com:octocat" },
+                    readCachedEntry = { null },
+                    fetchCalendar = { Result.failure(IllegalStateException("network down")) },
+                    saveCachedEntry = { _, _ -> fail("should not save on failure") },
+                )
+
+            assertTrue(snapshot.isSignedIn)
+            assertTrue(snapshot.loadError)
+            assertEquals("octocat", snapshot.userLogin)
+            assertEquals(ThemeMode.DARK, snapshot.themeMode)
+            assertTrue(snapshot.calendar.isEmpty)
+        }
+
+    @Test
+    fun loadContributionCalendarSnapshot_signedOutSkipsCacheAndNetwork() =
+        runBlocking {
+            var accountKeyCalls = 0
+            var cacheReadCalls = 0
+            var fetchCalls = 0
+
+            val snapshot =
+                loadContributionCalendarSnapshot(
+                    readThemeMode = { ThemeMode.LIGHT },
+                    readUserLogin = { "   " },
+                    resolveAccountKey = {
+                        accountKeyCalls += 1
+                        "github.com:$it"
+                    },
+                    readCachedEntry = {
+                        cacheReadCalls += 1
+                        null
+                    },
+                    fetchCalendar = {
+                        fetchCalls += 1
+                        Result.success(ContributionCalendar())
+                    },
+                    saveCachedEntry = { _, _ -> fail("should not save when signed out") },
+                )
+
+            assertFalse(snapshot.isSignedIn)
+            assertFalse(snapshot.loadError)
+            assertEquals("", snapshot.userLogin)
+            assertEquals(ThemeMode.LIGHT, snapshot.themeMode)
+            assertTrue(snapshot.calendar.isEmpty)
+            assertEquals(0, accountKeyCalls)
+            assertEquals(0, cacheReadCalls)
+            assertEquals(0, fetchCalls)
+        }
+
+    @Test
+    fun loadContributionCalendarSnapshot_propagatesCancellationException() =
+        runBlocking {
+            try {
+                loadContributionCalendarSnapshot(
+                    readThemeMode = { ThemeMode.SYSTEM },
+                    readUserLogin = { "octocat" },
+                    resolveAccountKey = { "github.com:octocat" },
+                    readCachedEntry = { null },
+                    fetchCalendar = { throw CancellationException("cancelled") },
+                    saveCachedEntry = { _, _ -> },
+                )
+                fail("Expected CancellationException to propagate")
+            } catch (expected: CancellationException) {
+                assertEquals("cancelled", expected.message)
+            }
+        }
+
+    private fun sampleCalendar(
+        total: Int,
+        date: String,
+        count: Int,
+    ): ContributionCalendar =
+        ContributionCalendar(
+            totalContributions = total,
+            weeks =
+                listOf(
+                    listOf(ContributionDay(date = date, count = count, level = 2)),
+                ),
+        )
 
     @Test
     fun resolvePinnedRepos_preservesPinnedIdOrderAndMarksPinned() {
@@ -596,10 +637,11 @@ class LitHubWidgetLogicTest {
         val beta = fakeRepo("xihale", "beta", stars = 50, isPinned = false)
         val gamma = fakeRepo("xihale", "gamma", stars = 10, isPinned = false)
 
-        val resolved = LitHubWidgetLogic.resolvePinnedRepos(
-            all = listOf(alpha, beta, gamma),
-            pinnedIds = listOf("xihale/gamma", "missing/id", "xihale/alpha"),
-        )
+        val resolved =
+            LitHubWidgetLogic.resolvePinnedRepos(
+                all = listOf(alpha, beta, gamma),
+                pinnedIds = listOf("xihale/gamma", "missing/id", "xihale/alpha"),
+            )
 
         assertEquals(listOf("xihale/gamma", "xihale/alpha"), resolved.map { it.id })
         assertTrue(resolved.all { it.isPinned })
@@ -608,147 +650,154 @@ class LitHubWidgetLogicTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun refreshAllWidgets_overlapsRefreshAllAndCalendarFetch_andUpdatesWidgetsAfterCacheWrite() = runTest {
-        val events = mutableListOf<String>()
-        val calendar = sampleCalendar(total = 99, date = "2026-12-22", count = 4)
-        val startTime = currentTime
+    fun refreshAllWidgets_overlapsRefreshAllAndCalendarFetch_andUpdatesWidgetsAfterCacheWrite() =
+        runTest {
+            val events = mutableListOf<String>()
+            val calendar = sampleCalendar(total = 99, date = "2026-12-22", count = 4)
+            val startTime = currentTime
 
-        refreshAllWidgets(
-            readCachedUserLogin = { "octocat" },
-            refreshAll = {
-                delay(300L)
-                events += "refreshAll"
-                Result.success(Unit)
-            },
-            resolveAccountKey = { login -> "github.com:$login" },
-            fetchForceRefreshedCalendar = {
-                delay(250L)
-                events += "calendarFetched"
-                Result.success(calendar)
-            },
-            saveCachedCalendar = { accountKey, saved ->
-                assertEquals("github.com:octocat", accountKey)
-                assertEquals(calendar, saved)
-                events += "calendarSaved"
-            },
-            updateWidgets = {
-                events += "widgetsUpdated"
-            },
-        )
-
-        val elapsed = currentTime - startTime
-        assertEquals(listOf("calendarFetched", "calendarSaved", "refreshAll", "widgetsUpdated"), events)
-        assertTrue(
-            "Expected parallel widget refresh elapsed ($elapsed ms) to be strictly less than sequential sum (550 ms)",
-            elapsed < 550L,
-        )
-        assertEquals(300L, elapsed)
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test
-    fun refreshAllWidgets_fetchesCalendarAfterRefreshAll_whenNoCachedUserExistedInitially() = runTest {
-        var cachedLogin: String? = null
-        val events = mutableListOf<String>()
-        val calendar = sampleCalendar(total = 15, date = "2026-12-22", count = 2)
-
-        refreshAllWidgets(
-            readCachedUserLogin = { cachedLogin },
-            refreshAll = {
-                delay(150L)
-                cachedLogin = "octocat"
-                events += "refreshAll"
-                Result.success(Unit)
-            },
-            resolveAccountKey = { login -> "github.com:$login" },
-            fetchForceRefreshedCalendar = { login ->
-                assertEquals("octocat", login)
-                delay(100L)
-                events += "calendarFetched"
-                Result.success(calendar)
-            },
-            saveCachedCalendar = { _, _ ->
-                events += "calendarSaved"
-            },
-            updateWidgets = {
-                events += "widgetsUpdated"
-            },
-        )
-
-        assertEquals(listOf("refreshAll", "calendarFetched", "calendarSaved", "widgetsUpdated"), events)
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test
-    fun updateAllWidgetsConcurrently_runsAllFiveWidgetsInParallel_andIsolatesFailures() = runTest {
-        val completed = mutableListOf<Int>()
-        val startTime = currentTime
-
-        val result = LitHubWidgetUpdater.updateAllWidgetsConcurrently(
-            listOf(
-                {
-                    delay(200L)
-                    completed += 1
+            refreshAllWidgets(
+                readCachedUserLogin = { "octocat" },
+                refreshAll = {
+                    delay(300L)
+                    events += "refreshAll"
+                    Result.success(Unit)
                 },
-                {
+                resolveAccountKey = { login -> "github.com:$login" },
+                fetchForceRefreshedCalendar = {
+                    delay(250L)
+                    events += "calendarFetched"
+                    Result.success(calendar)
+                },
+                saveCachedCalendar = { accountKey, saved ->
+                    assertEquals("github.com:octocat", accountKey)
+                    assertEquals(calendar, saved)
+                    events += "calendarSaved"
+                },
+                updateWidgets = {
+                    events += "widgetsUpdated"
+                },
+            )
+
+            val elapsed = currentTime - startTime
+            assertEquals(listOf("calendarFetched", "calendarSaved", "refreshAll", "widgetsUpdated"), events)
+            assertTrue(
+                "Expected parallel widget refresh elapsed ($elapsed ms) to be strictly less than " +
+                    "sequential sum (550 ms)",
+                elapsed < 550L,
+            )
+            assertEquals(300L, elapsed)
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun refreshAllWidgets_fetchesCalendarAfterRefreshAll_whenNoCachedUserExistedInitially() =
+        runTest {
+            var cachedLogin: String? = null
+            val events = mutableListOf<String>()
+            val calendar = sampleCalendar(total = 15, date = "2026-12-22", count = 2)
+
+            refreshAllWidgets(
+                readCachedUserLogin = { cachedLogin },
+                refreshAll = {
+                    delay(150L)
+                    cachedLogin = "octocat"
+                    events += "refreshAll"
+                    Result.success(Unit)
+                },
+                resolveAccountKey = { login -> "github.com:$login" },
+                fetchForceRefreshedCalendar = { login ->
+                    assertEquals("octocat", login)
                     delay(100L)
-                    error("widget 2 failed")
+                    events += "calendarFetched"
+                    Result.success(calendar)
                 },
-                {
-                    delay(200L)
-                    completed += 3
+                saveCachedCalendar = { _, _ ->
+                    events += "calendarSaved"
                 },
-                {
-                    delay(200L)
-                    completed += 4
+                updateWidgets = {
+                    events += "widgetsUpdated"
                 },
-                {
-                    delay(200L)
-                    completed += 5
-                },
-            ),
-        )
+            )
 
-        val elapsed = currentTime - startTime
-        assertEquals(listOf(1, 3, 4, 5), completed.sorted())
-        assertEquals(WidgetRefreshResult(succeeded = 4, failed = 1), result)
-        assertTrue(result.isPartialFailure)
-        assertFalse(result.isFullSuccess)
-        assertFalse(result.isTotalFailure)
-        assertTrue(
-            "Expected concurrent widget update elapsed ($elapsed ms) to be strictly less than sequential sum (900 ms)",
-            elapsed < 900L,
-        )
-        assertEquals(200L, elapsed)
-    }
+            assertEquals(listOf("refreshAll", "calendarFetched", "calendarSaved", "widgetsUpdated"), events)
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun updateAllWidgetsConcurrently_runsAllFiveWidgetsInParallel_andIsolatesFailures() =
+        runTest {
+            val completed = mutableListOf<Int>()
+            val startTime = currentTime
+
+            val result =
+                LitHubWidgetUpdater.updateAllWidgetsConcurrently(
+                    listOf(
+                        {
+                            delay(200L)
+                            completed += 1
+                        },
+                        {
+                            delay(100L)
+                            error("widget 2 failed")
+                        },
+                        {
+                            delay(200L)
+                            completed += 3
+                        },
+                        {
+                            delay(200L)
+                            completed += 4
+                        },
+                        {
+                            delay(200L)
+                            completed += 5
+                        },
+                    ),
+                )
+
+            val elapsed = currentTime - startTime
+            assertEquals(listOf(1, 3, 4, 5), completed.sorted())
+            assertEquals(WidgetRefreshResult(succeeded = 4, failed = 1), result)
+            assertTrue(result.isPartialFailure)
+            assertFalse(result.isFullSuccess)
+            assertFalse(result.isTotalFailure)
+            assertTrue(
+                "Expected concurrent widget update elapsed ($elapsed ms) to be strictly less than " +
+                    "sequential sum (900 ms)",
+                elapsed < 900L,
+            )
+            assertEquals(200L, elapsed)
+        }
 
     @Test
-    fun updateAllWidgetsConcurrently_reportsFullSuccessAndTotalFailure() = runTest {
-        val fullSuccess =
-            LitHubWidgetUpdater.updateAllWidgetsConcurrently(
-                listOf(
-                    {},
-                    {},
-                    {},
-                ),
-            )
-        assertEquals(WidgetRefreshResult(succeeded = 3, failed = 0), fullSuccess)
-        assertTrue(fullSuccess.isFullSuccess)
-        assertFalse(fullSuccess.isPartialFailure)
-        assertFalse(fullSuccess.isTotalFailure)
+    fun updateAllWidgetsConcurrently_reportsFullSuccessAndTotalFailure() =
+        runTest {
+            val fullSuccess =
+                LitHubWidgetUpdater.updateAllWidgetsConcurrently(
+                    listOf(
+                        {},
+                        {},
+                        {},
+                    ),
+                )
+            assertEquals(WidgetRefreshResult(succeeded = 3, failed = 0), fullSuccess)
+            assertTrue(fullSuccess.isFullSuccess)
+            assertFalse(fullSuccess.isPartialFailure)
+            assertFalse(fullSuccess.isTotalFailure)
 
-        val totalFailure =
-            LitHubWidgetUpdater.updateAllWidgetsConcurrently(
-                listOf(
-                    { throw IllegalStateException("boom 1") },
-                    { throw IllegalArgumentException("boom 2") },
-                ),
-            )
-        assertEquals(WidgetRefreshResult(succeeded = 0, failed = 2), totalFailure)
-        assertTrue(totalFailure.isTotalFailure)
-        assertFalse(totalFailure.isFullSuccess)
-        assertFalse(totalFailure.isPartialFailure)
-    }
+            val totalFailure =
+                LitHubWidgetUpdater.updateAllWidgetsConcurrently(
+                    listOf(
+                        { throw IllegalStateException("boom 1") },
+                        { throw IllegalArgumentException("boom 2") },
+                    ),
+                )
+            assertEquals(WidgetRefreshResult(succeeded = 0, failed = 2), totalFailure)
+            assertTrue(totalFailure.isTotalFailure)
+            assertFalse(totalFailure.isFullSuccess)
+            assertFalse(totalFailure.isPartialFailure)
+        }
 
     @Test
     fun resolveWidgetRefreshFeedback_matchesResultStatus() {
@@ -810,64 +859,68 @@ class LitHubWidgetLogicTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun updateAllWidgetsConcurrently_propagatesCancellationException() = runTest {
-        var reachedAfterUpdate = false
-        var caughtCancellation: CancellationException? = null
-        val job = launch {
-            try {
-                LitHubWidgetUpdater.updateAllWidgetsConcurrently(
-                    listOf(
-                        { delay(500L) },
-                        { delay(500L) },
-                    ),
-                )
-                reachedAfterUpdate = true
-            } catch (ce: CancellationException) {
-                caughtCancellation = ce
-                throw ce
-            }
-        }
-        runCurrent()
-        job.cancel(CancellationException("widget update cancelled"))
-        advanceUntilIdle()
+    fun updateAllWidgetsConcurrently_propagatesCancellationException() =
+        runTest {
+            var reachedAfterUpdate = false
+            var caughtCancellation: CancellationException? = null
+            val job =
+                launch {
+                    try {
+                        LitHubWidgetUpdater.updateAllWidgetsConcurrently(
+                            listOf(
+                                { delay(500L) },
+                                { delay(500L) },
+                            ),
+                        )
+                        reachedAfterUpdate = true
+                    } catch (ce: CancellationException) {
+                        caughtCancellation = ce
+                        throw ce
+                    }
+                }
+            runCurrent()
+            job.cancel(CancellationException("widget update cancelled"))
+            advanceUntilIdle()
 
-        assertFalse("Cancelled updateAllWidgetsConcurrently must not complete normally", reachedAfterUpdate)
-        assertNotNull("Expected CancellationException to propagate", caughtCancellation)
-    }
+            assertFalse("Cancelled updateAllWidgetsConcurrently must not complete normally", reachedAfterUpdate)
+            assertNotNull("Expected CancellationException to propagate", caughtCancellation)
+        }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun refreshAllWidgets_propagatesCancellationWithoutUpdatingWidgets() = runTest {
-        var widgetsUpdated = false
-        var caughtCancellation: CancellationException? = null
-        val job = launch {
-            try {
-                refreshAllWidgets(
-                    readCachedUserLogin = { "octocat" },
-                    refreshAll = {
-                        delay(500L)
-                        Result.success(Unit)
-                    },
-                    resolveAccountKey = { "github.com:octocat" },
-                    fetchForceRefreshedCalendar = {
-                        delay(500L)
-                        Result.success(ContributionCalendar())
-                    },
-                    saveCachedCalendar = { _, _ -> },
-                    updateWidgets = { widgetsUpdated = true },
-                )
-            } catch (ce: CancellationException) {
-                caughtCancellation = ce
-                throw ce
-            }
-        }
-        runCurrent()
-        job.cancel(CancellationException("refresh cancelled"))
-        advanceUntilIdle()
+    fun refreshAllWidgets_propagatesCancellationWithoutUpdatingWidgets() =
+        runTest {
+            var widgetsUpdated = false
+            var caughtCancellation: CancellationException? = null
+            val job =
+                launch {
+                    try {
+                        refreshAllWidgets(
+                            readCachedUserLogin = { "octocat" },
+                            refreshAll = {
+                                delay(500L)
+                                Result.success(Unit)
+                            },
+                            resolveAccountKey = { "github.com:octocat" },
+                            fetchForceRefreshedCalendar = {
+                                delay(500L)
+                                Result.success(ContributionCalendar())
+                            },
+                            saveCachedCalendar = { _, _ -> },
+                            updateWidgets = { widgetsUpdated = true },
+                        )
+                    } catch (ce: CancellationException) {
+                        caughtCancellation = ce
+                        throw ce
+                    }
+                }
+            runCurrent()
+            job.cancel(CancellationException("refresh cancelled"))
+            advanceUntilIdle()
 
-        assertFalse("updateWidgets must not run after cancellation", widgetsUpdated)
-        assertNotNull("Expected CancellationException to propagate", caughtCancellation)
-    }
+            assertFalse("updateWidgets must not run after cancellation", widgetsUpdated)
+            assertNotNull("Expected CancellationException to propagate", caughtCancellation)
+        }
 
     @Test
     fun formatRelativeTime_parsesIso8601ForEnglishAndChinese_andKeepsLegacyFallback() {
@@ -967,17 +1020,23 @@ class LitHubWidgetLogicTest {
         )
     }
 
-    private fun fakeRepo(owner: String, name: String, stars: Int, isPinned: Boolean = false): RepoSummary = RepoSummary(
-        id = "$owner/$name",
-        owner = owner,
-        name = name,
-        description = "",
-        primaryLanguage = "Kotlin",
-        languageColorHex = 0xFF7F52FF,
-        starsCount = stars,
-        forksCount = 0,
-        openIssuesCount = 0,
-        openPrsCount = 0,
-        isPinned = isPinned,
-    )
+    private fun fakeRepo(
+        owner: String,
+        name: String,
+        stars: Int,
+        isPinned: Boolean = false,
+    ): RepoSummary =
+        RepoSummary(
+            id = "$owner/$name",
+            owner = owner,
+            name = name,
+            description = "",
+            primaryLanguage = "Kotlin",
+            languageColorHex = 0xFF7F52FF,
+            starsCount = stars,
+            forksCount = 0,
+            openIssuesCount = 0,
+            openPrsCount = 0,
+            isPinned = isPinned,
+        )
 }

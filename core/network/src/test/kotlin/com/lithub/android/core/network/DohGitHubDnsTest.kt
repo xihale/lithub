@@ -35,16 +35,16 @@ class DohGitHubDnsTest {
         val dns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = false
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = false
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 fallbackDns =
-                Dns {
-                    fallbackCalls.incrementAndGet()
-                    listOf(fallbackIp)
-                },
+                    Dns {
+                        fallbackCalls.incrementAndGet()
+                        listOf(fallbackIp)
+                    },
                 dohFetcher = {
                     fetcherCalls.incrementAndGet()
                     null
@@ -68,10 +68,10 @@ class DohGitHubDnsTest {
         val dns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = true
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = true
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 fallbackDns = Dns { listOf(fallbackIp) },
                 dohEndpoints = listOf("https://223.5.5.5/resolve", "https://1.12.12.12/resolve"),
@@ -113,10 +113,10 @@ class DohGitHubDnsTest {
         val dns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = true
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = true
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 fallbackDns = Dns { error("Fallback should not be called") },
                 dohEndpoints = listOf("https://223.5.5.5/resolve"),
@@ -156,10 +156,10 @@ class DohGitHubDnsTest {
         val dns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = true
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = true
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 fallbackDns = Dns { emptyList() },
                 clockMs = { now },
@@ -170,16 +170,16 @@ class DohGitHubDnsTest {
             DnsOptimizationSnapshot(
                 lastRefreshedAtMs = now,
                 hosts =
-                listOf(
-                    DnsHostSnapshot(
-                        host = "github.com",
-                        group = DnsNodeGroup.GITHUB_CORE,
-                        ips = listOf("20.247.166.64", "20.6.7.17"),
-                        bestIp = "20.247.166.64",
-                        bestRttMs = 58L,
-                        ipRttMs = mapOf("20.247.166.64" to 58L, "20.6.7.17" to 180L),
+                    listOf(
+                        DnsHostSnapshot(
+                            host = "github.com",
+                            group = DnsNodeGroup.GITHUB_CORE,
+                            ips = listOf("20.247.166.64", "20.6.7.17"),
+                            bestIp = "20.247.166.64",
+                            bestRttMs = 58L,
+                            ipRttMs = mapOf("20.247.166.64" to 58L, "20.6.7.17" to 180L),
+                        ),
                     ),
-                ),
             ),
         )
 
@@ -200,10 +200,10 @@ class DohGitHubDnsTest {
         val dns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = true
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = true
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 fallbackDns = Dns { emptyList() },
                 clockMs = { 5_000L },
@@ -217,26 +217,26 @@ class DohGitHubDnsTest {
                 fastlyBestIp = "185.199.110.133",
                 fastlyBestRttMs = 69L,
                 hosts =
-                listOf(
-                    DnsHostSnapshot(
-                        host = "avatars.githubusercontent.com",
-                        group = DnsNodeGroup.FASTLY_CDN,
-                        ips = listOf("185.199.110.133", "185.199.108.133"),
-                        bestIp = "185.199.110.133",
-                        bestRttMs = 69L,
-                        ipRttMs = mapOf("185.199.110.133" to 69L, "185.199.108.133" to 252L),
+                    listOf(
+                        DnsHostSnapshot(
+                            host = "avatars.githubusercontent.com",
+                            group = DnsNodeGroup.FASTLY_CDN,
+                            ips = listOf("185.199.110.133", "185.199.108.133"),
+                            bestIp = "185.199.110.133",
+                            bestRttMs = 69L,
+                            ipRttMs = mapOf("185.199.110.133" to 69L, "185.199.108.133" to 252L),
+                        ),
                     ),
-                ),
             )
         val encoded = dns.exportSnapshotJson(snapshot)
 
         val coldDns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = true
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = true
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 fallbackDns = Dns { error("Should use seeded preferred IPs") },
                 clockMs = { 6_000L },
@@ -255,17 +255,17 @@ class DohGitHubDnsTest {
         val dns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = true
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = true
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 dohEndpoints =
-                listOf(
-                    "https://223.5.5.5/resolve",
-                    "https://1.12.12.12/resolve",
-                    "https://223.6.6.6/resolve",
-                ),
+                    listOf(
+                        "https://223.5.5.5/resolve",
+                        "https://1.12.12.12/resolve",
+                        "https://223.6.6.6/resolve",
+                    ),
                 dohFetcher = { url ->
                     when {
                         url.startsWith("https://223.5.5.5/") ->
@@ -289,19 +289,19 @@ class DohGitHubDnsTest {
         val optimizer =
             GitHubIpOptimizer(
                 dohGitHubDns =
-                DohGitHubDns(
-                    configProvider = NetworkAccelerationConfigProvider.Default,
-                    json = json,
-                ),
+                    DohGitHubDns(
+                        configProvider = NetworkAccelerationConfigProvider.Default,
+                        json = json,
+                    ),
                 configProvider = NetworkAccelerationConfigProvider.Default,
                 sniSocketFactory =
-                SniDisguiseSocketFactory(
-                    delegate =
-                    SniDisguiseSocketFactory.createPlatformSslSocketFactory(
-                        SniDisguiseSocketFactory.createPlatformTrustManager(),
+                    SniDisguiseSocketFactory(
+                        delegate =
+                            SniDisguiseSocketFactory.createPlatformSslSocketFactory(
+                                SniDisguiseSocketFactory.createPlatformTrustManager(),
+                            ),
+                        configProvider = NetworkAccelerationConfigProvider.Default,
                     ),
-                    configProvider = NetworkAccelerationConfigProvider.Default,
-                ),
                 trustManager = SniDisguiseSocketFactory.createPlatformTrustManager(),
                 json = json,
             )
@@ -336,16 +336,16 @@ class DohGitHubDnsTest {
         val dns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = true
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = true
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 fallbackDns =
-                Dns {
-                    fallbackCalls.incrementAndGet()
-                    listOf(InetAddress.getByName("140.82.121.6"))
-                },
+                    Dns {
+                        fallbackCalls.incrementAndGet()
+                        listOf(InetAddress.getByName("140.82.121.6"))
+                    },
                 dohEndpoints = listOf("https://223.5.5.5/resolve", "https://1.12.12.12/resolve"),
                 clockMs = { now.get() },
                 dohFetcher = { url ->
@@ -367,13 +367,13 @@ class DohGitHubDnsTest {
                 lastRefreshedAtMs = now.get(),
                 dnsOnlyMode = true,
                 hosts =
-                hosts.mapIndexed { idx, host ->
-                    DnsHostSnapshot(
-                        host = host,
-                        group = GitHubIpOptimizer.MANAGED_HOSTS[idx].group,
-                        ips = listOf("20.205.243.${10 + idx}"),
-                    )
-                },
+                    hosts.mapIndexed { idx, host ->
+                        DnsHostSnapshot(
+                            host = host,
+                            group = GitHubIpOptimizer.MANAGED_HOSTS[idx].group,
+                            ips = listOf("20.205.243.${10 + idx}"),
+                        )
+                    },
             ),
         )
 
@@ -414,10 +414,10 @@ class DohGitHubDnsTest {
         val dns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = true
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = true
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 fallbackDns = Dns { error("Fallback should not be called") },
                 dohEndpoints = DohGitHubDns.DEFAULT_DOH_ENDPOINTS,
@@ -478,10 +478,10 @@ class DohGitHubDnsTest {
         val fastDns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = true
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = true
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 fallbackDns = Dns { error("Fallback should not be called") },
                 dohEndpoints = listOf("https://223.5.5.5/resolve", "https://1.12.12.12/resolve"),
@@ -508,10 +508,10 @@ class DohGitHubDnsTest {
         val mergeDns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = true
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = true
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 fallbackDns = Dns { error("Fallback should not be called") },
                 dohEndpoints = listOf("https://223.5.5.5/resolve", "https://1.12.12.12/resolve"),
@@ -545,10 +545,10 @@ class DohGitHubDnsTest {
         val graceDns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = true
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = true
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 fallbackDns = Dns { error("Fallback should not be called") },
                 dohEndpoints = listOf("https://223.5.5.5/resolve", "https://1.12.12.12/resolve"),
@@ -578,10 +578,10 @@ class DohGitHubDnsTest {
         val dns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = true
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = true
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 fallbackDns = Dns { emptyList() },
                 clockMs = { now },
@@ -594,13 +594,13 @@ class DohGitHubDnsTest {
                 lastRefreshedAtMs = now,
                 dnsOnlyMode = false,
                 hosts =
-                hosts.mapIndexed { idx, spec ->
-                    DnsHostSnapshot(
-                        host = spec.host,
-                        group = spec.group,
-                        ips = listOf("20.205.243.${10 + idx}"),
-                    )
-                },
+                    hosts.mapIndexed { idx, spec ->
+                        DnsHostSnapshot(
+                            host = spec.host,
+                            group = spec.group,
+                            ips = listOf("20.205.243.${10 + idx}"),
+                        )
+                    },
             ),
         )
 
@@ -713,10 +713,10 @@ class DohGitHubDnsTest {
         val mixedDns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = true
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = true
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 fallbackDns = Dns { listOf(fallbackIp) },
                 dohEndpoints = listOf("https://223.5.5.5/resolve", "https://1.12.12.12/resolve"),
@@ -736,10 +736,10 @@ class DohGitHubDnsTest {
         val allPoisonedDns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = true
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = true
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 fallbackDns = Dns { listOf(fallbackIp) },
                 dohEndpoints = listOf("https://223.5.5.5/resolve"),
@@ -759,10 +759,10 @@ class DohGitHubDnsTest {
         val dns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = true
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = true
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 fallbackDns = Dns { listOf(fallbackIp) },
                 clockMs = { 10_000L },
@@ -777,23 +777,23 @@ class DohGitHubDnsTest {
                 coreBestIp = "10.0.0.1",
                 coreBestRttMs = 1L,
                 hosts =
-                listOf(
-                    DnsHostSnapshot(
-                        host = "github.com",
-                        group = DnsNodeGroup.GITHUB_CORE,
-                        ips = listOf("127.0.0.1", "10.0.0.1", "100.64.0.1", "169.254.169.254", "::1"),
-                        bestIp = "127.0.0.1",
-                        bestRttMs = 1L,
+                    listOf(
+                        DnsHostSnapshot(
+                            host = "github.com",
+                            group = DnsNodeGroup.GITHUB_CORE,
+                            ips = listOf("127.0.0.1", "10.0.0.1", "100.64.0.1", "169.254.169.254", "::1"),
+                            bestIp = "127.0.0.1",
+                            bestRttMs = 1L,
+                        ),
+                        DnsHostSnapshot(
+                            host = "api.github.com",
+                            group = DnsNodeGroup.GITHUB_CORE,
+                            ips = listOf("127.0.0.1", "20.205.243.168", "192.168.1.1"),
+                            bestIp = "127.0.0.1",
+                            bestRttMs = 1L,
+                            ipRttMs = mapOf("127.0.0.1" to 1L, "20.205.243.168" to 42L),
+                        ),
                     ),
-                    DnsHostSnapshot(
-                        host = "api.github.com",
-                        group = DnsNodeGroup.GITHUB_CORE,
-                        ips = listOf("127.0.0.1", "20.205.243.168", "192.168.1.1"),
-                        bestIp = "127.0.0.1",
-                        bestRttMs = 1L,
-                        ipRttMs = mapOf("127.0.0.1" to 1L, "20.205.243.168" to 42L),
-                    ),
-                ),
             ),
         )
 
@@ -812,10 +812,10 @@ class DohGitHubDnsTest {
         val coldDns =
             DohGitHubDns(
                 configProvider =
-                object : NetworkAccelerationConfigProvider {
-                    override val isDohEnabled: Boolean = true
-                    override val isSniDisguiseEnabled: Boolean = false
-                },
+                    object : NetworkAccelerationConfigProvider {
+                        override val isDohEnabled: Boolean = true
+                        override val isSniDisguiseEnabled: Boolean = false
+                    },
                 json = json,
                 fallbackDns = Dns { listOf(fallbackIp) },
                 clockMs = { 12_000L },
@@ -849,68 +849,71 @@ class DohGitHubDnsTest {
     }
 
     @Test
-    fun `refreshAndOptimize bounds concurrency prioritizes core hosts and resolves all 10`() = runBlocking {
-        assertEquals(8, DohGitHubDns.BULK_QUERY_EXECUTOR_THREADS)
-        assertEquals(2, GitHubIpOptimizer.MAX_CONCURRENT_DOH_HOSTS)
+    fun `refreshAndOptimize bounds concurrency prioritizes core hosts and resolves all 10`() =
+        runBlocking {
+            assertEquals(8, DohGitHubDns.BULK_QUERY_EXECUTOR_THREADS)
+            assertEquals(2, GitHubIpOptimizer.MAX_CONCURRENT_DOH_HOSTS)
 
-        val stalledEndpoint = DohGitHubDns.DEFAULT_DOH_ENDPOINTS[0]
-        val stalledCalls = AtomicInteger(0)
-        val dispatchOrder = Collections.synchronizedList(mutableListOf<String>())
-        val seenHosts = ConcurrentHashMap.newKeySet<String>()
-        val activeHosts = ConcurrentHashMap.newKeySet<String>()
-        val hostActiveCount = ConcurrentHashMap<String, AtomicInteger>()
-        val maxConcurrentHosts = AtomicInteger(0)
-        val config = testDohConfig(dnsOnlyMode = true)
+            val stalledEndpoint = DohGitHubDns.DEFAULT_DOH_ENDPOINTS[0]
+            val stalledCalls = AtomicInteger(0)
+            val dispatchOrder = Collections.synchronizedList(mutableListOf<String>())
+            val seenHosts = ConcurrentHashMap.newKeySet<String>()
+            val activeHosts = ConcurrentHashMap.newKeySet<String>()
+            val hostActiveCount = ConcurrentHashMap<String, AtomicInteger>()
+            val maxConcurrentHosts = AtomicInteger(0)
+            val config = testDohConfig(dnsOnlyMode = true)
 
-        val dns =
-            DohGitHubDns(
-                configProvider = config,
-                json = json,
-                fallbackDns = Dns { error("Fallback should not be called") },
-                dohEndpoints = DohGitHubDns.DEFAULT_DOH_ENDPOINTS,
-                dohFetcher = { url ->
-                    val host = url.substringAfter("name=").substringBefore("&")
-                    if (seenHosts.add(host)) dispatchOrder.add(host)
-                    val counter = hostActiveCount.computeIfAbsent(host) { AtomicInteger(0) }
-                    if (counter.incrementAndGet() == 1) {
-                        activeHosts.add(host)
-                        maxConcurrentHosts.accumulateAndGet(activeHosts.size, ::maxOf)
-                    }
-                    try {
-                        if (url.startsWith(stalledEndpoint)) {
-                            stalledCalls.incrementAndGet()
-                            Thread.sleep(2_000L)
-                            null
-                        } else {
-                            Thread.sleep(20L)
-                            val idx = GitHubIpOptimizer.MANAGED_HOSTS.indexOfFirst { it.host == host }
-                            dohAnswerJson("20.205.243.${50 + idx}")
+            val dns =
+                DohGitHubDns(
+                    configProvider = config,
+                    json = json,
+                    fallbackDns = Dns { error("Fallback should not be called") },
+                    dohEndpoints = DohGitHubDns.DEFAULT_DOH_ENDPOINTS,
+                    dohFetcher = { url ->
+                        val host = url.substringAfter("name=").substringBefore("&")
+                        if (seenHosts.add(host)) dispatchOrder.add(host)
+                        val counter = hostActiveCount.computeIfAbsent(host) { AtomicInteger(0) }
+                        if (counter.incrementAndGet() == 1) {
+                            activeHosts.add(host)
+                            maxConcurrentHosts.accumulateAndGet(activeHosts.size, ::maxOf)
                         }
-                    } finally {
-                        if (counter.decrementAndGet() == 0) activeHosts.remove(host)
-                    }
-                },
+                        try {
+                            if (url.startsWith(stalledEndpoint)) {
+                                stalledCalls.incrementAndGet()
+                                Thread.sleep(2_000L)
+                                null
+                            } else {
+                                Thread.sleep(20L)
+                                val idx = GitHubIpOptimizer.MANAGED_HOSTS.indexOfFirst { it.host == host }
+                                dohAnswerJson("20.205.243.${50 + idx}")
+                            }
+                        } finally {
+                            if (counter.decrementAndGet() == 0) activeHosts.remove(host)
+                        }
+                    },
+                )
+
+            val snapshot =
+                createTestOptimizer(dohGitHubDns = dns, configProvider = config)
+                    .refreshAndOptimize(dnsOnlyMode = true)
+
+            assertEquals(GitHubIpOptimizer.MANAGED_HOSTS.map { it.host }, snapshot.hosts.map { it.host })
+            snapshot.hosts.forEach { hostSnap ->
+                assertTrue("Expected valid IPv4 results for ${hostSnap.host}", hostSnap.ips.isNotEmpty())
+                assertNotNull("Expected bestIp for ${hostSnap.host}", hostSnap.bestIp)
+            }
+            assertTrue(
+                "Expected at most 2 concurrent hosts, observed ${maxConcurrentHosts.get()}",
+                maxConcurrentHosts.get() <= GitHubIpOptimizer.MAX_CONCURRENT_DOH_HOSTS,
             )
-
-        val snapshot = createTestOptimizer(dohGitHubDns = dns, configProvider = config)
-            .refreshAndOptimize(dnsOnlyMode = true)
-
-        assertEquals(GitHubIpOptimizer.MANAGED_HOSTS.map { it.host }, snapshot.hosts.map { it.host })
-        snapshot.hosts.forEach { hostSnap ->
-            assertTrue("Expected valid IPv4 results for ${hostSnap.host}", hostSnap.ips.isNotEmpty())
-            assertNotNull("Expected bestIp for ${hostSnap.host}", hostSnap.bestIp)
+            val coreHosts =
+                GitHubIpOptimizer.MANAGED_HOSTS
+                    .filter { it.group == DnsNodeGroup.GITHUB_CORE }
+                    .map { it.host }
+                    .toSet()
+            assertEquals(coreHosts, dispatchOrder.take(coreHosts.size).toSet())
+            assertEquals(DohGitHubDns.ENDPOINT_FAILURE_THRESHOLD, stalledCalls.get())
         }
-        assertTrue(
-            "Expected at most 2 concurrent hosts, observed ${maxConcurrentHosts.get()}",
-            maxConcurrentHosts.get() <= GitHubIpOptimizer.MAX_CONCURRENT_DOH_HOSTS,
-        )
-        val coreHosts = GitHubIpOptimizer.MANAGED_HOSTS
-            .filter { it.group == DnsNodeGroup.GITHUB_CORE }
-            .map { it.host }
-            .toSet()
-        assertEquals(coreHosts, dispatchOrder.take(coreHosts.size).toSet())
-        assertEquals(DohGitHubDns.ENDPOINT_FAILURE_THRESHOLD, stalledCalls.get())
-    }
 
     @Test
     fun `per-endpoint cooldown skips after 2 failures and recovers on expiry or clearCache`() {
@@ -1026,53 +1029,54 @@ class DohGitHubDnsTest {
     }
 
     @Test
-    fun `benchmark 10-host bulk resolution with 1 stalled endpoint improves completion and latency`() = runBlocking {
-        val hosts = GitHubIpOptimizer.MANAGED_HOSTS.map { it.host }
-        val endpoints = DohGitHubDns.DEFAULT_DOH_ENDPOINTS
-        val stalledEndpoint = endpoints[0]
+    fun `benchmark 10-host bulk resolution with 1 stalled endpoint improves completion and latency`() =
+        runBlocking {
+            val hosts = GitHubIpOptimizer.MANAGED_HOSTS.map { it.host }
+            val endpoints = DohGitHubDns.DEFAULT_DOH_ENDPOINTS
+            val stalledEndpoint = endpoints[0]
 
-        fun simulatedFetch(url: String): String? {
-            val host = url.substringAfter("name=").substringBefore("&")
-            return if (url.startsWith(stalledEndpoint)) {
-                Thread.sleep(2_000L)
-                null
-            } else {
-                Thread.sleep(50L)
-                val idx = hosts.indexOf(host).coerceAtLeast(0)
-                dohAnswerJson("20.205.243.${100 + idx}")
+            fun simulatedFetch(url: String): String? {
+                val host = url.substringAfter("name=").substringBefore("&")
+                return if (url.startsWith(stalledEndpoint)) {
+                    Thread.sleep(2_000L)
+                    null
+                } else {
+                    Thread.sleep(50L)
+                    val idx = hosts.indexOf(host).coerceAtLeast(0)
+                    dohAnswerJson("20.205.243.${100 + idx}")
+                }
             }
-        }
 
-        val (baselineElapsedMs, baselineCompletedCount) =
-            runUnboundedSixThreadBaseline(hosts, endpoints, ::simulatedFetch)
+            val (baselineElapsedMs, baselineCompletedCount) =
+                runUnboundedSixThreadBaseline(hosts, endpoints, ::simulatedFetch)
 
-        val config = testDohConfig(dnsOnlyMode = true)
-        val optimizedDns =
-            DohGitHubDns(
-                configProvider = config,
-                json = json,
-                fallbackDns = Dns { error("Fallback should not be called") },
-                dohEndpoints = endpoints,
-                dohFetcher = ::simulatedFetch,
+            val config = testDohConfig(dnsOnlyMode = true)
+            val optimizedDns =
+                DohGitHubDns(
+                    configProvider = config,
+                    json = json,
+                    fallbackDns = Dns { error("Fallback should not be called") },
+                    dohEndpoints = endpoints,
+                    dohFetcher = ::simulatedFetch,
+                )
+            val optimizer = createTestOptimizer(dohGitHubDns = optimizedDns, configProvider = config)
+
+            val optimizedStartNanos = System.nanoTime()
+            val snapshot = optimizer.refreshAndOptimize(dnsOnlyMode = true)
+            val optimizedElapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - optimizedStartNanos)
+            val optimizedCompletedCount = snapshot.hosts.count { it.ips.isNotEmpty() }
+
+            assertEquals(
+                "Expected 10/10 hosts to complete under optimized resolver (baseline=$baselineCompletedCount/10)",
+                hosts.size,
+                optimizedCompletedCount,
             )
-        val optimizer = createTestOptimizer(dohGitHubDns = optimizedDns, configProvider = config)
-
-        val optimizedStartNanos = System.nanoTime()
-        val snapshot = optimizer.refreshAndOptimize(dnsOnlyMode = true)
-        val optimizedElapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - optimizedStartNanos)
-        val optimizedCompletedCount = snapshot.hosts.count { it.ips.isNotEmpty() }
-
-        assertEquals(
-            "Expected 10/10 hosts to complete under optimized resolver (baseline=$baselineCompletedCount/10)",
-            hosts.size,
-            optimizedCompletedCount,
-        )
-        assertTrue(
-            "Expected optimized 10-host bulk refresh (${optimizedElapsedMs}ms) to be faster than " +
-                "6-thread unbounded baseline (${baselineElapsedMs}ms)",
-            optimizedElapsedMs < baselineElapsedMs,
-        )
-    }
+            assertTrue(
+                "Expected optimized 10-host bulk refresh (${optimizedElapsedMs}ms) to be faster than " +
+                    "6-thread unbounded baseline (${baselineElapsedMs}ms)",
+                optimizedElapsedMs < baselineElapsedMs,
+            )
+        }
 
     @Test
     fun `interrupted resolveAllEndpoints cancels bulk tasks without stalling subsequent calls`() {
@@ -1185,18 +1189,19 @@ class DohGitHubDnsTest {
                 json = json,
             ),
         configProvider: NetworkAccelerationConfigProvider = NetworkAccelerationConfigProvider.Default,
-    ): GitHubIpOptimizer = GitHubIpOptimizer(
-        dohGitHubDns = dohGitHubDns,
-        configProvider = configProvider,
-        sniSocketFactory =
-        SniDisguiseSocketFactory(
-            delegate =
-            SniDisguiseSocketFactory.createPlatformSslSocketFactory(
-                SniDisguiseSocketFactory.createPlatformTrustManager(),
-            ),
+    ): GitHubIpOptimizer =
+        GitHubIpOptimizer(
+            dohGitHubDns = dohGitHubDns,
             configProvider = configProvider,
-        ),
-        trustManager = SniDisguiseSocketFactory.createPlatformTrustManager(),
-        json = json,
-    )
+            sniSocketFactory =
+                SniDisguiseSocketFactory(
+                    delegate =
+                        SniDisguiseSocketFactory.createPlatformSslSocketFactory(
+                            SniDisguiseSocketFactory.createPlatformTrustManager(),
+                        ),
+                    configProvider = configProvider,
+                ),
+            trustManager = SniDisguiseSocketFactory.createPlatformTrustManager(),
+            json = json,
+        )
 }

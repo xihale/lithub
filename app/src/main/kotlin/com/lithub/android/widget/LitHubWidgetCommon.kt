@@ -75,10 +75,14 @@ import androidx.glance.unit.ColorProvider as FixedColorProvider
 @InstallIn(SingletonComponent::class)
 internal interface LitHubWidgetEntryPoint {
     fun repository(): LitHubRepository
+
     fun preferences(): UserPreferencesDataStore
 }
 
-data class WidgetRefreshResult(val succeeded: Int, val failed: Int) {
+data class WidgetRefreshResult(
+    val succeeded: Int,
+    val failed: Int,
+) {
     val total: Int
         get() = succeeded + failed
     val isFullSuccess: Boolean
@@ -127,10 +131,19 @@ object LitHubWidgetUpdater {
         }
 }
 
-internal suspend fun resolveWidgetAccountKey(preferences: UserPreferencesDataStore, login: String): String {
-    preferences.activeAccountKey.value?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
+internal suspend fun resolveWidgetAccountKey(
+    preferences: UserPreferencesDataStore,
+    login: String,
+): String {
+    preferences.activeAccountKey.value
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+        ?.let { return it }
     runCatching { preferences.getAccessToken() }
-    preferences.activeAccountKey.value?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
+    preferences.activeAccountKey.value
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+        ?.let { return it }
     return StoredAccount.buildAccountKey(preferences.host, login)
 }
 
@@ -143,20 +156,21 @@ internal data class ContributionCalendarSnapshot(
 )
 
 internal suspend fun loadContributionCalendarSnapshot(context: Context): ContributionCalendarSnapshot {
-    val entryPoint = try {
-        EntryPointAccessors.fromApplication(
-            context.applicationContext,
-            LitHubWidgetEntryPoint::class.java,
-        )
-    } catch (ce: CancellationException) {
-        throw ce
-    } catch (_: Throwable) {
-        return ContributionCalendarSnapshot(
-            isSignedIn = false,
-            loadError = true,
-            themeMode = ThemeMode.SYSTEM,
-        )
-    }
+    val entryPoint =
+        try {
+            EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                LitHubWidgetEntryPoint::class.java,
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            return ContributionCalendarSnapshot(
+                isSignedIn = false,
+                loadError = true,
+                themeMode = ThemeMode.SYSTEM,
+            )
+        }
     val repo = entryPoint.repository()
     val prefs = entryPoint.preferences()
     return loadContributionCalendarSnapshot(
@@ -198,17 +212,19 @@ internal suspend fun loadContributionCalendarSnapshot(
         val cachedEntry = readCachedEntry(accountKey)
         var calendar = cachedEntry?.calendar
         var networkFailed = false
-        val shouldFetch = cachedEntry == null ||
-            cachedEntry.calendar.isEmpty ||
-            !cachedEntry.isFresh(ttlMs = ttlMs, nowMs = nowMs)
+        val shouldFetch =
+            cachedEntry == null ||
+                cachedEntry.calendar.isEmpty ||
+                !cachedEntry.isFresh(ttlMs = ttlMs, nowMs = nowMs)
         if (shouldFetch) {
-            val fetchResult = try {
-                fetchCalendar(userLogin)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Result.failure(t)
-            }
+            val fetchResult =
+                try {
+                    fetchCalendar(userLogin)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    Result.failure(t)
+                }
             val fetched = fetchResult.getOrNull()
             if (fetched != null && !fetched.isEmpty) {
                 calendar = fetched
@@ -284,13 +300,18 @@ internal suspend fun refreshAllWidgets(
 }
 
 class RefreshAllWidgetsAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val entryPoint = runCatching {
-            EntryPointAccessors.fromApplication(
-                context.applicationContext,
-                LitHubWidgetEntryPoint::class.java,
-            )
-        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+    override suspend fun onAction(
+        context: Context,
+        glanceId: GlanceId,
+        parameters: ActionParameters,
+    ) {
+        val entryPoint =
+            runCatching {
+                EntryPointAccessors.fromApplication(
+                    context.applicationContext,
+                    LitHubWidgetEntryPoint::class.java,
+                )
+            }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
         if (entryPoint == null) {
             LitHubWidgetUpdater.updateAll(context)
@@ -317,12 +338,17 @@ class RefreshAllWidgetsAction : ActionCallback {
 }
 
 class CycleSpotlightRepoAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+    override suspend fun onAction(
+        context: Context,
+        glanceId: GlanceId,
+        parameters: ActionParameters,
+    ) {
         runCatching {
-            val entryPoint = EntryPointAccessors.fromApplication(
-                context.applicationContext,
-                LitHubWidgetEntryPoint::class.java,
-            )
+            val entryPoint =
+                EntryPointAccessors.fromApplication(
+                    context.applicationContext,
+                    LitHubWidgetEntryPoint::class.java,
+                )
             val preferences = entryPoint.preferences()
             val current = preferences.spotlightRepoIndex.firstOrNull() ?: 0
             val next = if (current == Int.MAX_VALUE) 0 else current + 1
@@ -369,50 +395,59 @@ internal object LitHubWidgetColors {
     val LightEmptyTile = Color(0xFFECEFF4)
 
     // GitHub 5-level heatmap palettes tuned for #161920 / #FFFFFF
-    val DarkHeatmapArgb = intArrayOf(
-        0xFF222732.toInt(),
-        0xFF0E4429.toInt(),
-        0xFF006D32.toInt(),
-        0xFF26A641.toInt(),
-        0xFF39D353.toInt(),
-    )
-    val LightHeatmapArgb = intArrayOf(
-        0xFFECEFF4.toInt(),
-        0xFF9BE9A8.toInt(),
-        0xFF40C463.toInt(),
-        0xFF30A14E.toInt(),
-        0xFF216E39.toInt(),
-    )
+    val DarkHeatmapArgb =
+        intArrayOf(
+            0xFF222732.toInt(),
+            0xFF0E4429.toInt(),
+            0xFF006D32.toInt(),
+            0xFF26A641.toInt(),
+            0xFF39D353.toInt(),
+        )
+    val LightHeatmapArgb =
+        intArrayOf(
+            0xFFECEFF4.toInt(),
+            0xFF9BE9A8.toInt(),
+            0xFF40C463.toInt(),
+            0xFF30A14E.toInt(),
+            0xFF216E39.toInt(),
+        )
 
     // 7-day rhythm bar palettes
-    val DarkRhythmArgb = intArrayOf(
-        0xFF252B37.toInt(),
-        0xFF196C2E.toInt(),
-        0xFF26A641.toInt(),
-        0xFF3FB950.toInt(),
-        0xFF39D353.toInt(),
-    )
-    val LightRhythmArgb = intArrayOf(
-        0xFFE5E9F0.toInt(),
-        0xFF9BE9A8.toInt(),
-        0xFF40C463.toInt(),
-        0xFF2EA043.toInt(),
-        0xFF1A8754.toInt(),
-    )
+    val DarkRhythmArgb =
+        intArrayOf(
+            0xFF252B37.toInt(),
+            0xFF196C2E.toInt(),
+            0xFF26A641.toInt(),
+            0xFF3FB950.toInt(),
+            0xFF39D353.toInt(),
+        )
+    val LightRhythmArgb =
+        intArrayOf(
+            0xFFE5E9F0.toInt(),
+            0xFF9BE9A8.toInt(),
+            0xFF40C463.toInt(),
+            0xFF2EA043.toInt(),
+            0xFF1A8754.toInt(),
+        )
 
     fun paletteFor(themeMode: ThemeMode): LitHubWidgetPalette {
-        fun resolve(light: Color, dark: Color): ColorProvider = when (themeMode) {
-            ThemeMode.DARK -> FixedColorProvider(dark)
-            ThemeMode.LIGHT -> FixedColorProvider(light)
-            ThemeMode.SYSTEM -> DayNightColorProvider(day = light, night = dark)
-        }
+        fun resolve(
+            light: Color,
+            dark: Color,
+        ): ColorProvider =
+            when (themeMode) {
+                ThemeMode.DARK -> FixedColorProvider(dark)
+                ThemeMode.LIGHT -> FixedColorProvider(light)
+                ThemeMode.SYSTEM -> DayNightColorProvider(day = light, night = dark)
+            }
 
-        val heatmapLevels = (0..4).map { level ->
-            resolve(
-                light = Color(LightHeatmapArgb[level]),
-                dark = Color(DarkHeatmapArgb[level]),
-            )
-        }
+        val heatmapLevels =
+            (0..4).map { level ->
+                resolve(
+                    light = Color(LightHeatmapArgb[level]),
+                    dark = Color(DarkHeatmapArgb[level]),
+                )
+            }
 
         return LitHubWidgetPalette(
             surface = resolve(LightSurface, DarkSurface),
@@ -428,20 +463,25 @@ internal object LitHubWidgetColors {
         )
     }
 
-    fun cardDrawableRes(themeMode: ThemeMode): Int = when (themeMode) {
-        ThemeMode.DARK -> R.drawable.widget_card_dark
-        ThemeMode.LIGHT -> R.drawable.widget_card_light
-        ThemeMode.SYSTEM -> R.drawable.widget_card_surface
-    }
-
-    fun isDarkModeActive(context: Context, themeMode: ThemeMode): Boolean = when (themeMode) {
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
-        ThemeMode.SYSTEM -> {
-            val nightMask = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-            nightMask == Configuration.UI_MODE_NIGHT_YES
+    fun cardDrawableRes(themeMode: ThemeMode): Int =
+        when (themeMode) {
+            ThemeMode.DARK -> R.drawable.widget_card_dark
+            ThemeMode.LIGHT -> R.drawable.widget_card_light
+            ThemeMode.SYSTEM -> R.drawable.widget_card_surface
         }
-    }
+
+    fun isDarkModeActive(
+        context: Context,
+        themeMode: ThemeMode,
+    ): Boolean =
+        when (themeMode) {
+            ThemeMode.DARK -> true
+            ThemeMode.LIGHT -> false
+            ThemeMode.SYSTEM -> {
+                val nightMask = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                nightMask == Configuration.UI_MODE_NIGHT_YES
+            }
+        }
 }
 
 @Composable
@@ -452,71 +492,86 @@ internal fun EditorialWidgetCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(ImageProvider(LitHubWidgetColors.cardDrawableRes(themeMode)))
-            .padding(contentPadding),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(ImageProvider(LitHubWidgetColors.cardDrawableRes(themeMode)))
+                .padding(contentPadding),
         verticalAlignment = Alignment.Top,
         content = content,
     )
 }
 
 @Composable
-internal fun EditorialSignedOutState(context: Context, palette: LitHubWidgetPalette, onOpenApp: Action) {
+internal fun EditorialSignedOutState(
+    context: Context,
+    palette: LitHubWidgetPalette,
+    onOpenApp: Action,
+) {
     Column(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .clickable(onOpenApp),
+        modifier =
+            GlanceModifier
+                .fillMaxSize()
+                .clickable(onOpenApp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalAlignment = Alignment.Start,
     ) {
         Text(
             text = context.getString(R.string.widget_sign_in_title),
             maxLines = 1,
-            style = TextStyle(
-                color = palette.primaryInk,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-            ),
+            style =
+                TextStyle(
+                    color = palette.primaryInk,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
         )
         Spacer(modifier = GlanceModifier.height(4.dp))
         Text(
             text = context.getString(R.string.widget_sign_in_subtitle),
             maxLines = 2,
-            style = TextStyle(
-                color = palette.mutedInk,
-                fontSize = 12.sp,
-            ),
+            style =
+                TextStyle(
+                    color = palette.mutedInk,
+                    fontSize = 12.sp,
+                ),
         )
     }
 }
 
 @Composable
-internal fun EditorialErrorState(context: Context, palette: LitHubWidgetPalette, onRetry: Action) {
+internal fun EditorialErrorState(
+    context: Context,
+    palette: LitHubWidgetPalette,
+    onRetry: Action,
+) {
     Column(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .clickable(onRetry),
+        modifier =
+            GlanceModifier
+                .fillMaxSize()
+                .clickable(onRetry),
         verticalAlignment = Alignment.CenterVertically,
         horizontalAlignment = Alignment.Start,
     ) {
         Text(
             text = context.getString(R.string.widget_error_title),
             maxLines = 1,
-            style = TextStyle(
-                color = palette.primaryInk,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-            ),
+            style =
+                TextStyle(
+                    color = palette.primaryInk,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
         )
         Spacer(modifier = GlanceModifier.height(4.dp))
         Text(
             text = context.getString(R.string.widget_error_subtitle),
             maxLines = 2,
-            style = TextStyle(
-                color = palette.mutedInk,
-                fontSize = 12.sp,
-            ),
+            style =
+                TextStyle(
+                    color = palette.mutedInk,
+                    fontSize = 12.sp,
+                ),
         )
     }
 }
@@ -561,37 +616,41 @@ internal fun EditorialListHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            modifier = GlanceModifier
-                .defaultWeight()
-                .clickable(onHeaderClick),
+            modifier =
+                GlanceModifier
+                    .defaultWeight()
+                    .clickable(onHeaderClick),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = title,
                 maxLines = 1,
-                style = TextStyle(
-                    color = palette.secondaryInk,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
+                style =
+                    TextStyle(
+                        color = palette.secondaryInk,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
             )
             if (count > 0) {
                 Spacer(modifier = GlanceModifier.width(6.dp))
                 Text(
                     text = count.toString(),
                     maxLines = 1,
-                    style = TextStyle(
-                        color = palette.accent,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
+                    style =
+                        TextStyle(
+                            color = palette.accent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
                 )
             }
         }
         Box(
-            modifier = GlanceModifier
-                .size(34.dp)
-                .clickable(onRefresh),
+            modifier =
+                GlanceModifier
+                    .size(34.dp)
+                    .clickable(onRefresh),
             contentAlignment = Alignment.Center,
         ) {
             Image(
@@ -613,9 +672,10 @@ internal fun EditorialEmptyState(
     subtitle: String? = null,
 ) {
     Column(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .clickable(onClick),
+        modifier =
+            GlanceModifier
+                .fillMaxSize()
+                .clickable(onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -629,21 +689,23 @@ internal fun EditorialEmptyState(
         Text(
             text = title,
             maxLines = 1,
-            style = TextStyle(
-                color = palette.primaryInk,
-                fontSize = titleFontSize,
-                fontWeight = FontWeight.Medium,
-            ),
+            style =
+                TextStyle(
+                    color = palette.primaryInk,
+                    fontSize = titleFontSize,
+                    fontWeight = FontWeight.Medium,
+                ),
         )
         if (!subtitle.isNullOrBlank()) {
             Spacer(modifier = GlanceModifier.height(2.dp))
             Text(
                 text = subtitle,
                 maxLines = 1,
-                style = TextStyle(
-                    color = palette.mutedInk,
-                    fontSize = 11.sp,
-                ),
+                style =
+                    TextStyle(
+                        color = palette.mutedInk,
+                        fontSize = 11.sp,
+                    ),
             )
         }
     }
@@ -659,63 +721,81 @@ internal fun EditorialStatusDotRow(
     showSubtitle: Boolean,
 ) {
     Row(
-        modifier = GlanceModifier
-            .fillMaxWidth()
-            .clickable(onClick),
+        modifier =
+            GlanceModifier
+                .fillMaxWidth()
+                .clickable(onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = GlanceModifier
-                .size(8.dp)
-                .cornerRadius(4.dp)
-                .background(dotColor),
+            modifier =
+                GlanceModifier
+                    .size(8.dp)
+                    .cornerRadius(4.dp)
+                    .background(dotColor),
         ) {}
         Spacer(modifier = GlanceModifier.width(10.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
             Text(
                 text = title,
                 maxLines = 1,
-                style = TextStyle(
-                    color = palette.primaryInk,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
+                style =
+                    TextStyle(
+                        color = palette.primaryInk,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
             )
             if (showSubtitle && !subtitle.isNullOrBlank()) {
                 Spacer(modifier = GlanceModifier.height(1.dp))
                 Text(
                     text = subtitle,
                     maxLines = 1,
-                    style = TextStyle(
-                        color = palette.mutedInk,
-                        fontSize = 11.sp,
-                    ),
+                    style =
+                        TextStyle(
+                            color = palette.mutedInk,
+                            fontSize = 11.sp,
+                        ),
                 )
             }
         }
     }
 }
 
-internal fun trackedFilterDisplayLabel(context: Context, filter: TrackedFilter): String = when (filter) {
-    TrackedFilter.ASSIGNED -> context.getString(R.string.widget_tracked_filter_assigned)
-    TrackedFilter.REVIEW_REQUESTED -> context.getString(R.string.widget_tracked_filter_review)
-    TrackedFilter.AUTHORED -> context.getString(R.string.widget_tracked_filter_created)
-    TrackedFilter.MENTIONED -> context.getString(R.string.widget_tracked_filter_mentioned)
-    TrackedFilter.MAINTAINED -> context.getString(R.string.widget_tracked_filter_maintained)
-    TrackedFilter.PINNED -> context.getString(R.string.widget_tracked_filter_pinned)
-}
+internal fun trackedFilterDisplayLabel(
+    context: Context,
+    filter: TrackedFilter,
+): String =
+    when (filter) {
+        TrackedFilter.ASSIGNED -> context.getString(R.string.widget_tracked_filter_assigned)
+        TrackedFilter.REVIEW_REQUESTED -> context.getString(R.string.widget_tracked_filter_review)
+        TrackedFilter.AUTHORED -> context.getString(R.string.widget_tracked_filter_created)
+        TrackedFilter.MENTIONED -> context.getString(R.string.widget_tracked_filter_mentioned)
+        TrackedFilter.MAINTAINED -> context.getString(R.string.widget_tracked_filter_maintained)
+        TrackedFilter.PINNED -> context.getString(R.string.widget_tracked_filter_pinned)
+    }
 
-internal fun trackedKindDisplayLabel(context: Context, kind: TrackedItemKind): String = when (kind) {
-    TrackedItemKind.ALL -> context.getString(R.string.widget_tracked_kind_all)
-    TrackedItemKind.PR -> context.getString(R.string.widget_tracked_kind_pr)
-    TrackedItemKind.ISSUE -> context.getString(R.string.widget_tracked_kind_issue)
-}
+internal fun trackedKindDisplayLabel(
+    context: Context,
+    kind: TrackedItemKind,
+): String =
+    when (kind) {
+        TrackedItemKind.ALL -> context.getString(R.string.widget_tracked_kind_all)
+        TrackedItemKind.PR -> context.getString(R.string.widget_tracked_kind_pr)
+        TrackedItemKind.ISSUE -> context.getString(R.string.widget_tracked_kind_issue)
+    }
 
-internal fun tabIntent(context: Context, tab: String): Intent =
+internal fun tabIntent(
+    context: Context,
+    tab: String,
+): Intent =
     Intent(Intent.ACTION_VIEW, "lithub://tab/$tab".toUri(), context, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
-internal fun githubUrlIntent(context: Context, url: String): Intent =
+internal fun githubUrlIntent(
+    context: Context,
+    url: String,
+): Intent =
     Intent(Intent.ACTION_VIEW, url.toUri(), context, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
@@ -727,7 +807,6 @@ data class ContributionStats(
 )
 
 object LitHubWidgetLogic {
-
     fun computeContributionStats(
         calendar: ContributionCalendar,
         todayIsoDate: String = LocalDate.now().toString(),
@@ -779,8 +858,9 @@ object LitHubWidgetLogic {
             }
         }
 
-        val today = runCatching { LocalDate.parse(todayIsoDate) }.getOrNull()
-            ?: return List(7) { ContributionDay(date = "", count = 0, level = 0) }
+        val today =
+            runCatching { LocalDate.parse(todayIsoDate) }.getOrNull()
+                ?: return List(7) { ContributionDay(date = "", count = 0, level = 0) }
 
         return (6L downTo 0L).map { daysAgo ->
             val dateStr = today.minusDays(daysAgo).toString()
@@ -788,13 +868,20 @@ object LitHubWidgetLogic {
         }
     }
 
-    fun resolvePinnedRepos(all: List<RepoSummary>, pinnedIds: List<String>): List<RepoSummary> {
+    fun resolvePinnedRepos(
+        all: List<RepoSummary>,
+        pinnedIds: List<String>,
+    ): List<RepoSummary> {
         if (pinnedIds.isEmpty() || all.isEmpty()) return emptyList()
         val byId = all.associateBy { it.id }
         return pinnedIds.mapNotNull { id -> byId[id]?.copy(isPinned = true) }
     }
 
-    fun selectDisplayRepos(pinned: List<RepoSummary>, all: List<RepoSummary>, limit: Int): List<RepoSummary> {
+    fun selectDisplayRepos(
+        pinned: List<RepoSummary>,
+        all: List<RepoSummary>,
+        limit: Int,
+    ): List<RepoSummary> {
         if (limit <= 0) return emptyList()
         val seen = HashSet<String>(minOf(limit, 64) * 2)
         val result = ArrayList<RepoSummary>(minOf(limit, 64))
@@ -826,32 +913,35 @@ object LitHubWidgetLogic {
         all: List<RepoSummary>,
         selectedIndex: Int,
     ): Pair<RepoSummary?, List<RepoSummary>> {
-        val candidates = selectDisplayRepos(
-            pinned = pinned,
-            all = all,
-            limit = pinned.size + all.size,
-        )
+        val candidates =
+            selectDisplayRepos(
+                pinned = pinned,
+                all = all,
+                limit = pinned.size + all.size,
+            )
         if (candidates.isEmpty()) return null to emptyList()
 
         val normalizedIndex = Math.floorMod(selectedIndex, candidates.size)
         val primary = candidates[normalizedIndex]
         val runnerUpCount = minOf(2, candidates.size - 1)
-        val runnerUps = if (runnerUpCount > 0) {
-            (1..runnerUpCount).map { offset ->
-                candidates[(normalizedIndex + offset) % candidates.size]
+        val runnerUps =
+            if (runnerUpCount > 0) {
+                (1..runnerUpCount).map { offset ->
+                    candidates[(normalizedIndex + offset) % candidates.size]
+                }
+            } else {
+                emptyList()
             }
-        } else {
-            emptyList()
-        }
         return primary to runnerUps
     }
 
     private val GITHUB_OWNER_REGEX = Regex("""^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$""")
     private val GITHUB_REPO_REGEX = Regex("""^[A-Za-z0-9._-]{1,100}$""")
-    private val GITHUB_URL_PREFIX_REGEX = Regex(
-        """^(?:https?://)?(?:www\.)?github\.com/""",
-        RegexOption.IGNORE_CASE,
-    )
+    private val GITHUB_URL_PREFIX_REGEX =
+        Regex(
+            """^(?:https?://)?(?:www\.)?github\.com/""",
+            RegexOption.IGNORE_CASE,
+        )
 
     /**
      * Normalizes either `owner/repo` or a GitHub repository URL (e.g. `https://github.com/owner/repo.git/`)
@@ -900,7 +990,11 @@ object LitHubWidgetLogic {
     /**
      * Formats the header label for the tracked widget (e.g. `Assigned · PRs`, `Maintained · Issues (3)`).
      */
-    fun formatTrackedHeaderLabel(filterLabel: String, kindLabel: String?, watchedReposCount: Int = 0): String =
+    fun formatTrackedHeaderLabel(
+        filterLabel: String,
+        kindLabel: String?,
+        watchedReposCount: Int = 0,
+    ): String =
         buildString {
             append(filterLabel.trim())
             if (!kindLabel.isNullOrBlank()) {
@@ -937,14 +1031,18 @@ object LitHubWidgetLogic {
 
     private val RELATIVE_TIME_REGEX = Regex("""^(\d+)\s*(s|m|h|d|w|mo|y)(?:\s+ago)?$""", RegexOption.IGNORE_CASE)
 
-    fun formatRelativeTime(raw: String, isChinese: Boolean): String {
+    fun formatRelativeTime(
+        raw: String,
+        isChinese: Boolean,
+    ): String {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ""
         val targetLocale = if (isChinese) Locale.SIMPLIFIED_CHINESE else Locale.US
-        val formattedIso = com.lithub.android.core.designsystem.component.formatRelativeTime(
-            raw = trimmed,
-            locale = targetLocale,
-        )
+        val formattedIso =
+            com.lithub.android.core.designsystem.component.formatRelativeTime(
+                raw = trimmed,
+                locale = targetLocale,
+            )
         if (formattedIso != trimmed) {
             return formattedIso
         }
@@ -981,11 +1079,12 @@ object LitHubWidgetLogic {
 
         val bitmap = createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val levelColors = if (isDark) {
-            LitHubWidgetColors.DarkHeatmapArgb
-        } else {
-            LitHubWidgetColors.LightHeatmapArgb
-        }
+        val levelColors =
+            if (isDark) {
+                LitHubWidgetColors.DarkHeatmapArgb
+            } else {
+                LitHubWidgetColors.LightHeatmapArgb
+            }
 
         val recent = if (weeks.size > safeCols) weeks.takeLast(safeCols) else weeks
         val leftPadCount = (safeCols - recent.size).coerceAtLeast(0)
@@ -1002,9 +1101,10 @@ object LitHubWidgetLogic {
         val offsetX = (safeW - gridW) / 2f
         val offsetY = (safeH - gridH) / 2f
 
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-        }
+        val paint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+            }
 
         for (col in 0 until safeCols) {
             val weekIndex = col - leftPadCount
@@ -1029,24 +1129,31 @@ object LitHubWidgetLogic {
         return bitmap
     }
 
-    fun renderSevenDayRhythmBitmap(days: List<ContributionDay>, isDark: Boolean, widthPx: Int, heightPx: Int): Bitmap {
+    fun renderSevenDayRhythmBitmap(
+        days: List<ContributionDay>,
+        isDark: Boolean,
+        widthPx: Int,
+        heightPx: Int,
+    ): Bitmap {
         val count = 7
         val safeW = widthPx.coerceAtLeast(count * 8)
         val safeH = heightPx.coerceAtLeast(12)
 
         val bitmap = createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val palette = if (isDark) {
-            LitHubWidgetColors.DarkRhythmArgb
-        } else {
-            LitHubWidgetColors.LightRhythmArgb
-        }
+        val palette =
+            if (isDark) {
+                LitHubWidgetColors.DarkRhythmArgb
+            } else {
+                LitHubWidgetColors.LightRhythmArgb
+            }
 
-        val normalized = if (days.size >= count) {
-            days.takeLast(count)
-        } else {
-            List(count - days.size) { ContributionDay(date = "", count = 0, level = 0) } + days
-        }
+        val normalized =
+            if (days.size >= count) {
+                days.takeLast(count)
+            } else {
+                List(count - days.size) { ContributionDay(date = "", count = 0, level = 0) } + days
+            }
 
         val gapRatio = 0.36f
         val barWidth = safeW.toFloat() / (count + gapRatio * (count - 1))
@@ -1055,17 +1162,19 @@ object LitHubWidgetLogic {
         val offsetX = (safeW - totalW) / 2f
 
         val heightFractions = floatArrayOf(0.28f, 0.48f, 0.66f, 0.84f, 1.0f)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-        }
+        val paint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+            }
 
         for (i in 0 until count) {
             val day = normalized[i]
-            val level = when {
-                day.count <= 0 && day.level <= 0 -> 0
-                day.level > 0 -> day.level.coerceIn(1, 4)
-                else -> 1
-            }
+            val level =
+                when {
+                    day.count <= 0 && day.level <= 0 -> 0
+                    day.level > 0 -> day.level.coerceIn(1, 4)
+                    else -> 1
+                }
             val barH = (safeH * heightFractions[level]).coerceAtLeast(4f)
             val left = offsetX + i * (barWidth + gap)
             val top = safeH - barH

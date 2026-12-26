@@ -22,335 +22,371 @@ import kotlin.system.measureNanoTime
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], manifest = Config.NONE)
 class LitHubDatabaseIndexPlanTest {
-
     @Test
-    fun `fresh v9 database uses NOCASE and createdAtMs updatedAtMs indexes in query plans`() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val database = Room.inMemoryDatabaseBuilder(context, LitHubDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        try {
-            seedDatabase(database, repoCount = 50, prCount = 50, historyCount = 50, downloadCount = 50)
-            assertIndexedQueryPlans(database.openHelper.readableDatabase)
-        } finally {
-            database.close()
-        }
-    }
-
-    @Test
-    fun `MIGRATION_8_9 preserves rows, case-insensitive lookups, and indexed query plans`() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val dbName = "migration_8_9_test_${UUID.randomUUID()}.db"
-        val dbFile = context.getDatabasePath(dbName)
-        dbFile.parentFile?.mkdirs()
-
-        try {
-            createV8DatabaseFile(dbFile)
-
-            // Open with Room using MIGRATION_8_9 + MIGRATION_9_10 and NO destructive fallback
-            // so schema mismatches fail fast.
-            val migratedDb = Room.databaseBuilder(context, LitHubDatabase::class.java, dbName)
-                .addMigrations(
-                    LitHubDatabase.MIGRATION_8_9,
-                    LitHubDatabase.MIGRATION_9_10,
-                    LitHubDatabase.MIGRATION_10_11,
-                    LitHubDatabase.MIGRATION_11_12,
-                )
-                .allowMainThreadQueries()
-                .build()
+    fun `fresh v9 database uses NOCASE and createdAtMs updatedAtMs indexes in query plans`() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val database =
+                Room
+                    .inMemoryDatabaseBuilder(context, LitHubDatabase::class.java)
+                    .allowMainThreadQueries()
+                    .build()
             try {
-                // Verify row preservation across all migrated & non-migrated tables.
-                val allRepos = migratedDb.repoDao().getAllOnce()
-                assertEquals(2, allRepos.size)
-                assertEquals("repo-1", allRepos.first().id)
-
-                // Verify case-insensitive repo lookups work identically after rebuild.
-                val byGet = migratedDb.repoDao().getByFullName("OCTOCAT", "HELLO-WORLD")
-                assertNotNull(byGet)
-                assertEquals("repo-1", byGet!!.id)
-                assertEquals("OctoCat", byGet.owner)
-                assertEquals("Hello-World", byGet.name)
-
-                val byObserve = migratedDb.repoDao().observeByFullName("xihale", "LITHUB").first()
-                assertNotNull(byObserve)
-                assertEquals("repo-2", byObserve!!.id)
-
-                // Verify active_pull_requests row preservation and case-insensitive lookup.
-                val allPrs = migratedDb.homeCacheDao().getActivePrsOnce()
-                assertEquals(2, allPrs.size)
-                val prMatch = migratedDb.homeCacheDao().observeActivePrByKey("OCTOCAT/HELLO-WORLD", 42).first()
-                assertNotNull(prMatch)
-                assertEquals("pr-1", prMatch!!.id)
-                assertEquals("Fix collation", prMatch.title)
-
-                // Verify search_history, download_tasks, and saved_replies preservation.
-                val recentHistory = migratedDb.searchHistoryDao().observeRecent(limit = 10).first()
-                assertEquals(listOf("kotlin", "room"), recentHistory.map { it.query })
-
-                val allDownloads = migratedDb.downloadDao().observeAllTasks().first()
-                assertEquals(listOf("dl-2", "dl-1"), allDownloads.map { it.id })
-
-                val activeDownloads = migratedDb.downloadDao().getTasksByStatuses(listOf("QUEUED", "RUNNING"))
-                assertEquals(listOf("dl-1", "dl-2"), activeDownloads.map { it.id })
-
-                val savedReplies = migratedDb.savedReplyDao().observeAll().first()
-                assertEquals(1, savedReplies.size)
-                assertEquals("LGTM", savedReplies.first().title)
-
-                // Verify activity_events rows migrated from v8 default targetKind to REPOSITORY.
-                val activityEvents = migratedDb.homeCacheDao().getActivityEventsOnce()
-                assertEquals(1, activityEvents.size)
-                assertEquals("evt-1", activityEvents.first().id)
-                assertEquals("#42", activityEvents.first().targetRef)
-                assertEquals("REPOSITORY", activityEvents.first().targetKind)
-
-                // Verify EXPLAIN QUERY PLAN on the upgraded v8->v9 database uses all new/rebuilt indexes.
-                assertIndexedQueryPlans(migratedDb.openHelper.readableDatabase)
+                seedDatabase(database, repoCount = 50, prCount = 50, historyCount = 50, downloadCount = 50)
+                assertIndexedQueryPlans(database.openHelper.readableDatabase)
             } finally {
-                migratedDb.close()
+                database.close()
             }
-        } finally {
-            dbFile.delete()
-            File("${dbFile.path}-wal").delete()
-            File("${dbFile.path}-shm").delete()
         }
-    }
 
     @Test
-    fun `MIGRATION_9_10 preserves following_events with null targetJson and supports writing it`() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val dbName = "migration_9_10_test_${UUID.randomUUID()}.db"
-        val dbFile = context.getDatabasePath(dbName)
-        dbFile.parentFile?.mkdirs()
+    fun `MIGRATION_8_9 preserves rows, case-insensitive lookups, and indexed query plans`() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val dbName = "migration_8_9_test_${UUID.randomUUID()}.db"
+            val dbFile = context.getDatabasePath(dbName)
+            dbFile.parentFile?.mkdirs()
 
-        try {
-            // Seed a v8 database, migrate it to v9 using MIGRATION_8_9, and insert legacy following_events rows.
-            createV8DatabaseFile(dbFile)
-            val sqlite = SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE)
             try {
-                sqlite.execSQL(
-                    """
-                    INSERT INTO `following_events` (
-                        `id`, `type`, `actorLogin`, `actorAvatarUrl`, `repoFullName`,
-                        `summary`, `createdAt`, `orderIndex`
-                    ) VALUES (
-                        'legacy-evt-1', 'PullRequestEvent', 'octocat', 'https://avatars.example/o.png',
-                        'octocat/hello-world', 'opened pull request #42 in octocat/hello-world', '2h', 0
+                createV8DatabaseFile(dbFile)
+
+                // Open with Room using MIGRATION_8_9 + MIGRATION_9_10 and NO destructive fallback
+                // so schema mismatches fail fast.
+                val migratedDb =
+                    Room
+                        .databaseBuilder(context, LitHubDatabase::class.java, dbName)
+                        .addMigrations(
+                            LitHubDatabase.MIGRATION_8_9,
+                            LitHubDatabase.MIGRATION_9_10,
+                            LitHubDatabase.MIGRATION_10_11,
+                            LitHubDatabase.MIGRATION_11_12,
+                        ).allowMainThreadQueries()
+                        .build()
+                try {
+                    // Verify row preservation across all migrated & non-migrated tables.
+                    val allRepos = migratedDb.repoDao().getAllOnce()
+                    assertEquals(2, allRepos.size)
+                    assertEquals("repo-1", allRepos.first().id)
+
+                    // Verify case-insensitive repo lookups work identically after rebuild.
+                    val byGet = migratedDb.repoDao().getByFullName("OCTOCAT", "HELLO-WORLD")
+                    assertNotNull(byGet)
+                    assertEquals("repo-1", byGet!!.id)
+                    assertEquals("OctoCat", byGet.owner)
+                    assertEquals("Hello-World", byGet.name)
+
+                    val byObserve = migratedDb.repoDao().observeByFullName("xihale", "LITHUB").first()
+                    assertNotNull(byObserve)
+                    assertEquals("repo-2", byObserve!!.id)
+
+                    // Verify active_pull_requests row preservation and case-insensitive lookup.
+                    val allPrs = migratedDb.homeCacheDao().getActivePrsOnce()
+                    assertEquals(2, allPrs.size)
+                    val prMatch = migratedDb.homeCacheDao().observeActivePrByKey("OCTOCAT/HELLO-WORLD", 42).first()
+                    assertNotNull(prMatch)
+                    assertEquals("pr-1", prMatch!!.id)
+                    assertEquals("Fix collation", prMatch.title)
+
+                    // Verify search_history, download_tasks, and saved_replies preservation.
+                    val recentHistory = migratedDb.searchHistoryDao().observeRecent(limit = 10).first()
+                    assertEquals(listOf("kotlin", "room"), recentHistory.map { it.query })
+
+                    val allDownloads = migratedDb.downloadDao().observeAllTasks().first()
+                    assertEquals(listOf("dl-2", "dl-1"), allDownloads.map { it.id })
+
+                    val activeDownloads = migratedDb.downloadDao().getTasksByStatuses(listOf("QUEUED", "RUNNING"))
+                    assertEquals(listOf("dl-1", "dl-2"), activeDownloads.map { it.id })
+
+                    val savedReplies = migratedDb.savedReplyDao().observeAll().first()
+                    assertEquals(1, savedReplies.size)
+                    assertEquals("LGTM", savedReplies.first().title)
+
+                    // Verify activity_events rows migrated from v8 default targetKind to REPOSITORY.
+                    val activityEvents = migratedDb.homeCacheDao().getActivityEventsOnce()
+                    assertEquals(1, activityEvents.size)
+                    assertEquals("evt-1", activityEvents.first().id)
+                    assertEquals("#42", activityEvents.first().targetRef)
+                    assertEquals("REPOSITORY", activityEvents.first().targetKind)
+
+                    // Verify EXPLAIN QUERY PLAN on the upgraded v8->v9 database uses all new/rebuilt indexes.
+                    assertIndexedQueryPlans(migratedDb.openHelper.readableDatabase)
+                } finally {
+                    migratedDb.close()
+                }
+            } finally {
+                dbFile.delete()
+                File("${dbFile.path}-wal").delete()
+                File("${dbFile.path}-shm").delete()
+            }
+        }
+
+    @Test
+    fun `MIGRATION_9_10 preserves following_events with null targetJson and supports writing it`() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val dbName = "migration_9_10_test_${UUID.randomUUID()}.db"
+            val dbFile = context.getDatabasePath(dbName)
+            dbFile.parentFile?.mkdirs()
+
+            try {
+                // Seed a v8 database, migrate it to v9 using MIGRATION_8_9, and insert legacy following_events rows.
+                createV8DatabaseFile(dbFile)
+                val sqlite = SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE)
+                try {
+                    sqlite.execSQL(
+                        """
+                        INSERT INTO `following_events` (
+                            `id`, `type`, `actorLogin`, `actorAvatarUrl`, `repoFullName`,
+                            `summary`, `createdAt`, `orderIndex`
+                        ) VALUES (
+                            'legacy-evt-1', 'PullRequestEvent', 'octocat', 'https://avatars.example/o.png',
+                            'octocat/hello-world', 'opened pull request #42 in octocat/hello-world', '2h', 0
+                        )
+                        """.trimIndent(),
                     )
-                    """.trimIndent(),
-                )
+                } finally {
+                    sqlite.close()
+                }
+
+                // Open with Room using MIGRATION_8_9 + MIGRATION_9_10 and NO destructive fallback.
+                val migratedDb =
+                    Room
+                        .databaseBuilder(context, LitHubDatabase::class.java, dbName)
+                        .addMigrations(
+                            LitHubDatabase.MIGRATION_8_9,
+                            LitHubDatabase.MIGRATION_9_10,
+                            LitHubDatabase.MIGRATION_10_11,
+                            LitHubDatabase.MIGRATION_11_12,
+                        ).allowMainThreadQueries()
+                        .build()
+                try {
+                    val legacyRows = migratedDb.homeCacheDao().getFollowingEventsOnce()
+                    assertEquals(1, legacyRows.size)
+                    assertEquals("legacy-evt-1", legacyRows.first().id)
+                    assertEquals("octocat/hello-world", legacyRows.first().repoFullName)
+                    assertEquals(null, legacyRows.first().targetJson)
+
+                    val updatedRow =
+                        legacyRows.first().copy(
+                            id = "typed-evt-2",
+                            orderIndex = 1,
+                            targetJson =
+                                """{"type":"com.lithub.android.core.model.EventTarget.PullRequest","number":42}""",
+                        )
+                    migratedDb.homeCacheDao().upsertFollowingEvents(listOf(updatedRow))
+
+                    val allRows = migratedDb.homeCacheDao().getFollowingEventsOnce()
+                    assertEquals(2, allRows.size)
+                    assertEquals(null, allRows[0].targetJson)
+                    assertEquals(updatedRow.targetJson, allRows[1].targetJson)
+                } finally {
+                    migratedDb.close()
+                }
             } finally {
-                sqlite.close()
+                dbFile.delete()
+                File("${dbFile.path}-wal").delete()
+                File("${dbFile.path}-shm").delete()
             }
-
-            // Open with Room using MIGRATION_8_9 + MIGRATION_9_10 and NO destructive fallback.
-            val migratedDb = Room.databaseBuilder(context, LitHubDatabase::class.java, dbName)
-                .addMigrations(
-                    LitHubDatabase.MIGRATION_8_9,
-                    LitHubDatabase.MIGRATION_9_10,
-                    LitHubDatabase.MIGRATION_10_11,
-                    LitHubDatabase.MIGRATION_11_12,
-                )
-                .allowMainThreadQueries()
-                .build()
-            try {
-                val legacyRows = migratedDb.homeCacheDao().getFollowingEventsOnce()
-                assertEquals(1, legacyRows.size)
-                assertEquals("legacy-evt-1", legacyRows.first().id)
-                assertEquals("octocat/hello-world", legacyRows.first().repoFullName)
-                assertEquals(null, legacyRows.first().targetJson)
-
-                val updatedRow = legacyRows.first().copy(
-                    id = "typed-evt-2",
-                    orderIndex = 1,
-                    targetJson = """{"type":"com.lithub.android.core.model.EventTarget.PullRequest","number":42}""",
-                )
-                migratedDb.homeCacheDao().upsertFollowingEvents(listOf(updatedRow))
-
-                val allRows = migratedDb.homeCacheDao().getFollowingEventsOnce()
-                assertEquals(2, allRows.size)
-                assertEquals(null, allRows[0].targetJson)
-                assertEquals(updatedRow.targetJson, allRows[1].targetJson)
-            } finally {
-                migratedDb.close()
-            }
-        } finally {
-            dbFile.delete()
-            File("${dbFile.path}-wal").delete()
-            File("${dbFile.path}-shm").delete()
         }
-    }
 
     @Test
-    fun `populated dataset query plans and before-vs-after timings show indexed execution`() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val v8DbFile = File(context.cacheDir, "bench_v8_${UUID.randomUUID()}.db")
-        val v9Db = Room.inMemoryDatabaseBuilder(context, LitHubDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
+    fun `populated dataset query plans and before-vs-after timings show indexed execution`() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val v8DbFile = File(context.cacheDir, "bench_v8_${UUID.randomUUID()}.db")
+            val v9Db =
+                Room
+                    .inMemoryDatabaseBuilder(context, LitHubDatabase::class.java)
+                    .allowMainThreadQueries()
+                    .build()
 
-        val rowCount = 400
-        try {
-            val v8Sqlite = SQLiteDatabase.openOrCreateDatabase(v8DbFile, null)
+            val rowCount = 400
             try {
-                createV8Schema(v8Sqlite)
-                seedRawV8Tables(v8Sqlite, rowCount)
-                seedDatabase(
-                    v9Db,
-                    repoCount = rowCount,
-                    prCount = rowCount,
-                    historyCount = rowCount,
-                    downloadCount = rowCount,
-                )
+                val v8Sqlite = SQLiteDatabase.openOrCreateDatabase(v8DbFile, null)
+                try {
+                    createV8Schema(v8Sqlite)
+                    seedRawV8Tables(v8Sqlite, rowCount)
+                    seedDatabase(
+                        v9Db,
+                        repoCount = rowCount,
+                        prCount = rowCount,
+                        historyCount = rowCount,
+                        downloadCount = rowCount,
+                    )
 
-                val v9Readable = v9Db.openHelper.readableDatabase
+                    val v9Readable = v9Db.openHelper.readableDatabase
 
-                // Verify v8 lacked the NOCASE/new indexes (full scans or temp B-trees).
-                val v8RepoPlan = explainQueryPlan(
-                    v8Sqlite,
-                    "SELECT * FROM repos WHERE owner = ? COLLATE NOCASE AND name = ? COLLATE NOCASE LIMIT 1",
-                    arrayOf("OWNER-350", "REPO-350"),
-                )
-                assertFalse(
-                    "v8 repos query should bypass BINARY index: $v8RepoPlan",
-                    v8RepoPlan.contains("USING INDEX"),
-                )
+                    // Verify v8 lacked the NOCASE/new indexes (full scans or temp B-trees).
+                    val v8RepoPlan =
+                        explainQueryPlan(
+                            v8Sqlite,
+                            "SELECT * FROM repos WHERE owner = ? COLLATE NOCASE AND name = ? COLLATE NOCASE LIMIT 1",
+                            arrayOf("OWNER-350", "REPO-350"),
+                        )
+                    assertFalse(
+                        "v8 repos query should bypass BINARY index: $v8RepoPlan",
+                        v8RepoPlan.contains("USING INDEX"),
+                    )
 
-                val v8PrPlan = explainQueryPlan(
-                    v8Sqlite,
-                    "SELECT * FROM active_pull_requests WHERE repoFullName = ? COLLATE NOCASE AND number = ? LIMIT 1",
-                    arrayOf("OWNER/REPO-350", "350"),
-                )
-                assertFalse("v8 PR query should scan table: $v8PrPlan", v8PrPlan.contains("USING INDEX"))
+                    val v8PrPlan =
+                        explainQueryPlan(
+                            v8Sqlite,
+                            "SELECT * FROM active_pull_requests " +
+                                "WHERE repoFullName = ? COLLATE NOCASE AND number = ? LIMIT 1",
+                            arrayOf("OWNER/REPO-350", "350"),
+                        )
+                    assertFalse("v8 PR query should scan table: $v8PrPlan", v8PrPlan.contains("USING INDEX"))
 
-                val v8HistoryPlan = explainQueryPlan(
-                    v8Sqlite,
-                    "SELECT * FROM search_history ORDER BY updatedAtMs DESC LIMIT 20",
-                    emptyArray(),
-                )
-                assertTrue(
-                    "v8 search_history should require temp B-tree sort: $v8HistoryPlan",
-                    v8HistoryPlan.contains("TEMP B-TREE"),
-                )
+                    val v8HistoryPlan =
+                        explainQueryPlan(
+                            v8Sqlite,
+                            "SELECT * FROM search_history ORDER BY updatedAtMs DESC LIMIT 20",
+                            emptyArray(),
+                        )
+                    assertTrue(
+                        "v8 search_history should require temp B-tree sort: $v8HistoryPlan",
+                        v8HistoryPlan.contains("TEMP B-TREE"),
+                    )
 
-                val v8DownloadAllPlan = explainQueryPlan(
-                    v8Sqlite,
-                    "SELECT * FROM download_tasks ORDER BY createdAtMs DESC",
-                    emptyArray(),
-                )
-                assertTrue(
-                    "v8 download_tasks observeAll should require temp B-tree sort: $v8DownloadAllPlan",
-                    v8DownloadAllPlan.contains("TEMP B-TREE"),
-                )
+                    val v8DownloadAllPlan =
+                        explainQueryPlan(
+                            v8Sqlite,
+                            "SELECT * FROM download_tasks ORDER BY createdAtMs DESC",
+                            emptyArray(),
+                        )
+                    assertTrue(
+                        "v8 download_tasks observeAll should require temp B-tree sort: $v8DownloadAllPlan",
+                        v8DownloadAllPlan.contains("TEMP B-TREE"),
+                    )
 
-                // Verify v9 uses indexes for all queries.
-                assertIndexedQueryPlans(v9Readable)
+                    // Verify v9 uses indexes for all queries.
+                    assertIndexedQueryPlans(v9Readable)
 
-                // Warmup + measure before (v8) vs after (v9) timings.
-                val iterations = 50
-                val repoSql = "SELECT * FROM repos WHERE owner = ? COLLATE NOCASE AND name = ? COLLATE NOCASE LIMIT 1"
-                val prSql = "SELECT * FROM active_pull_requests " +
-                    "WHERE repoFullName = ? COLLATE NOCASE AND number = ? LIMIT 1"
-                val historySql = "SELECT * FROM search_history ORDER BY updatedAtMs DESC LIMIT 20"
-                val dlAllSql = "SELECT * FROM download_tasks ORDER BY createdAtMs DESC"
-                val dlStatusSql = "SELECT * FROM download_tasks WHERE status IN (?, ?) ORDER BY createdAtMs ASC"
+                    // Warmup + measure before (v8) vs after (v9) timings.
+                    val iterations = 50
+                    val repoSql =
+                        "SELECT * FROM repos WHERE owner = ? COLLATE NOCASE AND name = ? COLLATE NOCASE LIMIT 1"
+                    val prSql =
+                        "SELECT * FROM active_pull_requests " +
+                            "WHERE repoFullName = ? COLLATE NOCASE AND number = ? LIMIT 1"
+                    val historySql = "SELECT * FROM search_history ORDER BY updatedAtMs DESC LIMIT 20"
+                    val dlAllSql = "SELECT * FROM download_tasks ORDER BY createdAtMs DESC"
+                    val dlStatusSql = "SELECT * FROM download_tasks WHERE status IN (?, ?) ORDER BY createdAtMs ASC"
 
-                repeat(10) {
-                    runRawQuery(v8Sqlite, repoSql, arrayOf("OWNER-350", "REPO-350"))
-                    runSupportQuery(v9Readable, repoSql, arrayOf("OWNER-350", "REPO-350"))
-                    runRawQuery(v8Sqlite, prSql, arrayOf("OWNER/REPO-350", "350"))
-                    runSupportQuery(v9Readable, prSql, arrayOf("OWNER/REPO-350", "350"))
-                    runRawQuery(v8Sqlite, historySql, emptyArray())
-                    runSupportQuery(v9Readable, historySql, emptyArray())
-                    runRawQuery(v8Sqlite, dlAllSql, emptyArray())
-                    runSupportQuery(v9Readable, dlAllSql, emptyArray())
-                    runRawQuery(v8Sqlite, dlStatusSql, arrayOf("QUEUED", "RUNNING"))
-                    runSupportQuery(v9Readable, dlStatusSql, arrayOf("QUEUED", "RUNNING"))
+                    repeat(10) {
+                        runRawQuery(v8Sqlite, repoSql, arrayOf("OWNER-350", "REPO-350"))
+                        runSupportQuery(v9Readable, repoSql, arrayOf("OWNER-350", "REPO-350"))
+                        runRawQuery(v8Sqlite, prSql, arrayOf("OWNER/REPO-350", "350"))
+                        runSupportQuery(v9Readable, prSql, arrayOf("OWNER/REPO-350", "350"))
+                        runRawQuery(v8Sqlite, historySql, emptyArray())
+                        runSupportQuery(v9Readable, historySql, emptyArray())
+                        runRawQuery(v8Sqlite, dlAllSql, emptyArray())
+                        runSupportQuery(v9Readable, dlAllSql, emptyArray())
+                        runRawQuery(v8Sqlite, dlStatusSql, arrayOf("QUEUED", "RUNNING"))
+                        runSupportQuery(v9Readable, dlStatusSql, arrayOf("QUEUED", "RUNNING"))
+                    }
+
+                    val v8RepoNs =
+                        measureNanoTime {
+                            repeat(iterations) { runRawQuery(v8Sqlite, repoSql, arrayOf("OWNER-350", "REPO-350")) }
+                        }
+                    val v9RepoNs =
+                        measureNanoTime {
+                            repeat(
+                                iterations,
+                            ) { runSupportQuery(v9Readable, repoSql, arrayOf("OWNER-350", "REPO-350")) }
+                        }
+                    val v8PrNs =
+                        measureNanoTime {
+                            repeat(iterations) { runRawQuery(v8Sqlite, prSql, arrayOf("OWNER/REPO-350", "350")) }
+                        }
+                    val v9PrNs =
+                        measureNanoTime {
+                            repeat(iterations) { runSupportQuery(v9Readable, prSql, arrayOf("OWNER/REPO-350", "350")) }
+                        }
+                    val v8HistoryNs =
+                        measureNanoTime {
+                            repeat(iterations) { runRawQuery(v8Sqlite, historySql, emptyArray()) }
+                        }
+                    val v9HistoryNs =
+                        measureNanoTime {
+                            repeat(iterations) { runSupportQuery(v9Readable, historySql, emptyArray()) }
+                        }
+                    val v8DlAllNs =
+                        measureNanoTime {
+                            repeat(iterations) { runRawQuery(v8Sqlite, dlAllSql, emptyArray()) }
+                        }
+                    val v9DlAllNs =
+                        measureNanoTime {
+                            repeat(iterations) { runSupportQuery(v9Readable, dlAllSql, emptyArray()) }
+                        }
+                    val v8DlStatusNs =
+                        measureNanoTime {
+                            repeat(iterations) { runRawQuery(v8Sqlite, dlStatusSql, arrayOf("QUEUED", "RUNNING")) }
+                        }
+                    val v9DlStatusNs =
+                        measureNanoTime {
+                            repeat(
+                                iterations,
+                            ) { runSupportQuery(v9Readable, dlStatusSql, arrayOf("QUEUED", "RUNNING")) }
+                        }
+
+                    println(
+                        "Room index benchmark ($rowCount rows, $iterations iterations): " +
+                            "repos(v8=${v8RepoNs / 1_000_000.0}ms vs v9=${v9RepoNs / 1_000_000.0}ms), " +
+                            "activePr(v8=${v8PrNs / 1_000_000.0}ms vs v9=${v9PrNs / 1_000_000.0}ms), " +
+                            "searchHistory(v8=${v8HistoryNs / 1_000_000.0}ms vs v9=${v9HistoryNs / 1_000_000.0}ms), " +
+                            "downloadAll(v8=${v8DlAllNs / 1_000_000.0}ms vs v9=${v9DlAllNs / 1_000_000.0}ms), " +
+                            "downloadByStatus(" +
+                            "v8=${v8DlStatusNs / 1_000_000.0}ms vs v9=${v9DlStatusNs / 1_000_000.0}ms)",
+                    )
+
+                    // Confirm case-insensitive DAO results on populated v9 dataset.
+                    val matchedRepo = v9Db.repoDao().getByFullName("OWNER-350", "REPO-350")
+                    assertNotNull(matchedRepo)
+                    assertEquals("repo-350", matchedRepo!!.id)
+
+                    val matchedPr = v9Db.homeCacheDao().observeActivePrByKey("OWNER/REPO-350", 350).first()
+                    assertNotNull(matchedPr)
+                    assertEquals("pr-350", matchedPr!!.id)
+                } finally {
+                    v8Sqlite.close()
                 }
-
-                val v8RepoNs = measureNanoTime {
-                    repeat(iterations) { runRawQuery(v8Sqlite, repoSql, arrayOf("OWNER-350", "REPO-350")) }
-                }
-                val v9RepoNs = measureNanoTime {
-                    repeat(iterations) { runSupportQuery(v9Readable, repoSql, arrayOf("OWNER-350", "REPO-350")) }
-                }
-                val v8PrNs = measureNanoTime {
-                    repeat(iterations) { runRawQuery(v8Sqlite, prSql, arrayOf("OWNER/REPO-350", "350")) }
-                }
-                val v9PrNs = measureNanoTime {
-                    repeat(iterations) { runSupportQuery(v9Readable, prSql, arrayOf("OWNER/REPO-350", "350")) }
-                }
-                val v8HistoryNs = measureNanoTime {
-                    repeat(iterations) { runRawQuery(v8Sqlite, historySql, emptyArray()) }
-                }
-                val v9HistoryNs = measureNanoTime {
-                    repeat(iterations) { runSupportQuery(v9Readable, historySql, emptyArray()) }
-                }
-                val v8DlAllNs = measureNanoTime {
-                    repeat(iterations) { runRawQuery(v8Sqlite, dlAllSql, emptyArray()) }
-                }
-                val v9DlAllNs = measureNanoTime {
-                    repeat(iterations) { runSupportQuery(v9Readable, dlAllSql, emptyArray()) }
-                }
-                val v8DlStatusNs = measureNanoTime {
-                    repeat(iterations) { runRawQuery(v8Sqlite, dlStatusSql, arrayOf("QUEUED", "RUNNING")) }
-                }
-                val v9DlStatusNs = measureNanoTime {
-                    repeat(iterations) { runSupportQuery(v9Readable, dlStatusSql, arrayOf("QUEUED", "RUNNING")) }
-                }
-
-                println(
-                    "Room index benchmark ($rowCount rows, $iterations iterations): " +
-                        "repos(v8=${v8RepoNs / 1_000_000.0}ms vs v9=${v9RepoNs / 1_000_000.0}ms), " +
-                        "activePr(v8=${v8PrNs / 1_000_000.0}ms vs v9=${v9PrNs / 1_000_000.0}ms), " +
-                        "searchHistory(v8=${v8HistoryNs / 1_000_000.0}ms vs v9=${v9HistoryNs / 1_000_000.0}ms), " +
-                        "downloadAll(v8=${v8DlAllNs / 1_000_000.0}ms vs v9=${v9DlAllNs / 1_000_000.0}ms), " +
-                        "downloadByStatus(v8=${v8DlStatusNs / 1_000_000.0}ms vs v9=${v9DlStatusNs / 1_000_000.0}ms)",
-                )
-
-                // Confirm case-insensitive DAO results on populated v9 dataset.
-                val matchedRepo = v9Db.repoDao().getByFullName("OWNER-350", "REPO-350")
-                assertNotNull(matchedRepo)
-                assertEquals("repo-350", matchedRepo!!.id)
-
-                val matchedPr = v9Db.homeCacheDao().observeActivePrByKey("OWNER/REPO-350", 350).first()
-                assertNotNull(matchedPr)
-                assertEquals("pr-350", matchedPr!!.id)
             } finally {
-                v8Sqlite.close()
+                v9Db.close()
+                v8DbFile.delete()
             }
-        } finally {
-            v9Db.close()
-            v8DbFile.delete()
         }
-    }
 
     private fun assertIndexedQueryPlans(db: SupportSQLiteDatabase) {
-        val repoPlan = explainQueryPlan(
-            db,
-            "SELECT * FROM repos WHERE owner = ? COLLATE NOCASE AND name = ? COLLATE NOCASE LIMIT 1",
-            arrayOf("XIHALE", "LITHUB-1"),
-        )
+        val repoPlan =
+            explainQueryPlan(
+                db,
+                "SELECT * FROM repos WHERE owner = ? COLLATE NOCASE AND name = ? COLLATE NOCASE LIMIT 1",
+                arrayOf("XIHALE", "LITHUB-1"),
+            )
         assertTrue(
             "Expected repos lookup to use index_repos_owner_name, got: $repoPlan",
             repoPlan.contains("USING INDEX index_repos_owner_name"),
         )
 
-        val prPlan = explainQueryPlan(
-            db,
-            "SELECT * FROM active_pull_requests WHERE repoFullName = ? COLLATE NOCASE AND number = ? LIMIT 1",
-            arrayOf("XIHALE/LITHUB-1", 1),
-        )
+        val prPlan =
+            explainQueryPlan(
+                db,
+                "SELECT * FROM active_pull_requests WHERE repoFullName = ? COLLATE NOCASE AND number = ? LIMIT 1",
+                arrayOf("XIHALE/LITHUB-1", 1),
+            )
         assertTrue(
             "Expected active_pull_requests lookup to use index_active_pull_requests_repoFullName_number, got: $prPlan",
             prPlan.contains("USING INDEX index_active_pull_requests_repoFullName_number"),
         )
 
-        val historyPlan = explainQueryPlan(
-            db,
-            "SELECT * FROM search_history ORDER BY updatedAtMs DESC LIMIT 20",
-            emptyArray(),
-        )
+        val historyPlan =
+            explainQueryPlan(
+                db,
+                "SELECT * FROM search_history ORDER BY updatedAtMs DESC LIMIT 20",
+                emptyArray(),
+            )
         assertTrue(
             "Expected search_history recent query to use index_search_history_updatedAtMs, got: $historyPlan",
             historyPlan.contains("USING INDEX index_search_history_updatedAtMs"),
@@ -360,11 +396,12 @@ class LitHubDatabaseIndexPlanTest {
             historyPlan.contains("TEMP B-TREE"),
         )
 
-        val downloadAllPlan = explainQueryPlan(
-            db,
-            "SELECT * FROM download_tasks ORDER BY createdAtMs DESC",
-            emptyArray(),
-        )
+        val downloadAllPlan =
+            explainQueryPlan(
+                db,
+                "SELECT * FROM download_tasks ORDER BY createdAtMs DESC",
+                emptyArray(),
+            )
         assertTrue(
             "Expected download_tasks observeAllTasks to use index_download_tasks_createdAtMs, got: $downloadAllPlan",
             downloadAllPlan.contains("USING INDEX index_download_tasks_createdAtMs"),
@@ -374,11 +411,12 @@ class LitHubDatabaseIndexPlanTest {
             downloadAllPlan.contains("TEMP B-TREE"),
         )
 
-        val downloadSingleStatusPlan = explainQueryPlan(
-            db,
-            "SELECT * FROM download_tasks WHERE status IN (?) ORDER BY createdAtMs ASC",
-            arrayOf("QUEUED"),
-        )
+        val downloadSingleStatusPlan =
+            explainQueryPlan(
+                db,
+                "SELECT * FROM download_tasks WHERE status IN (?) ORDER BY createdAtMs ASC",
+                arrayOf("QUEUED"),
+            )
         assertTrue(
             "Expected single-status download_tasks query to use " +
                 "index_download_tasks_status_createdAtMs, got: $downloadSingleStatusPlan",
@@ -389,18 +427,23 @@ class LitHubDatabaseIndexPlanTest {
             downloadSingleStatusPlan.contains("TEMP B-TREE"),
         )
 
-        val downloadMultiStatusPlan = explainQueryPlan(
-            db,
-            "SELECT * FROM download_tasks WHERE status IN (?, ?) ORDER BY createdAtMs ASC",
-            arrayOf("QUEUED", "RUNNING"),
-        )
+        val downloadMultiStatusPlan =
+            explainQueryPlan(
+                db,
+                "SELECT * FROM download_tasks WHERE status IN (?, ?) ORDER BY createdAtMs ASC",
+                arrayOf("QUEUED", "RUNNING"),
+            )
         assertTrue(
             "Expected multi-status download_tasks query to use a status index, got: $downloadMultiStatusPlan",
             downloadMultiStatusPlan.contains("USING INDEX index_download_tasks_status_"),
         )
     }
 
-    private fun explainQueryPlan(db: SupportSQLiteDatabase, sql: String, bindArgs: Array<Any>): String {
+    private fun explainQueryPlan(
+        db: SupportSQLiteDatabase,
+        sql: String,
+        bindArgs: Array<Any>,
+    ): String {
         val details = mutableListOf<String>()
         db.query("EXPLAIN QUERY PLAN $sql", bindArgs).use { cursor ->
             val detailIdx = cursor.getColumnIndex("detail").takeIf { it >= 0 } ?: (cursor.columnCount - 1)
@@ -411,7 +454,11 @@ class LitHubDatabaseIndexPlanTest {
         return details.joinToString(" | ")
     }
 
-    private fun explainQueryPlan(db: SQLiteDatabase, sql: String, bindArgs: Array<String>): String {
+    private fun explainQueryPlan(
+        db: SQLiteDatabase,
+        sql: String,
+        bindArgs: Array<String>,
+    ): String {
         val details = mutableListOf<String>()
         db.rawQuery("EXPLAIN QUERY PLAN $sql", bindArgs).use { cursor ->
             val detailIdx = cursor.getColumnIndex("detail").takeIf { it >= 0 } ?: (cursor.columnCount - 1)
@@ -422,7 +469,11 @@ class LitHubDatabaseIndexPlanTest {
         return details.joinToString(" | ")
     }
 
-    private fun runRawQuery(db: SQLiteDatabase, sql: String, args: Array<String>): Int {
+    private fun runRawQuery(
+        db: SQLiteDatabase,
+        sql: String,
+        args: Array<String>,
+    ): Int {
         var count = 0
         db.rawQuery(sql, args).use { cursor ->
             while (cursor.moveToNext()) count++
@@ -430,7 +481,11 @@ class LitHubDatabaseIndexPlanTest {
         return count
     }
 
-    private fun runSupportQuery(db: SupportSQLiteDatabase, sql: String, args: Array<Any>): Int {
+    private fun runSupportQuery(
+        db: SupportSQLiteDatabase,
+        sql: String,
+        args: Array<Any>,
+    ): Int {
         var count = 0
         db.query(sql, args).use { cursor ->
             while (cursor.moveToNext()) count++
@@ -445,52 +500,54 @@ class LitHubDatabaseIndexPlanTest {
         historyCount: Int,
         downloadCount: Int,
     ) {
-        val repos = List(repoCount) { i ->
-            RepoEntity(
-                id = "repo-$i",
-                owner = "Owner-$i",
-                name = "Repo-$i",
-                description = "Desc $i",
-                primaryLanguage = "Kotlin",
-                languageColorHex = 0xFFA97BFFL,
-                starsCount = i,
-                forksCount = i / 2,
-                openIssuesCount = 1,
-                openPrsCount = 1,
-                defaultBranch = "main",
-                isStarred = false,
-                isPinned = i < 3,
-                isPrivate = false,
-                updatedAtRelative = "1h ago",
-                readmePreview = "README $i",
-            )
-        }
+        val repos =
+            List(repoCount) { i ->
+                RepoEntity(
+                    id = "repo-$i",
+                    owner = "Owner-$i",
+                    name = "Repo-$i",
+                    description = "Desc $i",
+                    primaryLanguage = "Kotlin",
+                    languageColorHex = 0xFFA97BFFL,
+                    starsCount = i,
+                    forksCount = i / 2,
+                    openIssuesCount = 1,
+                    openPrsCount = 1,
+                    defaultBranch = "main",
+                    isStarred = false,
+                    isPinned = i < 3,
+                    isPrivate = false,
+                    updatedAtRelative = "1h ago",
+                    readmePreview = "README $i",
+                )
+            }
         db.repoDao().replaceAll(repos)
 
-        val prs = List(prCount) { i ->
-            ActivePrEntity(
-                id = "pr-$i",
-                repoFullName = "Owner/Repo-$i",
-                number = i,
-                title = "PR #$i",
-                body = "Body $i",
-                authorLogin = "octocat",
-                authorAvatarUrl = "https://example.com/a.png",
-                state = "OPEN",
-                sourceBranch = "feat-$i",
-                targetBranch = "main",
-                createdAtRelative = "1h ago",
-                additions = 10,
-                deletions = 2,
-                changedFilesCount = 1,
-                checksPassed = 1,
-                checksTotal = 1,
-                checksStatus = "SUCCESS",
-                labelsJoined = "",
-                isDraft = false,
-                orderIndex = i,
-            )
-        }
+        val prs =
+            List(prCount) { i ->
+                ActivePrEntity(
+                    id = "pr-$i",
+                    repoFullName = "Owner/Repo-$i",
+                    number = i,
+                    title = "PR #$i",
+                    body = "Body $i",
+                    authorLogin = "octocat",
+                    authorAvatarUrl = "https://example.com/a.png",
+                    state = "OPEN",
+                    sourceBranch = "feat-$i",
+                    targetBranch = "main",
+                    createdAtRelative = "1h ago",
+                    additions = 10,
+                    deletions = 2,
+                    changedFilesCount = 1,
+                    checksPassed = 1,
+                    checksTotal = 1,
+                    checksStatus = "SUCCESS",
+                    labelsJoined = "",
+                    isDraft = false,
+                    orderIndex = i,
+                )
+            }
         db.homeCacheDao().replaceActivePrs(prs)
 
         for (i in 0 until historyCount) {
@@ -777,7 +834,10 @@ class LitHubDatabaseIndexPlanTest {
         )
     }
 
-    private fun seedRawV8Tables(db: SQLiteDatabase, rowCount: Int) {
+    private fun seedRawV8Tables(
+        db: SQLiteDatabase,
+        rowCount: Int,
+    ) {
         val statuses = listOf("QUEUED", "RUNNING", "COMPLETED", "FAILED")
         db.beginTransaction()
         try {

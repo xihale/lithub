@@ -9,7 +9,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class UnauthorizedEventBus internal constructor(private val debounceWindowMs: Long, private val clockMs: () -> Long) {
+class UnauthorizedEventBus internal constructor(
+    private val debounceWindowMs: Long,
+    private val clockMs: () -> Long,
+) {
     @Inject
     constructor() : this(
         debounceWindowMs = DEFAULT_DEBOUNCE_WINDOW_MS,

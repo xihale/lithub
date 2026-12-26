@@ -27,7 +27,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 class TodayWatchedReposSubscriptionTest {
-
     private fun createFakeRepository(
         watchedReposFlow: MutableStateFlow<List<String>>,
         watchedReposSubscriptions: AtomicInteger,
@@ -41,9 +40,10 @@ class TodayWatchedReposSubscriptionTest {
         val defaultFeedPrefs = flowOf(FollowingFeedPreferences())
         val defaultFilter = flowOf(TrackedFilter.ASSIGNED)
         val defaultKind = flowOf(TrackedItemKind.ALL)
-        val trackedWatched = watchedReposFlow.onStart {
-            watchedReposSubscriptions.incrementAndGet()
-        }
+        val trackedWatched =
+            watchedReposFlow.onStart {
+                watchedReposSubscriptions.incrementAndGet()
+            }
 
         return Proxy.newProxyInstance(
             LitHubRepository::class.java.classLoader,
@@ -85,72 +85,76 @@ class TodayWatchedReposSubscriptionTest {
     }
 
     @Test
-    fun `observeTrackedWatchedRepos is collected once and stays in sync with local override`() = runBlocking {
-        val executor = Executors.newSingleThreadExecutor { Thread(it, "today-vm-test") }
-        val mainDispatcher = executor.asCoroutineDispatcher()
-        val vmScope = CoroutineScope(SupervisorJob() + mainDispatcher)
-        try {
-            val persistedWatchedRepos = MutableStateFlow(listOf("xihale/lithub"))
-            val subscriptions = AtomicInteger(0)
-            val saveGate = CompletableDeferred<Unit>()
-            val savedPersisted = CompletableDeferred<List<String>>()
+    fun `observeTrackedWatchedRepos is collected once and stays in sync with local override`() =
+        runBlocking {
+            val executor = Executors.newSingleThreadExecutor { Thread(it, "today-vm-test") }
+            val mainDispatcher = executor.asCoroutineDispatcher()
+            val vmScope = CoroutineScope(SupervisorJob() + mainDispatcher)
+            try {
+                val persistedWatchedRepos = MutableStateFlow(listOf("xihale/lithub"))
+                val subscriptions = AtomicInteger(0)
+                val saveGate = CompletableDeferred<Unit>()
+                val savedPersisted = CompletableDeferred<List<String>>()
 
-            val repository = createFakeRepository(
-                watchedReposFlow = persistedWatchedRepos,
-                watchedReposSubscriptions = subscriptions,
-                saveGate = saveGate,
-                onSavedWatchedRepos = { saved ->
-                    persistedWatchedRepos.value = saved
-                    savedPersisted.complete(saved)
-                },
-            )
+                val repository =
+                    createFakeRepository(
+                        watchedReposFlow = persistedWatchedRepos,
+                        watchedReposSubscriptions = subscriptions,
+                        saveGate = saveGate,
+                        onSavedWatchedRepos = { saved ->
+                            persistedWatchedRepos.value = saved
+                            savedPersisted.complete(saved)
+                        },
+                    )
 
-            val viewModel = TodayViewModel(repository, vmScope)
+                val viewModel = TodayViewModel(repository, vmScope)
 
-            // Collect uiState actively (which consumes effectiveWatchedReposFlow -> trackedWatchedReposSharedFlow)
-            val uiStateCollector = launch(mainDispatcher) {
-                viewModel.uiState.collect { }
-            }
+                // Collect uiState actively (which consumes effectiveWatchedReposFlow -> trackedWatchedReposSharedFlow)
+                val uiStateCollector =
+                    launch(mainDispatcher) {
+                        viewModel.uiState.collect { }
+                    }
 
-            withTimeout(5_000L) {
-                viewModel.uiState.first { it.trackedWatchedRepos == listOf("xihale/lithub") }
-            }
-            assertEquals(1, subscriptions.get())
-            assertEquals(listOf("xihale/lithub"), viewModel.currentTrackedWatchedRepos)
-
-            // Trigger saveWatchedRepos while persistence is suspended: local override should take effect immediately.
-            viewModel.saveWatchedRepos(listOf("xihale/lithub", "kotlin/kotlinx.coroutines"))
-            withTimeout(5_000L) {
-                viewModel.uiState.first {
-                    it.trackedWatchedRepos == listOf("xihale/lithub", "kotlin/kotlinx.coroutines")
+                withTimeout(5_000L) {
+                    viewModel.uiState.first { it.trackedWatchedRepos == listOf("xihale/lithub") }
                 }
+                assertEquals(1, subscriptions.get())
+                assertEquals(listOf("xihale/lithub"), viewModel.currentTrackedWatchedRepos)
+
+                // Trigger saveWatchedRepos while persistence is suspended:
+                // local override should take effect immediately.
+                viewModel.saveWatchedRepos(listOf("xihale/lithub", "kotlin/kotlinx.coroutines"))
+                withTimeout(5_000L) {
+                    viewModel.uiState.first {
+                        it.trackedWatchedRepos == listOf("xihale/lithub", "kotlin/kotlinx.coroutines")
+                    }
+                }
+                assertEquals(listOf("xihale/lithub", "kotlin/kotlinx.coroutines"), viewModel.currentTrackedWatchedRepos)
+
+                // Stale upstream emission while override is active must NOT clobber currentTrackedWatchedRepos.
+                persistedWatchedRepos.value = listOf("stale/repo")
+                assertEquals(listOf("xihale/lithub", "kotlin/kotlinx.coroutines"), viewModel.currentTrackedWatchedRepos)
+
+                // Release saveGate so persistence completes and localWatchedReposOverride resets to null.
+                saveGate.complete(Unit)
+                val persisted = withTimeout(5_000L) { savedPersisted.await() }
+                assertEquals(listOf("xihale/lithub", "kotlin/kotlinx.coroutines"), persisted)
+
+                // Subsequent upstream emission after override clears should sync currentTrackedWatchedRepos.
+                persistedWatchedRepos.value = listOf("org/after-save")
+                withTimeout(5_000L) {
+                    viewModel.uiState.first { it.trackedWatchedRepos == listOf("org/after-save") }
+                }
+                assertEquals(listOf("org/after-save"), viewModel.currentTrackedWatchedRepos)
+
+                // Upstream observeTrackedWatchedRepos must still have been subscribed to only once.
+                assertEquals(1, subscriptions.get())
+
+                uiStateCollector.cancel()
+            } finally {
+                vmScope.cancel()
+                mainDispatcher.close()
+                executor.shutdownNow()
             }
-            assertEquals(listOf("xihale/lithub", "kotlin/kotlinx.coroutines"), viewModel.currentTrackedWatchedRepos)
-
-            // Stale upstream emission while override is active must NOT clobber currentTrackedWatchedRepos.
-            persistedWatchedRepos.value = listOf("stale/repo")
-            assertEquals(listOf("xihale/lithub", "kotlin/kotlinx.coroutines"), viewModel.currentTrackedWatchedRepos)
-
-            // Release saveGate so persistence completes and localWatchedReposOverride resets to null.
-            saveGate.complete(Unit)
-            val persisted = withTimeout(5_000L) { savedPersisted.await() }
-            assertEquals(listOf("xihale/lithub", "kotlin/kotlinx.coroutines"), persisted)
-
-            // Subsequent upstream emission after override clears should sync currentTrackedWatchedRepos.
-            persistedWatchedRepos.value = listOf("org/after-save")
-            withTimeout(5_000L) {
-                viewModel.uiState.first { it.trackedWatchedRepos == listOf("org/after-save") }
-            }
-            assertEquals(listOf("org/after-save"), viewModel.currentTrackedWatchedRepos)
-
-            // Upstream observeTrackedWatchedRepos must still have been subscribed to only once.
-            assertEquals(1, subscriptions.get())
-
-            uiStateCollector.cancel()
-        } finally {
-            vmScope.cancel()
-            mainDispatcher.close()
-            executor.shutdownNow()
         }
-    }
 }

@@ -44,9 +44,9 @@ class LitHubTouchTargetPrimitivesTest {
             LitHubTheme {
                 Box(
                     modifier =
-                    Modifier
-                        .testTag("compact-target")
-                        .litHubMinTouchTarget(),
+                        Modifier
+                            .testTag("compact-target")
+                            .litHubMinTouchTarget(),
                 ) {
                     Box(modifier = Modifier.size(18.dp))
                 }
@@ -123,9 +123,9 @@ class LitHubTouchTargetPrimitivesTest {
                 ) {
                     Surface(
                         modifier =
-                        Modifier
-                            .testTag("visual-pill")
-                            .height(34.dp),
+                            Modifier
+                                .testTag("visual-pill")
+                                .height(34.dp),
                     ) {
                         Text("Kotlin")
                     }

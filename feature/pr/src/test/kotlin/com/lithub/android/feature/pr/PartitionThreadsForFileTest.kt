@@ -12,18 +12,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PartitionThreadsForFileTest {
+    private fun thread(
+        id: String,
+        line: Int?,
+        diffSide: String = "RIGHT",
+        isOutdated: Boolean = false,
+    ) = PullRequestReviewThread(
+        threadId = id,
+        isResolved = false,
+        line = line,
+        diffSide = diffSide,
+        isOutdated = isOutdated,
+    )
 
-    private fun thread(id: String, line: Int?, diffSide: String = "RIGHT", isOutdated: Boolean = false) =
-        PullRequestReviewThread(
-            threadId = id,
-            isResolved = false,
-            line = line,
-            diffSide = diffSide,
-            isOutdated = isOutdated,
-        )
-
-    private class CountingDiffLineList(private val delegate: List<DiffLine>, private val onElementRead: () -> Unit) :
-        AbstractList<DiffLine>() {
+    private class CountingDiffLineList(
+        private val delegate: List<DiffLine>,
+        private val onElementRead: () -> Unit,
+    ) : AbstractList<DiffLine>() {
         override val size: Int get() = delegate.size
 
         override fun get(index: Int): DiffLine {
@@ -32,7 +37,10 @@ class PartitionThreadsForFileTest {
         }
     }
 
-    private fun legacyThreadMatchesDiffLine(thread: PullRequestReviewThread, line: DiffLine): Boolean {
+    private fun legacyThreadMatchesDiffLine(
+        thread: PullRequestReviewThread,
+        line: DiffLine,
+    ): Boolean {
         val targetLine = thread.line ?: return false
         return if (thread.diffSide.equals("LEFT", ignoreCase = true)) {
             line.oldLineNumber == targetLine
@@ -49,9 +57,10 @@ class PartitionThreadsForFileTest {
         val byHunk = LinkedHashMap<Int, MutableList<PullRequestReviewThread>>()
         val unmatched = mutableListOf<PullRequestReviewThread>()
         threads.forEach { thread ->
-            val matchedIdx = hunks.indexOfFirst { hunk ->
-                hunk.lines.any { line -> legacyThreadMatchesDiffLine(thread, line) }
-            }
+            val matchedIdx =
+                hunks.indexOfFirst { hunk ->
+                    hunk.lines.any { line -> legacyThreadMatchesDiffLine(thread, line) }
+                }
             if (matchedIdx >= 0) {
                 byHunk.getOrPut(matchedIdx) { mutableListOf() }.add(thread)
             } else {
@@ -63,22 +72,45 @@ class PartitionThreadsForFileTest {
 
     @Test
     fun `matches LEFT and RIGHT sides including case-insensitive LEFT and RIGHT fallback to oldLineNumber`() {
-        val hunks = listOf(
-            DiffHunk(
-                header = "@@ -10,3 +20,3 @@",
-                lines = listOf(
-                    DiffLine(oldLineNumber = 10, newLineNumber = 20, content = "ctx", type = DiffLineType.CONTEXT),
-                    DiffLine(oldLineNumber = 11, newLineNumber = null, content = "del", type = DiffLineType.DELETE),
-                    DiffLine(oldLineNumber = null, newLineNumber = 21, content = "add", type = DiffLineType.ADD),
+        val hunks =
+            listOf(
+                DiffHunk(
+                    header = "@@ -10,3 +20,3 @@",
+                    lines =
+                        listOf(
+                            DiffLine(
+                                oldLineNumber = 10,
+                                newLineNumber = 20,
+                                content = "ctx",
+                                type = DiffLineType.CONTEXT,
+                            ),
+                            DiffLine(
+                                oldLineNumber = 11,
+                                newLineNumber = null,
+                                content = "del",
+                                type = DiffLineType.DELETE,
+                            ),
+                            DiffLine(
+                                oldLineNumber = null,
+                                newLineNumber = 21,
+                                content = "add",
+                                type = DiffLineType.ADD,
+                            ),
+                        ),
                 ),
-            ),
-            DiffHunk(
-                header = "@@ -50,2 +60,2 @@",
-                lines = listOf(
-                    DiffLine(oldLineNumber = 50, newLineNumber = 60, content = "ctx2", type = DiffLineType.CONTEXT),
+                DiffHunk(
+                    header = "@@ -50,2 +60,2 @@",
+                    lines =
+                        listOf(
+                            DiffLine(
+                                oldLineNumber = 50,
+                                newLineNumber = 60,
+                                content = "ctx2",
+                                type = DiffLineType.CONTEXT,
+                            ),
+                        ),
                 ),
-            ),
-        )
+            )
 
         val tLeftUpper = thread("left-upper", line = 10, diffSide = "LEFT")
         val tLeftLower = thread("left-lower", line = 11, diffSide = "left")
@@ -91,16 +123,17 @@ class PartitionThreadsForFileTest {
         // LEFT must NOT match newLineNumber=21 when oldLineNumber is null
         val tLeftDoesNotMatchNew = thread("left-no-new-match", line = 21, diffSide = "LEFT")
 
-        val allThreads = listOf(
-            tLeftUpper,
-            tLeftLower,
-            tLeftMixed,
-            tRightContext,
-            tRightAdd,
-            tRightFallbackToOld,
-            tRightDoesNotMatchOldWhenNewPresent,
-            tLeftDoesNotMatchNew,
-        )
+        val allThreads =
+            listOf(
+                tLeftUpper,
+                tLeftLower,
+                tLeftMixed,
+                tRightContext,
+                tRightAdd,
+                tRightFallbackToOld,
+                tRightDoesNotMatchOldWhenNewPresent,
+                tLeftDoesNotMatchNew,
+            )
 
         val (byHunk, unmatched) = partitionThreadsForFile(hunks, allThreads)
         val (expectedByHunk, expectedUnmatched) = legacyPartitionThreadsForFile(hunks, allThreads)
@@ -120,15 +153,17 @@ class PartitionThreadsForFileTest {
 
     @Test
     fun `places null line and outdated or unmatched threads into unmatched list preserving order`() {
-        val hunks = listOf(
-            DiffHunk(
-                header = "@@ -1,2 +1,2 @@",
-                lines = listOf(
-                    DiffLine(oldLineNumber = 1, newLineNumber = 1, content = "a", type = DiffLineType.CONTEXT),
-                    DiffLine(oldLineNumber = 2, newLineNumber = 2, content = "b", type = DiffLineType.ADD),
+        val hunks =
+            listOf(
+                DiffHunk(
+                    header = "@@ -1,2 +1,2 @@",
+                    lines =
+                        listOf(
+                            DiffLine(oldLineNumber = 1, newLineNumber = 1, content = "a", type = DiffLineType.CONTEXT),
+                            DiffLine(oldLineNumber = 2, newLineNumber = 2, content = "b", type = DiffLineType.ADD),
+                        ),
                 ),
-            ),
-        )
+            )
 
         val tNull1 = thread("null-1", line = null, diffSide = "RIGHT")
         val tMatched1 = thread("matched-1", line = 1, diffSide = "RIGHT")
@@ -146,42 +181,51 @@ class PartitionThreadsForFileTest {
 
     @Test
     fun `duplicate line numbers across hunks always match the first hunk`() {
-        val hunks = listOf(
-            DiffHunk(
-                header = "@@ -1,2 +1,2 @@",
-                lines = listOf(
-                    DiffLine(oldLineNumber = 10, newLineNumber = 20, content = "hunk0", type = DiffLineType.CONTEXT),
+        val hunks =
+            listOf(
+                DiffHunk(
+                    header = "@@ -1,2 +1,2 @@",
+                    lines =
+                        listOf(
+                            DiffLine(
+                                oldLineNumber = 10,
+                                newLineNumber = 20,
+                                content = "hunk0",
+                                type = DiffLineType.CONTEXT,
+                            ),
+                        ),
                 ),
-            ),
-            DiffHunk(
-                header = "@@ -10,2 +20,2 @@",
-                lines = listOf(
-                    DiffLine(
-                        oldLineNumber = 10,
-                        newLineNumber = 20,
-                        content = "hunk1-dup",
-                        type = DiffLineType.CONTEXT,
-                    ),
-                    DiffLine(
-                        oldLineNumber = 30,
-                        newLineNumber = 40,
-                        content = "hunk1-unique",
-                        type = DiffLineType.CONTEXT,
-                    ),
+                DiffHunk(
+                    header = "@@ -10,2 +20,2 @@",
+                    lines =
+                        listOf(
+                            DiffLine(
+                                oldLineNumber = 10,
+                                newLineNumber = 20,
+                                content = "hunk1-dup",
+                                type = DiffLineType.CONTEXT,
+                            ),
+                            DiffLine(
+                                oldLineNumber = 30,
+                                newLineNumber = 40,
+                                content = "hunk1-unique",
+                                type = DiffLineType.CONTEXT,
+                            ),
+                        ),
                 ),
-            ),
-            DiffHunk(
-                header = "@@ -30,1 +40,1 @@",
-                lines = listOf(
-                    DiffLine(
-                        oldLineNumber = 30,
-                        newLineNumber = 40,
-                        content = "hunk2-dup",
-                        type = DiffLineType.CONTEXT,
-                    ),
+                DiffHunk(
+                    header = "@@ -30,1 +40,1 @@",
+                    lines =
+                        listOf(
+                            DiffLine(
+                                oldLineNumber = 30,
+                                newLineNumber = 40,
+                                content = "hunk2-dup",
+                                type = DiffLineType.CONTEXT,
+                            ),
+                        ),
                 ),
-            ),
-        )
+            )
 
         val tLeftDup = thread("left-dup", line = 10, diffSide = "LEFT")
         val tRightDup = thread("right-dup", line = 20, diffSide = "RIGHT")
@@ -198,16 +242,18 @@ class PartitionThreadsForFileTest {
 
     @Test
     fun `handles empty threads empty hunks and hunks with no lines`() {
-        val nonEmptyHunks = listOf(
-            DiffHunk(
-                header = "@@ -1,1 +1,1 @@",
-                lines = listOf(DiffLine(1, 1, "x", DiffLineType.CONTEXT)),
-            ),
-        )
-        val sampleThreads = listOf(
-            thread("t1", line = 1, diffSide = "RIGHT"),
-            thread("t2", line = 2, diffSide = "LEFT"),
-        )
+        val nonEmptyHunks =
+            listOf(
+                DiffHunk(
+                    header = "@@ -1,1 +1,1 @@",
+                    lines = listOf(DiffLine(1, 1, "x", DiffLineType.CONTEXT)),
+                ),
+            )
+        val sampleThreads =
+            listOf(
+                thread("t1", line = 1, diffSide = "RIGHT"),
+                thread("t2", line = 2, diffSide = "LEFT"),
+            )
 
         // Empty threads -> empty map and empty unmatched
         val (emptyThreadsByHunk, emptyThreadsUnmatched) = partitionThreadsForFile(nonEmptyHunks, emptyList())
@@ -233,33 +279,39 @@ class PartitionThreadsForFileTest {
 
     @Test
     fun `memoized DiffHunkLineIndex produces identical partitions across thread updates`() {
-        val hunks = listOf(
-            DiffHunk(
-                header = "@@ -1,3 +1,3 @@",
-                lines = listOf(
-                    DiffLine(1, 1, "a", DiffLineType.CONTEXT),
-                    DiffLine(2, null, "b", DiffLineType.DELETE),
-                    DiffLine(null, 2, "c", DiffLineType.ADD),
+        val hunks =
+            listOf(
+                DiffHunk(
+                    header = "@@ -1,3 +1,3 @@",
+                    lines =
+                        listOf(
+                            DiffLine(1, 1, "a", DiffLineType.CONTEXT),
+                            DiffLine(2, null, "b", DiffLineType.DELETE),
+                            DiffLine(null, 2, "c", DiffLineType.ADD),
+                        ),
                 ),
-            ),
-            DiffHunk(
-                header = "@@ -10,2 +10,2 @@",
-                lines = listOf(
-                    DiffLine(10, 10, "d", DiffLineType.CONTEXT),
+                DiffHunk(
+                    header = "@@ -10,2 +10,2 @@",
+                    lines =
+                        listOf(
+                            DiffLine(10, 10, "d", DiffLineType.CONTEXT),
+                        ),
                 ),
-            ),
-        )
+            )
         val index = buildDiffHunkLineIndex(hunks)
 
-        val initialThreads = listOf(
-            thread("t1", line = 1, diffSide = "RIGHT"),
-            thread("t2", line = 99, diffSide = "RIGHT"),
-        )
-        val updatedThreads = initialThreads + listOf(
-            thread("t3", line = 2, diffSide = "LEFT"),
-            thread("t4", line = 10, diffSide = "RIGHT"),
-            thread("t5", line = null, diffSide = "RIGHT"),
-        )
+        val initialThreads =
+            listOf(
+                thread("t1", line = 1, diffSide = "RIGHT"),
+                thread("t2", line = 99, diffSide = "RIGHT"),
+            )
+        val updatedThreads =
+            initialThreads +
+                listOf(
+                    thread("t3", line = 2, diffSide = "LEFT"),
+                    thread("t4", line = 10, diffSide = "RIGHT"),
+                    thread("t5", line = null, diffSide = "RIGHT"),
+                )
 
         assertEquals(
             partitionThreadsForFile(hunks, initialThreads),
@@ -278,22 +330,24 @@ class PartitionThreadsForFileTest {
         val linesPerHunk = 50
         val totalLines = hunkCount * linesPerHunk
 
-        val hunks = List(hunkCount) { hunkIdx ->
-            val baseLine = hunkIdx * 100 + 1
-            val rawLines = List(linesPerHunk) { offset ->
-                val lineNum = baseLine + offset
-                DiffLine(
-                    oldLineNumber = lineNum,
-                    newLineNumber = lineNum + 10,
-                    content = "line $lineNum",
-                    type = DiffLineType.CONTEXT,
+        val hunks =
+            List(hunkCount) { hunkIdx ->
+                val baseLine = hunkIdx * 100 + 1
+                val rawLines =
+                    List(linesPerHunk) { offset ->
+                        val lineNum = baseLine + offset
+                        DiffLine(
+                            oldLineNumber = lineNum,
+                            newLineNumber = lineNum + 10,
+                            content = "line $lineNum",
+                            type = DiffLineType.CONTEXT,
+                        )
+                    }
+                DiffHunk(
+                    header = "@@ -$baseLine,$linesPerHunk +${baseLine + 10},$linesPerHunk @@",
+                    lines = CountingDiffLineList(rawLines) { lineReadCount++ },
                 )
             }
-            DiffHunk(
-                header = "@@ -$baseLine,$linesPerHunk +${baseLine + 10},$linesPerHunk @@",
-                lines = CountingDiffLineList(rawLines) { lineReadCount++ },
-            )
-        }
 
         // Empty threads must return immediately without touching any diff line
         val emptyResult = partitionThreadsForFile(hunks, emptyList())
@@ -306,15 +360,16 @@ class PartitionThreadsForFileTest {
         assertEquals(totalLines, lineReadCount)
 
         // Partitioning many matched and unmatched threads with the memoized index must touch 0 diff lines
-        val threads = List(100) { idx ->
-            if (idx % 2 == 0) {
-                val targetHunk = idx % hunkCount
-                val targetLine = targetHunk * 100 + 1 + (idx % linesPerHunk) + 10
-                thread("matched-$idx", line = targetLine, diffSide = "RIGHT")
-            } else {
-                thread("unmatched-$idx", line = 999_000 + idx, diffSide = "RIGHT", isOutdated = true)
+        val threads =
+            List(100) { idx ->
+                if (idx % 2 == 0) {
+                    val targetHunk = idx % hunkCount
+                    val targetLine = targetHunk * 100 + 1 + (idx % linesPerHunk) + 10
+                    thread("matched-$idx", line = targetLine, diffSide = "RIGHT")
+                } else {
+                    thread("unmatched-$idx", line = 999_000 + idx, diffSide = "RIGHT", isOutdated = true)
+                }
             }
-        }
         val (indexedByHunk, indexedUnmatched) = partitionThreadsForFile(index, threads)
         assertEquals(totalLines, lineReadCount)
         assertEquals(50, indexedUnmatched.size)
@@ -333,44 +388,54 @@ class PartitionThreadsForFileTest {
         linesPerHunk: Int,
         threadCount: Int,
     ): Pair<List<DiffHunk>, List<PullRequestReviewThread>> {
-        val hunks = List(hunkCount) { hunkIdx ->
-            val baseOld = hunkIdx * 150 + 1
-            val baseNew = hunkIdx * 150 + 21
-            val lines = List(linesPerHunk) { offset ->
-                when (offset % 5) {
-                    0 -> DiffLine(baseOld + offset, null, "deleted $offset", DiffLineType.DELETE)
-                    1 -> DiffLine(null, baseNew + offset, "added $offset", DiffLineType.ADD)
-                    else -> DiffLine(baseOld + offset, baseNew + offset, "context $offset", DiffLineType.CONTEXT)
+        val hunks =
+            List(hunkCount) { hunkIdx ->
+                val baseOld = hunkIdx * 150 + 1
+                val baseNew = hunkIdx * 150 + 21
+                val lines =
+                    List(linesPerHunk) { offset ->
+                        when (offset % 5) {
+                            0 -> DiffLine(baseOld + offset, null, "deleted $offset", DiffLineType.DELETE)
+                            1 -> DiffLine(null, baseNew + offset, "added $offset", DiffLineType.ADD)
+                            else ->
+                                DiffLine(
+                                    baseOld + offset,
+                                    baseNew + offset,
+                                    "context $offset",
+                                    DiffLineType.CONTEXT,
+                                )
+                        }
+                    }
+                DiffHunk(header = "@@ -$baseOld,$linesPerHunk +$baseNew,$linesPerHunk @@", lines = lines)
+            }
+        val threads =
+            List(threadCount) { idx ->
+                when (idx % 4) {
+                    0 -> {
+                        val hunkIdx = idx % hunkCount
+                        val lineNum = hunkIdx * 150 + 1 + ((idx * 3) % linesPerHunk)
+                        thread("left-$idx", line = lineNum, diffSide = "LEFT")
+                    }
+                    1 -> {
+                        val hunkIdx = (hunkCount - 1) - (idx % hunkCount)
+                        val lineNum = hunkIdx * 150 + 21 + ((idx * 7) % linesPerHunk)
+                        thread("right-$idx", line = lineNum, diffSide = "RIGHT")
+                    }
+                    2 -> thread("outdated-$idx", line = 500_000 + idx, diffSide = "RIGHT", isOutdated = true)
+                    else -> thread("null-$idx", line = null, diffSide = "RIGHT")
                 }
             }
-            DiffHunk(header = "@@ -$baseOld,$linesPerHunk +$baseNew,$linesPerHunk @@", lines = lines)
-        }
-        val threads = List(threadCount) { idx ->
-            when (idx % 4) {
-                0 -> {
-                    val hunkIdx = idx % hunkCount
-                    val lineNum = hunkIdx * 150 + 1 + ((idx * 3) % linesPerHunk)
-                    thread("left-$idx", line = lineNum, diffSide = "LEFT")
-                }
-                1 -> {
-                    val hunkIdx = (hunkCount - 1) - (idx % hunkCount)
-                    val lineNum = hunkIdx * 150 + 21 + ((idx * 7) % linesPerHunk)
-                    thread("right-$idx", line = lineNum, diffSide = "RIGHT")
-                }
-                2 -> thread("outdated-$idx", line = 500_000 + idx, diffSide = "RIGHT", isOutdated = true)
-                else -> thread("null-$idx", line = null, diffSide = "RIGHT")
-            }
-        }
         return hunks to threads
     }
 
     @Test
     fun `benchmark compares legacy nested scan vs indexed O(L + T) and memoized O(T) partitioning`() {
-        val (hunks, threads) = buildSyntheticBenchmarkFixture(
-            hunkCount = 50,
-            linesPerHunk = 100,
-            threadCount = 200,
-        )
+        val (hunks, threads) =
+            buildSyntheticBenchmarkFixture(
+                hunkCount = 50,
+                linesPerHunk = 100,
+                threadCount = 200,
+            )
 
         // Verify exact functional equivalence
         val legacyResult = legacyPartitionThreadsForFile(hunks, threads)

@@ -131,58 +131,71 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
-enum class TriagePickerKind(val title: String) {
+enum class TriagePickerKind(
+    val title: String,
+) {
     LABELS("Labels"),
     ASSIGNEES("Assignees"),
     MILESTONE("Milestone"),
     REVIEWERS("Reviewers"),
 }
 
-internal data class ReactionOption(val apiContent: String, val emoji: String)
-
-internal val CollabQuickReactionOptions = listOf(
-    ReactionOption("+1", "👍"),
-    ReactionOption("-1", "👎"),
-    ReactionOption("laugh", "😄"),
-    ReactionOption("hooray", "🎉"),
-    ReactionOption("confused", "😕"),
-    ReactionOption("heart", "❤️"),
-    ReactionOption("rocket", "🚀"),
-    ReactionOption("eyes", "👀"),
+internal data class ReactionOption(
+    val apiContent: String,
+    val emoji: String,
 )
 
-internal fun reactionApiContentToEmoji(key: String): String = when (key.lowercase()) {
-    "+1", "👍" -> "👍"
-    "-1", "👎" -> "👎"
-    "laugh", "😄" -> "😄"
-    "hooray", "🎉" -> "🎉"
-    "confused", "😕" -> "😕"
-    "heart", "❤️" -> "❤️"
-    "rocket", "🚀" -> "🚀"
-    "eyes", "👀" -> "👀"
-    else -> key
-}
+internal val CollabQuickReactionOptions =
+    listOf(
+        ReactionOption("+1", "👍"),
+        ReactionOption("-1", "👎"),
+        ReactionOption("laugh", "😄"),
+        ReactionOption("hooray", "🎉"),
+        ReactionOption("confused", "😕"),
+        ReactionOption("heart", "❤️"),
+        ReactionOption("rocket", "🚀"),
+        ReactionOption("eyes", "👀"),
+    )
 
-internal fun reactionKeyToApiContent(key: String): String = when (key.lowercase()) {
-    "👍", "+1" -> "+1"
-    "👎", "-1" -> "-1"
-    "😄", "laugh" -> "laugh"
-    "🎉", "hooray" -> "hooray"
-    "😕", "confused" -> "confused"
-    "❤️", "heart" -> "heart"
-    "🚀", "rocket" -> "rocket"
-    "👀", "eyes" -> "eyes"
-    else -> key
-}
+internal fun reactionApiContentToEmoji(key: String): String =
+    when (key.lowercase()) {
+        "+1", "👍" -> "👍"
+        "-1", "👎" -> "👎"
+        "laugh", "😄" -> "😄"
+        "hooray", "🎉" -> "🎉"
+        "confused", "😕" -> "😕"
+        "heart", "❤️" -> "❤️"
+        "rocket", "🚀" -> "🚀"
+        "eyes", "👀" -> "👀"
+        else -> key
+    }
+
+internal fun reactionKeyToApiContent(key: String): String =
+    when (key.lowercase()) {
+        "👍", "+1" -> "+1"
+        "👎", "-1" -> "-1"
+        "😄", "laugh" -> "laugh"
+        "🎉", "hooray" -> "hooray"
+        "😕", "confused" -> "confused"
+        "❤️", "heart" -> "heart"
+        "🚀", "rocket" -> "rocket"
+        "👀", "eyes" -> "eyes"
+        else -> key
+    }
 
 internal fun formatQuoteReply(body: String): String {
-    val quoted = body.trim()
-        .lines()
-        .joinToString("\n") { line -> if (line.isBlank()) ">" else "> $line" }
+    val quoted =
+        body
+            .trim()
+            .lines()
+            .joinToString("\n") { line -> if (line.isBlank()) ">" else "> $line" }
     return if (quoted.isBlank()) "" else "\n\n$quoted"
 }
 
-internal fun appendReplyMention(currentDraft: String, authorLogin: String?): String {
+internal fun appendReplyMention(
+    currentDraft: String,
+    authorLogin: String?,
+): String {
     val trimmedAuthor = authorLogin?.trim()?.removePrefix("@").orEmpty()
     if (trimmedAuthor.isEmpty()) return currentDraft
     val mention = "@$trimmedAuthor"
@@ -220,14 +233,16 @@ internal fun ThreadDetailTopBar(
     var menuExpanded by remember { mutableStateOf(false) }
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
@@ -243,23 +258,25 @@ internal fun ThreadDetailTopBar(
             }
 
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(LitHubControlShape)
-                    .combinedClickable(
-                        onClick = onRepoClick,
-                        onLongClick = onCopyRef,
-                        onLongClickLabel = "Copy $entityLabel reference",
-                    )
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(LitHubControlShape)
+                        .combinedClickable(
+                            onClick = onRepoClick,
+                            onLongClick = onCopyRef,
+                            onLongClickLabel = "Copy $entityLabel reference",
+                        ).padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = repoFullName,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.Medium,
-                    ).tabularNumbers(),
+                    style =
+                        MaterialTheme.typography.titleSmall
+                            .copy(
+                                fontWeight = FontWeight.Medium,
+                            ).tabularNumbers(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -267,9 +284,11 @@ internal fun ThreadDetailTopBar(
                 )
                 Text(
                     text = " #$number",
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ).tabularNumbers(),
+                    style =
+                        MaterialTheme.typography.titleSmall
+                            .copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ).tabularNumbers(),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     softWrap = false,
@@ -297,20 +316,26 @@ internal fun ThreadDetailTopBar(
                 ) {
                     Icon(
                         imageVector = LitHubIcons.PushPin,
-                        contentDescription = if (isTracked) {
-                            stringResource(
-                                if (isPullRequestEntity) R.string.pr_untrack_pr_cd else R.string.pr_untrack_issue_cd,
-                            )
-                        } else {
-                            stringResource(
-                                if (isPullRequestEntity) R.string.pr_track_pr_cd else R.string.pr_track_issue_cd,
-                            )
-                        },
-                        tint = if (isTracked) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        contentDescription =
+                            if (isTracked) {
+                                stringResource(
+                                    if (isPullRequestEntity) {
+                                        R.string.pr_untrack_pr_cd
+                                    } else {
+                                        R.string.pr_untrack_issue_cd
+                                    },
+                                )
+                            } else {
+                                stringResource(
+                                    if (isPullRequestEntity) R.string.pr_track_pr_cd else R.string.pr_track_issue_cd,
+                                )
+                            },
+                        tint =
+                            if (isTracked) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -368,10 +393,11 @@ internal fun ThreadDetailTopBar(
         }
 
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(0.5.dp)
-                .background(extended.hairline),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(0.5.dp)
+                    .background(extended.hairline),
         )
     }
 }
@@ -385,31 +411,34 @@ internal fun HighlightedCodeSnippetBlock(code: String) {
     val plainText = remember(code) { AnnotatedString(code) }
     val highlighted by produceState(initialValue = plainText, code, isDark, codeTheme) {
         value = plainText
-        value = withContext(Dispatchers.Default) {
-            highlightCodeSnippet(
-                code = code,
-                isDark = isDark,
-                codeTheme = codeTheme,
-            )
-        }
+        value =
+            withContext(Dispatchers.Default) {
+                highlightCodeSnippet(
+                    code = code,
+                    isDark = isDark,
+                    codeTheme = codeTheme,
+                )
+            }
     }
 
     val accentColor = MaterialTheme.colorScheme.primary
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(extended.surfaceInset.copy(alpha = 0.55f))
-            .drawBehind {
-                drawRect(
-                    color = accentColor,
-                    size = Size(width = 2.dp.toPx(), height = size.height),
-                )
-            },
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(extended.surfaceInset.copy(alpha = 0.55f))
+                .drawBehind {
+                    drawRect(
+                        color = accentColor,
+                        size = Size(width = 2.dp.toPx(), height = size.height),
+                    )
+                },
     ) {
         LitHubFreePanInlineCodeViewport(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             SelectionContainer {
                 Text(
@@ -488,16 +517,17 @@ internal fun CommentReactionBar(
     val extended = LitHubTheme.extendedColors
     var pickerExpanded by remember { mutableStateOf(false) }
 
-    val normalizedEntries = remember(reactions) {
-        val merged = linkedMapOf<String, Int>()
-        reactions.forEach { (rawKey, count) ->
-            if (count > 0) {
-                val apiKey = reactionKeyToApiContent(rawKey)
-                merged[apiKey] = (merged[apiKey] ?: 0) + count
+    val normalizedEntries =
+        remember(reactions) {
+            val merged = linkedMapOf<String, Int>()
+            reactions.forEach { (rawKey, count) ->
+                if (count > 0) {
+                    val apiKey = reactionKeyToApiContent(rawKey)
+                    merged[apiKey] = (merged[apiKey] ?: 0) + count
+                }
             }
+            merged.entries.toList()
         }
-        merged.entries.toList()
-    }
 
     FlowRow(
         modifier = modifier.fillMaxWidth(),
@@ -509,60 +539,64 @@ internal fun CommentReactionBar(
             val emoji = reactionApiContentToEmoji(apiContent)
             val selected = apiContent in viewerReactions || emoji in viewerReactions
             Box(
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = "Toggle $emoji reaction",
-                    ) { onToggleReaction(apiContent) },
+                modifier =
+                    Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "Toggle $emoji reaction",
+                        ) { onToggleReaction(apiContent) },
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Row(
-                    modifier = Modifier
-                        .clip(LitHubControlShape)
-                        .background(
-                            if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                            } else {
-                                MaterialTheme.colorScheme.background
-                            },
-                        )
-                        .border(
-                            width = 0.5.dp,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                extended.cardBorder
-                            },
-                            shape = LitHubControlShape,
-                        )
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .clip(LitHubControlShape)
+                            .background(
+                                if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                } else {
+                                    MaterialTheme.colorScheme.background
+                                },
+                            ).border(
+                                width = 0.5.dp,
+                                color =
+                                    if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        extended.cardBorder
+                                    },
+                                shape = LitHubControlShape,
+                            ).padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(text = emoji, fontSize = 13.sp)
                     Text(
                         text = count.toString(),
-                        style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        ),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            extended.textTertiary
-                        },
+                        style =
+                            MaterialTheme.typography.labelSmall.tabularNumbers().copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            ),
+                        color =
+                            if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                extended.textTertiary
+                            },
                     )
                 }
             }
         }
 
         Box(
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = "Add reaction",
-                ) { pickerExpanded = true },
+            modifier =
+                Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = "Add reaction",
+                    ) { pickerExpanded = true },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -586,23 +620,23 @@ internal fun CommentReactionBar(
                             rowOptions.forEach { option ->
                                 val isSelected = option.apiContent in viewerReactions || option.emoji in viewerReactions
                                 Box(
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(LitHubControlShape)
-                                        .background(
-                                            if (isSelected) {
-                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                                            } else {
-                                                Color.Transparent
+                                    modifier =
+                                        Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .clip(LitHubControlShape)
+                                            .background(
+                                                if (isSelected) {
+                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                                                } else {
+                                                    Color.Transparent
+                                                },
+                                            ).clickable(
+                                                role = Role.Button,
+                                                onClickLabel = "Toggle ${option.emoji} reaction",
+                                            ) {
+                                                pickerExpanded = false
+                                                onToggleReaction(option.apiContent)
                                             },
-                                        )
-                                        .clickable(
-                                            role = Role.Button,
-                                            onClickLabel = "Toggle ${option.emoji} reaction",
-                                        ) {
-                                            pickerExpanded = false
-                                            onToggleReaction(option.apiContent)
-                                        },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(text = option.emoji, fontSize = 18.sp)
@@ -616,10 +650,11 @@ internal fun CommentReactionBar(
 
         if (onReply != null) {
             Box(
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .clickable(role = Role.Button, onClick = onReply)
-                    .padding(horizontal = 6.dp),
+                modifier =
+                    Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clickable(role = Role.Button, onClick = onReply)
+                        .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -648,11 +683,12 @@ internal fun TriageMetadataSection(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val hasAnyMetadata = !issueType.isNullOrBlank() ||
-        labels.isNotEmpty() ||
-        assignees.isNotEmpty() ||
-        !milestone.isNullOrBlank() ||
-        (showReviewers && reviewers.isNotEmpty())
+    val hasAnyMetadata =
+        !issueType.isNullOrBlank() ||
+            labels.isNotEmpty() ||
+            assignees.isNotEmpty() ||
+            !milestone.isNullOrBlank() ||
+            (showReviewers && reviewers.isNotEmpty())
 
     if (!hasAnyMetadata && !canTriage) return
 
@@ -663,18 +699,20 @@ internal fun TriageMetadataSection(
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         if (!issueType.isNullOrBlank()) {
-            val typeTint = parseGitHubHexColor(
-                hex = gitHubNamedColorHex(issueTypeColor.orEmpty()),
-                fallback = extended.coral,
-            )
+            val typeTint =
+                parseGitHubHexColor(
+                    hex = gitHubNamedColorHex(issueTypeColor.orEmpty()),
+                    fallback = extended.coral,
+                )
             Surface(
                 shape = LitHubControlShape,
                 color = typeTint.copy(alpha = 0.16f),
             ) {
                 Row(
-                    modifier = Modifier
-                        .height(26.dp)
-                        .padding(horizontal = 8.dp),
+                    modifier =
+                        Modifier
+                            .height(26.dp)
+                            .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
@@ -698,20 +736,22 @@ internal fun TriageMetadataSection(
         labels.forEach { label ->
             val rawHex = labelColors[label].orEmpty()
             val hasCustomColor = rawHex.isNotBlank()
-            val labelTint = if (hasCustomColor) {
-                parseGitHubHexColor(hex = rawHex, fallback = MaterialTheme.colorScheme.primary)
-            } else {
-                Color.Unspecified
-            }
+            val labelTint =
+                if (hasCustomColor) {
+                    parseGitHubHexColor(hex = rawHex, fallback = MaterialTheme.colorScheme.primary)
+                } else {
+                    Color.Unspecified
+                }
             val labelChip: @Composable () -> Unit = {
                 Surface(
                     shape = LitHubControlShape,
                     color = if (hasCustomColor) labelTint.copy(alpha = 0.16f) else extended.subtlePill,
                 ) {
                     Row(
-                        modifier = Modifier
-                            .height(26.dp)
-                            .padding(horizontal = 8.dp),
+                        modifier =
+                            Modifier
+                                .height(26.dp)
+                                .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
@@ -753,9 +793,10 @@ internal fun TriageMetadataSection(
                     color = extended.subtlePill,
                 ) {
                     Row(
-                        modifier = Modifier
-                            .height(26.dp)
-                            .padding(start = 5.dp, end = 8.dp),
+                        modifier =
+                            Modifier
+                                .height(26.dp)
+                                .padding(start = 5.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
@@ -786,9 +827,10 @@ internal fun TriageMetadataSection(
                         color = extended.subtlePill,
                     ) {
                         Row(
-                            modifier = Modifier
-                                .height(26.dp)
-                                .padding(start = 5.dp, end = 8.dp),
+                            modifier =
+                                Modifier
+                                    .height(26.dp)
+                                    .padding(start = 5.dp, end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
@@ -816,9 +858,10 @@ internal fun TriageMetadataSection(
                     color = extended.subtlePill,
                 ) {
                     Row(
-                        modifier = Modifier
-                            .height(26.dp)
-                            .padding(horizontal = 8.dp),
+                        modifier =
+                            Modifier
+                                .height(26.dp)
+                                .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
@@ -894,7 +937,11 @@ internal fun TriageMetadataSection(
 }
 
 @Composable
-private fun TriageActionTrigger(label: String, showPlusIcon: Boolean = true, onClick: () -> Unit) {
+private fun TriageActionTrigger(
+    label: String,
+    showPlusIcon: Boolean = true,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     LitHubTouchTarget(
         onClick = onClick,
@@ -905,9 +952,10 @@ private fun TriageActionTrigger(label: String, showPlusIcon: Boolean = true, onC
             color = extended.subtlePill.copy(alpha = 0.65f),
         ) {
             Row(
-                modifier = Modifier
-                    .height(26.dp)
-                    .padding(horizontal = 8.dp),
+                modifier =
+                    Modifier
+                        .height(26.dp)
+                        .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
@@ -947,9 +995,10 @@ private fun TriageIconTrigger(
             color = extended.subtlePill.copy(alpha = 0.65f),
         ) {
             Box(
-                modifier = Modifier
-                    .height(26.dp)
-                    .padding(horizontal = 7.dp),
+                modifier =
+                    Modifier
+                        .height(26.dp)
+                        .padding(horizontal = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -991,14 +1040,16 @@ internal fun TriagePickerSheet(
         sheetState = sheetState,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -1028,9 +1079,10 @@ internal fun TriagePickerSheet(
             when {
                 isLoading -> {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 32.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator(
@@ -1042,9 +1094,10 @@ internal fun TriagePickerSheet(
 
                 errorMessage != null -> {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 20.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
@@ -1060,9 +1113,10 @@ internal fun TriagePickerSheet(
 
                 else -> {
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 420.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 420.dp),
                     ) {
                         when (kind) {
                             TriagePickerKind.LABELS -> {
@@ -1077,29 +1131,33 @@ internal fun TriagePickerSheet(
                                         contentType = { "triage_label" },
                                     ) { label ->
                                         val isSelected = label.name in selectedLabels
-                                        val dotColor = remember(label.colorHex, extended.textTertiary) {
-                                            parseGitHubHexColor(label.colorHex, extended.textTertiary)
-                                        }
+                                        val dotColor =
+                                            remember(label.colorHex, extended.textTertiary) {
+                                                parseGitHubHexColor(label.colorHex, extended.textTertiary)
+                                            }
                                         Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { onToggleLabel(label.name) }
-                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { onToggleLabel(label.name) }
+                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         ) {
                                             Box(
-                                                modifier = Modifier
-                                                    .size(6.dp)
-                                                    .clip(CircleShape)
-                                                    .background(dotColor),
+                                                modifier =
+                                                    Modifier
+                                                        .size(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(dotColor),
                                             )
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = label.name,
-                                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                                        fontWeight = FontWeight.Medium,
-                                                    ),
+                                                    style =
+                                                        MaterialTheme.typography.bodyMedium.copy(
+                                                            fontWeight = FontWeight.Medium,
+                                                        ),
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
@@ -1143,10 +1201,11 @@ internal fun TriagePickerSheet(
                                     ) { user ->
                                         val isSelected = user.login in selectedUsers
                                         Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { onToggleUser(user.login) }
-                                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { onToggleUser(user.login) }
+                                                    .padding(horizontal = 16.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         ) {
@@ -1157,9 +1216,10 @@ internal fun TriagePickerSheet(
                                             )
                                             Text(
                                                 text = user.login,
-                                                style = MaterialTheme.typography.bodyMedium.copy(
-                                                    fontWeight = FontWeight.Medium,
-                                                ),
+                                                style =
+                                                    MaterialTheme.typography.bodyMedium.copy(
+                                                        fontWeight = FontWeight.Medium,
+                                                    ),
                                                 color = MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
@@ -1182,10 +1242,11 @@ internal fun TriagePickerSheet(
                             TriagePickerKind.MILESTONE -> {
                                 item(key = "clear-milestone") {
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onSelectMilestone(null) }
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onSelectMilestone(null) }
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
@@ -1216,29 +1277,32 @@ internal fun TriagePickerSheet(
                                     ) { milestone ->
                                         val isSelected = selectedMilestoneNumber == milestone.number
                                         Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { onSelectMilestone(milestone.number) }
-                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { onSelectMilestone(milestone.number) }
+                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = milestone.title,
-                                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                                        fontWeight = FontWeight.Medium,
-                                                    ),
+                                                    style =
+                                                        MaterialTheme.typography.bodyMedium.copy(
+                                                            fontWeight = FontWeight.Medium,
+                                                        ),
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                                 Text(
-                                                    text = stringResource(
-                                                        R.string.pr_milestone_counts,
-                                                        milestone.openIssues,
-                                                        milestone.closedIssues,
-                                                    ),
+                                                    text =
+                                                        stringResource(
+                                                            R.string.pr_milestone_counts,
+                                                            milestone.openIssues,
+                                                            milestone.closedIssues,
+                                                        ),
                                                     style = LitHubMetaTextStyle.tabularNumbers(),
                                                     color = extended.textTertiary,
                                                 )
@@ -1272,9 +1336,10 @@ private fun EmptyPickerRow(message: String) {
         text = message,
         style = MaterialTheme.typography.bodyMedium,
         color = LitHubTheme.extendedColors.textTertiary,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 20.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 20.dp),
     )
 }
 
@@ -1329,9 +1394,10 @@ internal fun DetailEditSheetScaffold(
                                 onClick = onSave,
                                 enabled = canSave && !isSaving,
                                 shape = LitHubControlShape,
-                                modifier = Modifier
-                                    .padding(end = 8.dp)
-                                    .height(34.dp),
+                                modifier =
+                                    Modifier
+                                        .padding(end = 8.dp)
+                                        .height(34.dp),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                             ) {
                                 if (isSaving) {
@@ -1353,13 +1419,14 @@ internal fun DetailEditSheetScaffold(
             },
         ) { innerPadding ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = contentHorizontalPadding, vertical = 16.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = contentHorizontalPadding, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = content,
             )
@@ -1421,7 +1488,11 @@ internal fun EditCommentBottomSheet(
 }
 
 @Composable
-internal fun DeleteCommentConfirmDialog(isDeleting: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun DeleteCommentConfirmDialog(
+    isDeleting: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
     LitHubAlertDialog(
         onDismissRequest = { if (!isDeleting) onDismiss() },
         title = {
@@ -1443,10 +1514,11 @@ internal fun DeleteCommentConfirmDialog(isDeleting: Boolean, onDismiss: () -> Un
                 onClick = onConfirm,
                 enabled = !isDeleting,
                 shape = LitHubControlShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
             ) {
                 if (isDeleting) {
                     CircularProgressIndicator(
@@ -1467,33 +1539,43 @@ internal fun DeleteCommentConfirmDialog(isDeleting: Boolean, onDismiss: () -> Un
     )
 }
 
-internal data class LockReasonOption(val apiValue: String?, val label: String)
-
-internal val ConversationLockReasonOptions = listOf(
-    LockReasonOption(null, "No reason"),
-    LockReasonOption("off-topic", "Off-topic"),
-    LockReasonOption("too heated", "Too heated"),
-    LockReasonOption("resolved", "Resolved"),
-    LockReasonOption("spam", "Spam"),
+internal data class LockReasonOption(
+    val apiValue: String?,
+    val label: String,
 )
 
+internal val ConversationLockReasonOptions =
+    listOf(
+        LockReasonOption(null, "No reason"),
+        LockReasonOption("off-topic", "Off-topic"),
+        LockReasonOption("too heated", "Too heated"),
+        LockReasonOption("resolved", "Resolved"),
+        LockReasonOption("spam", "Spam"),
+    )
+
 @Composable
-internal fun LockedConversationBanner(lockReason: String?, modifier: Modifier = Modifier) {
+internal fun LockedConversationBanner(
+    lockReason: String?,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
-    val reasonLabel = remember(lockReason) {
-        lockReason?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
-    }
-    val message = if (reasonLabel != null) {
-        "Conversation locked as $reasonLabel"
-    } else {
-        "This conversation is locked"
-    }
+    val reasonLabel =
+        remember(lockReason) {
+            lockReason?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
+        }
+    val message =
+        if (reasonLabel != null) {
+            "Conversation locked as $reasonLabel"
+        } else {
+            "This conversation is locked"
+        }
 
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(extended.amberContainer.copy(alpha = 0.55f))
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(extended.amberContainer.copy(alpha = 0.55f))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1512,7 +1594,11 @@ internal fun LockedConversationBanner(lockReason: String?, modifier: Modifier = 
 }
 
 @Composable
-internal fun LockConversationDialog(isSubmitting: Boolean, onDismiss: () -> Unit, onConfirm: (String?) -> Unit) {
+internal fun LockConversationDialog(
+    isSubmitting: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String?) -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     var selectedReason by remember { mutableStateOf<String?>(null) }
 
@@ -1539,38 +1625,41 @@ internal fun LockConversationDialog(isSubmitting: Boolean, onDismiss: () -> Unit
                 ConversationLockReasonOptions.forEach { option ->
                     val isSelected = selectedReason == option.apiValue
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(LitHubControlShape)
-                            .selectable(
-                                selected = isSelected,
-                                enabled = !isSubmitting,
-                                role = Role.RadioButton,
-                                onClick = { selectedReason = option.apiValue },
-                            )
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(LitHubControlShape)
+                                .selectable(
+                                    selected = isSelected,
+                                    enabled = !isSubmitting,
+                                    role = Role.RadioButton,
+                                    onClick = { selectedReason = option.apiValue },
+                                ).padding(horizontal = 8.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Icon(
-                            imageVector = if (isSelected) {
-                                LitHubIcons.CheckCircle
-                            } else {
-                                LitHubIcons.RadioButtonUnchecked
-                            },
+                            imageVector =
+                                if (isSelected) {
+                                    LitHubIcons.CheckCircle
+                                } else {
+                                    LitHubIcons.RadioButtonUnchecked
+                                },
                             contentDescription = null,
-                            tint = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                extended.textTertiary
-                            },
+                            tint =
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    extended.textTertiary
+                                },
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = option.label,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                            ),
+                            style =
+                                MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                                ),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
@@ -1612,9 +1701,10 @@ internal fun PrReviewersSummaryStrip(
     val extended = LitHubTheme.extendedColors
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
@@ -1628,21 +1718,24 @@ internal fun PrReviewersSummaryStrip(
         ) {
             reviews.forEach { review ->
                 val normalizedState = review.state.uppercase()
-                val (icon, tint, label) = when (normalizedState) {
-                    "APPROVED" -> Triple(LitHubIcons.CheckCircle, extended.emerald, "Approved")
-                    "CHANGES_REQUESTED" -> Triple(LitHubIcons.ErrorOutline, extended.coral, "Changes requested")
-                    "DISMISSED" -> Triple(LitHubIcons.Close, extended.textTertiary, "Dismissed")
-                    else -> Triple(
-                        LitHubIcons.ChatBubbleOutline,
-                        MaterialTheme.colorScheme.onSurfaceVariant,
-                        "Commented",
-                    )
-                }
-                val chipContainer = when (normalizedState) {
-                    "APPROVED" -> extended.emeraldContainer.copy(alpha = 0.45f)
-                    "CHANGES_REQUESTED" -> extended.coralContainer.copy(alpha = 0.45f)
-                    else -> extended.surfaceInset
-                }
+                val (icon, tint, label) =
+                    when (normalizedState) {
+                        "APPROVED" -> Triple(LitHubIcons.CheckCircle, extended.emerald, "Approved")
+                        "CHANGES_REQUESTED" -> Triple(LitHubIcons.ErrorOutline, extended.coral, "Changes requested")
+                        "DISMISSED" -> Triple(LitHubIcons.Close, extended.textTertiary, "Dismissed")
+                        else ->
+                            Triple(
+                                LitHubIcons.ChatBubbleOutline,
+                                MaterialTheme.colorScheme.onSurfaceVariant,
+                                "Commented",
+                            )
+                    }
+                val chipContainer =
+                    when (normalizedState) {
+                        "APPROVED" -> extended.emeraldContainer.copy(alpha = 0.45f)
+                        "CHANGES_REQUESTED" -> extended.coralContainer.copy(alpha = 0.45f)
+                        else -> extended.surfaceInset
+                    }
                 Surface(
                     onClick = { onUserClick(review.reviewerLogin) },
                     shape = LitHubControlShape,
@@ -1654,9 +1747,10 @@ internal fun PrReviewersSummaryStrip(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         LitHubAvatar(
-                            avatarUrl = review.reviewerAvatarUrl.ifBlank {
-                                "https://github.com/${review.reviewerLogin}.png"
-                            },
+                            avatarUrl =
+                                review.reviewerAvatarUrl.ifBlank {
+                                    "https://github.com/${review.reviewerLogin}.png"
+                                },
                             fallbackName = review.reviewerLogin,
                             size = 16.dp,
                         )
@@ -1705,161 +1799,188 @@ internal fun PrTimelineEventRow(
     val shortSha = fullSha?.take(7)
     val itemNoun = if (isPullRequest) "pull request" else "issue"
 
-    val (icon, iconTint, summaryText) = when (type) {
-        "committed" -> {
-            val firstLine = event.commitMessage?.lineSequence()?.firstOrNull()?.trim().orEmpty()
-            val msg = buildString {
-                append("committed")
-                if (firstLine.isNotEmpty()) append(" \"$firstLine\"")
+    val (icon, iconTint, summaryText) =
+        when (type) {
+            "committed" -> {
+                val firstLine =
+                    event.commitMessage
+                        ?.lineSequence()
+                        ?.firstOrNull()
+                        ?.trim()
+                        .orEmpty()
+                val msg =
+                    buildString {
+                        append("committed")
+                        if (firstLine.isNotEmpty()) append(" \"$firstLine\"")
+                    }
+                Triple(LitHubIcons.Commit, extended.textTertiary, msg)
             }
-            Triple(LitHubIcons.Commit, extended.textTertiary, msg)
-        }
-        "reviewed" -> {
-            when (event.reviewState?.uppercase()) {
-                "APPROVED" -> Triple(LitHubIcons.CheckCircle, extended.emerald, "approved these changes")
-                "CHANGES_REQUESTED" -> Triple(LitHubIcons.ErrorOutline, extended.coral, "requested changes")
-                "DISMISSED" -> Triple(LitHubIcons.Close, extended.textTertiary, "dismissed a review")
-                else -> Triple(LitHubIcons.ChatBubbleOutline, MaterialTheme.colorScheme.onSurfaceVariant, "reviewed")
+            "reviewed" -> {
+                when (event.reviewState?.uppercase()) {
+                    "APPROVED" -> Triple(LitHubIcons.CheckCircle, extended.emerald, "approved these changes")
+                    "CHANGES_REQUESTED" -> Triple(LitHubIcons.ErrorOutline, extended.coral, "requested changes")
+                    "DISMISSED" -> Triple(LitHubIcons.Close, extended.textTertiary, "dismissed a review")
+                    else ->
+                        Triple(
+                            LitHubIcons.ChatBubbleOutline,
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                            "reviewed",
+                        )
+                }
             }
-        }
-        "labeled" -> Triple(LitHubIcons.LocalOffer, extended.textTertiary, "added label")
-        "unlabeled" -> Triple(LitHubIcons.LocalOffer, extended.textTertiary, "removed label")
-        "issue_type_added" -> Triple(LitHubIcons.BugReport, extended.textTertiary, "added issue type")
-        "issue_type_removed" -> Triple(LitHubIcons.BugReport, extended.textTertiary, "removed issue type")
-        "issue_type_changed" -> Triple(LitHubIcons.BugReport, extended.textTertiary, "changed issue type")
-        "milestoned" -> {
-            val title = event.milestoneTitle?.takeIf { it.isNotBlank() }
-            Triple(
-                LitHubIcons.History,
-                extended.textTertiary,
-                if (title != null) "added milestone \"$title\"" else "added a milestone",
-            )
-        }
-        "demilestoned" -> {
-            val title = event.milestoneTitle?.takeIf { it.isNotBlank() }
-            Triple(
-                LitHubIcons.History,
-                extended.textTertiary,
-                if (title != null) "removed milestone \"$title\"" else "removed a milestone",
-            )
-        }
-        "assigned" -> {
-            val target = event.targetLogin?.takeIf { it.isNotBlank() }
-            Triple(
-                LitHubIcons.Person,
-                extended.textTertiary,
-                if (target != null) "assigned $target" else "assigned this",
-            )
-        }
-        "unassigned" -> {
-            val target = event.targetLogin?.takeIf { it.isNotBlank() }
-            Triple(
-                LitHubIcons.Person,
-                extended.textTertiary,
-                if (target != null) "unassigned $target" else "unassigned this",
-            )
-        }
-        "review_requested" -> {
-            val target = event.targetLogin?.takeIf { it.isNotBlank() }
-            Triple(
-                LitHubIcons.PersonAdd,
-                extended.textTertiary,
-                if (target != null) "requested review from $target" else "requested a review",
-            )
-        }
-        "review_request_removed" -> {
-            val target = event.targetLogin?.takeIf { it.isNotBlank() }
-            Triple(
-                LitHubIcons.PersonAdd,
-                extended.textTertiary,
-                if (target != null) "removed review request for $target" else "removed a review request",
-            )
-        }
-        "renamed" -> {
-            val desc = if (!event.renameFrom.isNullOrBlank() && !event.renameTo.isNullOrBlank()) {
-                "changed title from \"${event.renameFrom}\" to \"${event.renameTo}\""
-            } else {
-                "renamed this $itemNoun"
+            "labeled" -> Triple(LitHubIcons.LocalOffer, extended.textTertiary, "added label")
+            "unlabeled" -> Triple(LitHubIcons.LocalOffer, extended.textTertiary, "removed label")
+            "issue_type_added" -> Triple(LitHubIcons.BugReport, extended.textTertiary, "added issue type")
+            "issue_type_removed" -> Triple(LitHubIcons.BugReport, extended.textTertiary, "removed issue type")
+            "issue_type_changed" -> Triple(LitHubIcons.BugReport, extended.textTertiary, "changed issue type")
+            "milestoned" -> {
+                val title = event.milestoneTitle?.takeIf { it.isNotBlank() }
+                Triple(
+                    LitHubIcons.History,
+                    extended.textTertiary,
+                    if (title != null) "added milestone \"$title\"" else "added a milestone",
+                )
             }
-            Triple(LitHubIcons.Edit, extended.textTertiary, desc)
-        }
-        "head_ref_force_pushed" -> Triple(LitHubIcons.Sync, extended.amber, "force-pushed the branch")
-        "referenced" -> Triple(LitHubIcons.Commit, extended.textTertiary, "referenced this in a commit")
-        "cross-referenced" -> Triple(LitHubIcons.OpenInNew, extended.textTertiary, "mentioned this")
-        "connected" -> {
-            val targetLabel = if (event.referenceIsPullRequest) {
-                "a pull request that will close this $itemNoun"
-            } else {
-                "a related issue"
+            "demilestoned" -> {
+                val title = event.milestoneTitle?.takeIf { it.isNotBlank() }
+                Triple(
+                    LitHubIcons.History,
+                    extended.textTertiary,
+                    if (title != null) "removed milestone \"$title\"" else "removed a milestone",
+                )
             }
-            Triple(LitHubIcons.GitPullRequest, extended.purple, "linked $targetLabel")
-        }
-        "disconnected" -> {
-            val targetLabel = if (event.referenceIsPullRequest) "a pull request" else "a related issue"
-            Triple(LitHubIcons.Close, extended.textTertiary, "unlinked $targetLabel")
-        }
-        "merged" -> Triple(LitHubIcons.GitMerge, extended.purple, "merged this pull request")
-        "closed" -> {
-            val effectiveReason = event.stateReason?.takeIf { it.isNotBlank() } ?: fallbackCloseReason
-            val reasonText = when (effectiveReason?.lowercase()) {
-                "completed" -> " as completed"
-                "not_planned" -> " as not planned"
-                "duplicate" -> " as duplicate"
-                else -> ""
+            "assigned" -> {
+                val target = event.targetLogin?.takeIf { it.isNotBlank() }
+                Triple(
+                    LitHubIcons.Person,
+                    extended.textTertiary,
+                    if (target != null) "assigned $target" else "assigned this",
+                )
             }
-            val isMutedClose = effectiveReason.equals("not_planned", ignoreCase = true) ||
-                effectiveReason.equals("duplicate", ignoreCase = true)
-            val closeTint = when {
-                isMutedClose -> extended.textTertiary
-                !isPullRequest -> extended.purple
-                else -> extended.coral
+            "unassigned" -> {
+                val target = event.targetLogin?.takeIf { it.isNotBlank() }
+                Triple(
+                    LitHubIcons.Person,
+                    extended.textTertiary,
+                    if (target != null) "unassigned $target" else "unassigned this",
+                )
             }
-            val closeIcon = if (!isPullRequest && !isMutedClose) {
-                LitHubIcons.CheckCircleOutline
-            } else {
-                LitHubIcons.Close
+            "review_requested" -> {
+                val target = event.targetLogin?.takeIf { it.isNotBlank() }
+                Triple(
+                    LitHubIcons.PersonAdd,
+                    extended.textTertiary,
+                    if (target != null) "requested review from $target" else "requested a review",
+                )
             }
-            Triple(closeIcon, closeTint, "closed this $itemNoun$reasonText")
+            "review_request_removed" -> {
+                val target = event.targetLogin?.takeIf { it.isNotBlank() }
+                Triple(
+                    LitHubIcons.PersonAdd,
+                    extended.textTertiary,
+                    if (target != null) "removed review request for $target" else "removed a review request",
+                )
+            }
+            "renamed" -> {
+                val desc =
+                    if (!event.renameFrom.isNullOrBlank() && !event.renameTo.isNullOrBlank()) {
+                        "changed title from \"${event.renameFrom}\" to \"${event.renameTo}\""
+                    } else {
+                        "renamed this $itemNoun"
+                    }
+                Triple(LitHubIcons.Edit, extended.textTertiary, desc)
+            }
+            "head_ref_force_pushed" -> Triple(LitHubIcons.Sync, extended.amber, "force-pushed the branch")
+            "referenced" -> Triple(LitHubIcons.Commit, extended.textTertiary, "referenced this in a commit")
+            "cross-referenced" -> Triple(LitHubIcons.OpenInNew, extended.textTertiary, "mentioned this")
+            "connected" -> {
+                val targetLabel =
+                    if (event.referenceIsPullRequest) {
+                        "a pull request that will close this $itemNoun"
+                    } else {
+                        "a related issue"
+                    }
+                Triple(LitHubIcons.GitPullRequest, extended.purple, "linked $targetLabel")
+            }
+            "disconnected" -> {
+                val targetLabel = if (event.referenceIsPullRequest) "a pull request" else "a related issue"
+                Triple(LitHubIcons.Close, extended.textTertiary, "unlinked $targetLabel")
+            }
+            "merged" -> Triple(LitHubIcons.GitMerge, extended.purple, "merged this pull request")
+            "closed" -> {
+                val effectiveReason = event.stateReason?.takeIf { it.isNotBlank() } ?: fallbackCloseReason
+                val reasonText =
+                    when (effectiveReason?.lowercase()) {
+                        "completed" -> " as completed"
+                        "not_planned" -> " as not planned"
+                        "duplicate" -> " as duplicate"
+                        else -> ""
+                    }
+                val isMutedClose =
+                    effectiveReason.equals("not_planned", ignoreCase = true) ||
+                        effectiveReason.equals("duplicate", ignoreCase = true)
+                val closeTint =
+                    when {
+                        isMutedClose -> extended.textTertiary
+                        !isPullRequest -> extended.purple
+                        else -> extended.coral
+                    }
+                val closeIcon =
+                    if (!isPullRequest && !isMutedClose) {
+                        LitHubIcons.CheckCircleOutline
+                    } else {
+                        LitHubIcons.Close
+                    }
+                Triple(closeIcon, closeTint, "closed this $itemNoun$reasonText")
+            }
+            "reopened" -> Triple(LitHubIcons.CheckCircleOutline, extended.emerald, "reopened this $itemNoun")
+            "locked" -> {
+                val reason = event.lockReason?.trim()?.takeIf { it.isNotEmpty() }
+                Triple(
+                    LitHubIcons.Key,
+                    extended.amber,
+                    if (reason != null) "locked this conversation as $reason" else "locked this conversation",
+                )
+            }
+            "unlocked" -> Triple(LitHubIcons.Key, extended.emerald, "unlocked this conversation")
+            "pinned" -> Triple(LitHubIcons.History, extended.textTertiary, "pinned this $itemNoun")
+            "unpinned" -> Triple(LitHubIcons.History, extended.textTertiary, "unpinned this $itemNoun")
+            "marked_as_duplicate" -> Triple(LitHubIcons.Close, extended.textTertiary, "marked this as a duplicate")
+            "unmarked_as_duplicate" ->
+                Triple(
+                    LitHubIcons.CheckCircleOutline,
+                    extended.emerald,
+                    "unmarked this as a duplicate",
+                )
+            "transferred" -> Triple(LitHubIcons.OpenInNew, extended.textTertiary, "transferred this $itemNoun")
+            "review_dismissed" -> Triple(LitHubIcons.Close, extended.textTertiary, "dismissed a review")
+            "comment_deleted" -> Triple(LitHubIcons.Close, extended.textTertiary, "deleted a comment")
+            "convert_to_draft" ->
+                Triple(
+                    LitHubIcons.EditNote,
+                    extended.textTertiary,
+                    "marked this pull request as draft",
+                )
+            "ready_for_review" ->
+                Triple(
+                    LitHubIcons.CheckCircleOutline,
+                    extended.emerald,
+                    "marked this pull request as ready for review",
+                )
+            else -> Triple(LitHubIcons.History, extended.textTertiary, type.replace('_', ' '))
         }
-        "reopened" -> Triple(LitHubIcons.CheckCircleOutline, extended.emerald, "reopened this $itemNoun")
-        "locked" -> {
-            val reason = event.lockReason?.trim()?.takeIf { it.isNotEmpty() }
-            Triple(
-                LitHubIcons.Key,
-                extended.amber,
-                if (reason != null) "locked this conversation as $reason" else "locked this conversation",
-            )
-        }
-        "unlocked" -> Triple(LitHubIcons.Key, extended.emerald, "unlocked this conversation")
-        "pinned" -> Triple(LitHubIcons.History, extended.textTertiary, "pinned this $itemNoun")
-        "unpinned" -> Triple(LitHubIcons.History, extended.textTertiary, "unpinned this $itemNoun")
-        "marked_as_duplicate" -> Triple(LitHubIcons.Close, extended.textTertiary, "marked this as a duplicate")
-        "unmarked_as_duplicate" -> Triple(
-            LitHubIcons.CheckCircleOutline,
-            extended.emerald,
-            "unmarked this as a duplicate",
-        )
-        "transferred" -> Triple(LitHubIcons.OpenInNew, extended.textTertiary, "transferred this $itemNoun")
-        "review_dismissed" -> Triple(LitHubIcons.Close, extended.textTertiary, "dismissed a review")
-        "comment_deleted" -> Triple(LitHubIcons.Close, extended.textTertiary, "deleted a comment")
-        "convert_to_draft" -> Triple(LitHubIcons.EditNote, extended.textTertiary, "marked this pull request as draft")
-        "ready_for_review" -> Triple(
-            LitHubIcons.CheckCircleOutline,
-            extended.emerald,
-            "marked this pull request as ready for review",
-        )
-        else -> Triple(LitHubIcons.History, extended.textTertiary, type.replace('_', ' '))
-    }
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
@@ -1868,10 +1989,11 @@ internal fun PrTimelineEventRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(extended.surfaceInset),
+                    modifier =
+                        Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(extended.surfaceInset),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -1889,44 +2011,49 @@ internal fun PrTimelineEventRow(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = buildAnnotatedString {
-                            withStyle(
-                                SpanStyle(
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
-                            ) {
-                                append(actor)
-                            }
-                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
-                                append(" $summaryText")
-                            }
-                        },
+                        text =
+                            buildAnnotatedString {
+                                withStyle(
+                                    SpanStyle(
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                ) {
+                                    append(actor)
+                                }
+                                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                                    append(" $summaryText")
+                                }
+                            },
                         style = LitHubMetaTextStyle,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable(enabled = event.actorLogin.isNotBlank()) {
-                            onUserClick(event.actorLogin)
-                        },
+                        modifier =
+                            Modifier.clickable(enabled = event.actorLogin.isNotBlank()) {
+                                onUserClick(event.actorLogin)
+                            },
                     )
 
-                    val isCommitEvent = type == "committed" ||
-                        type == "merged" ||
-                        type == "head_ref_force_pushed" ||
-                        type == "referenced"
+                    val isCommitEvent =
+                        type == "committed" ||
+                            type == "merged" ||
+                            type == "head_ref_force_pushed" ||
+                            type == "referenced"
                     if (shortSha != null && isCommitEvent) {
-                        val commitWebUrl = event.commitUrl
-                            ?: currentRepoFullName
-                                ?.takeIf { it.contains("/") }
-                                ?.let { "https://github.com/$it/commit/${fullSha.orEmpty()}" }
+                        val commitWebUrl =
+                            event.commitUrl
+                                ?: currentRepoFullName
+                                    ?.takeIf { it.contains("/") }
+                                    ?.let { "https://github.com/$it/commit/${fullSha.orEmpty()}" }
                         Surface(
                             shape = LitHubControlShape,
                             color = Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f),
-                            modifier = Modifier
-                                .clip(LitHubControlShape)
-                                .clickable(enabled = !commitWebUrl.isNullOrBlank()) {
-                                    commitWebUrl?.let(onOpenUrl)
-                                },
+                            modifier =
+                                Modifier
+                                    .clip(LitHubControlShape)
+                                    .clickable(enabled = !commitWebUrl.isNullOrBlank()) {
+                                        commitWebUrl?.let(onOpenUrl)
+                                    },
                         ) {
                             Text(
                                 text = shortSha,
@@ -1938,10 +2065,11 @@ internal fun PrTimelineEventRow(
                     }
 
                     if ((type == "labeled" || type == "unlabeled") && !event.labelName.isNullOrBlank()) {
-                        val labelTint = parseGitHubHexColor(
-                            hex = event.labelColor.orEmpty(),
-                            fallback = MaterialTheme.colorScheme.primary,
-                        )
+                        val labelTint =
+                            parseGitHubHexColor(
+                                hex = event.labelColor.orEmpty(),
+                                fallback = MaterialTheme.colorScheme.primary,
+                            )
                         Surface(
                             shape = LitHubControlShape,
                             color = labelTint.copy(alpha = 0.16f),
@@ -1957,14 +2085,16 @@ internal fun PrTimelineEventRow(
                         }
                     }
 
-                    val isIssueTypeEvent = type == "issue_type_added" ||
-                        type == "issue_type_removed" ||
-                        type == "issue_type_changed"
+                    val isIssueTypeEvent =
+                        type == "issue_type_added" ||
+                            type == "issue_type_removed" ||
+                            type == "issue_type_changed"
                     if (isIssueTypeEvent && !event.issueTypeName.isNullOrBlank()) {
-                        val typeTint = parseGitHubHexColor(
-                            hex = gitHubNamedColorHex(event.issueTypeColor.orEmpty()),
-                            fallback = extended.coral,
-                        )
+                        val typeTint =
+                            parseGitHubHexColor(
+                                hex = gitHubNamedColorHex(event.issueTypeColor.orEmpty()),
+                                fallback = extended.coral,
+                            )
                         Surface(
                             shape = LitHubControlShape,
                             color = typeTint.copy(alpha = 0.16f),
@@ -1995,35 +2125,39 @@ internal fun PrTimelineEventRow(
             if ((type == "cross-referenced" || type == "connected" || type == "disconnected") &&
                 (!event.referenceTitle.isNullOrBlank() || event.referenceNumber != null)
             ) {
-                val refIcon = when {
-                    event.referenceIsPullRequest &&
-                        event.referenceState.equals("merged", ignoreCase = true) -> LitHubIcons.GitMerge
-                    event.referenceIsPullRequest -> LitHubIcons.GitPullRequest
-                    event.referenceState.equals("closed", ignoreCase = true) -> LitHubIcons.CheckCircleOutline
-                    else -> LitHubIcons.RadioButtonUnchecked
-                }
-                val isMergedOrClosedRef = event.referenceState.equals("merged", ignoreCase = true) ||
-                    event.referenceState.equals("closed", ignoreCase = true)
-                val refTint = when {
-                    event.referenceIsPullRequest && isMergedOrClosedRef -> extended.purple
-                    event.referenceIsPullRequest -> extended.emerald
-                    event.referenceState.equals("closed", ignoreCase = true) -> extended.purple
-                    else -> extended.emerald
-                }
-                val refNumberLabel = event.referenceNumber?.let { num ->
-                    val refRepo = event.referenceRepoFullName?.takeIf { it.isNotBlank() }
-                    val isCrossRepo = refRepo != null && !refRepo.equals(currentRepoFullName, ignoreCase = true)
-                    if (isCrossRepo) "$refRepo#$num" else "#$num"
-                }
+                val refIcon =
+                    when {
+                        event.referenceIsPullRequest &&
+                            event.referenceState.equals("merged", ignoreCase = true) -> LitHubIcons.GitMerge
+                        event.referenceIsPullRequest -> LitHubIcons.GitPullRequest
+                        event.referenceState.equals("closed", ignoreCase = true) -> LitHubIcons.CheckCircleOutline
+                        else -> LitHubIcons.RadioButtonUnchecked
+                    }
+                val isMergedOrClosedRef =
+                    event.referenceState.equals("merged", ignoreCase = true) ||
+                        event.referenceState.equals("closed", ignoreCase = true)
+                val refTint =
+                    when {
+                        event.referenceIsPullRequest && isMergedOrClosedRef -> extended.purple
+                        event.referenceIsPullRequest -> extended.emerald
+                        event.referenceState.equals("closed", ignoreCase = true) -> extended.purple
+                        else -> extended.emerald
+                    }
+                val refNumberLabel =
+                    event.referenceNumber?.let { num ->
+                        val refRepo = event.referenceRepoFullName?.takeIf { it.isNotBlank() }
+                        val isCrossRepo = refRepo != null && !refRepo.equals(currentRepoFullName, ignoreCase = true)
+                        if (isCrossRepo) "$refRepo#$num" else "#$num"
+                    }
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 30.dp)
-                        .clip(LitHubControlShape)
-                        .clickable(enabled = !event.referenceUrl.isNullOrBlank()) {
-                            event.referenceUrl?.let(onOpenUrl)
-                        }
-                        .padding(vertical = 3.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 30.dp)
+                            .clip(LitHubControlShape)
+                            .clickable(enabled = !event.referenceUrl.isNullOrBlank()) {
+                                event.referenceUrl?.let(onOpenUrl)
+                            }.padding(vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -2034,29 +2168,30 @@ internal fun PrTimelineEventRow(
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = buildAnnotatedString {
-                            if (!event.referenceTitle.isNullOrBlank()) {
-                                withStyle(
-                                    SpanStyle(
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    ),
-                                ) {
-                                    append(event.referenceTitle)
+                        text =
+                            buildAnnotatedString {
+                                if (!event.referenceTitle.isNullOrBlank()) {
+                                    withStyle(
+                                        SpanStyle(
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        ),
+                                    ) {
+                                        append(event.referenceTitle)
+                                    }
                                 }
-                            }
-                            if (refNumberLabel != null) {
-                                if (!event.referenceTitle.isNullOrBlank()) append(" ")
-                                withStyle(
-                                    SpanStyle(
-                                        fontWeight = FontWeight.Normal,
-                                        color = extended.textTertiary,
-                                    ),
-                                ) {
-                                    append(refNumberLabel)
+                                if (refNumberLabel != null) {
+                                    if (!event.referenceTitle.isNullOrBlank()) append(" ")
+                                    withStyle(
+                                        SpanStyle(
+                                            fontWeight = FontWeight.Normal,
+                                            color = extended.textTertiary,
+                                        ),
+                                    ) {
+                                        append(refNumberLabel)
+                                    }
                                 }
-                            }
-                        },
+                            },
                         style = LitHubMetaTextStyle.tabularNumbers(),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -2079,9 +2214,10 @@ internal fun PrTimelineEventRow(
                 Surface(
                     shape = LitHubCodeShape,
                     color = extended.codeWell,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 30.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 30.dp),
                 ) {
                     Box(modifier = Modifier.padding(vertical = 8.dp)) {
                         CollapsibleLitHubMarkdown(
@@ -2100,17 +2236,18 @@ internal fun PrTimelineEventRow(
     }
 }
 
-private fun gitHubNamedColorHex(color: String): String = when (color.lowercase()) {
-    "red" -> "d1242f"
-    "orange" -> "bc4c00"
-    "yellow" -> "9a6700"
-    "green" -> "1a7f37"
-    "blue" -> "0969da"
-    "purple" -> "8250df"
-    "pink" -> "bf3989"
-    "gray", "grey" -> "656d76"
-    else -> color
-}
+private fun gitHubNamedColorHex(color: String): String =
+    when (color.lowercase()) {
+        "red" -> "d1242f"
+        "orange" -> "bc4c00"
+        "yellow" -> "9a6700"
+        "green" -> "1a7f37"
+        "blue" -> "0969da"
+        "purple" -> "8250df"
+        "pink" -> "bf3989"
+        "gray", "grey" -> "656d76"
+        else -> color
+    }
 
 @Composable
 internal fun CheckRunDetailSheet(
@@ -2139,18 +2276,20 @@ internal fun CheckRunDetailSheet(
     val workflowRunId = check.workflowRunId.takeIf { check.canRerunWorkflow() }
     var rerunMenuExpanded by remember(check.id, workflowRunId) { mutableStateOf(false) }
 
-    val (statusIcon, statusTint, statusLabel) = when (check.status) {
-        CheckStatus.PASSING -> Triple(LitHubIcons.CheckCircle, extended.emerald, "Passed")
-        CheckStatus.RUNNING -> Triple(LitHubIcons.Sync, MaterialTheme.colorScheme.primary, "Running")
-        CheckStatus.FAILING -> Triple(LitHubIcons.ErrorOutline, extended.coral, "Failed")
-        CheckStatus.PENDING -> Triple(LitHubIcons.Schedule, extended.amber, "Pending")
-    }
+    val (statusIcon, statusTint, statusLabel) =
+        when (check.status) {
+            CheckStatus.PASSING -> Triple(LitHubIcons.CheckCircle, extended.emerald, "Passed")
+            CheckStatus.RUNNING -> Triple(LitHubIcons.Sync, MaterialTheme.colorScheme.primary, "Running")
+            CheckStatus.FAILING -> Triple(LitHubIcons.ErrorOutline, extended.coral, "Failed")
+            CheckStatus.PENDING -> Triple(LitHubIcons.Schedule, extended.amber, "Pending")
+        }
 
-    val meta = listOfNotNull(
-        statusLabel,
-        check.duration.takeIf { it.isNotBlank() },
-        check.appSlug?.takeIf { it.isNotBlank() },
-    ).joinToString(" · ")
+    val meta =
+        listOfNotNull(
+            statusLabel,
+            check.duration.takeIf { it.isNotBlank() },
+            check.appSlug?.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
 
     LitHubPredictiveBackContainer(
         enabled = true,
@@ -2196,9 +2335,10 @@ internal fun CheckRunDetailSheet(
                                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                     Text(
                                         text = check.name,
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
+                                        style =
+                                            MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -2293,12 +2433,13 @@ internal fun CheckRunDetailSheet(
             },
         ) { innerPadding ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .navigationBarsPadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (!check.outputTitle.isNullOrBlank() || !check.outputSummary.isNullOrBlank()) {
@@ -2326,11 +2467,12 @@ internal fun CheckRunDetailSheet(
                 // Annotations section
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = if (annotations.isNotEmpty()) {
-                            stringResource(R.string.pr_annotations_count, annotations.size)
-                        } else {
-                            stringResource(R.string.pr_annotations_title)
-                        },
+                        text =
+                            if (annotations.isNotEmpty()) {
+                                stringResource(R.string.pr_annotations_count, annotations.size)
+                            } else {
+                                stringResource(R.string.pr_annotations_title)
+                            },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -2377,16 +2519,18 @@ internal fun CheckRunDetailSheet(
                         else -> {
                             annotations.forEach { annotation ->
                                 val level = annotation.annotationLevel.lowercase()
-                                val levelColor = when (level) {
-                                    "failure" -> extended.coral
-                                    "warning" -> extended.amber
-                                    else -> MaterialTheme.colorScheme.primary
-                                }
-                                val lineRange = if (annotation.endLine > annotation.startLine) {
-                                    "${annotation.startLine}-${annotation.endLine}"
-                                } else {
-                                    "${annotation.startLine}"
-                                }
+                                val levelColor =
+                                    when (level) {
+                                        "failure" -> extended.coral
+                                        "warning" -> extended.amber
+                                        else -> MaterialTheme.colorScheme.primary
+                                    }
+                                val lineRange =
+                                    if (annotation.endLine > annotation.startLine) {
+                                        "${annotation.startLine}-${annotation.endLine}"
+                                    } else {
+                                        "${annotation.startLine}"
+                                    }
                                 Surface(
                                     shape = LitHubCodeShape,
                                     color = extended.codeWell,
@@ -2407,10 +2551,11 @@ internal fun CheckRunDetailSheet(
                                             ) {
                                                 Text(
                                                     text = level.uppercase(),
-                                                    style = LitHubMetaTextStyle.copy(
-                                                        fontSize = 10.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                    ),
+                                                    style =
+                                                        LitHubMetaTextStyle.copy(
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                        ),
                                                     color = levelColor,
                                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                                 )
@@ -2427,9 +2572,10 @@ internal fun CheckRunDetailSheet(
                                         if (!annotation.title.isNullOrBlank()) {
                                             Text(
                                                 text = annotation.title.orEmpty(),
-                                                style = MaterialTheme.typography.bodySmall.copy(
-                                                    fontWeight = FontWeight.SemiBold,
-                                                ),
+                                                style =
+                                                    MaterialTheme.typography.bodySmall.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
                                                 color = MaterialTheme.colorScheme.onSurface,
                                             )
                                         }
@@ -2516,15 +2662,17 @@ internal fun CheckRunDetailSheet(
                                 )
                             }
                             else -> {
-                                val jobLogLines = remember(jobLogs) {
-                                    jobLogs.lines().map(::AnnotatedString)
-                                }
+                                val jobLogLines =
+                                    remember(jobLogs) {
+                                        jobLogs.lines().map(::AnnotatedString)
+                                    }
                                 Surface(
                                     shape = LitHubCodeShape,
                                     color = extended.codeWell,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(420.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .height(420.dp),
                                 ) {
                                     LitHubFreePanCodeSurface(
                                         lines = jobLogLines,
@@ -2552,28 +2700,29 @@ internal fun CheckRunDetailSheet(
     }
 }
 
-private val LowSignalPrTimelineEventTypes = setOf(
-    "labeled",
-    "unlabeled",
-    "referenced",
-    "milestoned",
-    "demilestoned",
-    "assigned",
-    "unassigned",
-    "renamed",
-    "review_requested",
-    "review_request_removed",
-    "subscribed",
-    "unsubscribed",
-    "mentioned",
-    "base_ref_changed",
-    "head_ref_deleted",
-    "head_ref_restored",
-    "convert_to_draft",
-    "ready_for_review",
-    "auto_merge_enabled",
-    "auto_merge_disabled",
-)
+private val LowSignalPrTimelineEventTypes =
+    setOf(
+        "labeled",
+        "unlabeled",
+        "referenced",
+        "milestoned",
+        "demilestoned",
+        "assigned",
+        "unassigned",
+        "renamed",
+        "review_requested",
+        "review_request_removed",
+        "subscribed",
+        "unsubscribed",
+        "mentioned",
+        "base_ref_changed",
+        "head_ref_deleted",
+        "head_ref_restored",
+        "convert_to_draft",
+        "ready_for_review",
+        "auto_merge_enabled",
+        "auto_merge_disabled",
+    )
 
 internal fun isLowSignalPrTimelineEvent(event: PrTimelineEvent): Boolean =
     event.eventType.lowercase() in LowSignalPrTimelineEventTypes
@@ -2591,17 +2740,18 @@ internal data class DetailTimelinePartition(
         get() = commentedEventIds.size + unmatchedComments.size
 }
 
-internal fun PrTimelineEvent.toTimelineComment(): TimelineComment = TimelineComment(
-    id = id,
-    authorLogin = actorLogin,
-    authorRole = authorRole,
-    body = body,
-    createdAtRelative = createdAt,
-    reactions = reactions,
-    authorAvatarUrl = actorAvatarUrl,
-    databaseId = id.toLongOrNull() ?: 0L,
-    viewerReactions = viewerReactions,
-)
+internal fun PrTimelineEvent.toTimelineComment(): TimelineComment =
+    TimelineComment(
+        id = id,
+        authorLogin = actorLogin,
+        authorRole = authorRole,
+        body = body,
+        createdAtRelative = createdAt,
+        reactions = reactions,
+        authorAvatarUrl = actorAvatarUrl,
+        databaseId = id.toLongOrNull() ?: 0L,
+        viewerReactions = viewerReactions,
+    )
 
 internal fun partitionDetailTimeline(
     timelineEvents: List<PrTimelineEvent>,
@@ -2610,43 +2760,49 @@ internal fun partitionDetailTimeline(
     dedupeClosedAfterMerged: Boolean,
 ): DetailTimelinePartition {
     val commentsById = comments.associateBy { it.id }
-    val commentsByDbId = comments
-        .filter { it.databaseId > 0L }
-        .associateBy { it.databaseId.toString() }
+    val commentsByDbId =
+        comments
+            .filter { it.databaseId > 0L }
+            .associateBy { it.databaseId.toString() }
     val supportedEvents = timelineEvents.filter(::isSupportedPrTimelineEvent)
-    val displayEvents = if (dedupeClosedAfterMerged) {
-        var seenMerged = false
-        supportedEvents.filter { event ->
-            val type = event.eventType.lowercase()
-            if (type == "merged") {
-                seenMerged = true
-                true
-            } else if (type == "closed" && seenMerged) {
-                false
-            } else {
-                true
+    val displayEvents =
+        if (dedupeClosedAfterMerged) {
+            var seenMerged = false
+            supportedEvents.filter { event ->
+                val type = event.eventType.lowercase()
+                if (type == "merged") {
+                    seenMerged = true
+                    true
+                } else if (type == "closed" && seenMerged) {
+                    false
+                } else {
+                    true
+                }
             }
+        } else {
+            supportedEvents
         }
-    } else {
-        supportedEvents
-    }
-    val primaryEvents = if (collapseLowSignal) {
-        displayEvents.filterNot(::isLowSignalPrTimelineEvent)
-    } else {
+    val primaryEvents =
+        if (collapseLowSignal) {
+            displayEvents.filterNot(::isLowSignalPrTimelineEvent)
+        } else {
+            displayEvents
+        }
+    val lowSignalEvents =
+        if (collapseLowSignal) {
+            displayEvents.filter(::isLowSignalPrTimelineEvent)
+        } else {
+            emptyList()
+        }
+    val commentedEventIds =
         displayEvents
-    }
-    val lowSignalEvents = if (collapseLowSignal) {
-        displayEvents.filter(::isLowSignalPrTimelineEvent)
-    } else {
-        emptyList()
-    }
-    val commentedEventIds = displayEvents
-        .filter { it.eventType.equals("commented", ignoreCase = true) }
-        .mapTo(HashSet()) { it.id }
-    val unmatchedComments = comments.filter { comment ->
-        val dbIdKey = comment.databaseId.takeIf { it > 0L }?.toString()
-        comment.id !in commentedEventIds && (dbIdKey == null || dbIdKey !in commentedEventIds)
-    }
+            .filter { it.eventType.equals("commented", ignoreCase = true) }
+            .mapTo(HashSet()) { it.id }
+    val unmatchedComments =
+        comments.filter { comment ->
+            val dbIdKey = comment.databaseId.takeIf { it > 0L }?.toString()
+            comment.id !in commentedEventIds && (dbIdKey == null || dbIdKey !in commentedEventIds)
+        }
     return DetailTimelinePartition(
         commentsById = commentsById,
         commentsByDbId = commentsByDbId,
@@ -2669,38 +2825,42 @@ internal fun calculateTargetCommentOffsetFromEnd(
     if (targetCommentId == null || targetCommentId <= 0L) {
         return null
     }
-    val lowSignalTrailingCount = if (partition.lowSignalEvents.isNotEmpty()) {
-        1 + if (timelineEventsExpanded) partition.lowSignalEvents.size else 0
-    } else {
-        0
-    }
-    return if (useTimelineBranch) {
-        val primaryIdx = partition.primaryEvents.indexOfFirst { event ->
-            if (!event.eventType.equals("commented", ignoreCase = true)) {
-                false
-            } else {
-                val matched = partition.commentsById[event.id] ?: partition.commentsByDbId[event.id]
-                val dbId = matched?.databaseId ?: event.id.toLongOrNull() ?: 0L
-                dbId == targetCommentId ||
-                    event.id == targetCommentId.toString() ||
-                    matched?.id == targetCommentId.toString()
-            }
+    val lowSignalTrailingCount =
+        if (partition.lowSignalEvents.isNotEmpty()) {
+            1 + if (timelineEventsExpanded) partition.lowSignalEvents.size else 0
+        } else {
+            0
         }
+    return if (useTimelineBranch) {
+        val primaryIdx =
+            partition.primaryEvents.indexOfFirst { event ->
+                if (!event.eventType.equals("commented", ignoreCase = true)) {
+                    false
+                } else {
+                    val matched = partition.commentsById[event.id] ?: partition.commentsByDbId[event.id]
+                    val dbId = matched?.databaseId ?: event.id.toLongOrNull() ?: 0L
+                    dbId == targetCommentId ||
+                        event.id == targetCommentId.toString() ||
+                        matched?.id == targetCommentId.toString()
+                }
+            }
         if (primaryIdx >= 0) {
             (partition.primaryEvents.size - primaryIdx) +
                 lowSignalTrailingCount +
                 partition.unmatchedComments.size +
                 loadingMoreTrailingCount
         } else {
-            val unmatchedIdx = partition.unmatchedComments.indexOfFirst {
-                it.databaseId == targetCommentId || it.id == targetCommentId.toString()
-            }
+            val unmatchedIdx =
+                partition.unmatchedComments.indexOfFirst {
+                    it.databaseId == targetCommentId || it.id == targetCommentId.toString()
+                }
             if (unmatchedIdx >= 0) partition.unmatchedComments.size - unmatchedIdx else null
         }
     } else {
-        val commentIdx = comments.indexOfFirst {
-            it.databaseId == targetCommentId || it.id == targetCommentId.toString()
-        }
+        val commentIdx =
+            comments.indexOfFirst {
+                it.databaseId == targetCommentId || it.id == targetCommentId.toString()
+            }
         if (commentIdx >= 0) comments.size - commentIdx else null
     }
 }
@@ -2756,49 +2916,58 @@ internal fun DetailCommentCard(
 ) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = rememberFormattedRelativeTime(comment.createdAtRelative)
-    val commentAvatarUrl = remember(comment.authorLogin, comment.authorAvatarUrl) {
-        comment.authorAvatarUrl.ifBlank { githubAvatarUrl(comment.authorLogin) }
-    }
-    val isThreadAuthor = remember(comment.authorLogin, threadAuthor) {
-        threadAuthor.isNotBlank() && comment.authorLogin.equals(threadAuthor, ignoreCase = true)
-    }
-    val roleLabel = remember(comment.authorRole, isThreadAuthor) {
-        comment.authorRole.ifBlank { if (isThreadAuthor) "Author" else "" }
-    }
-    val isHighlightedRole = remember(roleLabel) {
-        roleLabel.equals("Author", ignoreCase = true) ||
-            roleLabel.equals("Owner", ignoreCase = true) ||
-            roleLabel.equals("Maintainer", ignoreCase = true)
-    }
-    val resolvedSurface = if (surfaceColor != Color.Unspecified) {
-        surfaceColor
-    } else {
-        MaterialTheme.colorScheme.background
-    }
-    val targetSurface by animateColorAsState(
-        targetValue = if (isHighlighted) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+    val commentAvatarUrl =
+        remember(comment.authorLogin, comment.authorAvatarUrl) {
+            comment.authorAvatarUrl.ifBlank { githubAvatarUrl(comment.authorLogin) }
+        }
+    val isThreadAuthor =
+        remember(comment.authorLogin, threadAuthor) {
+            threadAuthor.isNotBlank() && comment.authorLogin.equals(threadAuthor, ignoreCase = true)
+        }
+    val roleLabel =
+        remember(comment.authorRole, isThreadAuthor) {
+            comment.authorRole.ifBlank { if (isThreadAuthor) "Author" else "" }
+        }
+    val isHighlightedRole =
+        remember(roleLabel) {
+            roleLabel.equals("Author", ignoreCase = true) ||
+                roleLabel.equals("Owner", ignoreCase = true) ||
+                roleLabel.equals("Maintainer", ignoreCase = true)
+        }
+    val resolvedSurface =
+        if (surfaceColor != Color.Unspecified) {
+            surfaceColor
         } else {
-            resolvedSurface
-        },
+            MaterialTheme.colorScheme.background
+        }
+    val targetSurface by animateColorAsState(
+        targetValue =
+            if (isHighlighted) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            } else {
+                resolvedSurface
+            },
         animationSpec = LitHubMotion.specOrSnap(tween(durationMillis = 360)),
         label = highlightLabel,
     )
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(targetSurface),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(targetSurface),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 14.dp, bottom = 12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 14.dp, bottom = 12.dp),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 10.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -2819,9 +2988,10 @@ internal fun DetailCommentCard(
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .clickable { onUserClick(comment.authorLogin) },
+                        modifier =
+                            Modifier
+                                .weight(1f, fill = false)
+                                .clickable { onUserClick(comment.authorLogin) },
                     )
                     if (showPendingSyncBadge && comment.isPendingSync) {
                         FlatStatusTag(
@@ -2833,11 +3003,12 @@ internal fun DetailCommentCard(
                         Text(
                             text = roleLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isHighlightedRole) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                extended.textTertiary
-                            },
+                            color =
+                                if (isHighlightedRole) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    extended.textTertiary
+                                },
                             maxLines = 1,
                         )
                     }
@@ -2896,20 +3067,26 @@ internal fun DetailCommentCard(
  * Maintains a 48dp minimum touch target with a calm 36dp visual pill height.
  */
 @Composable
-internal fun ZenImmersiveRevealPill(visible: Boolean, onReveal: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ZenImmersiveRevealPill(
+    visible: Boolean,
+    onReveal: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val reducedMotion = LocalReducedMotion.current
     AnimatedVisibility(
         visible = visible,
         enter = LitHubMotion.fadeEnter(),
         exit = LitHubMotion.fadeExit(),
-        modifier = modifier
-            .navigationBarsPadding()
-            .padding(end = 12.dp, bottom = 12.dp),
+        modifier =
+            modifier
+                .navigationBarsPadding()
+                .padding(end = 12.dp, bottom = 12.dp),
     ) {
         Box(
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .clickable(role = Role.Button, onClick = onReveal),
+            modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clickable(role = Role.Button, onClick = onReveal),
             contentAlignment = Alignment.Center,
         ) {
             Surface(
@@ -2919,9 +3096,10 @@ internal fun ZenImmersiveRevealPill(visible: Boolean, onReveal: () -> Unit, modi
                 shadowElevation = 2.dp,
             ) {
                 Row(
-                    modifier = Modifier
-                        .height(36.dp)
-                        .padding(horizontal = 12.dp),
+                    modifier =
+                        Modifier
+                            .height(36.dp)
+                            .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -2933,10 +3111,11 @@ internal fun ZenImmersiveRevealPill(visible: Boolean, onReveal: () -> Unit, modi
                     )
                     Text(
                         text = stringResource(R.string.pr_show_controls),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
+                        style =
+                            MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -2990,9 +3169,10 @@ internal fun CommentFullscreenComposer(
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
                                 text = stringResource(R.string.pr_comment_label),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
+                                style =
+                                    MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -3021,14 +3201,16 @@ internal fun CommentFullscreenComposer(
                             } else {
                                 Text(
                                     text = stringResource(R.string.pr_action_send),
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    color = if (canSubmit) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        extended.textTertiary
-                                    },
+                                    style =
+                                        MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                    color =
+                                        if (canSubmit) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            extended.textTertiary
+                                        },
                                 )
                             }
                         }
@@ -3053,11 +3235,12 @@ internal fun CommentFullscreenComposer(
             suggestions = suggestions,
             isLoadingSuggestions = isLoadingSuggestions,
             onTriggerChanged = onTriggerChanged,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .navigationBarsPadding()
-                .imePadding(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding(),
         )
     }
 }

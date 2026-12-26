@@ -37,8 +37,9 @@ internal interface AccountPreferencesSource {
     val apiBaseUrl: String
 }
 
-internal open class DataStoreAccountPreferencesSource(protected val userPreferences: UserPreferencesDataStore) :
-    AccountPreferencesSource {
+internal open class DataStoreAccountPreferencesSource(
+    protected val userPreferences: UserPreferencesDataStore,
+) : AccountPreferencesSource {
     override val cachedUserFlow: Flow<GitHubUser?> get() = userPreferences.cachedUserFlow
     override val accounts: StateFlow<List<StoredAccount>> get() = userPreferences.accounts
     override val activeAccountLogin: StateFlow<String?> get() = userPreferences.activeAccountLogin
@@ -59,38 +60,44 @@ internal class ProfileAccountCoordinator(
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
 
-    val accountBundleFlow: Flow<AccountBundle> = combine(
-        authRepository.authState,
-        accountPrefs.cachedUserFlow,
-        accountPrefs.accounts,
-        accountPrefs.activeAccountLogin,
-        accountPrefs.activeAccountKey,
-    ) { authState, cachedUser, accounts, activeLogin, activeKey ->
-        val effectiveUser = if (authState is AuthState.SignedIn) {
-            cachedUser?.takeIf { it.login.equals(authState.user.login, ignoreCase = true) }
-                ?: authState.user
-        } else {
-            null
+    val accountBundleFlow: Flow<AccountBundle> =
+        combine(
+            authRepository.authState,
+            accountPrefs.cachedUserFlow,
+            accountPrefs.accounts,
+            accountPrefs.activeAccountLogin,
+            accountPrefs.activeAccountKey,
+        ) { authState, cachedUser, accounts, activeLogin, activeKey ->
+            val effectiveUser =
+                if (authState is AuthState.SignedIn) {
+                    cachedUser?.takeIf { it.login.equals(authState.user.login, ignoreCase = true) }
+                        ?: authState.user
+                } else {
+                    null
+                }
+            val activeAccount =
+                accounts.firstOrNull { account ->
+                    if (!activeKey.isNullOrBlank()) {
+                        account.accountKey == activeKey
+                    } else {
+                        account.login.equals(activeLogin ?: effectiveUser?.login, ignoreCase = true)
+                    }
+                }
+            AccountBundle(
+                authState = authState,
+                signedInUser = effectiveUser,
+                accounts = accounts,
+                activeAccountLogin = activeAccount?.login ?: activeLogin ?: effectiveUser?.login,
+                activeAccountKey = activeKey ?: activeAccount?.accountKey,
+                activeHost = activeAccount?.host?.takeIf { it.isNotBlank() } ?: accountPrefs.host,
+                activeApiBaseUrl = activeAccount?.apiBaseUrl?.takeIf { it.isNotBlank() } ?: accountPrefs.apiBaseUrl,
+            )
         }
-        val activeAccount = accounts.firstOrNull { account ->
-            if (!activeKey.isNullOrBlank()) {
-                account.accountKey == activeKey
-            } else {
-                account.login.equals(activeLogin ?: effectiveUser?.login, ignoreCase = true)
-            }
-        }
-        AccountBundle(
-            authState = authState,
-            signedInUser = effectiveUser,
-            accounts = accounts,
-            activeAccountLogin = activeAccount?.login ?: activeLogin ?: effectiveUser?.login,
-            activeAccountKey = activeKey ?: activeAccount?.accountKey,
-            activeHost = activeAccount?.host?.takeIf { it.isNotBlank() } ?: accountPrefs.host,
-            activeApiBaseUrl = activeAccount?.apiBaseUrl?.takeIf { it.isNotBlank() } ?: accountPrefs.apiBaseUrl,
-        )
-    }
 
-    fun syncNow(onDuringRefreshAll: (suspend () -> Unit)? = null, onAfterRefreshAll: suspend () -> Unit = {}) {
+    fun syncNow(
+        onDuringRefreshAll: (suspend () -> Unit)? = null,
+        onAfterRefreshAll: suspend () -> Unit = {},
+    ) {
         if (_isSyncing.value) return
         scope.launch {
             _isSyncing.value = true
@@ -99,23 +106,25 @@ internal class ProfileAccountCoordinator(
                     stepLabel = "Fetching notifications, PRs, and repos…",
                     progress = 25,
                 )
-                val result = coroutineScope {
-                    val refreshDeferred = async {
-                        try {
-                            repository.refreshAll()
-                        } catch (ce: CancellationException) {
-                            throw ce
-                        } catch (t: Throwable) {
-                            Result.failure(t)
+                val result =
+                    coroutineScope {
+                        val refreshDeferred =
+                            async {
+                                try {
+                                    repository.refreshAll()
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (t: Throwable) {
+                                    Result.failure(t)
+                                }
+                            }
+                        if (onDuringRefreshAll != null) {
+                            launch {
+                                onDuringRefreshAll()
+                            }
                         }
+                        refreshDeferred.await()
                     }
-                    if (onDuringRefreshAll != null) {
-                        launch {
-                            onDuringRefreshAll()
-                        }
-                    }
-                    refreshDeferred.await()
-                }
                 onAfterRefreshAll()
                 updateWidgets()
                 liveUpdateManager?.showSyncProgress(
@@ -137,8 +146,10 @@ internal class ProfileAccountCoordinator(
         onBeforeWidgetUpdate: suspend (switchedLogin: String) -> Unit = {},
         onSwitched: () -> Unit = {},
     ) {
-        val targetKey = host?.takeIf { it.isNotBlank() }
-            ?.let { "${StoredAccount.normalizeHostKey(it)}/${login.trim().lowercase()}" }
+        val targetKey =
+            host
+                ?.takeIf { it.isNotBlank() }
+                ?.let { "${StoredAccount.normalizeHostKey(it)}/${login.trim().lowercase()}" }
         val currentKey = accountPrefs.activeAccountKey.value
         if (targetKey != null && targetKey == currentKey) return
         if (targetKey == null && login.equals(accountPrefs.activeAccountLogin.value, ignoreCase = true)) return

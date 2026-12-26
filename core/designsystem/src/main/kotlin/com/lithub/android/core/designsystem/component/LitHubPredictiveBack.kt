@@ -40,7 +40,10 @@ import kotlin.math.roundToInt
  * gestures, use [LitHubPredictiveBackContainer] instead.
  */
 @Composable
-fun LitHubBackHandler(enabled: Boolean = true, onBack: () -> Unit) {
+fun LitHubBackHandler(
+    enabled: Boolean = true,
+    onBack: () -> Unit,
+) {
     BackHandler(enabled = enabled, onBack = onBack)
 }
 
@@ -57,47 +60,51 @@ fun Modifier.litHubPredictiveBackCard(
     alphaOverride: () -> Float = { 1f },
     maxScaleDelta: Float = LitHubMotion.PredictiveBackScaleDelta,
     maxShiftFraction: Float = LitHubMotion.PredictiveBackShiftFraction,
-): Modifier = graphicsLayer {
-    val p = progress().coerceIn(0f, 1f)
-    val baseAlpha = alphaOverride()
-    if (reducedMotion) {
-        alpha = baseAlpha * (1f - p * 0.25f)
-        scaleX = 1f
-        scaleY = 1f
-        translationX = 0f
-        clip = false
-        shadowElevation = 0f
-    } else if (p > 0.001f) {
-        val scale = 1f - (p * maxScaleDelta)
-        scaleX = scale
-        scaleY = scale
-        val left = isLeftEdge()
-        transformOrigin = TransformOrigin(
-            pivotFractionX = if (left) {
-                LitHubMotion.PredictiveBackPivotLeftEdge
-            } else {
-                LitHubMotion.PredictiveBackPivotRightEdge
-            },
-            pivotFractionY = 0.5f,
-        )
-        translationX = if (left) {
-            p * size.width * maxShiftFraction
+): Modifier =
+    graphicsLayer {
+        val p = progress().coerceIn(0f, 1f)
+        val baseAlpha = alphaOverride()
+        if (reducedMotion) {
+            alpha = baseAlpha * (1f - p * 0.25f)
+            scaleX = 1f
+            scaleY = 1f
+            translationX = 0f
+            clip = false
+            shadowElevation = 0f
+        } else if (p > 0.001f) {
+            val scale = 1f - (p * maxScaleDelta)
+            scaleX = scale
+            scaleY = scale
+            val left = isLeftEdge()
+            transformOrigin =
+                TransformOrigin(
+                    pivotFractionX =
+                        if (left) {
+                            LitHubMotion.PredictiveBackPivotLeftEdge
+                        } else {
+                            LitHubMotion.PredictiveBackPivotRightEdge
+                        },
+                    pivotFractionY = 0.5f,
+                )
+            translationX =
+                if (left) {
+                    p * size.width * maxShiftFraction
+                } else {
+                    -p * size.width * maxShiftFraction
+                }
+            shape = RoundedCornerShape(p * cornerRadiusPx)
+            clip = true
+            shadowElevation = p * shadowElevationPx
+            alpha = baseAlpha
         } else {
-            -p * size.width * maxShiftFraction
+            scaleX = 1f
+            scaleY = 1f
+            translationX = 0f
+            clip = false
+            shadowElevation = 0f
+            alpha = baseAlpha
         }
-        shape = RoundedCornerShape(p * cornerRadiusPx)
-        clip = true
-        shadowElevation = p * shadowElevationPx
-        alpha = baseAlpha
-    } else {
-        scaleX = 1f
-        scaleY = 1f
-        translationX = 0f
-        clip = false
-        shadowElevation = 0f
-        alpha = baseAlpha
     }
-}
 
 /**
  * Predictive-back container for full-screen overlays and in-screen subpages that are not
@@ -214,13 +221,15 @@ fun LitHubPredictiveBackContainer(
             }
             latestOnBack()
         } else if (currentProgress > 0.001f) {
-            val remainingMs = (COMMIT_EXIT_DURATION_MS * (1f - currentProgress).coerceIn(0.45f, 1f))
-                .roundToInt()
-                .coerceAtLeast(64)
-            val exitSpec = tween<Float>(
-                durationMillis = remainingMs,
-                easing = LitHubMotion.EmphasizedDecelerateEasing,
-            )
+            val remainingMs =
+                (COMMIT_EXIT_DURATION_MS * (1f - currentProgress).coerceIn(0.45f, 1f))
+                    .roundToInt()
+                    .coerceAtLeast(64)
+            val exitSpec =
+                tween<Float>(
+                    durationMillis = remainingMs,
+                    easing = LitHubMotion.EmphasizedDecelerateEasing,
+                )
             coroutineScope.launch {
                 launch {
                     progress.animateTo(targetValue = 1f, animationSpec = exitSpec) {
@@ -246,35 +255,37 @@ fun LitHubPredictiveBackContainer(
     val maxShadowPx = with(density) { maxShadowElevation.toPx() }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .drawBehind {
-                if (showScrim && applyTransformToContent && (enabled || heldForExit)) {
-                    val p = progress.value
-                    if (p > 0.001f) {
-                        drawRect(
-                            Color.Black.copy(
-                                alpha = (1f - p) * LitHubMotion.PredictiveBackScrimAlpha * commitAlpha.value,
-                            ),
-                        )
+        modifier =
+            modifier
+                .fillMaxSize()
+                .drawBehind {
+                    if (showScrim && applyTransformToContent && (enabled || heldForExit)) {
+                        val p = progress.value
+                        if (p > 0.001f) {
+                            drawRect(
+                                Color.Black.copy(
+                                    alpha = (1f - p) * LitHubMotion.PredictiveBackScrimAlpha * commitAlpha.value,
+                                ),
+                            )
+                        }
                     }
-                }
-            },
+                },
     ) {
         if (applyTransformToContent) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .litHubPredictiveBackCard(
-                        progress = { if (enabled || heldForExit) progress.value else 0f },
-                        isLeftEdge = { swipeEdge == BackEventCompat.EDGE_LEFT },
-                        reducedMotion = reducedMotion,
-                        cornerRadiusPx = maxCornerPx,
-                        shadowElevationPx = maxShadowPx,
-                        alphaOverride = { if (enabled || heldForExit) commitAlpha.value else 1f },
-                        maxScaleDelta = maxScaleDelta,
-                        maxShiftFraction = maxShiftFraction,
-                    ),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .litHubPredictiveBackCard(
+                            progress = { if (enabled || heldForExit) progress.value else 0f },
+                            isLeftEdge = { swipeEdge == BackEventCompat.EDGE_LEFT },
+                            reducedMotion = reducedMotion,
+                            cornerRadiusPx = maxCornerPx,
+                            shadowElevationPx = maxShadowPx,
+                            alphaOverride = { if (enabled || heldForExit) commitAlpha.value else 1f },
+                            maxScaleDelta = maxScaleDelta,
+                            maxShiftFraction = maxShiftFraction,
+                        ),
             ) {
                 content()
             }

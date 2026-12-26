@@ -42,34 +42,38 @@ class GistDetailViewModelTest {
 
     @Test
     fun load_fetchesGistAndComments_andDeterminesOwnershipForOwnerlessUrl() {
-        val loadedGist = GistSummary(
-            id = "6cad326836d38bd3a7ae",
-            ownerLogin = "OctoCat",
-            description = "Hello Gist",
-            isPublic = true,
-            commentsCount = 1,
-            files = listOf(
-                GistFileItem(
-                    filename = "hello.kt",
-                    language = "Kotlin",
-                    size = 22L,
-                    content = "fun main() = println()",
+        val loadedGist =
+            GistSummary(
+                id = "6cad326836d38bd3a7ae",
+                ownerLogin = "OctoCat",
+                description = "Hello Gist",
+                isPublic = true,
+                commentsCount = 1,
+                files =
+                    listOf(
+                        GistFileItem(
+                            filename = "hello.kt",
+                            language = "Kotlin",
+                            size = 22L,
+                            content = "fun main() = println()",
+                        ),
+                    ),
+                htmlUrl = "https://gist.github.com/OctoCat/6cad326836d38bd3a7ae",
+            )
+        val comments =
+            listOf(
+                GistCommentItem(
+                    id = 1L,
+                    authorLogin = "alice",
+                    body = "Nice snippet",
+                    createdAt = "2026-01-01T00:00:00Z",
                 ),
-            ),
-            htmlUrl = "https://gist.github.com/OctoCat/6cad326836d38bd3a7ae",
-        )
-        val comments = listOf(
-            GistCommentItem(
-                id = 1L,
-                authorLogin = "alice",
-                body = "Nice snippet",
-                createdAt = "2026-01-01T00:00:00Z",
-            ),
-        )
-        val repo = FakeGistDetailRepository(
-            gistDetailResult = Result.success(loadedGist),
-            commentsResult = Result.success(comments),
-        )
+            )
+        val repo =
+            FakeGistDetailRepository(
+                gistDetailResult = Result.success(loadedGist),
+                commentsResult = Result.success(comments),
+            )
         val authRepo = fakeAuthRepository(signedInLogin = "octocat")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
@@ -90,36 +94,40 @@ class GistDetailViewModelTest {
 
     @Test
     fun postComment_updateGist_andDeleteGist_workForOwner() {
-        val loadedGist = GistSummary(
-            id = "6cad326836d38bd3a7ae",
-            ownerLogin = "octocat",
-            description = "Initial",
-            isPublic = true,
-            commentsCount = 0,
-            files = listOf(
-                GistFileItem(
-                    filename = "main.kt",
-                    language = "Kotlin",
-                    size = 16L,
-                    content = "val a = 1",
-                ),
-            ),
-            htmlUrl = "https://gist.github.com/octocat/6cad326836d38bd3a7ae",
-        )
+        val loadedGist =
+            GistSummary(
+                id = "6cad326836d38bd3a7ae",
+                ownerLogin = "octocat",
+                description = "Initial",
+                isPublic = true,
+                commentsCount = 0,
+                files =
+                    listOf(
+                        GistFileItem(
+                            filename = "main.kt",
+                            language = "Kotlin",
+                            size = 16L,
+                            content = "val a = 1",
+                        ),
+                    ),
+                htmlUrl = "https://gist.github.com/octocat/6cad326836d38bd3a7ae",
+            )
         val updatedGist = loadedGist.copy(description = "Updated")
-        val createdComment = GistCommentItem(
-            id = 42L,
-            authorLogin = "octocat",
-            body = "LGTM",
-            createdAt = "2026-01-02T00:00:00Z",
-        )
-        val repo = FakeGistDetailRepository(
-            gistDetailResult = Result.success(loadedGist),
-            commentsResult = Result.success(emptyList()),
-            addCommentResult = Result.success(createdComment),
-            updateGistResult = Result.success(updatedGist),
-            deleteGistResult = Result.success(Unit),
-        )
+        val createdComment =
+            GistCommentItem(
+                id = 42L,
+                authorLogin = "octocat",
+                body = "LGTM",
+                createdAt = "2026-01-02T00:00:00Z",
+            )
+        val repo =
+            FakeGistDetailRepository(
+                gistDetailResult = Result.success(loadedGist),
+                commentsResult = Result.success(emptyList()),
+                addCommentResult = Result.success(createdComment),
+                updateGistResult = Result.success(updatedGist),
+                deleteGistResult = Result.success(Unit),
+            )
         val authRepo = fakeAuthRepository(signedInLogin = "octocat")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
@@ -154,17 +162,19 @@ class GistDetailViewModelTest {
 
     @Test
     fun nonOwnerCannotEditOrDelete_andRetryRecoversFromError() {
-        val loadedGist = GistSummary(
-            id = "6cad326836d38bd3a7ae",
-            ownerLogin = "someone-else",
-            description = "Other user gist",
-            files = listOf(GistFileItem(filename = "a.txt", content = "hello")),
-            htmlUrl = "https://gist.github.com/someone-else/6cad326836d38bd3a7ae",
-        )
-        val repo = FakeGistDetailRepository(
-            gistDetailResult = Result.failure(IOException("offline")),
-            commentsResult = Result.success(emptyList()),
-        )
+        val loadedGist =
+            GistSummary(
+                id = "6cad326836d38bd3a7ae",
+                ownerLogin = "someone-else",
+                description = "Other user gist",
+                files = listOf(GistFileItem(filename = "a.txt", content = "hello")),
+                htmlUrl = "https://gist.github.com/someone-else/6cad326836d38bd3a7ae",
+            )
+        val repo =
+            FakeGistDetailRepository(
+                gistDetailResult = Result.failure(IOException("offline")),
+                commentsResult = Result.success(emptyList()),
+            )
         val authRepo = fakeAuthRepository(signedInLogin = "octocat")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
@@ -190,20 +200,22 @@ class GistDetailViewModelTest {
     fun gistDetailScreen_openInBrowser_usesLocalExternalUrlOpenerInsteadOfOnOpenUrl() {
         val externalUrls = mutableListOf<String>()
         val inAppUrls = mutableListOf<String>()
-        val gist = GistSummary(
-            id = "6cad326836d38bd3a7ae",
-            ownerLogin = "octocat",
-            description = "External link test",
-            files = listOf(
-                GistFileItem(
-                    filename = "hello.kt",
-                    language = "Kotlin",
-                    size = 16L,
-                    content = "val x = 1",
-                ),
-            ),
-            htmlUrl = "https://gist.github.com/octocat/6cad326836d38bd3a7ae",
-        )
+        val gist =
+            GistSummary(
+                id = "6cad326836d38bd3a7ae",
+                ownerLogin = "octocat",
+                description = "External link test",
+                files =
+                    listOf(
+                        GistFileItem(
+                            filename = "hello.kt",
+                            language = "Kotlin",
+                            size = 16L,
+                            content = "val x = 1",
+                        ),
+                    ),
+                htmlUrl = "https://gist.github.com/octocat/6cad326836d38bd3a7ae",
+            )
 
         composeRule.setContent {
             LitHubTheme {
@@ -229,22 +241,24 @@ class GistDetailViewModelTest {
 }
 
 private fun fakeAuthRepository(signedInLogin: String?): AuthRepository {
-    val authStateFlow: StateFlow<AuthState> = MutableStateFlow(
-        if (signedInLogin != null) {
-            AuthState.SignedIn(
-                user = GitHubUser(
-                    login = signedInLogin,
-                    name = signedInLogin,
-                    avatarUrl = "",
-                    bio = "",
-                    publicRepos = 0,
-                    followers = 0,
-                ),
-            )
-        } else {
-            AuthState.SignedOut
-        },
-    )
+    val authStateFlow: StateFlow<AuthState> =
+        MutableStateFlow(
+            if (signedInLogin != null) {
+                AuthState.SignedIn(
+                    user =
+                        GitHubUser(
+                            login = signedInLogin,
+                            name = signedInLogin,
+                            avatarUrl = "",
+                            bio = "",
+                            publicRepos = 0,
+                            followers = 0,
+                        ),
+                )
+            } else {
+                AuthState.SignedOut
+            },
+        )
     return Proxy.newProxyInstance(
         AuthRepository::class.java.classLoader,
         arrayOf(AuthRepository::class.java),
@@ -276,7 +290,10 @@ private class FakeGistDetailRepository(
 
     override suspend fun getGistComments(gistId: String): Result<List<GistCommentItem>> = commentsResult
 
-    override suspend fun addGistComment(gistId: String, body: String): Result<GistCommentItem> = addCommentResult
+    override suspend fun addGistComment(
+        gistId: String,
+        body: String,
+    ): Result<GistCommentItem> = addCommentResult
 
     override suspend fun updateGist(
         gistId: String,

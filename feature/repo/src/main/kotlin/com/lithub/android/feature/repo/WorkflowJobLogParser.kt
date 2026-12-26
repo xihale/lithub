@@ -32,11 +32,12 @@ internal data class ParsedJobLog(
     val totalLines: Int get() = lines.size
 
     companion object {
-        val EMPTY = ParsedJobLog(
-            lines = emptyList(),
-            groups = emptyMap(),
-            errorLineIndices = emptyList(),
-        )
+        val EMPTY =
+            ParsedJobLog(
+                lines = emptyList(),
+                groups = emptyMap(),
+                errorLineIndices = emptyList(),
+            )
     }
 }
 
@@ -50,9 +51,10 @@ internal data class VisibleLogRow(
 
 internal fun parseJobLog(rawLogs: String): ParsedJobLog {
     if (rawLogs.isEmpty()) return ParsedJobLog.EMPTY
-    val rawLines = rawLogs.replace("\r\n", "\n").replace("\r", "\n").split("\n").let { split ->
-        if (split.size > 1 && split.last().isEmpty()) split.dropLast(1) else split
-    }
+    val rawLines =
+        rawLogs.replace("\r\n", "\n").replace("\r", "\n").split("\n").let { split ->
+            if (split.size > 1 && split.last().isEmpty()) split.dropLast(1) else split
+        }
     if (rawLines.isEmpty()) return ParsedJobLog.EMPTY
 
     val parsedLines = ArrayList<ParsedLogLine>(rawLines.size)
@@ -107,13 +109,14 @@ internal fun parseJobLog(rawLogs: String): ParsedJobLog {
                 val enclosing = openGroupStack.map { it.groupId }
                 val closed = if (openGroupStack.isNotEmpty()) openGroupStack.removeLast() else null
                 if (closed != null) {
-                    completedGroups[closed.groupId] = LogGroupInfo(
-                        groupId = closed.groupId,
-                        headerLineIndex = closed.headerLineIndex,
-                        endLineIndex = index,
-                        title = closed.title,
-                        childLineCount = closed.childCount,
-                    )
+                    completedGroups[closed.groupId] =
+                        LogGroupInfo(
+                            groupId = closed.groupId,
+                            headerLineIndex = closed.headerLineIndex,
+                            endLineIndex = index,
+                            title = closed.title,
+                            childLineCount = closed.childCount,
+                        )
                 }
                 parsedLines.add(
                     ParsedLogLine(
@@ -154,13 +157,14 @@ internal fun parseJobLog(rawLogs: String): ParsedJobLog {
     val lastLineIndex = parsedLines.lastIndex
     while (openGroupStack.isNotEmpty()) {
         val open = openGroupStack.removeLast()
-        completedGroups[open.groupId] = LogGroupInfo(
-            groupId = open.groupId,
-            headerLineIndex = open.headerLineIndex,
-            endLineIndex = lastLineIndex,
-            title = open.title,
-            childLineCount = open.childCount,
-        )
+        completedGroups[open.groupId] =
+            LogGroupInfo(
+                groupId = open.groupId,
+                headerLineIndex = open.headerLineIndex,
+                endLineIndex = lastLineIndex,
+                title = open.title,
+                childLineCount = open.childCount,
+            )
     }
 
     return ParsedJobLog(
@@ -170,16 +174,21 @@ internal fun parseJobLog(rawLogs: String): ParsedJobLog {
     )
 }
 
-internal fun isLogErrorContent(content: String): Boolean = content.contains("##[error]", ignoreCase = true) ||
-    content.contains("Error:", ignoreCase = true) ||
-    content.contains("FAILED") ||
-    content.contains("FAILURE:", ignoreCase = true)
+internal fun isLogErrorContent(content: String): Boolean =
+    content.contains("##[error]", ignoreCase = true) ||
+        content.contains("Error:", ignoreCase = true) ||
+        content.contains("FAILED") ||
+        content.contains("FAILURE:", ignoreCase = true)
 
-internal fun isLogWarningContent(content: String): Boolean = content.contains("##[warning]", ignoreCase = true) ||
-    content.contains("Warning:", ignoreCase = true) ||
-    content.contains("WARN:", ignoreCase = true)
+internal fun isLogWarningContent(content: String): Boolean =
+    content.contains("##[warning]", ignoreCase = true) ||
+        content.contains("Warning:", ignoreCase = true) ||
+        content.contains("WARN:", ignoreCase = true)
 
-internal fun findSearchMatchLineIndices(parsedLog: ParsedJobLog, query: String): List<Int> {
+internal fun findSearchMatchLineIndices(
+    parsedLog: ParsedJobLog,
+    query: String,
+): List<Int> {
     val trimmed = query.trim()
     if (trimmed.isEmpty() || parsedLog.lines.isEmpty()) return emptyList()
     val matches = ArrayList<Int>()
@@ -211,11 +220,12 @@ internal fun buildVisibleLogRows(
     initialMaxLines: Int = LOG_VIEWER_INITIAL_MAX_LINES,
 ): List<VisibleLogRow> {
     if (parsedLog.lines.isEmpty()) return emptyList()
-    val limit = if (showAllLines || parsedLog.lines.size <= initialMaxLines) {
-        parsedLog.lines.size
-    } else {
-        initialMaxLines
-    }
+    val limit =
+        if (showAllLines || parsedLog.lines.size <= initialMaxLines) {
+            parsedLog.lines.size
+        } else {
+            initialMaxLines
+        }
     val rows = ArrayList<VisibleLogRow>(limit)
     for (i in 0 until limit) {
         val line = parsedLog.lines[i]
@@ -238,7 +248,10 @@ internal fun buildVisibleLogRows(
     return rows
 }
 
-internal fun findVisibleLogRowIndex(visibleRows: List<VisibleLogRow>, targetOriginalLineIndex: Int): Int? {
+internal fun findVisibleLogRowIndex(
+    visibleRows: List<VisibleLogRow>,
+    targetOriginalLineIndex: Int,
+): Int? {
     var low = 0
     var high = visibleRows.lastIndex
     while (low <= high) {
@@ -253,4 +266,9 @@ internal fun findVisibleLogRowIndex(visibleRows: List<VisibleLogRow>, targetOrig
     return null
 }
 
-private class OpenGroupBuilder(val groupId: Int, val headerLineIndex: Int, val title: String, var childCount: Int = 0)
+private class OpenGroupBuilder(
+    val groupId: Int,
+    val headerLineIndex: Int,
+    val title: String,
+    var childCount: Int = 0,
+)

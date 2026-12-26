@@ -81,22 +81,23 @@ private data class ToolbarActionItem(
     val contentDescriptionRes: Int,
 )
 
-private val MarkdownToolbarItems = listOf(
-    ToolbarActionItem(MarkdownFormatAction.HEADING, "H", R.string.designsystem_composer_format_heading_cd),
-    ToolbarActionItem(MarkdownFormatAction.BOLD, "B", R.string.designsystem_composer_format_bold_cd),
-    ToolbarActionItem(MarkdownFormatAction.ITALIC, "I", R.string.designsystem_composer_format_italic_cd),
-    ToolbarActionItem(
-        MarkdownFormatAction.STRIKETHROUGH,
-        "S",
-        R.string.designsystem_composer_format_strikethrough_cd,
-    ),
-    ToolbarActionItem(MarkdownFormatAction.INLINE_CODE, "`", R.string.designsystem_composer_format_inline_code_cd),
-    ToolbarActionItem(MarkdownFormatAction.CODE_BLOCK, "</>", R.string.designsystem_composer_format_code_block_cd),
-    ToolbarActionItem(MarkdownFormatAction.QUOTE, ">", R.string.designsystem_composer_format_quote_cd),
-    ToolbarActionItem(MarkdownFormatAction.BULLET_LIST, "•", R.string.designsystem_composer_format_bullet_list_cd),
-    ToolbarActionItem(MarkdownFormatAction.TASK_LIST, "☑", R.string.designsystem_composer_format_task_list_cd),
-    ToolbarActionItem(MarkdownFormatAction.LINK, "Link", R.string.designsystem_composer_format_link_cd),
-)
+private val MarkdownToolbarItems =
+    listOf(
+        ToolbarActionItem(MarkdownFormatAction.HEADING, "H", R.string.designsystem_composer_format_heading_cd),
+        ToolbarActionItem(MarkdownFormatAction.BOLD, "B", R.string.designsystem_composer_format_bold_cd),
+        ToolbarActionItem(MarkdownFormatAction.ITALIC, "I", R.string.designsystem_composer_format_italic_cd),
+        ToolbarActionItem(
+            MarkdownFormatAction.STRIKETHROUGH,
+            "S",
+            R.string.designsystem_composer_format_strikethrough_cd,
+        ),
+        ToolbarActionItem(MarkdownFormatAction.INLINE_CODE, "`", R.string.designsystem_composer_format_inline_code_cd),
+        ToolbarActionItem(MarkdownFormatAction.CODE_BLOCK, "</>", R.string.designsystem_composer_format_code_block_cd),
+        ToolbarActionItem(MarkdownFormatAction.QUOTE, ">", R.string.designsystem_composer_format_quote_cd),
+        ToolbarActionItem(MarkdownFormatAction.BULLET_LIST, "•", R.string.designsystem_composer_format_bullet_list_cd),
+        ToolbarActionItem(MarkdownFormatAction.TASK_LIST, "☑", R.string.designsystem_composer_format_task_list_cd),
+        ToolbarActionItem(MarkdownFormatAction.LINK, "Link", R.string.designsystem_composer_format_link_cd),
+    )
 
 /**
  * Shared horizontally scrollable Markdown formatting toolbar with optional saved replies trigger.
@@ -112,10 +113,11 @@ fun LitHubMarkdownFormattingToolbar(
 ) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(extended.codeWell)
-            .padding(horizontal = 4.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(extended.codeWell)
+                .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showSavedRepliesAction && onSavedRepliesClick != null) {
@@ -134,9 +136,10 @@ fun LitHubMarkdownFormattingToolbar(
             }
         }
         Row(
-            modifier = Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
         ) {
@@ -151,15 +154,17 @@ fun LitHubMarkdownFormattingToolbar(
                 ) {
                     Text(
                         text = item.label,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = if (enabled) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            extended.textTertiary
-                        },
+                        style =
+                            MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                        color =
+                            if (enabled) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                extended.textTertiary
+                            },
                         modifier = Modifier.padding(horizontal = 6.dp),
                     )
                 }
@@ -183,10 +188,11 @@ fun LitHubComposerSuggestionPopup(
 ) {
     val extended = LitHubTheme.extendedColors
     val visibleSuggestions = remember(suggestions) { suggestions.take(MAX_INLINE_SUGGESTIONS) }
-    val headerLabel = when (triggerKind) {
-        ComposerTriggerKind.MENTION -> stringResource(R.string.designsystem_composer_suggestions_mentions)
-        ComposerTriggerKind.REFERENCE -> stringResource(R.string.designsystem_composer_suggestions_references)
-    }
+    val headerLabel =
+        when (triggerKind) {
+            ComposerTriggerKind.MENTION -> stringResource(R.string.designsystem_composer_suggestions_mentions)
+            ComposerTriggerKind.REFERENCE -> stringResource(R.string.designsystem_composer_suggestions_references)
+        }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -197,9 +203,10 @@ fun LitHubComposerSuggestionPopup(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 4.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -243,10 +250,11 @@ fun LitHubComposerSuggestionPopup(
                 )
             } else {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = SuggestionPopupMaxHeight)
-                        .verticalScroll(rememberScrollState()),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = SuggestionPopupMaxHeight)
+                            .verticalScroll(rememberScrollState()),
                 ) {
                     visibleSuggestions.forEachIndexed { index, suggestion ->
                         ComposerSuggestionRow(
@@ -264,14 +272,18 @@ fun LitHubComposerSuggestionPopup(
 }
 
 @Composable
-private fun ComposerSuggestionRow(suggestion: ComposerSuggestion, onClick: () -> Unit) {
+private fun ComposerSuggestionRow(
+    suggestion: ComposerSuggestion,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = LitHubMinTouchTargetSize)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = LitHubMinTouchTargetSize)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -347,24 +359,26 @@ fun LitHubSavedRepliesPickerSheet(
 ) {
     val extended = LitHubTheme.extendedColors
     var filterQuery by remember { mutableStateOf("") }
-    val filteredReplies = remember(savedReplies, filterQuery) {
-        val needle = filterQuery.trim()
-        if (needle.isEmpty()) {
-            savedReplies
-        } else {
-            savedReplies.filter { reply ->
-                reply.title.contains(needle, ignoreCase = true) ||
-                    reply.body.contains(needle, ignoreCase = true)
+    val filteredReplies =
+        remember(savedReplies, filterQuery) {
+            val needle = filterQuery.trim()
+            if (needle.isEmpty()) {
+                savedReplies
+            } else {
+                savedReplies.filter { reply ->
+                    reply.title.contains(needle, ignoreCase = true) ||
+                        reply.body.contains(needle, ignoreCase = true)
+                }
             }
         }
-    }
 
     LitHubModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -391,12 +405,13 @@ fun LitHubSavedRepliesPickerSheet(
 
             if (savedReplies.isEmpty()) {
                 SavedRepliesEmptyContent(
-                    onOpenSettings = onOpenSettings?.let { open ->
-                        {
-                            onDismiss()
-                            open()
-                        }
-                    },
+                    onOpenSettings =
+                        onOpenSettings?.let { open ->
+                            {
+                                onDismiss()
+                                open()
+                            }
+                        },
                 )
             } else {
                 LitHubOutlinedTextField(
@@ -418,24 +433,27 @@ fun LitHubSavedRepliesPickerSheet(
                     )
                 } else {
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = SavedRepliesSheetMaxHeight),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = SavedRepliesSheetMaxHeight),
                     ) {
                         items(filteredReplies, key = { it.id }) { reply ->
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = LitHubMinTouchTargetSize)
-                                    .clickable(role = Role.Button) { onSelect(reply) }
-                                    .padding(vertical = 10.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = LitHubMinTouchTargetSize)
+                                        .clickable(role = Role.Button) { onSelect(reply) }
+                                        .padding(vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
                                     text = reply.title,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
+                                    style =
+                                        MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -460,9 +478,10 @@ fun LitHubSavedRepliesPickerSheet(
 @Composable
 private fun SavedRepliesEmptyContent(onOpenSettings: (() -> Unit)?) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 16.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -530,14 +549,16 @@ fun LitHubMarkdownComposer(
     var isSavedRepliesOpen by remember { mutableStateOf(false) }
     var dismissedTrigger by remember { mutableStateOf<ComposerTriggerToken?>(null) }
 
-    val detectedTrigger = remember(value, isPreview, enabled) {
-        if (!isPreview && enabled) detectComposerTrigger(value) else null
-    }
-    val activeTrigger = if (detectedTrigger != null && detectedTrigger != dismissedTrigger) {
-        detectedTrigger
-    } else {
-        null
-    }
+    val detectedTrigger =
+        remember(value, isPreview, enabled) {
+            if (!isPreview && enabled) detectComposerTrigger(value) else null
+        }
+    val activeTrigger =
+        if (detectedTrigger != null && detectedTrigger != dismissedTrigger) {
+            detectedTrigger
+        } else {
+            null
+        }
 
     LaunchedEffect(detectedTrigger) {
         if (detectedTrigger == null || detectedTrigger != dismissedTrigger) {
@@ -564,23 +585,24 @@ fun LitHubMarkdownComposer(
         )
         LitHubHairlineDivider()
 
-        val editorBoxModifier = if (fillAvailableHeight) {
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-        } else {
-            Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = minEditorHeight)
-        }
+        val editorBoxModifier =
+            if (fillAvailableHeight) {
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = minEditorHeight)
+            }
 
         Box(
-            modifier = editorBoxModifier
-                .clickable(enabled = enabled && !isPreview) {
-                    runCatching { focusRequester.requestFocus() }
-                }
-                .padding(horizontal = horizontalContentPadding, vertical = 12.dp),
+            modifier =
+                editorBoxModifier
+                    .clickable(enabled = enabled && !isPreview) {
+                        runCatching { focusRequester.requestFocus() }
+                    }.padding(horizontal = horizontalContentPadding, vertical = 12.dp),
         ) {
             if (isPreview) {
                 if (value.text.isBlank()) {
@@ -611,25 +633,27 @@ fun LitHubMarkdownComposer(
                     enabled = enabled,
                     textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = minEditorHeight)
-                        .focusRequester(focusRequester)
-                        .onPreviewKeyEvent { keyEvent ->
-                            if (keyEvent.type == KeyEventType.KeyDown &&
-                                keyEvent.key == Key.Escape &&
-                                activeTrigger != null
-                            ) {
-                                dismissedTrigger = activeTrigger
-                                onTriggerChanged?.invoke(null)
-                                true
-                            } else {
-                                false
-                            }
-                        },
+                    keyboardOptions =
+                        KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                        ),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = minEditorHeight)
+                            .focusRequester(focusRequester)
+                            .onPreviewKeyEvent { keyEvent ->
+                                if (keyEvent.type == KeyEventType.KeyDown &&
+                                    keyEvent.key == Key.Escape &&
+                                    activeTrigger != null
+                                ) {
+                                    dismissedTrigger = activeTrigger
+                                    onTriggerChanged?.invoke(null)
+                                    true
+                                } else {
+                                    false
+                                }
+                            },
                 )
             }
         }
@@ -747,12 +771,17 @@ fun LitHubMarkdownComposer(
 }
 
 @Composable
-private fun MarkdownWritePreviewTabs(isPreview: Boolean, onSelectPreview: (Boolean) -> Unit, horizontalPadding: Dp) {
+private fun MarkdownWritePreviewTabs(
+    isPreview: Boolean,
+    onSelectPreview: (Boolean) -> Unit,
+    horizontalPadding: Dp,
+) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = horizontalPadding),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
     ) {
@@ -763,9 +792,10 @@ private fun MarkdownWritePreviewTabs(isPreview: Boolean, onSelectPreview: (Boole
         ) {
             Text(
                 text = stringResource(R.string.designsystem_comments_write),
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (!isPreview) FontWeight.SemiBold else FontWeight.Normal,
-                ),
+                style =
+                    MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (!isPreview) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
                 color = if (!isPreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
@@ -777,9 +807,10 @@ private fun MarkdownWritePreviewTabs(isPreview: Boolean, onSelectPreview: (Boole
         ) {
             Text(
                 text = stringResource(R.string.designsystem_comments_preview),
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (isPreview) FontWeight.SemiBold else FontWeight.Normal,
-                ),
+                style =
+                    MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (isPreview) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
                 color = if (isPreview) MaterialTheme.colorScheme.onSurface else extended.textTertiary,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )

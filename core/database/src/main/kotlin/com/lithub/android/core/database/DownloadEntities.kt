@@ -98,7 +98,11 @@ interface DownloadDao {
         WHERE id = :taskId
         """,
     )
-    suspend fun updateTaskProgress(taskId: String, downloadedBytes: Long, updatedAtMs: Long)
+    suspend fun updateTaskProgress(
+        taskId: String,
+        downloadedBytes: Long,
+        updatedAtMs: Long,
+    )
 
     @Query(
         """
@@ -107,7 +111,12 @@ interface DownloadDao {
         WHERE id = :taskId
         """,
     )
-    suspend fun updateTaskStatus(taskId: String, status: String, errorMessage: String?, updatedAtMs: Long)
+    suspend fun updateTaskStatus(
+        taskId: String,
+        status: String,
+        errorMessage: String?,
+        updatedAtMs: Long,
+    )
 
     @Query(
         """
@@ -145,7 +154,11 @@ interface DownloadDao {
         WHERE taskId = :taskId AND chunkIndex = :chunkIndex
         """,
     )
-    suspend fun updateChunkProgress(taskId: String, chunkIndex: Int, downloadedBytes: Long)
+    suspend fun updateChunkProgress(
+        taskId: String,
+        chunkIndex: Int,
+        downloadedBytes: Long,
+    )
 
     @Transaction
     suspend fun updateChunkAndTaskProgress(

@@ -111,8 +111,9 @@ data class IssueDetailUiState(
         get() = !issue?.state.equals("CLOSED", ignoreCase = true)
 
     val hasUnsavedIssueEdit: Boolean
-        get() = isEditSheetOpen &&
-            (editTitleDraft != editInitialTitle || editBodyDraft != editInitialBody)
+        get() =
+            isEditSheetOpen &&
+                (editTitleDraft != editInitialTitle || editBodyDraft != editInitialBody)
 
     val hasUnsavedCommentEdit: Boolean
         get() = editingCommentId != null && editCommentDraft != editCommentInitialDraft
@@ -124,7 +125,6 @@ class IssueDetailViewModel internal constructor(
     private val authRepository: AuthRepository,
     private val externalScope: CoroutineScope? = null,
 ) : ViewModel() {
-
     @Inject
     constructor(
         repository: LitHubRepository,
@@ -138,20 +138,22 @@ class IssueDetailViewModel internal constructor(
     private val scope: CoroutineScope
         get() = externalScope ?: viewModelScope
 
-    private val _uiState = MutableStateFlow(
-        IssueDetailUiState(
-            currentUserLogin = (authRepository.authState.value as? AuthState.SignedIn)?.user?.login,
-        ),
-    )
+    private val _uiState =
+        MutableStateFlow(
+            IssueDetailUiState(
+                currentUserLogin = (authRepository.authState.value as? AuthState.SignedIn)?.user?.login,
+            ),
+        )
     val uiState: StateFlow<IssueDetailUiState> = _uiState.asStateFlow()
 
     private val _savedReplies = MutableStateFlow<List<SavedReply>>(emptyList())
     val savedReplies: StateFlow<List<SavedReply>> = _savedReplies.asStateFlow()
 
-    private val autocompleteController = ComposerAutocompleteController(
-        repository = repository,
-        scope = scope,
-    )
+    private val autocompleteController =
+        ComposerAutocompleteController(
+            repository = repository,
+            scope = scope,
+        )
     val composerAutocomplete: StateFlow<ComposerAutocompleteUiState> = autocompleteController.state
 
     private var loadJob: Job? = null
@@ -191,26 +193,31 @@ class IssueDetailViewModel internal constructor(
         }
     }
 
-    fun onComposerTriggerChanged(kind: ComposerTriggerKind?, query: String) {
+    fun onComposerTriggerChanged(
+        kind: ComposerTriggerKind?,
+        query: String,
+    ) {
         autocompleteController.onTriggerChanged(kind, query)
     }
 
     private fun updateOfflineQueueIndicators(actions: List<OfflinePendingAction>) {
         _uiState.update { current ->
-            val targetKey = if (current.owner.isNotBlank() && current.repo.isNotBlank() && current.issueNumber > 0) {
-                "${current.owner}/${current.repo}#${current.issueNumber}".lowercase()
-            } else {
-                null
-            }
-            val queuedForIssue = if (targetKey != null) {
-                actions.count { action ->
-                    action.status == OfflinePendingAction.STATUS_PENDING &&
-                        action.actionType == OfflinePendingAction.ACTION_ISSUE_COMMENT &&
-                        action.targetKey.trim().lowercase() == targetKey
+            val targetKey =
+                if (current.owner.isNotBlank() && current.repo.isNotBlank() && current.issueNumber > 0) {
+                    "${current.owner}/${current.repo}#${current.issueNumber}".lowercase()
+                } else {
+                    null
                 }
-            } else {
-                0
-            }
+            val queuedForIssue =
+                if (targetKey != null) {
+                    actions.count { action ->
+                        action.status == OfflinePendingAction.STATUS_PENDING &&
+                            action.actionType == OfflinePendingAction.ACTION_ISSUE_COMMENT &&
+                            action.targetKey.trim().lowercase() == targetKey
+                    }
+                } else {
+                    0
+                }
             val failedTotal = actions.count { it.status == OfflinePendingAction.STATUS_FAILED }
             current.copy(
                 queuedCommentsCount = queuedForIssue,
@@ -219,7 +226,11 @@ class IssueDetailViewModel internal constructor(
         }
     }
 
-    fun bind(owner: String, repo: String, issueNumber: Int) {
+    fun bind(
+        owner: String,
+        repo: String,
+        issueNumber: Int,
+    ) {
         autocompleteController.bindRepo(owner, repo)
         val current = _uiState.value
         val sameIssue = current.owner == owner && current.repo == repo && current.issueNumber == issueNumber
@@ -303,39 +314,47 @@ class IssueDetailViewModel internal constructor(
         loadTimeline(owner, repo, issueNumber, isRefresh = false)
         loadReactions(owner, repo, issueNumber, isRefresh = false)
         trackedJob?.cancel()
-        trackedJob = scope.launch {
-            val targetKey = TrackedItemKey(owner, repo, issueNumber, isPullRequest = false).stableKey
-            repository.observeManualTrackedItems()
-                .map { tracked -> tracked.any { item -> item.stableKey == targetKey } }
-                .distinctUntilChanged()
-                .collect { isTracked ->
-                    _uiState.update { state ->
-                        if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
-                            return@update state
+        trackedJob =
+            scope.launch {
+                val targetKey = TrackedItemKey(owner, repo, issueNumber, isPullRequest = false).stableKey
+                repository
+                    .observeManualTrackedItems()
+                    .map { tracked -> tracked.any { item -> item.stableKey == targetKey } }
+                    .distinctUntilChanged()
+                    .collect { isTracked ->
+                        _uiState.update { state ->
+                            if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
+                                return@update state
+                            }
+                            state.copy(isTracked = isTracked)
                         }
-                        state.copy(isTracked = isTracked)
                     }
-                }
-        }
+            }
     }
 
     fun toggleTracked() {
         val state = _uiState.value
         if (state.owner.isBlank() || state.repo.isBlank() || state.issueNumber <= 0) return
         viewModelScope.launch {
-            val key = TrackedItemKey(
-                owner = state.owner,
-                repo = state.repo,
-                number = state.issueNumber,
-                isPullRequest = false,
-            )
+            val key =
+                TrackedItemKey(
+                    owner = state.owner,
+                    repo = state.repo,
+                    number = state.issueNumber,
+                    isPullRequest = false,
+                )
             val nowTracked = repository.toggleManualTrackedItem(key)
             _uiState.update {
                 it.copy(
                     isTracked = nowTracked,
-                    snackbar = plainSnackbar(
-                        if (nowTracked) "Tracking #${state.issueNumber}" else "Stopped tracking #${state.issueNumber}",
-                    ),
+                    snackbar =
+                        plainSnackbar(
+                            if (nowTracked) {
+                                "Tracking #${state.issueNumber}"
+                            } else {
+                                "Stopped tracking #${state.issueNumber}"
+                            },
+                        ),
                 )
             }
         }
@@ -349,53 +368,62 @@ class IssueDetailViewModel internal constructor(
         loadReactions(state.owner, state.repo, state.issueNumber, isRefresh = true)
     }
 
-    private fun loadReactions(owner: String, repo: String, issueNumber: Int, isRefresh: Boolean) {
+    private fun loadReactions(
+        owner: String,
+        repo: String,
+        issueNumber: Int,
+        isRefresh: Boolean,
+    ) {
         reactionsJob?.cancel()
-        reactionsJob = scope.launch {
-            val result = if (isRefresh) {
-                repository.withForceRefresh { repository.getIssueReactions(owner, repo, issueNumber) }
-            } else {
-                repository.getIssueReactions(owner, repo, issueNumber)
-            }
-            result.onSuccess { reactions ->
-                _uiState.update { state ->
-                    if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
-                        return@update state
+        reactionsJob =
+            scope.launch {
+                val result =
+                    if (isRefresh) {
+                        repository.withForceRefresh { repository.getIssueReactions(owner, repo, issueNumber) }
+                    } else {
+                        repository.getIssueReactions(owner, repo, issueNumber)
                     }
-                    val viewerLogin = state.currentUserLogin
-                        ?: (authRepository.authState.value as? AuthState.SignedIn)?.user?.login
-                    val fetchedCounts = linkedMapOf<String, Int>()
-                    val viewerReactions = linkedSetOf<String>()
-                    reactions.forEach { item ->
-                        val apiKey = reactionKeyToApiContent(item.content)
-                        fetchedCounts[apiKey] = (fetchedCounts[apiKey] ?: 0) + 1
-                        if (!viewerLogin.isNullOrBlank() && item.userLogin.equals(viewerLogin, ignoreCase = true)) {
-                            viewerReactions += apiKey
+                result.onSuccess { reactions ->
+                    _uiState.update { state ->
+                        if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
+                            return@update state
                         }
-                    }
-                    val serverRollup = linkedMapOf<String, Int>()
-                    state.issue?.reactions.orEmpty().forEach { (rawKey, count) ->
-                        if (count > 0) {
-                            val apiKey = reactionKeyToApiContent(rawKey)
-                            serverRollup[apiKey] = (serverRollup[apiKey] ?: 0) + count
+                        val viewerLogin =
+                            state.currentUserLogin
+                                ?: (authRepository.authState.value as? AuthState.SignedIn)?.user?.login
+                        val fetchedCounts = linkedMapOf<String, Int>()
+                        val viewerReactions = linkedSetOf<String>()
+                        reactions.forEach { item ->
+                            val apiKey = reactionKeyToApiContent(item.content)
+                            fetchedCounts[apiKey] = (fetchedCounts[apiKey] ?: 0) + 1
+                            if (!viewerLogin.isNullOrBlank() && item.userLogin.equals(viewerLogin, ignoreCase = true)) {
+                                viewerReactions += apiKey
+                            }
                         }
+                        val serverRollup = linkedMapOf<String, Int>()
+                        state.issue?.reactions.orEmpty().forEach { (rawKey, count) ->
+                            if (count > 0) {
+                                val apiKey = reactionKeyToApiContent(rawKey)
+                                serverRollup[apiKey] = (serverRollup[apiKey] ?: 0) + count
+                            }
+                        }
+                        val mergedCounts = linkedMapOf<String, Int>()
+                        val allKeys =
+                            linkedSetOf<String>().apply {
+                                addAll(serverRollup.keys)
+                                addAll(fetchedCounts.keys)
+                            }
+                        allKeys.forEach { key ->
+                            val count = maxOf(serverRollup[key] ?: 0, fetchedCounts[key] ?: 0)
+                            if (count > 0) mergedCounts[key] = count
+                        }
+                        state.copy(
+                            reactionCounts = mergedCounts.toImmutableMap(),
+                            userReactedContents = viewerReactions.toImmutableSet(),
+                        )
                     }
-                    val mergedCounts = linkedMapOf<String, Int>()
-                    val allKeys = linkedSetOf<String>().apply {
-                        addAll(serverRollup.keys)
-                        addAll(fetchedCounts.keys)
-                    }
-                    allKeys.forEach { key ->
-                        val count = maxOf(serverRollup[key] ?: 0, fetchedCounts[key] ?: 0)
-                        if (count > 0) mergedCounts[key] = count
-                    }
-                    state.copy(
-                        reactionCounts = mergedCounts.toImmutableMap(),
-                        userReactedContents = viewerReactions.toImmutableSet(),
-                    )
                 }
             }
-        }
     }
 
     fun retryTimeline() {
@@ -414,207 +442,238 @@ class IssueDetailViewModel internal constructor(
         val issueNumber = state.issueNumber
 
         loadMoreTimelineJob?.cancel()
-        loadMoreTimelineJob = scope.launch {
-            _uiState.update { it.copy(isLoadingMoreTimeline = true, timelineLoadMoreError = null) }
-            repository.getIssueTimelinePaged(owner, repo, issueNumber, page = nextPage)
-                .onSuccess { pageResult ->
-                    seedParticipantsFromTimeline(pageResult.items)
-                    _uiState.update { current ->
-                        if (current.owner != owner || current.repo != repo || current.issueNumber != issueNumber) {
-                            return@update current
+        loadMoreTimelineJob =
+            scope.launch {
+                _uiState.update { it.copy(isLoadingMoreTimeline = true, timelineLoadMoreError = null) }
+                repository
+                    .getIssueTimelinePaged(owner, repo, issueNumber, page = nextPage)
+                    .onSuccess { pageResult ->
+                        seedParticipantsFromTimeline(pageResult.items)
+                        _uiState.update { current ->
+                            if (current.owner != owner || current.repo != repo || current.issueNumber != issueNumber) {
+                                return@update current
+                            }
+                            current.copy(
+                                timelineEvents =
+                                    mergeTimelineEvents(
+                                        current.timelineEvents,
+                                        pageResult.items,
+                                    ).toImmutableList(),
+                                timelineCurrentPage = pageResult.page,
+                                timelineLastPage = pageResult.lastPage ?: current.timelineLastPage,
+                                timelineHasMore = pageResult.hasNextPage,
+                                isLoadingMoreTimeline = false,
+                                timelineLoadMoreError = null,
+                            )
                         }
-                        current.copy(
-                            timelineEvents = mergeTimelineEvents(
-                                current.timelineEvents,
-                                pageResult.items,
-                            ).toImmutableList(),
-                            timelineCurrentPage = pageResult.page,
-                            timelineLastPage = pageResult.lastPage ?: current.timelineLastPage,
-                            timelineHasMore = pageResult.hasNextPage,
-                            isLoadingMoreTimeline = false,
-                            timelineLoadMoreError = null,
-                        )
-                    }
-                }
-                .onFailure { error ->
-                    _uiState.update { current ->
-                        if (current.owner != owner || current.repo != repo || current.issueNumber != issueNumber) {
-                            return@update current
+                    }.onFailure { error ->
+                        _uiState.update { current ->
+                            if (current.owner != owner || current.repo != repo || current.issueNumber != issueNumber) {
+                                return@update current
+                            }
+                            current.copy(
+                                isLoadingMoreTimeline = false,
+                                timelineLoadMoreError = GitHubErrorFormatter.classify(error),
+                            )
                         }
-                        current.copy(
-                            isLoadingMoreTimeline = false,
-                            timelineLoadMoreError = GitHubErrorFormatter.classify(error),
-                        )
                     }
-                }
-        }
+            }
     }
 
-    private fun loadTimeline(owner: String, repo: String, issueNumber: Int, isRefresh: Boolean) {
+    private fun loadTimeline(
+        owner: String,
+        repo: String,
+        issueNumber: Int,
+        isRefresh: Boolean,
+    ) {
         timelineJob?.cancel()
         loadMoreTimelineJob?.cancel()
-        timelineJob = scope.launch {
-            _uiState.update {
-                it.copy(
-                    isLoadingTimeline = true,
-                    isLoadingMoreTimeline = false,
-                    timelineError = null,
-                    timelineLoadMoreError = null,
-                )
-            }
-            val result = if (isRefresh) {
-                repository.withForceRefresh { repository.getIssueTimelinePaged(owner, repo, issueNumber, page = 1) }
-            } else {
-                repository.getIssueTimelinePaged(owner, repo, issueNumber, page = 1)
-            }
-            result
-                .onSuccess { pageResult ->
-                    seedParticipantsFromTimeline(pageResult.items)
-                    _uiState.update { state ->
-                        if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
-                            return@update state
-                        }
-                        state.copy(
-                            timelineEvents = pageResult.items.toImmutableList(),
-                            isLoadingTimeline = false,
-                            timelineCurrentPage = pageResult.page,
-                            timelineLastPage = pageResult.lastPage,
-                            timelineHasMore = pageResult.hasNextPage,
-                            isLoadingMoreTimeline = false,
-                            timelineError = null,
-                            timelineLoadMoreError = null,
-                        )
-                    }
+        timelineJob =
+            scope.launch {
+                _uiState.update {
+                    it.copy(
+                        isLoadingTimeline = true,
+                        isLoadingMoreTimeline = false,
+                        timelineError = null,
+                        timelineLoadMoreError = null,
+                    )
                 }
-                .onFailure { error ->
-                    _uiState.update { state ->
-                        if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
-                            return@update state
+                val result =
+                    if (isRefresh) {
+                        repository.withForceRefresh {
+                            repository.getIssueTimelinePaged(
+                                owner,
+                                repo,
+                                issueNumber,
+                                page = 1,
+                            )
                         }
-                        state.copy(
-                            isLoadingTimeline = false,
-                            timelineError = GitHubErrorFormatter.classify(error),
-                        )
+                    } else {
+                        repository.getIssueTimelinePaged(owner, repo, issueNumber, page = 1)
                     }
-                }
-        }
+                result
+                    .onSuccess { pageResult ->
+                        seedParticipantsFromTimeline(pageResult.items)
+                        _uiState.update { state ->
+                            if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
+                                return@update state
+                            }
+                            state.copy(
+                                timelineEvents = pageResult.items.toImmutableList(),
+                                isLoadingTimeline = false,
+                                timelineCurrentPage = pageResult.page,
+                                timelineLastPage = pageResult.lastPage,
+                                timelineHasMore = pageResult.hasNextPage,
+                                isLoadingMoreTimeline = false,
+                                timelineError = null,
+                                timelineLoadMoreError = null,
+                            )
+                        }
+                    }.onFailure { error ->
+                        _uiState.update { state ->
+                            if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
+                                return@update state
+                            }
+                            state.copy(
+                                isLoadingTimeline = false,
+                                timelineError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
+                    }
+            }
     }
 
-    private fun refreshTimelineTail(owner: String, repo: String, issueNumber: Int) {
+    private fun refreshTimelineTail(
+        owner: String,
+        repo: String,
+        issueNumber: Int,
+    ) {
         val current = _uiState.value
         val targetPage = resolveTimelineTailTargetPage(current.timelineCurrentPage, current.timelineLastPage)
         timelineJob?.cancel()
-        timelineJob = scope.launch {
-            fetchTimelineTailPage(repository, owner, repo, issueNumber, targetPage)
-                .onSuccess { pageResult ->
-                    seedParticipantsFromTimeline(pageResult.items)
-                    _uiState.update { state ->
-                        if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
-                            return@update state
+        timelineJob =
+            scope.launch {
+                fetchTimelineTailPage(repository, owner, repo, issueNumber, targetPage)
+                    .onSuccess { pageResult ->
+                        seedParticipantsFromTimeline(pageResult.items)
+                        _uiState.update { state ->
+                            if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
+                                return@update state
+                            }
+                            val merged =
+                                mergeTimelineTailPage(
+                                    existingEvents = state.timelineEvents,
+                                    currentPage = state.timelineCurrentPage,
+                                    lastPage = state.timelineLastPage,
+                                    hasMore = state.timelineHasMore,
+                                    targetPage = targetPage,
+                                    pageResult = pageResult,
+                                )
+                            state.copy(
+                                timelineEvents = merged.timelineEvents.toImmutableList(),
+                                timelineCurrentPage = merged.timelineCurrentPage,
+                                timelineLastPage = merged.timelineLastPage,
+                                timelineHasMore = merged.timelineHasMore,
+                            )
                         }
-                        val merged = mergeTimelineTailPage(
-                            existingEvents = state.timelineEvents,
-                            currentPage = state.timelineCurrentPage,
-                            lastPage = state.timelineLastPage,
-                            hasMore = state.timelineHasMore,
-                            targetPage = targetPage,
-                            pageResult = pageResult,
-                        )
-                        state.copy(
-                            timelineEvents = merged.timelineEvents.toImmutableList(),
-                            timelineCurrentPage = merged.timelineCurrentPage,
-                            timelineLastPage = merged.timelineLastPage,
-                            timelineHasMore = merged.timelineHasMore,
-                        )
                     }
-                }
-        }
+            }
     }
 
     private fun seedParticipantsFromIssue(detail: IssueDetail) {
-        val participants = buildList {
-            if (detail.author.isNotBlank()) {
-                add(SimpleUser(login = detail.author, avatarUrl = detail.authorAvatarUrl))
-            }
-            detail.assignees.forEach { login ->
-                if (login.isNotBlank()) add(SimpleUser(login = login))
-            }
-            detail.comments.forEach { comment ->
-                if (comment.authorLogin.isNotBlank()) {
-                    add(SimpleUser(login = comment.authorLogin, avatarUrl = comment.authorAvatarUrl))
+        val participants =
+            buildList {
+                if (detail.author.isNotBlank()) {
+                    add(SimpleUser(login = detail.author, avatarUrl = detail.authorAvatarUrl))
+                }
+                detail.assignees.forEach { login ->
+                    if (login.isNotBlank()) add(SimpleUser(login = login))
+                }
+                detail.comments.forEach { comment ->
+                    if (comment.authorLogin.isNotBlank()) {
+                        add(SimpleUser(login = comment.authorLogin, avatarUrl = comment.authorAvatarUrl))
+                    }
                 }
             }
-        }
         autocompleteController.seedParticipants(participants)
     }
 
     private fun seedParticipantsFromTimeline(events: List<PrTimelineEvent>) {
-        val participants = events.mapNotNull { event ->
-            if (event.eventType.equals("commented", ignoreCase = true) && event.actorLogin.isNotBlank()) {
-                SimpleUser(login = event.actorLogin, avatarUrl = event.actorAvatarUrl)
-            } else {
-                null
+        val participants =
+            events.mapNotNull { event ->
+                if (event.eventType.equals("commented", ignoreCase = true) && event.actorLogin.isNotBlank()) {
+                    SimpleUser(login = event.actorLogin, avatarUrl = event.actorAvatarUrl)
+                } else {
+                    null
+                }
             }
-        }
         if (participants.isNotEmpty()) {
             autocompleteController.seedParticipants(participants)
         }
     }
 
-    private fun loadIssue(owner: String, repo: String, issueNumber: Int, isRefresh: Boolean) {
+    private fun loadIssue(
+        owner: String,
+        repo: String,
+        issueNumber: Int,
+        isRefresh: Boolean,
+    ) {
         loadJob?.cancel()
-        loadJob = scope.launch {
-            _uiState.update {
-                it.copy(
-                    isLoading = !isRefresh && it.issue == null,
-                    isRefreshing = isRefresh,
-                    errorMessage = null,
-                )
-            }
-            val result = if (isRefresh) {
-                repository.withForceRefresh { repository.getIssueDetail(owner, repo, issueNumber) }
-            } else {
-                repository.getIssueDetail(owner, repo, issueNumber)
-            }
-            result
-                .onSuccess { detail ->
-                    seedParticipantsFromIssue(detail)
-                    _uiState.update { state ->
-                        if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
-                            return@update state
-                        }
-                        state.copy(
-                            issue = detail,
-                            reactionCounts = detail.reactions.toImmutableMap(),
-                            isLoading = false,
-                            isRefreshing = false,
-                            errorMessage = null,
-                        )
-                    }
+        loadJob =
+            scope.launch {
+                _uiState.update {
+                    it.copy(
+                        isLoading = !isRefresh && it.issue == null,
+                        isRefreshing = isRefresh,
+                        errorMessage = null,
+                    )
                 }
-                .onFailure { error ->
-                    _uiState.update { state ->
-                        if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
-                            return@update state
-                        }
-                        state.copy(
-                            isLoading = false,
-                            isRefreshing = false,
-                            errorMessage = if (state.issue == null) {
-                                GitHubErrorFormatter.classify(error)
-                            } else {
-                                null
-                            },
-                            snackbarError = if (state.issue != null) {
-                                GitHubErrorFormatter.classify(error)
-                            } else {
-                                null
-                            },
-                            snackbar = null,
-                        )
+                val result =
+                    if (isRefresh) {
+                        repository.withForceRefresh { repository.getIssueDetail(owner, repo, issueNumber) }
+                    } else {
+                        repository.getIssueDetail(owner, repo, issueNumber)
                     }
-                }
-        }
+                result
+                    .onSuccess { detail ->
+                        seedParticipantsFromIssue(detail)
+                        _uiState.update { state ->
+                            if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
+                                return@update state
+                            }
+                            state.copy(
+                                issue = detail,
+                                reactionCounts = detail.reactions.toImmutableMap(),
+                                isLoading = false,
+                                isRefreshing = false,
+                                errorMessage = null,
+                            )
+                        }
+                    }.onFailure { error ->
+                        _uiState.update { state ->
+                            if (state.owner != owner || state.repo != repo || state.issueNumber != issueNumber) {
+                                return@update state
+                            }
+                            state.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                errorMessage =
+                                    if (state.issue == null) {
+                                        GitHubErrorFormatter.classify(error)
+                                    } else {
+                                        null
+                                    },
+                                snackbarError =
+                                    if (state.issue != null) {
+                                        GitHubErrorFormatter.classify(error)
+                                    } else {
+                                        null
+                                    },
+                                snackbar = null,
+                            )
+                        }
+                    }
+            }
     }
 
     fun updateCommentDraft(draft: String) {
@@ -635,19 +694,21 @@ class IssueDetailViewModel internal constructor(
         if (quote.isEmpty()) return
         _uiState.update { state ->
             val wasBlank = state.commentDraft.isBlank()
-            val nextDraft = if (wasBlank) {
-                quote
-            } else {
-                "${state.commentDraft.trimEnd()}\n\n$quote"
-            }
+            val nextDraft =
+                if (wasBlank) {
+                    quote
+                } else {
+                    "${state.commentDraft.trimEnd()}\n\n$quote"
+                }
             state.copy(
                 commentDraft = nextDraft,
                 commentFocusRequestId = state.commentFocusRequestId + 1,
-                commentCursorToStartId = if (wasBlank) {
-                    state.commentCursorToStartId + 1
-                } else {
-                    state.commentCursorToStartId
-                },
+                commentCursorToStartId =
+                    if (wasBlank) {
+                        state.commentCursorToStartId + 1
+                    } else {
+                        state.commentCursorToStartId
+                    },
             )
         }
     }
@@ -705,31 +766,38 @@ class IssueDetailViewModel internal constructor(
 
         scope.launch {
             _uiState.update { it.copy(isSavingCommentEdit = true, showEditCommentDiscardDialog = false) }
-            repository.updateIssueComment(state.owner, state.repo, commentId, body)
+            repository
+                .updateIssueComment(state.owner, state.repo, commentId, body)
                 .onSuccess { updated ->
                     _uiState.update { current ->
                         if (!current.matchesIssue(state)) {
                             return@update current
                         }
-                        val updatedIssue = current.issue?.let { existing ->
-                            existing.copy(
-                                comments = existing.comments.map { item ->
-                                    if (item.databaseId == commentId) {
-                                        item.copy(body = updated.body)
-                                    } else {
-                                        item
-                                    }
-                                },
-                            )
-                        }
-                        val editedIdStr = commentId.toString()
-                        val updatedTimeline = current.timelineEvents.map { event ->
-                            if (event.eventType.equals("commented", ignoreCase = true) && event.id == editedIdStr) {
-                                event.copy(body = updated.body)
-                            } else {
-                                event
+                        val updatedIssue =
+                            current.issue?.let { existing ->
+                                existing.copy(
+                                    comments =
+                                        existing.comments.map { item ->
+                                            if (item.databaseId == commentId) {
+                                                item.copy(body = updated.body)
+                                            } else {
+                                                item
+                                            }
+                                        },
+                                )
                             }
-                        }.toImmutableList()
+                        val editedIdStr = commentId.toString()
+                        val updatedTimeline =
+                            current.timelineEvents
+                                .map { event ->
+                                    if (event.eventType.equals("commented", ignoreCase = true) &&
+                                        event.id == editedIdStr
+                                    ) {
+                                        event.copy(body = updated.body)
+                                    } else {
+                                        event
+                                    }
+                                }.toImmutableList()
                         current.copy(
                             issue = updatedIssue,
                             timelineEvents = updatedTimeline,
@@ -741,8 +809,7 @@ class IssueDetailViewModel internal constructor(
                             snackbar = plainSnackbar("Comment updated"),
                         )
                     }
-                }
-                .onFailure { error ->
+                }.onFailure { error ->
                     _uiState.update {
                         it.copy(
                             isSavingCommentEdit = false,
@@ -754,24 +821,31 @@ class IssueDetailViewModel internal constructor(
         }
     }
 
-    fun toggleCommentTaskCheckbox(comment: TimelineComment, checkboxIndex: Int, checked: Boolean) {
+    fun toggleCommentTaskCheckbox(
+        comment: TimelineComment,
+        checkboxIndex: Int,
+        checked: Boolean,
+    ) {
         val state = _uiState.value
         val commentId = comment.databaseId
-        val canToggle = commentId > 0L &&
-            comment.authorLogin.equals(state.currentUserLogin, ignoreCase = true) &&
-            state.owner.isNotBlank() &&
-            state.repo.isNotBlank() &&
-            commentId !in togglingCommentTaskIds
+        val canToggle =
+            commentId > 0L &&
+                comment.authorLogin.equals(state.currentUserLogin, ignoreCase = true) &&
+                state.owner.isNotBlank() &&
+                state.repo.isNotBlank() &&
+                commentId !in togglingCommentTaskIds
         if (!canToggle) return
 
         val commentIdStr = commentId.toString()
-        val currentBody = state.issue?.comments
-            ?.firstOrNull { it.databaseId == commentId }
-            ?.body
-            ?: state.timelineEvents
-                .firstOrNull { it.eventType.equals("commented", ignoreCase = true) && it.id == commentIdStr }
+        val currentBody =
+            state.issue
+                ?.comments
+                ?.firstOrNull { it.databaseId == commentId }
                 ?.body
-            ?: comment.body
+                ?: state.timelineEvents
+                    .firstOrNull { it.eventType.equals("commented", ignoreCase = true) && it.id == commentIdStr }
+                    ?.body
+                ?: comment.body
         val updatedBody = toggleMarkdownTaskCheckbox(currentBody, checkboxIndex, checked)
         if (updatedBody == currentBody) return
 
@@ -783,7 +857,8 @@ class IssueDetailViewModel internal constructor(
 
         scope.launch {
             try {
-                repository.updateIssueComment(targetOwner, targetRepo, commentId, updatedBody)
+                repository
+                    .updateIssueComment(targetOwner, targetRepo, commentId, updatedBody)
                     .onSuccess { updated ->
                         updateIssueCommentBodyIfMatching(
                             targetOwner,
@@ -792,8 +867,7 @@ class IssueDetailViewModel internal constructor(
                             commentId,
                             updated.body,
                         )
-                    }
-                    .onFailure { error ->
+                    }.onFailure { error ->
                         updateIssueCommentBodyIfMatching(
                             owner = targetOwner,
                             repo = targetRepo,
@@ -823,20 +897,24 @@ class IssueDetailViewModel internal constructor(
             } else {
                 val targetIdStr = commentId.toString()
                 current.copy(
-                    issue = current.issue?.let { existing ->
-                        existing.copy(
-                            comments = existing.comments.map { item ->
-                                if (item.databaseId == commentId) item.copy(body = body) else item
-                            },
-                        )
-                    },
-                    timelineEvents = current.timelineEvents.map { event ->
-                        if (event.eventType.equals("commented", ignoreCase = true) && event.id == targetIdStr) {
-                            event.copy(body = body)
-                        } else {
-                            event
-                        }
-                    }.toImmutableList(),
+                    issue =
+                        current.issue?.let { existing ->
+                            existing.copy(
+                                comments =
+                                    existing.comments.map { item ->
+                                        if (item.databaseId == commentId) item.copy(body = body) else item
+                                    },
+                            )
+                        },
+                    timelineEvents =
+                        current.timelineEvents
+                            .map { event ->
+                                if (event.eventType.equals("commented", ignoreCase = true) && event.id == targetIdStr) {
+                                    event.copy(body = body)
+                                } else {
+                                    event
+                                }
+                            }.toImmutableList(),
                     snackbarError = snackbarError ?: current.snackbarError,
                     snackbar = if (snackbarError != null) null else current.snackbar,
                 )
@@ -871,21 +949,25 @@ class IssueDetailViewModel internal constructor(
 
         scope.launch {
             _uiState.update { it.copy(isDeletingComment = true) }
-            repository.deleteIssueComment(state.owner, state.repo, commentId)
+            repository
+                .deleteIssueComment(state.owner, state.repo, commentId)
                 .onSuccess {
                     _uiState.update { current ->
                         if (!current.matchesIssue(state)) {
                             return@update current
                         }
-                        val updatedIssue = current.issue?.let { existing ->
-                            existing.copy(
-                                comments = existing.comments.filterNot { it.databaseId == commentId },
-                            )
-                        }
+                        val updatedIssue =
+                            current.issue?.let { existing ->
+                                existing.copy(
+                                    comments = existing.comments.filterNot { it.databaseId == commentId },
+                                )
+                            }
                         val deletedIdStr = commentId.toString()
-                        val updatedTimeline = current.timelineEvents.filterNot { event ->
-                            event.eventType.equals("commented", ignoreCase = true) && event.id == deletedIdStr
-                        }.toImmutableList()
+                        val updatedTimeline =
+                            current.timelineEvents
+                                .filterNot { event ->
+                                    event.eventType.equals("commented", ignoreCase = true) && event.id == deletedIdStr
+                                }.toImmutableList()
                         current.copy(
                             issue = updatedIssue,
                             timelineEvents = updatedTimeline,
@@ -894,8 +976,7 @@ class IssueDetailViewModel internal constructor(
                             snackbar = plainSnackbar("Comment deleted"),
                         )
                     }
-                }
-                .onFailure { error ->
+                }.onFailure { error ->
                     _uiState.update {
                         it.copy(
                             isDeletingComment = false,
@@ -907,87 +988,109 @@ class IssueDetailViewModel internal constructor(
         }
     }
 
-    fun toggleCommentReaction(comment: TimelineComment, rawContent: String) {
+    fun toggleCommentReaction(
+        comment: TimelineComment,
+        rawContent: String,
+    ) {
         val state = _uiState.value
         if (state.owner.isBlank() || state.repo.isBlank() || comment.databaseId <= 0L) return
         val apiContent = reactionKeyToApiContent(rawContent)
         val wasReacted = apiContent in comment.viewerReactions
         val delta = if (wasReacted) -1 else 1
 
-        fun applyDelta(target: TimelineComment, change: Int, nextReacted: Boolean): TimelineComment {
+        fun applyDelta(
+            target: TimelineComment,
+            change: Int,
+            nextReacted: Boolean,
+        ): TimelineComment {
             val nextCounts = target.reactions.toMutableMap()
             val nextVal = (nextCounts[apiContent] ?: 0) + change
             if (nextVal <= 0) nextCounts.remove(apiContent) else nextCounts[apiContent] = nextVal
-            val nextViewer = if (nextReacted) {
-                target.viewerReactions + apiContent
-            } else {
-                target.viewerReactions - apiContent
-            }
+            val nextViewer =
+                if (nextReacted) {
+                    target.viewerReactions + apiContent
+                } else {
+                    target.viewerReactions - apiContent
+                }
             return target.copy(reactions = nextCounts, viewerReactions = nextViewer)
         }
 
-        fun applyTimelineDelta(target: PrTimelineEvent, change: Int, nextReacted: Boolean): PrTimelineEvent {
+        fun applyTimelineDelta(
+            target: PrTimelineEvent,
+            change: Int,
+            nextReacted: Boolean,
+        ): PrTimelineEvent {
             val nextCounts = target.reactions.toMutableMap()
             val nextVal = (nextCounts[apiContent] ?: 0) + change
             if (nextVal <= 0) nextCounts.remove(apiContent) else nextCounts[apiContent] = nextVal
-            val nextViewer = if (nextReacted) {
-                target.viewerReactions + apiContent
-            } else {
-                target.viewerReactions - apiContent
-            }
+            val nextViewer =
+                if (nextReacted) {
+                    target.viewerReactions + apiContent
+                } else {
+                    target.viewerReactions - apiContent
+                }
             return target.copy(reactions = nextCounts, viewerReactions = nextViewer)
         }
 
         val targetIdStr = comment.databaseId.toString()
 
         _uiState.update { current ->
-            val updatedIssue = current.issue?.let { existing ->
-                existing.copy(
-                    comments = existing.comments.map { item ->
-                        if (item.databaseId == comment.databaseId) {
-                            applyDelta(item, delta, !wasReacted)
-                        } else {
-                            item
-                        }
-                    },
-                )
-            }
-            val updatedTimeline = current.timelineEvents.map { event ->
-                if (event.eventType.equals("commented", ignoreCase = true) &&
-                    (event.id == targetIdStr || event.id == comment.id)
-                ) {
-                    applyTimelineDelta(event, delta, !wasReacted)
-                } else {
-                    event
+            val updatedIssue =
+                current.issue?.let { existing ->
+                    existing.copy(
+                        comments =
+                            existing.comments.map { item ->
+                                if (item.databaseId == comment.databaseId) {
+                                    applyDelta(item, delta, !wasReacted)
+                                } else {
+                                    item
+                                }
+                            },
+                    )
                 }
-            }.toImmutableList()
+            val updatedTimeline =
+                current.timelineEvents
+                    .map { event ->
+                        if (event.eventType.equals("commented", ignoreCase = true) &&
+                            (event.id == targetIdStr || event.id == comment.id)
+                        ) {
+                            applyTimelineDelta(event, delta, !wasReacted)
+                        } else {
+                            event
+                        }
+                    }.toImmutableList()
             current.copy(issue = updatedIssue, timelineEvents = updatedTimeline)
         }
 
         scope.launch {
-            repository.toggleIssueCommentReaction(state.owner, state.repo, comment.databaseId, apiContent)
+            repository
+                .toggleIssueCommentReaction(state.owner, state.repo, comment.databaseId, apiContent)
                 .onFailure { error ->
                     _uiState.update { current ->
-                        val revertedIssue = current.issue?.let { existing ->
-                            existing.copy(
-                                comments = existing.comments.map { item ->
-                                    if (item.databaseId == comment.databaseId) {
-                                        applyDelta(item, -delta, wasReacted)
-                                    } else {
-                                        item
-                                    }
-                                },
-                            )
-                        }
-                        val revertedTimeline = current.timelineEvents.map { event ->
-                            if (event.eventType.equals("commented", ignoreCase = true) &&
-                                (event.id == targetIdStr || event.id == comment.id)
-                            ) {
-                                applyTimelineDelta(event, -delta, wasReacted)
-                            } else {
-                                event
+                        val revertedIssue =
+                            current.issue?.let { existing ->
+                                existing.copy(
+                                    comments =
+                                        existing.comments.map { item ->
+                                            if (item.databaseId == comment.databaseId) {
+                                                applyDelta(item, -delta, wasReacted)
+                                            } else {
+                                                item
+                                            }
+                                        },
+                                )
                             }
-                        }.toImmutableList()
+                        val revertedTimeline =
+                            current.timelineEvents
+                                .map { event ->
+                                    if (event.eventType.equals("commented", ignoreCase = true) &&
+                                        (event.id == targetIdStr || event.id == comment.id)
+                                    ) {
+                                        applyTimelineDelta(event, -delta, wasReacted)
+                                    } else {
+                                        event
+                                    }
+                                }.toImmutableList()
                         current.copy(
                             issue = revertedIssue,
                             timelineEvents = revertedTimeline,
@@ -1031,7 +1134,10 @@ class IssueDetailViewModel internal constructor(
         loadTriageOptionsIfNeeded(kind, force = true)
     }
 
-    private fun loadTriageOptionsIfNeeded(kind: TriagePickerKind, force: Boolean) {
+    private fun loadTriageOptionsIfNeeded(
+        kind: TriagePickerKind,
+        force: Boolean,
+    ) {
         val state = _uiState.value
         if (state.owner.isBlank() || state.repo.isBlank()) return
         val alreadyLoaded = hasLoadedTriageOptions(kind, state.repoLabels, state.repoAssignees, state.repoMilestones)
@@ -1040,54 +1146,61 @@ class IssueDetailViewModel internal constructor(
         val owner = state.owner
         val repo = state.repo
         triageLoadJob?.cancel()
-        triageLoadJob = scope.launch {
-            _uiState.update { it.copy(isLoadingTriageOptions = true, triageLoadError = null) }
-            val result = fetchTriageOptions(repository, owner, repo, kind)
-            _uiState.update {
-                if (it.owner != owner || it.repo != repo) return@update it
-                when (result) {
-                    is TriageOptionsFetchResult.Labels -> it.copy(
-                        repoLabels = result.items.toImmutableList(),
-                        isLoadingTriageOptions = false,
-                    )
+        triageLoadJob =
+            scope.launch {
+                _uiState.update { it.copy(isLoadingTriageOptions = true, triageLoadError = null) }
+                val result = fetchTriageOptions(repository, owner, repo, kind)
+                _uiState.update {
+                    if (it.owner != owner || it.repo != repo) return@update it
+                    when (result) {
+                        is TriageOptionsFetchResult.Labels ->
+                            it.copy(
+                                repoLabels = result.items.toImmutableList(),
+                                isLoadingTriageOptions = false,
+                            )
 
-                    is TriageOptionsFetchResult.Assignees -> it.copy(
-                        repoAssignees = result.items.toImmutableList(),
-                        isLoadingTriageOptions = false,
-                    )
+                        is TriageOptionsFetchResult.Assignees ->
+                            it.copy(
+                                repoAssignees = result.items.toImmutableList(),
+                                isLoadingTriageOptions = false,
+                            )
 
-                    is TriageOptionsFetchResult.Milestones -> it.copy(
-                        repoMilestones = result.items.toImmutableList(),
-                        isLoadingTriageOptions = false,
-                    )
+                        is TriageOptionsFetchResult.Milestones ->
+                            it.copy(
+                                repoMilestones = result.items.toImmutableList(),
+                                isLoadingTriageOptions = false,
+                            )
 
-                    is TriageOptionsFetchResult.Failure -> it.copy(
-                        isLoadingTriageOptions = false,
-                        triageLoadError = result.error,
-                    )
+                        is TriageOptionsFetchResult.Failure ->
+                            it.copy(
+                                isLoadingTriageOptions = false,
+                                triageLoadError = result.error,
+                            )
+                    }
                 }
             }
-        }
     }
 
     fun toggleTriageLabel(name: String) {
         _uiState.update { state ->
-            val next = if (name in state.triageSelectedLabels) {
-                (state.triageSelectedLabels - name).toImmutableSet()
-            } else {
-                (state.triageSelectedLabels + name).toImmutableSet()
-            }
+            val next =
+                if (name in state.triageSelectedLabels) {
+                    (state.triageSelectedLabels - name).toImmutableSet()
+                } else {
+                    (state.triageSelectedLabels + name).toImmutableSet()
+                }
             state.copy(triageSelectedLabels = next)
         }
     }
 
     fun toggleTriageAssignee(login: String) {
         _uiState.update { state ->
-            val next = if (login in state.triageSelectedAssignees) {
-                (state.triageSelectedAssignees - login).toImmutableSet()
-            } else {
-                (state.triageSelectedAssignees + login).toImmutableSet()
-            }
+            val next =
+                if (login in state.triageSelectedAssignees) {
+                    (state.triageSelectedAssignees - login).toImmutableSet()
+                } else {
+                    (state.triageSelectedAssignees + login).toImmutableSet()
+                }
             state.copy(triageSelectedAssignees = next)
         }
     }
@@ -1113,7 +1226,8 @@ class IssueDetailViewModel internal constructor(
                     )
                 }
                 scope.launch {
-                    repository.setIssueLabels(state.owner, state.repo, state.issueNumber, nextLabels)
+                    repository
+                        .setIssueLabels(state.owner, state.repo, state.issueNumber, nextLabels)
                         .onSuccess { updated ->
                             _uiState.update { current ->
                                 current.copy(
@@ -1124,8 +1238,7 @@ class IssueDetailViewModel internal constructor(
                                 )
                             }
                             refreshTimelineTail(state.owner, state.repo, state.issueNumber)
-                        }
-                        .onFailure { error ->
+                        }.onFailure { error ->
                             _uiState.update { current ->
                                 current.copy(
                                     issue = current.issue?.copy(labels = previousLabels),
@@ -1148,7 +1261,8 @@ class IssueDetailViewModel internal constructor(
                     )
                 }
                 scope.launch {
-                    repository.setIssueAssignees(state.owner, state.repo, state.issueNumber, nextAssignees)
+                    repository
+                        .setIssueAssignees(state.owner, state.repo, state.issueNumber, nextAssignees)
                         .onSuccess { updated ->
                             _uiState.update { current ->
                                 current.copy(
@@ -1159,8 +1273,7 @@ class IssueDetailViewModel internal constructor(
                                 )
                             }
                             refreshTimelineTail(state.owner, state.repo, state.issueNumber)
-                        }
-                        .onFailure { error ->
+                        }.onFailure { error ->
                             _uiState.update { current ->
                                 current.copy(
                                     issue = current.issue?.copy(assignees = previousAssignees),
@@ -1177,9 +1290,10 @@ class IssueDetailViewModel internal constructor(
                 val previousMilestone = issue.milestone
                 val previousMilestoneNumber = issue.milestoneNumber
                 val nextNumber = state.triageSelectedMilestoneNumber
-                val nextTitle = nextNumber?.let { num ->
-                    state.repoMilestones.firstOrNull { it.number == num }?.title
-                }
+                val nextTitle =
+                    nextNumber?.let { num ->
+                        state.repoMilestones.firstOrNull { it.number == num }?.title
+                    }
                 _uiState.update {
                     it.copy(
                         issue = issue.copy(milestone = nextTitle, milestoneNumber = nextNumber),
@@ -1187,30 +1301,33 @@ class IssueDetailViewModel internal constructor(
                     )
                 }
                 scope.launch {
-                    repository.setIssueMilestone(state.owner, state.repo, state.issueNumber, nextNumber)
+                    repository
+                        .setIssueMilestone(state.owner, state.repo, state.issueNumber, nextNumber)
                         .onSuccess { updated ->
                             _uiState.update { current ->
                                 current.copy(
-                                    issue = current.issue?.copy(
-                                        milestone = updated.milestone,
-                                        milestoneNumber = updated.milestoneNumber,
-                                    ),
+                                    issue =
+                                        current.issue?.copy(
+                                            milestone = updated.milestone,
+                                            milestoneNumber = updated.milestoneNumber,
+                                        ),
                                     isSavingTriage = false,
                                     activeTriagePicker = null,
-                                    snackbar = plainSnackbar(
-                                        if (nextNumber == null) "Cleared milestone" else "Updated milestone",
-                                    ),
+                                    snackbar =
+                                        plainSnackbar(
+                                            if (nextNumber == null) "Cleared milestone" else "Updated milestone",
+                                        ),
                                 )
                             }
                             refreshTimelineTail(state.owner, state.repo, state.issueNumber)
-                        }
-                        .onFailure { error ->
+                        }.onFailure { error ->
                             _uiState.update { current ->
                                 current.copy(
-                                    issue = current.issue?.copy(
-                                        milestone = previousMilestone,
-                                        milestoneNumber = previousMilestoneNumber,
-                                    ),
+                                    issue =
+                                        current.issue?.copy(
+                                            milestone = previousMilestone,
+                                            milestoneNumber = previousMilestoneNumber,
+                                        ),
                                     isSavingTriage = false,
                                     snackbarError = GitHubErrorFormatter.classify(error),
                                     snackbar = null,
@@ -1229,15 +1346,17 @@ class IssueDetailViewModel internal constructor(
 
         scope.launch {
             _uiState.update { it.copy(isPostingComment = true) }
-            repository.postIssueComment(state.owner, state.repo, state.issueNumber, body)
+            repository
+                .postIssueComment(state.owner, state.repo, state.issueNumber, body)
                 .onSuccess { newComment ->
                     _uiState.update { current ->
                         if (!current.matchesIssue(state)) {
                             return@update current
                         }
-                        val updatedIssue = current.issue?.let { existing ->
-                            existing.copy(comments = existing.comments + newComment)
-                        }
+                        val updatedIssue =
+                            current.issue?.let { existing ->
+                                existing.copy(comments = existing.comments + newComment)
+                            }
                         current.copy(
                             issue = updatedIssue,
                             commentDraft = "",
@@ -1246,14 +1365,14 @@ class IssueDetailViewModel internal constructor(
                         )
                     }
                     refreshTimelineTail(state.owner, state.repo, state.issueNumber)
-                }
-                .onFailure { error ->
+                }.onFailure { error ->
                     if (error is OfflineActionQueuedException) {
-                        val queuedMessage = if (error.isTimeout) {
-                            "Request timed out — comment queued for sync. Check the thread once online to avoid duplicates."
-                        } else {
-                            "Offline — comment queued and will post when online"
-                        }
+                        val queuedMessage =
+                            if (error.isTimeout) {
+                                "Request timed out — comment queued for sync. Check the thread once online to avoid duplicates."
+                            } else {
+                                "Offline — comment queued and will post when online"
+                            }
                         _uiState.update { current ->
                             if (current.owner != state.owner ||
                                 current.repo != state.repo ||
@@ -1293,11 +1412,12 @@ class IssueDetailViewModel internal constructor(
             val updatedCounts = current.reactionCounts.toMutableMap()
             val nextCount = (updatedCounts[apiContent] ?: 0) + delta
             if (nextCount <= 0) updatedCounts.remove(apiContent) else updatedCounts[apiContent] = nextCount
-            val nextViewer = if (wasReacted) {
-                current.userReactedContents - apiContent
-            } else {
-                current.userReactedContents + apiContent
-            }
+            val nextViewer =
+                if (wasReacted) {
+                    current.userReactedContents - apiContent
+                } else {
+                    current.userReactedContents + apiContent
+                }
             current.copy(
                 reactionCounts = updatedCounts.toImmutableMap(),
                 userReactedContents = nextViewer.toImmutableSet(),
@@ -1305,7 +1425,8 @@ class IssueDetailViewModel internal constructor(
         }
 
         scope.launch {
-            repository.toggleIssueReaction(state.owner, state.repo, state.issueNumber, apiContent)
+            repository
+                .toggleIssueReaction(state.owner, state.repo, state.issueNumber, apiContent)
                 .onSuccess { added ->
                     val expectedAdded = !wasReacted
                     if (added != expectedAdded) {
@@ -1323,19 +1444,19 @@ class IssueDetailViewModel internal constructor(
                             } else {
                                 adjusted[apiContent] = correctedCount
                             }
-                            val nextViewer = if (added) {
-                                current.userReactedContents + apiContent
-                            } else {
-                                current.userReactedContents - apiContent
-                            }
+                            val nextViewer =
+                                if (added) {
+                                    current.userReactedContents + apiContent
+                                } else {
+                                    current.userReactedContents - apiContent
+                                }
                             current.copy(
                                 reactionCounts = adjusted.toImmutableMap(),
                                 userReactedContents = nextViewer.toImmutableSet(),
                             )
                         }
                     }
-                }
-                .onFailure { error ->
+                }.onFailure { error ->
                     // Revert optimistic update on failure
                     _uiState.update { current ->
                         if (!current.matchesIssue(state)) {
@@ -1344,11 +1465,12 @@ class IssueDetailViewModel internal constructor(
                         val reverted = current.reactionCounts.toMutableMap()
                         val next = (reverted[apiContent] ?: 0) - delta
                         if (next <= 0) reverted.remove(apiContent) else reverted[apiContent] = next
-                        val nextViewer = if (wasReacted) {
-                            current.userReactedContents + apiContent
-                        } else {
-                            current.userReactedContents - apiContent
-                        }
+                        val nextViewer =
+                            if (wasReacted) {
+                                current.userReactedContents + apiContent
+                            } else {
+                                current.userReactedContents - apiContent
+                            }
                         current.copy(
                             reactionCounts = reverted.toImmutableMap(),
                             userReactedContents = nextViewer.toImmutableSet(),
@@ -1421,52 +1543,58 @@ class IssueDetailViewModel internal constructor(
 
         scope.launch {
             _uiState.update { it.copy(isSavingEdit = true, showEditIssueDiscardDialog = false) }
-            repository.updateIssue(
-                owner = state.owner,
-                repo = state.repo,
-                number = state.issueNumber,
-                title = title,
-                body = body,
-            ).onSuccess { updated ->
-                _uiState.update { current ->
-                    val merged = updated.copy(
-                        comments = updated.comments.ifEmpty { current.issue?.comments.orEmpty() },
-                        reactions = updated.reactions.ifEmpty { current.reactionCounts },
-                        viewerCanEdit = updated.viewerCanEdit || issue.viewerCanEdit,
-                    )
-                    current.copy(
-                        issue = merged,
-                        isSavingEdit = false,
-                        isEditSheetOpen = false,
-                        editTitleDraft = "",
-                        editBodyDraft = "",
-                        editInitialTitle = "",
-                        editInitialBody = "",
-                        showEditIssueDiscardDialog = false,
-                        snackbar = plainSnackbar("Updated issue #${current.issueNumber}"),
-                    )
+            repository
+                .updateIssue(
+                    owner = state.owner,
+                    repo = state.repo,
+                    number = state.issueNumber,
+                    title = title,
+                    body = body,
+                ).onSuccess { updated ->
+                    _uiState.update { current ->
+                        val merged =
+                            updated.copy(
+                                comments = updated.comments.ifEmpty { current.issue?.comments.orEmpty() },
+                                reactions = updated.reactions.ifEmpty { current.reactionCounts },
+                                viewerCanEdit = updated.viewerCanEdit || issue.viewerCanEdit,
+                            )
+                        current.copy(
+                            issue = merged,
+                            isSavingEdit = false,
+                            isEditSheetOpen = false,
+                            editTitleDraft = "",
+                            editBodyDraft = "",
+                            editInitialTitle = "",
+                            editInitialBody = "",
+                            showEditIssueDiscardDialog = false,
+                            snackbar = plainSnackbar("Updated issue #${current.issueNumber}"),
+                        )
+                    }
+                }.onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            isSavingEdit = false,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
+                        )
+                    }
                 }
-            }.onFailure { error ->
-                _uiState.update {
-                    it.copy(
-                        isSavingEdit = false,
-                        snackbarError = GitHubErrorFormatter.classify(error),
-                        snackbar = null,
-                    )
-                }
-            }
         }
     }
 
-    fun toggleIssueTaskCheckbox(checkboxIndex: Int, checked: Boolean) {
+    fun toggleIssueTaskCheckbox(
+        checkboxIndex: Int,
+        checked: Boolean,
+    ) {
         val state = _uiState.value
         val issue = state.issue
-        val canToggle = issue != null &&
-            issue.viewerCanEdit &&
-            state.owner.isNotBlank() &&
-            state.repo.isNotBlank() &&
-            !isTogglingIssueTaskCheckbox &&
-            !state.isSavingEdit
+        val canToggle =
+            issue != null &&
+                issue.viewerCanEdit &&
+                state.owner.isNotBlank() &&
+                state.repo.isNotBlank() &&
+                !isTogglingIssueTaskCheckbox &&
+                !state.isSavingEdit
         if (!canToggle) return
 
         val previousBody = issue.body
@@ -1487,43 +1615,45 @@ class IssueDetailViewModel internal constructor(
 
         scope.launch {
             try {
-                repository.updateIssue(
-                    owner = targetOwner,
-                    repo = targetRepo,
-                    number = targetNumber,
-                    body = updatedBody,
-                ).onSuccess { updated ->
-                    _uiState.update { current ->
-                        if (current.owner == targetOwner &&
-                            current.repo == targetRepo &&
-                            current.issueNumber == targetNumber
-                        ) {
-                            val merged = updated.copy(
-                                comments = updated.comments.ifEmpty { current.issue?.comments.orEmpty() },
-                                reactions = updated.reactions.ifEmpty { current.reactionCounts },
-                                viewerCanEdit = updated.viewerCanEdit || issue.viewerCanEdit,
-                            )
-                            current.copy(issue = merged)
-                        } else {
-                            current
+                repository
+                    .updateIssue(
+                        owner = targetOwner,
+                        repo = targetRepo,
+                        number = targetNumber,
+                        body = updatedBody,
+                    ).onSuccess { updated ->
+                        _uiState.update { current ->
+                            if (current.owner == targetOwner &&
+                                current.repo == targetRepo &&
+                                current.issueNumber == targetNumber
+                            ) {
+                                val merged =
+                                    updated.copy(
+                                        comments = updated.comments.ifEmpty { current.issue?.comments.orEmpty() },
+                                        reactions = updated.reactions.ifEmpty { current.reactionCounts },
+                                        viewerCanEdit = updated.viewerCanEdit || issue.viewerCanEdit,
+                                    )
+                                current.copy(issue = merged)
+                            } else {
+                                current
+                            }
+                        }
+                    }.onFailure { error ->
+                        _uiState.update { current ->
+                            if (current.owner == targetOwner &&
+                                current.repo == targetRepo &&
+                                current.issueNumber == targetNumber
+                            ) {
+                                current.copy(
+                                    issue = current.issue?.copy(body = previousBody),
+                                    snackbarError = GitHubErrorFormatter.classify(error),
+                                    snackbar = null,
+                                )
+                            } else {
+                                current
+                            }
                         }
                     }
-                }.onFailure { error ->
-                    _uiState.update { current ->
-                        if (current.owner == targetOwner &&
-                            current.repo == targetRepo &&
-                            current.issueNumber == targetNumber
-                        ) {
-                            current.copy(
-                                issue = current.issue?.copy(body = previousBody),
-                                snackbarError = GitHubErrorFormatter.classify(error),
-                                snackbar = null,
-                            )
-                        } else {
-                            current
-                        }
-                    }
-                }
             } finally {
                 isTogglingIssueTaskCheckbox = false
             }
@@ -1540,71 +1670,78 @@ class IssueDetailViewModel internal constructor(
         val mutationVersion = ++stateMutationVersion
         scope.launch {
             _uiState.update { it.copy(isUpdatingState = true) }
-            repository.updateIssue(
-                owner = state.owner,
-                repo = state.repo,
-                number = state.issueNumber,
-                state = nextState,
-                stateReason = effectiveReason,
-            ).onSuccess { updated ->
-                val stillSameIssue = _uiState.value.let {
-                    it.owner == state.owner && it.repo == state.repo && it.issueNumber == state.issueNumber
-                }
-                if (!stillSameIssue) return@onSuccess
-                _uiState.update { current ->
-                    val merged = updated.copy(
-                        comments = updated.comments.ifEmpty { issue.comments },
-                        reactions = updated.reactions.ifEmpty { current.reactionCounts },
-                        viewerCanEdit = updated.viewerCanEdit || issue.viewerCanEdit,
-                    )
-                    val message = when {
-                        nextState == "closed" && effectiveReason == "not_planned" ->
-                            "Closed issue #${current.issueNumber} as not planned"
-                        nextState == "closed" && effectiveReason == "completed" ->
-                            "Closed issue #${current.issueNumber} as completed"
-                        nextState == "closed" && effectiveReason == "duplicate" ->
-                            "Closed issue #${current.issueNumber} as duplicate"
-                        nextState == "closed" ->
-                            "Closed issue #${current.issueNumber}"
-                        else ->
-                            "Reopened issue #${current.issueNumber}"
-                    }
-                    val snackbar = if (nextState == "closed") {
-                        DetailSnackbarState(
-                            id = ++snackbarCounter,
-                            message = message,
-                            actionLabel = "Undo",
-                            undoAction = IssueSnackbarUndoAction.ReopenIssue(
-                                owner = state.owner,
-                                repo = state.repo,
-                                issueNumber = state.issueNumber,
-                                mutationVersion = mutationVersion,
-                            ),
+            repository
+                .updateIssue(
+                    owner = state.owner,
+                    repo = state.repo,
+                    number = state.issueNumber,
+                    state = nextState,
+                    stateReason = effectiveReason,
+                ).onSuccess { updated ->
+                    val stillSameIssue =
+                        _uiState.value.let {
+                            it.owner == state.owner && it.repo == state.repo && it.issueNumber == state.issueNumber
+                        }
+                    if (!stillSameIssue) return@onSuccess
+                    _uiState.update { current ->
+                        val merged =
+                            updated.copy(
+                                comments = updated.comments.ifEmpty { issue.comments },
+                                reactions = updated.reactions.ifEmpty { current.reactionCounts },
+                                viewerCanEdit = updated.viewerCanEdit || issue.viewerCanEdit,
+                            )
+                        val message =
+                            when {
+                                nextState == "closed" && effectiveReason == "not_planned" ->
+                                    "Closed issue #${current.issueNumber} as not planned"
+                                nextState == "closed" && effectiveReason == "completed" ->
+                                    "Closed issue #${current.issueNumber} as completed"
+                                nextState == "closed" && effectiveReason == "duplicate" ->
+                                    "Closed issue #${current.issueNumber} as duplicate"
+                                nextState == "closed" ->
+                                    "Closed issue #${current.issueNumber}"
+                                else ->
+                                    "Reopened issue #${current.issueNumber}"
+                            }
+                        val snackbar =
+                            if (nextState == "closed") {
+                                DetailSnackbarState(
+                                    id = ++snackbarCounter,
+                                    message = message,
+                                    actionLabel = "Undo",
+                                    undoAction =
+                                        IssueSnackbarUndoAction.ReopenIssue(
+                                            owner = state.owner,
+                                            repo = state.repo,
+                                            issueNumber = state.issueNumber,
+                                            mutationVersion = mutationVersion,
+                                        ),
+                                )
+                            } else {
+                                plainSnackbar(message)
+                            }
+                        current.copy(
+                            issue = merged,
+                            isUpdatingState = false,
+                            snackbar = snackbar,
+                            snackbarError = null,
                         )
-                    } else {
-                        plainSnackbar(message)
                     }
-                    current.copy(
-                        issue = merged,
-                        isUpdatingState = false,
-                        snackbar = snackbar,
-                        snackbarError = null,
-                    )
+                    refreshTimelineTail(state.owner, state.repo, state.issueNumber)
+                }.onFailure { error ->
+                    val stillSameIssue =
+                        _uiState.value.let {
+                            it.owner == state.owner && it.repo == state.repo && it.issueNumber == state.issueNumber
+                        }
+                    if (!stillSameIssue) return@onFailure
+                    _uiState.update {
+                        it.copy(
+                            isUpdatingState = false,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
+                        )
+                    }
                 }
-                refreshTimelineTail(state.owner, state.repo, state.issueNumber)
-            }.onFailure { error ->
-                val stillSameIssue = _uiState.value.let {
-                    it.owner == state.owner && it.repo == state.repo && it.issueNumber == state.issueNumber
-                }
-                if (!stillSameIssue) return@onFailure
-                _uiState.update {
-                    it.copy(
-                        isUpdatingState = false,
-                        snackbarError = GitHubErrorFormatter.classify(error),
-                        snackbar = null,
-                    )
-                }
-            }
         }
     }
 
@@ -1617,57 +1754,62 @@ class IssueDetailViewModel internal constructor(
     private fun reopenIssueFromUndo(action: IssueSnackbarUndoAction.ReopenIssue) {
         val state = _uiState.value
         val issue = state.issue
-        val canReopen = state.owner == action.owner &&
-            state.repo == action.repo &&
-            state.issueNumber == action.issueNumber &&
-            action.mutationVersion == stateMutationVersion &&
-            issue != null &&
-            issue.viewerCanEdit &&
-            !state.isUpdatingState &&
-            !state.isOpen
+        val canReopen =
+            state.owner == action.owner &&
+                state.repo == action.repo &&
+                state.issueNumber == action.issueNumber &&
+                action.mutationVersion == stateMutationVersion &&
+                issue != null &&
+                issue.viewerCanEdit &&
+                !state.isUpdatingState &&
+                !state.isOpen
         if (!canReopen) return
 
         stateMutationVersion++
         scope.launch {
             _uiState.update { it.copy(isUpdatingState = true) }
-            repository.updateIssue(
-                owner = action.owner,
-                repo = action.repo,
-                number = action.issueNumber,
-                state = "open",
-                stateReason = null,
-            ).onSuccess { updated ->
-                val stillSameIssue = _uiState.value.let {
-                    it.owner == action.owner && it.repo == action.repo && it.issueNumber == action.issueNumber
+            repository
+                .updateIssue(
+                    owner = action.owner,
+                    repo = action.repo,
+                    number = action.issueNumber,
+                    state = "open",
+                    stateReason = null,
+                ).onSuccess { updated ->
+                    val stillSameIssue =
+                        _uiState.value.let {
+                            it.owner == action.owner && it.repo == action.repo && it.issueNumber == action.issueNumber
+                        }
+                    if (!stillSameIssue) return@onSuccess
+                    _uiState.update { current ->
+                        val merged =
+                            updated.copy(
+                                comments = updated.comments.ifEmpty { issue.comments },
+                                reactions = updated.reactions.ifEmpty { current.reactionCounts },
+                                viewerCanEdit = updated.viewerCanEdit || issue.viewerCanEdit,
+                            )
+                        current.copy(
+                            issue = merged,
+                            isUpdatingState = false,
+                            snackbar = plainSnackbar("Reopened issue #${current.issueNumber}"),
+                            snackbarError = null,
+                        )
+                    }
+                    refreshTimelineTail(action.owner, action.repo, action.issueNumber)
+                }.onFailure { error ->
+                    val stillSameIssue =
+                        _uiState.value.let {
+                            it.owner == action.owner && it.repo == action.repo && it.issueNumber == action.issueNumber
+                        }
+                    if (!stillSameIssue) return@onFailure
+                    _uiState.update {
+                        it.copy(
+                            isUpdatingState = false,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
+                        )
+                    }
                 }
-                if (!stillSameIssue) return@onSuccess
-                _uiState.update { current ->
-                    val merged = updated.copy(
-                        comments = updated.comments.ifEmpty { issue.comments },
-                        reactions = updated.reactions.ifEmpty { current.reactionCounts },
-                        viewerCanEdit = updated.viewerCanEdit || issue.viewerCanEdit,
-                    )
-                    current.copy(
-                        issue = merged,
-                        isUpdatingState = false,
-                        snackbar = plainSnackbar("Reopened issue #${current.issueNumber}"),
-                        snackbarError = null,
-                    )
-                }
-                refreshTimelineTail(action.owner, action.repo, action.issueNumber)
-            }.onFailure { error ->
-                val stillSameIssue = _uiState.value.let {
-                    it.owner == action.owner && it.repo == action.repo && it.issueNumber == action.issueNumber
-                }
-                if (!stillSameIssue) return@onFailure
-                _uiState.update {
-                    it.copy(
-                        isUpdatingState = false,
-                        snackbarError = GitHubErrorFormatter.classify(error),
-                        snackbar = null,
-                    )
-                }
-            }
         }
     }
 
@@ -1690,11 +1832,13 @@ class IssueDetailViewModel internal constructor(
 
         scope.launch {
             _uiState.update { it.copy(isUpdatingLock = true) }
-            repository.lockIssue(state.owner, state.repo, state.issueNumber, lockReason = reason)
+            repository
+                .lockIssue(state.owner, state.repo, state.issueNumber, lockReason = reason)
                 .onSuccess {
-                    val isSameIssue = _uiState.value.let {
-                        it.owner == state.owner && it.repo == state.repo && it.issueNumber == state.issueNumber
-                    }
+                    val isSameIssue =
+                        _uiState.value.let {
+                            it.owner == state.owner && it.repo == state.repo && it.issueNumber == state.issueNumber
+                        }
                     if (!isSameIssue) return@onSuccess
                     _uiState.update { current ->
                         current.copy(
@@ -1706,8 +1850,7 @@ class IssueDetailViewModel internal constructor(
                     }
                     loadIssue(state.owner, state.repo, state.issueNumber, isRefresh = true)
                     refreshTimelineTail(state.owner, state.repo, state.issueNumber)
-                }
-                .onFailure { error ->
+                }.onFailure { error ->
                     _uiState.update {
                         it.copy(
                             isUpdatingLock = false,
@@ -1726,11 +1869,13 @@ class IssueDetailViewModel internal constructor(
 
         scope.launch {
             _uiState.update { it.copy(isUpdatingLock = true) }
-            repository.unlockIssue(state.owner, state.repo, state.issueNumber)
+            repository
+                .unlockIssue(state.owner, state.repo, state.issueNumber)
                 .onSuccess {
-                    val isSameIssue = _uiState.value.let {
-                        it.owner == state.owner && it.repo == state.repo && it.issueNumber == state.issueNumber
-                    }
+                    val isSameIssue =
+                        _uiState.value.let {
+                            it.owner == state.owner && it.repo == state.repo && it.issueNumber == state.issueNumber
+                        }
                     if (!isSameIssue) return@onSuccess
                     _uiState.update { current ->
                         current.copy(
@@ -1741,8 +1886,7 @@ class IssueDetailViewModel internal constructor(
                     }
                     loadIssue(state.owner, state.repo, state.issueNumber, isRefresh = true)
                     refreshTimelineTail(state.owner, state.repo, state.issueNumber)
-                }
-                .onFailure { error ->
+                }.onFailure { error ->
                     _uiState.update {
                         it.copy(
                             isUpdatingLock = false,
@@ -1756,11 +1900,12 @@ class IssueDetailViewModel internal constructor(
 
     fun clearSnackbar(expectedId: Long? = null) {
         _uiState.update { current ->
-            val nextSnackbar = if (expectedId == null || current.snackbar?.id == expectedId) {
-                null
-            } else {
-                current.snackbar
-            }
+            val nextSnackbar =
+                if (expectedId == null || current.snackbar?.id == expectedId) {
+                    null
+                } else {
+                    current.snackbar
+                }
             current.copy(snackbar = nextSnackbar, snackbarError = null)
         }
     }
@@ -1773,10 +1918,11 @@ class IssueDetailViewModel internal constructor(
             repository: LitHubRepository,
             authRepository: AuthRepository,
             scope: CoroutineScope,
-        ): IssueDetailViewModel = IssueDetailViewModel(
-            repository = repository,
-            authRepository = authRepository,
-            externalScope = scope,
-        )
+        ): IssueDetailViewModel =
+            IssueDetailViewModel(
+                repository = repository,
+                authRepository = authRepository,
+                externalScope = scope,
+            )
     }
 }

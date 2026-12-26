@@ -63,7 +63,6 @@ class DefaultAuthRepository private constructor(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : AuthRepository,
     TokenRefresher {
-
     internal constructor(
         oauthApi: Lazy<GitHubOAuthApi>,
         apiService: GitHubApiService,
@@ -101,11 +100,13 @@ class DefaultAuthRepository private constructor(
         litHubRepositoryProvider = { litHubRepository.get() },
         clientIdProvider = clientIdProvider,
         unauthorizedEventBus = unauthorizedEventBus,
-        scope = CoroutineScope(
-            SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, throwable ->
-                Timber.e(throwable, "Uncaught exception in AuthRepository background scope")
-            },
-        ),
+        scope =
+            CoroutineScope(
+                SupervisorJob() + Dispatchers.IO +
+                    CoroutineExceptionHandler { _, throwable ->
+                        Timber.e(throwable, "Uncaught exception in AuthRepository background scope")
+                    },
+            ),
         autoStart = true,
     )
 
@@ -115,20 +116,35 @@ class DefaultAuthRepository private constructor(
     private val litHubRepository: LitHubRepository
         get() = litHubRepositoryProvider()
 
-    private data class RefreshKey(val accountKey: String, val failingToken: String?)
+    private data class RefreshKey(
+        val accountKey: String,
+        val failingToken: String?,
+    )
 
-    private class InFlightRefresh(val generation: Long, val deferred: CompletableDeferred<TokenRefreshResult>)
+    private class InFlightRefresh(
+        val generation: Long,
+        val deferred: CompletableDeferred<TokenRefreshResult>,
+    )
 
     private sealed interface RefreshNetworkOutcome {
-        data class Refreshed(val updatedAccount: StoredAccount) : RefreshNetworkOutcome
+        data class Refreshed(
+            val updatedAccount: StoredAccount,
+        ) : RefreshNetworkOutcome
+
         data object PermanentFailure : RefreshNetworkOutcome
+
         data object TransientFailure : RefreshNetworkOutcome
     }
 
     private sealed interface RefreshAttempt {
-        data class Immediate(val result: TokenRefreshResult, val shouldClearLocalData: Boolean = false) : RefreshAttempt
+        data class Immediate(
+            val result: TokenRefreshResult,
+            val shouldClearLocalData: Boolean = false,
+        ) : RefreshAttempt
 
-        data class Join(val deferred: CompletableDeferred<TokenRefreshResult>) : RefreshAttempt
+        data class Join(
+            val deferred: CompletableDeferred<TokenRefreshResult>,
+        ) : RefreshAttempt
 
         data class Lead(
             val key: RefreshKey,
@@ -151,29 +167,31 @@ class DefaultAuthRepository private constructor(
     private var sessionGeneration: Long = 0L
     private val inFlightRefreshes = mutableMapOf<RefreshKey, InFlightRefresh>()
 
-    private val _authState = MutableStateFlow<AuthState>(
-        if (autoStart) {
-            val snapshot = preferences.getCachedFastSessionSnapshot()
-            val cachedUser = snapshot?.cachedUser
-            when {
-                snapshot == null -> AuthState.Restoring
-                !snapshot.hasStoredCredentials -> AuthState.SignedOut
-                cachedUser != null -> AuthState.SignedIn(cachedUser)
-                else -> AuthState.Restoring
-            }
-        } else {
-            AuthState.Restoring
-        },
-    )
+    private val _authState =
+        MutableStateFlow<AuthState>(
+            if (autoStart) {
+                val snapshot = preferences.getCachedFastSessionSnapshot()
+                val cachedUser = snapshot?.cachedUser
+                when {
+                    snapshot == null -> AuthState.Restoring
+                    !snapshot.hasStoredCredentials -> AuthState.SignedOut
+                    cachedUser != null -> AuthState.SignedIn(cachedUser)
+                    else -> AuthState.Restoring
+                }
+            } else {
+                AuthState.Restoring
+            },
+        )
     override val authState: StateFlow<AuthState> = _authState.asStateFlow()
     override val secondaryAuthErrors: Flow<String> = _secondaryAuthErrors.asSharedFlow()
     override val secondaryAuthGitHubErrors: Flow<GitHubError> = _secondaryAuthGitHubErrors.asSharedFlow()
     override val signInCompletions: Flow<AuthSession> = _signInCompletions.asSharedFlow()
 
-    override val configuredClientId: Flow<String> = preferences.oauthClientIdFlow.map { custom ->
-        custom?.trim()?.takeIf { it.isNotEmpty() }
-            ?: defaultBuildClientId()
-    }
+    override val configuredClientId: Flow<String> =
+        preferences.oauthClientIdFlow.map { custom ->
+            custom?.trim()?.takeIf { it.isNotEmpty() }
+                ?: defaultBuildClientId()
+        }
 
     @Volatile
     private var pollingJob: Job? = null
@@ -201,23 +219,24 @@ class DefaultAuthRepository private constructor(
         var cachedUser: GitHubUser? = null
         var shouldDelayForFirstFrame = false
 
-        val earlyExit = sessionMutex.withLock {
-            val fastSnapshot = preferences.getFastSessionSnapshot()
-            if (fastSnapshot != null) {
-                if (!fastSnapshot.hasStoredCredentials) {
-                    _authState.value = AuthState.SignedOut
-                    return@withLock true
+        val earlyExit =
+            sessionMutex.withLock {
+                val fastSnapshot = preferences.getFastSessionSnapshot()
+                if (fastSnapshot != null) {
+                    if (!fastSnapshot.hasStoredCredentials) {
+                        _authState.value = AuthState.SignedOut
+                        return@withLock true
+                    }
+                    val snapshotUser = fastSnapshot.cachedUser
+                    if (snapshotUser != null) {
+                        cachedUser = snapshotUser
+                        // Unblock UI / splash immediately without waiting for AndroidKeyStore IPC.
+                        _authState.value = AuthState.SignedIn(snapshotUser)
+                        shouldDelayForFirstFrame = autoStart
+                    }
                 }
-                val snapshotUser = fastSnapshot.cachedUser
-                if (snapshotUser != null) {
-                    cachedUser = snapshotUser
-                    // Unblock UI / splash immediately without waiting for AndroidKeyStore IPC.
-                    _authState.value = AuthState.SignedIn(snapshotUser)
-                    shouldDelayForFirstFrame = autoStart
-                }
+                false
             }
-            false
-        }
         if (earlyExit) return
 
         if (shouldDelayForFirstFrame) {
@@ -225,32 +244,33 @@ class DefaultAuthRepository private constructor(
             delay(POST_FIRST_FRAME_VALIDATION_DELAY_MS)
         }
 
-        var tokenBeforeCall = sessionMutex.withLock {
-            if (_authState.value is AuthState.SignedOut) return
-            when (val tokenResult = preferences.readAccessToken()) {
-                TokenReadResult.Missing -> {
-                    _authState.value = AuthState.SignedOut
-                    return
-                }
-                is TokenReadResult.TransientError -> {
-                    Timber.w(tokenResult.cause, "Transient Keystore/storage failure reading access token")
-                    if (cachedUser == null) {
-                        _authState.value = AuthState.Error(KEYSTORE_UNLOCK_ERROR_MESSAGE)
+        var tokenBeforeCall =
+            sessionMutex.withLock {
+                if (_authState.value is AuthState.SignedOut) return
+                when (val tokenResult = preferences.readAccessToken()) {
+                    TokenReadResult.Missing -> {
+                        _authState.value = AuthState.SignedOut
+                        return
                     }
-                    return
-                }
-                is TokenReadResult.Present -> {
-                    if (cachedUser == null) {
-                        val storedUser = preferences.cachedUserFlow.first()
-                        if (storedUser != null) {
-                            cachedUser = storedUser
-                            _authState.value = AuthState.SignedIn(storedUser)
+                    is TokenReadResult.TransientError -> {
+                        Timber.w(tokenResult.cause, "Transient Keystore/storage failure reading access token")
+                        if (cachedUser == null) {
+                            _authState.value = AuthState.Error(KEYSTORE_UNLOCK_ERROR_MESSAGE)
                         }
+                        return
                     }
-                    tokenResult.token
+                    is TokenReadResult.Present -> {
+                        if (cachedUser == null) {
+                            val storedUser = preferences.cachedUserFlow.first()
+                            if (storedUser != null) {
+                                cachedUser = storedUser
+                                _authState.value = AuthState.SignedIn(storedUser)
+                            }
+                        }
+                        tokenResult.token
+                    }
                 }
             }
-        }
 
         val accountKeyBeforeCall = findActiveAccount()?.accountKey
         val activeAccount = findActiveAccount()
@@ -259,16 +279,18 @@ class DefaultAuthRepository private constructor(
             expiresAtMs != null &&
             clock() + TOKEN_REFRESH_LEAD_TIME_MS >= expiresAtMs
         ) {
-            val outcome = refreshActiveSessionSingleFlight(
-                failedToken = tokenBeforeCall,
-                clearOnNoRefreshToken = false,
-                requireTokenUnchanged = true,
-            )
+            val outcome =
+                refreshActiveSessionSingleFlight(
+                    failedToken = tokenBeforeCall,
+                    clearOnNoRefreshToken = false,
+                    requireTokenUnchanged = true,
+                )
             when (outcome) {
                 TokenRefreshResult.Refreshed -> {
-                    val rotatedToken = sessionMutex.withLock {
-                        if (_authState.value is AuthState.SignedOut) null else preferences.getAccessToken()
-                    }
+                    val rotatedToken =
+                        sessionMutex.withLock {
+                            if (_authState.value is AuthState.SignedOut) null else preferences.getAccessToken()
+                        }
                     if (rotatedToken != null) {
                         tokenBeforeCall = rotatedToken
                     }
@@ -280,17 +302,19 @@ class DefaultAuthRepository private constructor(
 
         runCatching {
             val remoteUser = apiService.getAuthenticatedUser().toModel()
-            val applied = sessionMutex.withLock {
-                val currentAccountKey = findActiveAccount()?.accountKey
-                val sameSession = preferences.getAccessToken() == tokenBeforeCall ||
-                    (accountKeyBeforeCall != null && currentAccountKey == accountKeyBeforeCall)
-                if (_authState.value is AuthState.SignedOut || !sameSession) {
-                    return@withLock false
+            val applied =
+                sessionMutex.withLock {
+                    val currentAccountKey = findActiveAccount()?.accountKey
+                    val sameSession =
+                        preferences.getAccessToken() == tokenBeforeCall ||
+                            (accountKeyBeforeCall != null && currentAccountKey == accountKeyBeforeCall)
+                    if (_authState.value is AuthState.SignedOut || !sameSession) {
+                        return@withLock false
+                    }
+                    preferences.setCachedUser(remoteUser)
+                    _authState.value = AuthState.SignedIn(remoteUser)
+                    true
                 }
-                preferences.setCachedUser(remoteUser)
-                _authState.value = AuthState.SignedIn(remoteUser)
-                true
-            }
             if (applied) {
                 scope.launch { litHubRepository.refreshAll() }
             }
@@ -299,17 +323,18 @@ class DefaultAuthRepository private constructor(
             Timber.w(error, "Unable to refresh GitHub user profile on startup")
             if (error is HttpException && error.code() == 401) {
                 val outcome = refreshOnUnauthorized(failedToken = tokenBeforeCall)
-                val refreshedAfter401 = when (outcome) {
-                    TokenRefreshResult.Refreshed -> {
-                        Timber.i("Refreshed GitHub access token on startup after 401")
-                        true
+                val refreshedAfter401 =
+                    when (outcome) {
+                        TokenRefreshResult.Refreshed -> {
+                            Timber.i("Refreshed GitHub access token on startup after 401")
+                            true
+                        }
+                        TokenRefreshResult.TransientFailure -> {
+                            Timber.w("Skipping startup session clear after 401: token refresh failed transiently")
+                            false
+                        }
+                        TokenRefreshResult.NoRefreshToken, TokenRefreshResult.PermanentFailure -> false
                     }
-                    TokenRefreshResult.TransientFailure -> {
-                        Timber.w("Skipping startup session clear after 401: token refresh failed transiently")
-                        false
-                    }
-                    TokenRefreshResult.NoRefreshToken, TokenRefreshResult.PermanentFailure -> false
-                }
                 if (refreshedAfter401) {
                     scope.launch { litHubRepository.refreshAll() }
                 }
@@ -323,26 +348,28 @@ class DefaultAuthRepository private constructor(
         }
     }
 
-    override suspend fun refreshOnUnauthorized(failedToken: String?): TokenRefreshResult = when (
-        val outcome = refreshActiveSessionSingleFlight(
-            failedToken = failedToken,
-            clearOnNoRefreshToken = true,
-            requireTokenUnchanged = false,
-        )
-    ) {
-        TokenRefreshResult.Refreshed -> {
-            Timber.i("Refreshed GitHub access token after 401")
-            outcome
+    override suspend fun refreshOnUnauthorized(failedToken: String?): TokenRefreshResult =
+        when (
+            val outcome =
+                refreshActiveSessionSingleFlight(
+                    failedToken = failedToken,
+                    clearOnNoRefreshToken = true,
+                    requireTokenUnchanged = false,
+                )
+        ) {
+            TokenRefreshResult.Refreshed -> {
+                Timber.i("Refreshed GitHub access token after 401")
+                outcome
+            }
+            TokenRefreshResult.TransientFailure -> {
+                Timber.w("Skipping session clear after 401: token refresh failed transiently")
+                outcome
+            }
+            TokenRefreshResult.NoRefreshToken, TokenRefreshResult.PermanentFailure -> {
+                Timber.w("Clearing expired session after 401 (outcome=%s)", outcome)
+                outcome
+            }
         }
-        TokenRefreshResult.TransientFailure -> {
-            Timber.w("Skipping session clear after 401: token refresh failed transiently")
-            outcome
-        }
-        TokenRefreshResult.NoRefreshToken, TokenRefreshResult.PermanentFailure -> {
-            Timber.w("Clearing expired session after 401 (outcome=%s)", outcome)
-            outcome
-        }
-    }
 
     override suspend fun refreshIfExpiringSoon(): TokenRefreshResult {
         val tokenResult = preferences.readAccessToken()
@@ -357,12 +384,13 @@ class DefaultAuthRepository private constructor(
         if (clock() + TOKEN_REFRESH_LEAD_TIME_MS < expiresAtMs) {
             return TokenRefreshResult.Refreshed
         }
-        val outcome = refreshActiveSessionSingleFlight(
-            failedToken = null,
-            clearOnNoRefreshToken = false,
-            requireTokenUnchanged = false,
-            onlyIfExpiringSoon = true,
-        )
+        val outcome =
+            refreshActiveSessionSingleFlight(
+                failedToken = null,
+                clearOnNoRefreshToken = false,
+                requireTokenUnchanged = false,
+                onlyIfExpiringSoon = true,
+            )
         when (outcome) {
             TokenRefreshResult.Refreshed -> {
                 Timber.i("Proactively refreshed expiring GitHub access token")
@@ -399,76 +427,80 @@ class DefaultAuthRepository private constructor(
         requireTokenUnchanged: Boolean,
         onlyIfExpiringSoon: Boolean = false,
     ): TokenRefreshResult {
-        val attempt: RefreshAttempt = sessionMutex.withLock {
-            if (_authState.value is AuthState.SignedOut) {
-                return@withLock RefreshAttempt.Immediate(TokenRefreshResult.NoRefreshToken)
-            }
-            val currentToken = preferences.getAccessToken()
-            if (currentToken.isNullOrBlank()) {
-                return@withLock RefreshAttempt.Immediate(TokenRefreshResult.NoRefreshToken)
-            }
-            if (!failedToken.isNullOrBlank() && currentToken != failedToken) {
-                if (requireTokenUnchanged) {
+        val attempt: RefreshAttempt =
+            sessionMutex.withLock {
+                if (_authState.value is AuthState.SignedOut) {
                     return@withLock RefreshAttempt.Immediate(TokenRefreshResult.NoRefreshToken)
                 }
-                // Another concurrent request already rotated the token.
-                return@withLock RefreshAttempt.Immediate(TokenRefreshResult.Refreshed)
-            }
-
-            val activeAccount = findActiveAccount()
-            if (activeAccount == null) {
-                Timber.w("OAuth token refresh skipped: no active stored account")
-                return@withLock handleMissingRefreshPrereqsLocked(clearOnNoRefreshToken)
-            }
-            if (onlyIfExpiringSoon) {
-                val currentExpiry = activeAccount.accessTokenExpiresAtEpochMs
-                if (activeAccount.refreshToken.isNullOrBlank() || currentExpiry == null) {
+                val currentToken = preferences.getAccessToken()
+                if (currentToken.isNullOrBlank()) {
                     return@withLock RefreshAttempt.Immediate(TokenRefreshResult.NoRefreshToken)
                 }
-                if (clock() + TOKEN_REFRESH_LEAD_TIME_MS < currentExpiry) {
+                if (!failedToken.isNullOrBlank() && currentToken != failedToken) {
+                    if (requireTokenUnchanged) {
+                        return@withLock RefreshAttempt.Immediate(TokenRefreshResult.NoRefreshToken)
+                    }
+                    // Another concurrent request already rotated the token.
                     return@withLock RefreshAttempt.Immediate(TokenRefreshResult.Refreshed)
                 }
-            }
 
-            val refreshToken = activeAccount.refreshToken?.takeIf { it.isNotBlank() }
-            if (refreshToken == null) {
-                Timber.w("OAuth token refresh skipped: no refresh token (authMethod=%s)", activeAccount.authMethod)
-                return@withLock handleMissingRefreshPrereqsLocked(clearOnNoRefreshToken)
-            }
-            val clientId = activeAccount.oauthClientId?.takeIf { it.isNotBlank() }
-                ?: resolveClientId(null)
-            if (clientId == null) {
-                Timber.w(
-                    "OAuth token refresh skipped: missing OAuth clientId (authMethod=%s)",
-                    activeAccount.authMethod,
+                val activeAccount = findActiveAccount()
+                if (activeAccount == null) {
+                    Timber.w("OAuth token refresh skipped: no active stored account")
+                    return@withLock handleMissingRefreshPrereqsLocked(clearOnNoRefreshToken)
+                }
+                if (onlyIfExpiringSoon) {
+                    val currentExpiry = activeAccount.accessTokenExpiresAtEpochMs
+                    if (activeAccount.refreshToken.isNullOrBlank() || currentExpiry == null) {
+                        return@withLock RefreshAttempt.Immediate(TokenRefreshResult.NoRefreshToken)
+                    }
+                    if (clock() + TOKEN_REFRESH_LEAD_TIME_MS < currentExpiry) {
+                        return@withLock RefreshAttempt.Immediate(TokenRefreshResult.Refreshed)
+                    }
+                }
+
+                val refreshToken = activeAccount.refreshToken?.takeIf { it.isNotBlank() }
+                if (refreshToken == null) {
+                    Timber.w("OAuth token refresh skipped: no refresh token (authMethod=%s)", activeAccount.authMethod)
+                    return@withLock handleMissingRefreshPrereqsLocked(clearOnNoRefreshToken)
+                }
+                val clientId =
+                    activeAccount.oauthClientId?.takeIf { it.isNotBlank() }
+                        ?: resolveClientId(null)
+                if (clientId == null) {
+                    Timber.w(
+                        "OAuth token refresh skipped: missing OAuth clientId (authMethod=%s)",
+                        activeAccount.authMethod,
+                    )
+                    return@withLock handleMissingRefreshPrereqsLocked(clearOnNoRefreshToken)
+                }
+
+                val key =
+                    RefreshKey(
+                        accountKey = activeAccount.accountKey,
+                        failingToken = failedToken?.takeIf { it.isNotBlank() } ?: currentToken,
+                    )
+                val currentGeneration = sessionGeneration
+                val existing = inFlightRefreshes[key]
+                if (existing != null && existing.generation == currentGeneration) {
+                    return@withLock RefreshAttempt.Join(existing.deferred)
+                }
+
+                val deferred = CompletableDeferred<TokenRefreshResult>()
+                inFlightRefreshes[key] =
+                    InFlightRefresh(
+                        generation = currentGeneration,
+                        deferred = deferred,
+                    )
+                RefreshAttempt.Lead(
+                    key = key,
+                    generation = currentGeneration,
+                    account = activeAccount,
+                    refreshToken = refreshToken,
+                    clientId = clientId,
+                    deferred = deferred,
                 )
-                return@withLock handleMissingRefreshPrereqsLocked(clearOnNoRefreshToken)
             }
-
-            val key = RefreshKey(
-                accountKey = activeAccount.accountKey,
-                failingToken = failedToken?.takeIf { it.isNotBlank() } ?: currentToken,
-            )
-            val currentGeneration = sessionGeneration
-            val existing = inFlightRefreshes[key]
-            if (existing != null && existing.generation == currentGeneration) {
-                return@withLock RefreshAttempt.Join(existing.deferred)
-            }
-
-            val deferred = CompletableDeferred<TokenRefreshResult>()
-            inFlightRefreshes[key] = InFlightRefresh(
-                generation = currentGeneration,
-                deferred = deferred,
-            )
-            RefreshAttempt.Lead(
-                key = key,
-                generation = currentGeneration,
-                account = activeAccount,
-                refreshToken = refreshToken,
-                clientId = clientId,
-                deferred = deferred,
-            )
-        }
 
         return when (attempt) {
             is RefreshAttempt.Immediate -> {
@@ -497,37 +529,41 @@ class DefaultAuthRepository private constructor(
         var shouldClearLocalData = false
         var finalResult: TokenRefreshResult? = null
         try {
-            val networkOutcome = performOAuthRefreshNetworkCall(
-                activeAccount = attempt.account,
-                refreshToken = attempt.refreshToken,
-                clientId = attempt.clientId,
-            )
+            val networkOutcome =
+                performOAuthRefreshNetworkCall(
+                    activeAccount = attempt.account,
+                    refreshToken = attempt.refreshToken,
+                    clientId = attempt.clientId,
+                )
 
-            val result = sessionMutex.withLock {
-                val generationMatches = sessionGeneration == attempt.generation &&
-                    _authState.value !is AuthState.SignedOut
-                val outcome = if (!generationMatches) {
-                    Timber.i("Discarding stale OAuth refresh result after session transition")
-                    TokenRefreshResult.TransientFailure
-                } else {
-                    when (networkOutcome) {
-                        is RefreshNetworkOutcome.Refreshed -> {
-                            preferences.addOrUpdateAccount(networkOutcome.updatedAccount)
-                            TokenRefreshResult.Refreshed
+            val result =
+                sessionMutex.withLock {
+                    val generationMatches =
+                        sessionGeneration == attempt.generation &&
+                            _authState.value !is AuthState.SignedOut
+                    val outcome =
+                        if (!generationMatches) {
+                            Timber.i("Discarding stale OAuth refresh result after session transition")
+                            TokenRefreshResult.TransientFailure
+                        } else {
+                            when (networkOutcome) {
+                                is RefreshNetworkOutcome.Refreshed -> {
+                                    preferences.addOrUpdateAccount(networkOutcome.updatedAccount)
+                                    TokenRefreshResult.Refreshed
+                                }
+                                RefreshNetworkOutcome.PermanentFailure -> {
+                                    clearSessionAsExpiredStateLocked()
+                                    shouldClearLocalData = true
+                                    TokenRefreshResult.PermanentFailure
+                                }
+                                RefreshNetworkOutcome.TransientFailure -> TokenRefreshResult.TransientFailure
+                            }
                         }
-                        RefreshNetworkOutcome.PermanentFailure -> {
-                            clearSessionAsExpiredStateLocked()
-                            shouldClearLocalData = true
-                            TokenRefreshResult.PermanentFailure
-                        }
-                        RefreshNetworkOutcome.TransientFailure -> TokenRefreshResult.TransientFailure
+                    if (inFlightRefreshes[attempt.key]?.deferred === attempt.deferred) {
+                        inFlightRefreshes.remove(attempt.key)
                     }
+                    outcome
                 }
-                if (inFlightRefreshes[attempt.key]?.deferred === attempt.deferred) {
-                    inFlightRefreshes.remove(attempt.key)
-                }
-                outcome
-            }
 
             if (shouldClearLocalData) {
                 clearLocalDataSerialized()
@@ -556,24 +592,30 @@ class DefaultAuthRepository private constructor(
         refreshToken: String,
         clientId: String,
     ): RefreshNetworkOutcome {
-        val response = try {
-            oauthApi.get().refreshAccessToken(
-                clientId = clientId,
-                refreshToken = refreshToken,
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: HttpException) {
-            Timber.w(e, "OAuth token refresh failed with HTTP %d (authMethod=%s)", e.code(), activeAccount.authMethod)
-            return if (e.code() in PERMANENT_REFRESH_HTTP_CODES) {
-                RefreshNetworkOutcome.PermanentFailure
-            } else {
-                RefreshNetworkOutcome.TransientFailure
+        val response =
+            try {
+                oauthApi.get().refreshAccessToken(
+                    clientId = clientId,
+                    refreshToken = refreshToken,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: HttpException) {
+                Timber.w(
+                    e,
+                    "OAuth token refresh failed with HTTP %d (authMethod=%s)",
+                    e.code(),
+                    activeAccount.authMethod,
+                )
+                return if (e.code() in PERMANENT_REFRESH_HTTP_CODES) {
+                    RefreshNetworkOutcome.PermanentFailure
+                } else {
+                    RefreshNetworkOutcome.TransientFailure
+                }
+            } catch (e: Throwable) {
+                Timber.w(e, "OAuth token refresh failed transiently (authMethod=%s)", activeAccount.authMethod)
+                return RefreshNetworkOutcome.TransientFailure
             }
-        } catch (e: Throwable) {
-            Timber.w(e, "OAuth token refresh failed transiently (authMethod=%s)", activeAccount.authMethod)
-            return RefreshNetworkOutcome.TransientFailure
-        }
 
         val newAccessToken = response.accessToken?.takeIf { it.isNotBlank() }
         if (newAccessToken == null) {
@@ -591,12 +633,13 @@ class DefaultAuthRepository private constructor(
             }
         }
 
-        val updatedAccount = activeAccount.copy(
-            accessToken = newAccessToken,
-            refreshToken = response.refreshToken?.takeIf { it.isNotBlank() } ?: refreshToken,
-            accessTokenExpiresAtEpochMs = response.expiresIn?.takeIf { it > 0L }?.let { clock() + it * 1_000L },
-            oauthClientId = clientId,
-        )
+        val updatedAccount =
+            activeAccount.copy(
+                accessToken = newAccessToken,
+                refreshToken = response.refreshToken?.takeIf { it.isNotBlank() } ?: refreshToken,
+                accessTokenExpiresAtEpochMs = response.expiresIn?.takeIf { it > 0L }?.let { clock() + it * 1_000L },
+                oauthClientId = clientId,
+            )
         Timber.i(
             "OAuth token refresh succeeded (authMethod=%s, expiresIn=%s, rotated=%s)",
             activeAccount.authMethod,
@@ -632,14 +675,15 @@ class DefaultAuthRepository private constructor(
 
         pendingRestoreSignedInState = previousSignedInState
         _authState.value = AuthState.RequestingCode
-        val deviceCode = runCatching {
-            oauthApi.get().requestDeviceCode(clientId = clientId)
-        }.getOrElse { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Device code request failed")
-            reportAuthError(GitHubErrorFormatter.classify(error), restoreStateOverride = previousSignedInState)
-            return Result.failure(error)
-        }
+        val deviceCode =
+            runCatching {
+                oauthApi.get().requestDeviceCode(clientId = clientId)
+            }.getOrElse { error ->
+                if (error is CancellationException) throw error
+                Timber.w(error, "Device code request failed")
+                reportAuthError(GitHubErrorFormatter.classify(error), restoreStateOverride = previousSignedInState)
+                return Result.failure(error)
+            }
 
         if (!deviceCode.error.isNullOrBlank() ||
             deviceCode.deviceCode.isBlank() ||
@@ -650,21 +694,23 @@ class DefaultAuthRepository private constructor(
             return Result.failure(IllegalStateException(message))
         }
 
-        _authState.value = AuthState.AwaitingDeviceApproval(
-            userCode = deviceCode.userCode,
-            verificationUri = deviceCode.verificationUri,
-            expiresInSec = deviceCode.expiresIn,
-        )
-
-        pollingJob = scope.launch {
-            pollForDeviceToken(
-                clientId = clientId,
-                deviceCode = deviceCode.deviceCode,
-                initialIntervalSec = deviceCode.interval.coerceAtLeast(5),
-                expiresInSec = deviceCode.expiresIn.coerceAtLeast(60),
-                restoreStateOnFailure = previousSignedInState,
+        _authState.value =
+            AuthState.AwaitingDeviceApproval(
+                userCode = deviceCode.userCode,
+                verificationUri = deviceCode.verificationUri,
+                expiresInSec = deviceCode.expiresIn,
             )
-        }
+
+        pollingJob =
+            scope.launch {
+                pollForDeviceToken(
+                    clientId = clientId,
+                    deviceCode = deviceCode.deviceCode,
+                    initialIntervalSec = deviceCode.interval.coerceAtLeast(5),
+                    expiresInSec = deviceCode.expiresIn.coerceAtLeast(60),
+                    restoreStateOnFailure = previousSignedInState,
+                )
+            }
         return Result.success(Unit)
     }
 
@@ -680,16 +726,17 @@ class DefaultAuthRepository private constructor(
 
         while (scope.isActive && System.currentTimeMillis() < deadlineMs) {
             delay(intervalSec * 1_000L)
-            val response = runCatching {
-                oauthApi.get().pollDeviceToken(
-                    clientId = clientId,
-                    deviceCode = deviceCode,
-                )
-            }.getOrElse { error ->
-                if (error is CancellationException) throw error
-                Timber.w(error, "Device token polling network error; retrying")
-                continue
-            }
+            val response =
+                runCatching {
+                    oauthApi.get().pollDeviceToken(
+                        clientId = clientId,
+                        deviceCode = deviceCode,
+                    )
+                }.getOrElse { error ->
+                    if (error is CancellationException) throw error
+                    Timber.w(error, "Device token polling network error; retrying")
+                    continue
+                }
 
             val accessToken = response.accessToken
             if (!accessToken.isNullOrBlank()) {
@@ -796,23 +843,31 @@ class DefaultAuthRepository private constructor(
         }
     }
 
-    override suspend fun reportPkceCallbackError(error: String?, errorDescription: String?) {
-        val cleanDescription = errorDescription
-            ?.trim()
-            ?.replace('+', ' ')
-            ?.takeIf { it.isNotEmpty() }
-        val message = when {
-            error.equals("access_denied", ignoreCase = true) ->
-                "GitHub sign-in was canceled. Please try again."
-            error.equals("invalid_callback", ignoreCase = true) ->
-                "GitHub sign-in callback was incomplete. Please try signing in again."
-            cleanDescription != null -> cleanDescription
-            else -> "GitHub sign-in could not be completed. Please try again."
-        }
+    override suspend fun reportPkceCallbackError(
+        error: String?,
+        errorDescription: String?,
+    ) {
+        val cleanDescription =
+            errorDescription
+                ?.trim()
+                ?.replace('+', ' ')
+                ?.takeIf { it.isNotEmpty() }
+        val message =
+            when {
+                error.equals("access_denied", ignoreCase = true) ->
+                    "GitHub sign-in was canceled. Please try again."
+                error.equals("invalid_callback", ignoreCase = true) ->
+                    "GitHub sign-in callback was incomplete. Please try signing in again."
+                cleanDescription != null -> cleanDescription
+                else -> "GitHub sign-in could not be completed. Please try again."
+            }
         reportAuthError(message)
     }
 
-    override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> {
+    override suspend fun completePkceCallback(
+        code: String,
+        state: String,
+    ): Result<AuthSession> {
         val previousSignedInState = (_authState.value as? AuthState.SignedIn) ?: pendingRestoreSignedInState
         val session = preferences.getPendingPkceSession()
         if (session == null) {
@@ -827,10 +882,11 @@ class DefaultAuthRepository private constructor(
             reportAuthError(message, restoreStateOverride = previousSignedInState)
             return Result.failure(IllegalStateException(message))
         }
-        val stateMatches = MessageDigest.isEqual(
-            session.state.toByteArray(Charsets.UTF_8),
-            state.toByteArray(Charsets.UTF_8),
-        )
+        val stateMatches =
+            MessageDigest.isEqual(
+                session.state.toByteArray(Charsets.UTF_8),
+                state.toByteArray(Charsets.UTF_8),
+            )
         if (!stateMatches) {
             reportAuthError(GitHubError.OAuthStateMismatch, restoreStateOverride = previousSignedInState)
             return Result.failure(GitHubErrorException(GitHubError.OAuthStateMismatch))
@@ -841,19 +897,20 @@ class DefaultAuthRepository private constructor(
             _authState.value = AuthState.SigningIn
         }
 
-        val tokenResponse = runCatching {
-            oauthApi.get().exchangePkceCode(
-                clientId = session.clientId,
-                code = code,
-                redirectUri = session.redirectUri,
-                codeVerifier = session.codeVerifier,
-            )
-        }.getOrElse { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "PKCE token exchange failed")
-            reportAuthError(GitHubErrorFormatter.classify(error), restoreStateOverride = previousSignedInState)
-            return Result.failure(error)
-        }
+        val tokenResponse =
+            runCatching {
+                oauthApi.get().exchangePkceCode(
+                    clientId = session.clientId,
+                    code = code,
+                    redirectUri = session.redirectUri,
+                    codeVerifier = session.codeVerifier,
+                )
+            }.getOrElse { error ->
+                if (error is CancellationException) throw error
+                Timber.w(error, "PKCE token exchange failed")
+                reportAuthError(GitHubErrorFormatter.classify(error), restoreStateOverride = previousSignedInState)
+                return Result.failure(error)
+            }
 
         val accessToken = tokenResponse.accessToken
         if (accessToken.isNullOrBlank()) {
@@ -889,13 +946,17 @@ class DefaultAuthRepository private constructor(
         return completeSignInWithToken(trimmed)
     }
 
-    override suspend fun signInWithEnterprisePat(host: String, token: String): Result<AuthSession> {
-        val endpoint = GitHubEndpointProvider.normalizeHost(host)
-            ?: run {
-                val message = "Enter a valid HTTPS GitHub Enterprise host (e.g. github.company.com)."
-                reportAuthError(message)
-                return Result.failure(IllegalArgumentException(message))
-            }
+    override suspend fun signInWithEnterprisePat(
+        host: String,
+        token: String,
+    ): Result<AuthSession> {
+        val endpoint =
+            GitHubEndpointProvider.normalizeHost(host)
+                ?: run {
+                    val message = "Enter a valid HTTPS GitHub Enterprise host (e.g. github.company.com)."
+                    reportAuthError(message)
+                    return Result.failure(IllegalArgumentException(message))
+                }
         val trimmedToken = token.trim()
         if (trimmedToken.isEmpty()) {
             val message = "Personal access token cannot be empty."
@@ -908,40 +969,44 @@ class DefaultAuthRepository private constructor(
             return Result.failure(IllegalArgumentException(message))
         }
 
-        val (startGeneration, previousState, restoreState) = sessionMutex.withLock {
-            cancelPollingInternal()
-            val gen = sessionGeneration
-            val prev = _authState.value
-            val restore = (prev as? AuthState.SignedIn) ?: pendingRestoreSignedInState
-            if (restore == null && prev !is AuthState.SignedIn) {
-                _authState.value = AuthState.SigningIn
+        val (startGeneration, previousState, restoreState) =
+            sessionMutex.withLock {
+                cancelPollingInternal()
+                val gen = sessionGeneration
+                val prev = _authState.value
+                val restore = (prev as? AuthState.SignedIn) ?: pendingRestoreSignedInState
+                if (restore == null && prev !is AuthState.SignedIn) {
+                    _authState.value = AuthState.SigningIn
+                }
+                Triple(gen, prev, restore)
             }
-            Triple(gen, prev, restore)
-        }
 
         return runCatching {
-            val user = validateCredentialsForEndpoint(
-                apiBaseUrl = endpoint.apiBaseUrl,
-                accessToken = trimmedToken,
-            )
-            val account = StoredAccount(
-                login = user.login,
-                displayName = user.name.takeIf { it.isNotBlank() },
-                avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
-                accessToken = trimmedToken,
-                authMethod = if (endpoint.host == StoredAccount.DEFAULT_HOST) "token" else "enterprise_pat",
-                host = endpoint.host,
-                apiBaseUrl = endpoint.apiBaseUrl,
-                webBaseUrl = endpoint.webBaseUrl,
-            )
-            val shouldClearLocalData = sessionMutex.withLock {
-                val previousAccountKey = preferences.activeAccountKey.value
-                preferences.commitSignedInAccount(account = account, user = user)
-                sessionGeneration++
-                pendingRestoreSignedInState = null
-                _authState.value = AuthState.SignedIn(user)
-                previousAccountKey != null && previousAccountKey != account.accountKey
-            }
+            val user =
+                validateCredentialsForEndpoint(
+                    apiBaseUrl = endpoint.apiBaseUrl,
+                    accessToken = trimmedToken,
+                )
+            val account =
+                StoredAccount(
+                    login = user.login,
+                    displayName = user.name.takeIf { it.isNotBlank() },
+                    avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
+                    accessToken = trimmedToken,
+                    authMethod = if (endpoint.host == StoredAccount.DEFAULT_HOST) "token" else "enterprise_pat",
+                    host = endpoint.host,
+                    apiBaseUrl = endpoint.apiBaseUrl,
+                    webBaseUrl = endpoint.webBaseUrl,
+                )
+            val shouldClearLocalData =
+                sessionMutex.withLock {
+                    val previousAccountKey = preferences.activeAccountKey.value
+                    preferences.commitSignedInAccount(account = account, user = user)
+                    sessionGeneration++
+                    pendingRestoreSignedInState = null
+                    _authState.value = AuthState.SignedIn(user)
+                    previousAccountKey != null && previousAccountKey != account.accountKey
+                }
             if (shouldClearLocalData) {
                 clearLocalDataSerialized()
             }
@@ -972,54 +1037,63 @@ class DefaultAuthRepository private constructor(
         preferences.setOAuthClientId(clientId)
     }
 
-    override suspend fun switchAccount(login: String, host: String?): Boolean {
-        val target = sessionMutex.withLock {
-            cancelPollingInternal()
-            pendingRestoreSignedInState = null
-            val switched = preferences.switchAccount(login, host)
-            if (!switched) return false
-            val activeKey = preferences.activeAccountKey.value
-            val resolved = preferences.accounts.value.firstOrNull { account ->
-                if (!activeKey.isNullOrBlank()) {
-                    account.accountKey == activeKey
-                } else if (!host.isNullOrBlank()) {
-                    account.normalizedHost == StoredAccount.normalizeHostKey(host) &&
-                        account.login.equals(login.trim(), ignoreCase = true)
-                } else {
-                    account.login.equals(login.trim(), ignoreCase = true)
-                }
-            } ?: return false
-            sessionGeneration++
-            _authState.value = AuthState.SignedIn(resolved.toPlaceholderUser())
-            resolved
-        }
+    override suspend fun switchAccount(
+        login: String,
+        host: String?,
+    ): Boolean {
+        val target =
+            sessionMutex.withLock {
+                cancelPollingInternal()
+                pendingRestoreSignedInState = null
+                val switched = preferences.switchAccount(login, host)
+                if (!switched) return false
+                val activeKey = preferences.activeAccountKey.value
+                val resolved =
+                    preferences.accounts.value.firstOrNull { account ->
+                        if (!activeKey.isNullOrBlank()) {
+                            account.accountKey == activeKey
+                        } else if (!host.isNullOrBlank()) {
+                            account.normalizedHost == StoredAccount.normalizeHostKey(host) &&
+                                account.login.equals(login.trim(), ignoreCase = true)
+                        } else {
+                            account.login.equals(login.trim(), ignoreCase = true)
+                        }
+                    } ?: return false
+                sessionGeneration++
+                _authState.value = AuthState.SignedIn(resolved.toPlaceholderUser())
+                resolved
+            }
         clearLocalDataSerialized()
         launchAccountRefresh(target.accountKey)
         return true
     }
 
-    override suspend fun removeAccount(login: String, host: String?): Boolean {
+    override suspend fun removeAccount(
+        login: String,
+        host: String?,
+    ): Boolean {
         var shouldClearLocalData = false
-        val nextActiveKeyToRefresh = sessionMutex.withLock {
-            cancelPollingInternal()
-            pendingRestoreSignedInState = null
-            val previousActiveKey = preferences.activeAccountKey.value
-            val nextActive = preferences.removeAccount(login, host)
-            sessionGeneration++
-            when {
-                nextActive == null -> {
-                    shouldClearLocalData = true
-                    _authState.value = AuthState.SignedOut
-                    null
+        val nextActiveKeyToRefresh =
+            sessionMutex.withLock {
+                cancelPollingInternal()
+                pendingRestoreSignedInState = null
+                val previousActiveKey = preferences.activeAccountKey.value
+                val nextActive = preferences.removeAccount(login, host)
+                sessionGeneration++
+                when {
+                    nextActive == null -> {
+                        shouldClearLocalData = true
+                        _authState.value = AuthState.SignedOut
+                        null
+                    }
+                    previousActiveKey != nextActive.accountKey -> {
+                        shouldClearLocalData = true
+                        _authState.value = AuthState.SignedIn(nextActive.toPlaceholderUser())
+                        nextActive.accountKey
+                    }
+                    else -> null
                 }
-                previousActiveKey != nextActive.accountKey -> {
-                    shouldClearLocalData = true
-                    _authState.value = AuthState.SignedIn(nextActive.toPlaceholderUser())
-                    nextActive.accountKey
-                }
-                else -> null
             }
-        }
         if (shouldClearLocalData) {
             clearLocalDataSerialized()
         }
@@ -1049,44 +1123,49 @@ class DefaultAuthRepository private constructor(
         authMethod: String = "token",
         restoreStateOnFailure: AuthState.SignedIn? = null,
     ): Result<AuthSession> {
-        val (startGeneration, previousState, restoreState) = sessionMutex.withLock {
-            cancelPollingInternal()
-            val gen = sessionGeneration
-            val prev = _authState.value
-            val restore = restoreStateOnFailure
-                ?: (prev as? AuthState.SignedIn)
-                ?: pendingRestoreSignedInState
-            if (restore == null && prev !is AuthState.SignedIn) {
-                _authState.value = AuthState.SigningIn
+        val (startGeneration, previousState, restoreState) =
+            sessionMutex.withLock {
+                cancelPollingInternal()
+                val gen = sessionGeneration
+                val prev = _authState.value
+                val restore =
+                    restoreStateOnFailure
+                        ?: (prev as? AuthState.SignedIn)
+                        ?: pendingRestoreSignedInState
+                if (restore == null && prev !is AuthState.SignedIn) {
+                    _authState.value = AuthState.SigningIn
+                }
+                Triple(gen, prev, restore)
             }
-            Triple(gen, prev, restore)
-        }
         return runCatching {
-            val user = validateCredentialsForEndpoint(
-                apiBaseUrl = StoredAccount.DEFAULT_API_BASE_URL,
-                accessToken = accessToken,
-            )
-            val account = StoredAccount(
-                login = user.login,
-                displayName = user.name.takeIf { it.isNotBlank() },
-                avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
-                accessToken = accessToken,
-                authMethod = authMethod,
-                host = StoredAccount.DEFAULT_HOST,
-                apiBaseUrl = StoredAccount.DEFAULT_API_BASE_URL,
-                webBaseUrl = StoredAccount.DEFAULT_WEB_BASE_URL,
-                refreshToken = refreshToken?.takeIf { it.isNotBlank() },
-                accessTokenExpiresAtEpochMs = expiresInSec?.takeIf { it > 0L }?.let { clock() + it * 1_000L },
-                oauthClientId = oauthClientId?.takeIf { it.isNotBlank() },
-            )
-            val shouldClearLocalData = sessionMutex.withLock {
-                val previousAccountKey = preferences.activeAccountKey.value
-                preferences.commitSignedInAccount(account = account, user = user)
-                sessionGeneration++
-                pendingRestoreSignedInState = null
-                _authState.value = AuthState.SignedIn(user)
-                previousAccountKey != null && previousAccountKey != account.accountKey
-            }
+            val user =
+                validateCredentialsForEndpoint(
+                    apiBaseUrl = StoredAccount.DEFAULT_API_BASE_URL,
+                    accessToken = accessToken,
+                )
+            val account =
+                StoredAccount(
+                    login = user.login,
+                    displayName = user.name.takeIf { it.isNotBlank() },
+                    avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
+                    accessToken = accessToken,
+                    authMethod = authMethod,
+                    host = StoredAccount.DEFAULT_HOST,
+                    apiBaseUrl = StoredAccount.DEFAULT_API_BASE_URL,
+                    webBaseUrl = StoredAccount.DEFAULT_WEB_BASE_URL,
+                    refreshToken = refreshToken?.takeIf { it.isNotBlank() },
+                    accessTokenExpiresAtEpochMs = expiresInSec?.takeIf { it > 0L }?.let { clock() + it * 1_000L },
+                    oauthClientId = oauthClientId?.takeIf { it.isNotBlank() },
+                )
+            val shouldClearLocalData =
+                sessionMutex.withLock {
+                    val previousAccountKey = preferences.activeAccountKey.value
+                    preferences.commitSignedInAccount(account = account, user = user)
+                    sessionGeneration++
+                    pendingRestoreSignedInState = null
+                    _authState.value = AuthState.SignedIn(user)
+                    previousAccountKey != null && previousAccountKey != account.accountKey
+                }
             if (shouldClearLocalData) {
                 clearLocalDataSerialized()
             }
@@ -1113,10 +1192,14 @@ class DefaultAuthRepository private constructor(
         }
     }
 
-    private fun reportAuthError(error: GitHubError, restoreStateOverride: AuthState.SignedIn? = null) {
-        val restoreState = restoreStateOverride
-            ?: pendingRestoreSignedInState
-            ?: (_authState.value as? AuthState.SignedIn)
+    private fun reportAuthError(
+        error: GitHubError,
+        restoreStateOverride: AuthState.SignedIn? = null,
+    ) {
+        val restoreState =
+            restoreStateOverride
+                ?: pendingRestoreSignedInState
+                ?: (_authState.value as? AuthState.SignedIn)
         pendingRestoreSignedInState = null
         if (restoreState != null) {
             _authState.value = restoreState
@@ -1127,10 +1210,14 @@ class DefaultAuthRepository private constructor(
         }
     }
 
-    private fun reportAuthError(message: String, restoreStateOverride: AuthState.SignedIn? = null) {
-        val restoreState = restoreStateOverride
-            ?: pendingRestoreSignedInState
-            ?: (_authState.value as? AuthState.SignedIn)
+    private fun reportAuthError(
+        message: String,
+        restoreStateOverride: AuthState.SignedIn? = null,
+    ) {
+        val restoreState =
+            restoreStateOverride
+                ?: pendingRestoreSignedInState
+                ?: (_authState.value as? AuthState.SignedIn)
         pendingRestoreSignedInState = null
         if (restoreState != null) {
             _authState.value = restoreState
@@ -1140,12 +1227,16 @@ class DefaultAuthRepository private constructor(
         }
     }
 
-    private suspend fun validateCredentialsForEndpoint(apiBaseUrl: String, accessToken: String): GitHubUser {
+    private suspend fun validateCredentialsForEndpoint(
+        apiBaseUrl: String,
+        accessToken: String,
+    ): GitHubUser {
         val userUrl = apiBaseUrl.trimEnd('/') + "/user"
-        return apiService.getAuthenticatedUserForValidation(
-            url = userUrl,
-            authorization = "Bearer $accessToken",
-        ).toModel()
+        return apiService
+            .getAuthenticatedUserForValidation(
+                url = userUrl,
+                authorization = "Bearer $accessToken",
+            ).toModel()
     }
 
     private fun launchAccountRefresh(expectedAccountKey: String) {
@@ -1168,13 +1259,22 @@ class DefaultAuthRepository private constructor(
         }
     }
 
-    private suspend fun resolveClientId(clientIdOverride: String?): String? = clientIdOverride?.trim()?.takeIf {
-        it.isNotEmpty()
-    }
-        ?: preferences.oauthClientIdFlow.first()?.trim()?.takeIf { it.isNotEmpty() }
-        ?: defaultBuildClientId().takeIf { it.isNotEmpty() }
+    private suspend fun resolveClientId(clientIdOverride: String?): String? =
+        clientIdOverride?.trim()?.takeIf {
+            it.isNotEmpty()
+        }
+            ?: preferences.oauthClientIdFlow
+                .first()
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+            ?: defaultBuildClientId().takeIf { it.isNotEmpty() }
 
-    private fun defaultBuildClientId(): String = clientIdProvider.orElse(null)?.defaultClientId?.trim().orEmpty()
+    private fun defaultBuildClientId(): String =
+        clientIdProvider
+            .orElse(null)
+            ?.defaultClientId
+            ?.trim()
+            .orEmpty()
 
     private fun cancelPollingInternal() {
         pollingJob?.cancel()
@@ -1190,30 +1290,33 @@ class DefaultAuthRepository private constructor(
         internal const val TOKEN_REFRESH_LEAD_TIME_MS: Long = 5L * 60L * 1_000L
         private const val POST_FIRST_FRAME_VALIDATION_DELAY_MS: Long = 250L
         private val PERMANENT_REFRESH_HTTP_CODES: Set<Int> = setOf(400, 401, 403, 404)
-        private val PERMANENT_REFRESH_ERROR_CODES: Set<String> = setOf(
-            "bad_refresh_token",
-            "invalid_grant",
-            "incorrect_client_credentials",
-            "invalid_client",
-            "access_denied",
-            "unauthorized_client",
-            "unverified_user_email",
-            "unsupported_grant_type",
-        )
+        private val PERMANENT_REFRESH_ERROR_CODES: Set<String> =
+            setOf(
+                "bad_refresh_token",
+                "invalid_grant",
+                "incorrect_client_credentials",
+                "invalid_client",
+                "access_denied",
+                "unauthorized_client",
+                "unverified_user_email",
+                "unsupported_grant_type",
+            )
     }
 }
 
-private fun StoredAccount.toPlaceholderUser(): GitHubUser = GitHubUser(
-    login = login,
-    name = displayName?.takeIf { it.isNotBlank() } ?: login,
-    avatarUrl = avatarUrl.orEmpty(),
-)
+private fun StoredAccount.toPlaceholderUser(): GitHubUser =
+    GitHubUser(
+        login = login,
+        name = displayName?.takeIf { it.isNotBlank() } ?: login,
+        avatarUrl = avatarUrl.orEmpty(),
+    )
 
-private fun GitHubUserDto.toModel(): GitHubUser = GitHubUser(
-    login = login,
-    name = name?.takeIf { it.isNotBlank() } ?: login,
-    avatarUrl = avatarUrl,
-    bio = bio.orEmpty(),
-    publicRepos = publicRepos,
-    followers = followers,
-)
+private fun GitHubUserDto.toModel(): GitHubUser =
+    GitHubUser(
+        login = login,
+        name = name?.takeIf { it.isNotBlank() } ?: login,
+        avatarUrl = avatarUrl,
+        bio = bio.orEmpty(),
+        publicRepos = publicRepos,
+        followers = followers,
+    )

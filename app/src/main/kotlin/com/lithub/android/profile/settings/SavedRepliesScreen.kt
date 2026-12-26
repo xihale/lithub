@@ -74,11 +74,12 @@ fun SavedRepliesScreen(
     LaunchedEffect(uiState.pendingUndoSavedReply) {
         val deleted = uiState.pendingUndoSavedReply ?: return@LaunchedEffect
         snackbarHostState.currentSnackbarData?.dismiss()
-        val result = snackbarHostState.showSnackbar(
-            message = resources.getString(R.string.saved_replies_deleted_snackbar, deleted.title),
-            actionLabel = resources.getString(R.string.saved_replies_undo),
-            duration = SnackbarDuration.Short,
-        )
+        val result =
+            snackbarHostState.showSnackbar(
+                message = resources.getString(R.string.saved_replies_deleted_snackbar, deleted.title),
+                actionLabel = resources.getString(R.string.saved_replies_undo),
+                duration = SnackbarDuration.Short,
+            )
         if (result == SnackbarResult.ActionPerformed) {
             viewModel.undoDeleteSavedReply()
         } else {
@@ -113,12 +114,13 @@ fun SavedRepliesContent(
     val extended = LitHubTheme.extendedColors
     var title by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
-    val draftGuard = rememberLitHubUnsavedDraftGuard(
-        hasUnsavedChanges = title.isNotBlank() || body.isNotBlank(),
-        onConfirmExit = onBack,
-        interceptSystemBack = true,
-        alwaysInterceptSystemBack = true,
-    )
+    val draftGuard =
+        rememberLitHubUnsavedDraftGuard(
+            hasUnsavedChanges = title.isNotBlank() || body.isNotBlank(),
+            onConfirmExit = onBack,
+            interceptSystemBack = true,
+            alwaysInterceptSystemBack = true,
+        )
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -137,11 +139,12 @@ fun SavedRepliesContent(
                 onBack = draftGuard::requestExit,
                 actions = {
                     Text(
-                        text = pluralStringResource(
-                            R.plurals.saved_replies_count,
-                            savedReplies.size,
-                            savedReplies.size,
-                        ),
+                        text =
+                            pluralStringResource(
+                                R.plurals.saved_replies_count,
+                                savedReplies.size,
+                                savedReplies.size,
+                            ),
                         style = LitHubMetaTextStyle.tabularNumbers(),
                         color = extended.textTertiary,
                         modifier = Modifier.padding(end = 16.dp),
@@ -151,22 +154,25 @@ fun SavedRepliesContent(
         },
     ) { innerPadding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .navigationBarsPadding()
-                .imePadding(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding(),
         ) {
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
             ) {
                 if (savedReplies.isEmpty()) {
                     Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 16.dp),
                         shape = RoundedCornerShape(0.dp),
                         color = extended.segmentedTrack,
                     ) {
@@ -195,9 +201,10 @@ fun SavedRepliesContent(
                                 color = extended.cardSurface,
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column(
@@ -206,9 +213,10 @@ fun SavedRepliesContent(
                                     ) {
                                         Text(
                                             text = reply.title,
-                                            style = MaterialTheme.typography.titleSmall.copy(
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
+                                            style =
+                                                MaterialTheme.typography.titleSmall.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -224,10 +232,11 @@ fun SavedRepliesContent(
                                     IconButton(onClick = { onDeleteReply(reply.id) }) {
                                         Icon(
                                             imageVector = LitHubIcons.DeleteOutline,
-                                            contentDescription = stringResource(
-                                                R.string.saved_replies_delete_cd,
-                                                reply.title,
-                                            ),
+                                            contentDescription =
+                                                stringResource(
+                                                    R.string.saved_replies_delete_cd,
+                                                    reply.title,
+                                                ),
                                             tint = extended.textTertiary,
                                             modifier = Modifier.size(18.dp),
                                         )
@@ -240,10 +249,11 @@ fun SavedRepliesContent(
             }
 
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(extended.cardSurface)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .background(extended.cardSurface)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 LitHubOutlinedTextField(
@@ -270,14 +280,16 @@ fun SavedRepliesContent(
                         body = ""
                     },
                     enabled = title.isNotBlank() && body.isNotBlank(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(46.dp),
                     shape = RoundedCornerShape(0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
                 ) {
                     Text(
                         text = stringResource(R.string.saved_replies_add_action),

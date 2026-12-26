@@ -13,35 +13,35 @@ import timber.log.Timber
 
 @HiltWorker
 class DnsOptimizationWorker
-@AssistedInject
-constructor(
-    @Assisted appContext: Context,
-    @Assisted workerParams: WorkerParameters,
-    private val optimizer: GitHubIpOptimizer,
-    private val dohGitHubDns: DohGitHubDns,
-    private val preferences: UserPreferencesDataStore,
-) : CoroutineWorker(appContext, workerParams) {
-    override suspend fun doWork(): Result {
-        if (!preferences.isDohEnabled) {
-            return Result.success()
-        }
-        return runCatching {
-            val dnsOnly = preferences.getDnsOnlyMode()
-            val snapshot = optimizer.refreshAndOptimize(dnsOnlyMode = dnsOnly)
-            preferences.setDnsOptimizationSnapshotJson(dohGitHubDns.exportSnapshotJson(snapshot))
-            Timber.d(
-                "DnsOptimizationWorker refreshed %d hosts (fastly=%s %sms, core=%s %sms, dnsOnly=%s)",
-                snapshot.hosts.size,
-                snapshot.fastlyBestIp,
-                snapshot.fastlyBestRttMs,
-                snapshot.coreBestIp,
-                snapshot.coreBestRttMs,
-                snapshot.dnsOnlyMode,
-            )
-            Result.success()
-        }.getOrElse { error ->
-            Timber.w(error, "DnsOptimizationWorker failed")
-            Result.retry()
+    @AssistedInject
+    constructor(
+        @Assisted appContext: Context,
+        @Assisted workerParams: WorkerParameters,
+        private val optimizer: GitHubIpOptimizer,
+        private val dohGitHubDns: DohGitHubDns,
+        private val preferences: UserPreferencesDataStore,
+    ) : CoroutineWorker(appContext, workerParams) {
+        override suspend fun doWork(): Result {
+            if (!preferences.isDohEnabled) {
+                return Result.success()
+            }
+            return runCatching {
+                val dnsOnly = preferences.getDnsOnlyMode()
+                val snapshot = optimizer.refreshAndOptimize(dnsOnlyMode = dnsOnly)
+                preferences.setDnsOptimizationSnapshotJson(dohGitHubDns.exportSnapshotJson(snapshot))
+                Timber.d(
+                    "DnsOptimizationWorker refreshed %d hosts (fastly=%s %sms, core=%s %sms, dnsOnly=%s)",
+                    snapshot.hosts.size,
+                    snapshot.fastlyBestIp,
+                    snapshot.fastlyBestRttMs,
+                    snapshot.coreBestIp,
+                    snapshot.coreBestRttMs,
+                    snapshot.dnsOnlyMode,
+                )
+                Result.success()
+            }.getOrElse { error ->
+                Timber.w(error, "DnsOptimizationWorker failed")
+                Result.retry()
+            }
         }
     }
-}

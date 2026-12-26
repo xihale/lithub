@@ -40,143 +40,146 @@ internal fun formatBearerHeader(rawToken: String?): String? = sanitizeBearerToke
 
 @Singleton
 class GitHubAuthInterceptor
-@Inject
-constructor(
-    private val tokenProvider: TokenProvider,
-    private val endpointProvider: GitHubEndpointProvider,
-) : Interceptor {
+    @Inject
     constructor(
-        tokenProvider: TokenProvider,
-    ) : this(
-        tokenProvider = tokenProvider,
-        endpointProvider = GitHubEndpointProvider.Default,
-    )
+        private val tokenProvider: TokenProvider,
+        private val endpointProvider: GitHubEndpointProvider,
+    ) : Interceptor {
+        constructor(
+            tokenProvider: TokenProvider,
+        ) : this(
+            tokenProvider = tokenProvider,
+            endpointProvider = GitHubEndpointProvider.Default,
+        )
 
-    private class CachedAuthHeader(val rawToken: String, val headerValue: String?)
+        private class CachedAuthHeader(
+            val rawToken: String,
+            val headerValue: String?,
+        )
 
-    @Volatile
-    private var cachedHeader: CachedAuthHeader? = null
+        @Volatile
+        private var cachedHeader: CachedAuthHeader? = null
 
-    @Volatile
-    private var cachedToken: String? = null
+        @Volatile
+        private var cachedToken: String? = null
 
-    @Volatile
-    private var hasCachedToken: Boolean = false
+        @Volatile
+        private var hasCachedToken: Boolean = false
 
-    private val inFlightTokenLoad = AtomicReference<CompletableFuture<String?>?>(null)
+        private val inFlightTokenLoad = AtomicReference<CompletableFuture<String?>?>(null)
 
-    override fun intercept(chain: Interceptor.Chain): Response {
-        val originalRequest = chain.request()
-        val isCredentialProbe = originalRequest.header(HEADER_CREDENTIAL_PROBE) == "true"
-        if (isCredentialProbe) {
-            val probeBuilder =
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val originalRequest = chain.request()
+            val isCredentialProbe = originalRequest.header(HEADER_CREDENTIAL_PROBE) == "true"
+            if (isCredentialProbe) {
+                val probeBuilder =
+                    originalRequest
+                        .newBuilder()
+                        .removeHeader(HEADER_CREDENTIAL_PROBE)
+                        .tag(CredentialProbeTag::class.java, CredentialProbeTag)
+                        .header("User-Agent", "LitHub-Android/1.0")
+                        .header("X-GitHub-Api-Version", "2022-11-28")
+                if (originalRequest.header("Accept") == null) {
+                    probeBuilder.header("Accept", "application/vnd.github+json")
+                }
+                if (!originalRequest.url.isHttps) {
+                    probeBuilder.removeHeader("Authorization")
+                }
+                return chain.proceed(probeBuilder.build())
+            }
+
+            val isAllowedAuthTarget =
+                isAllowedGitHubAuthTarget(
+                    endpointProvider = endpointProvider,
+                    scheme = originalRequest.url.scheme,
+                    host = originalRequest.url.host,
+                )
+
+            val requestBuilder =
                 originalRequest
                     .newBuilder()
-                    .removeHeader(HEADER_CREDENTIAL_PROBE)
-                    .tag(CredentialProbeTag::class.java, CredentialProbeTag)
                     .header("User-Agent", "LitHub-Android/1.0")
-                    .header("X-GitHub-Api-Version", "2022-11-28")
-            if (originalRequest.header("Accept") == null) {
-                probeBuilder.header("Accept", "application/vnd.github+json")
-            }
-            if (!originalRequest.url.isHttps) {
-                probeBuilder.removeHeader("Authorization")
-            }
-            return chain.proceed(probeBuilder.build())
-        }
 
-        val isAllowedAuthTarget =
-            isAllowedGitHubAuthTarget(
-                endpointProvider = endpointProvider,
-                scheme = originalRequest.url.scheme,
-                host = originalRequest.url.host,
-            )
-
-        val requestBuilder =
-            originalRequest
-                .newBuilder()
-                .header("User-Agent", "LitHub-Android/1.0")
-
-        val authHeader =
-            if (isAllowedAuthTarget) {
-                requestBuilder.header("X-GitHub-Api-Version", "2022-11-28")
-                if (originalRequest.header("Accept") == null) {
-                    requestBuilder.header("Accept", "application/vnd.github+json")
-                }
-                val token = resolveToken()
-                resolveAuthHeader(token)
-            } else {
-                requestBuilder.removeHeader("Authorization")
-                null
-            }
-        if (authHeader != null) {
-            requestBuilder.header("Authorization", authHeader)
-        }
-        return chain.proceed(requestBuilder.build())
-    }
-
-    private fun resolveToken(): String? {
-        if (tokenProvider.isTokenCacheReady()) {
-            return tokenProvider.getCachedAccessToken().also {
-                cachedToken = it
-                hasCachedToken = true
-            }
-        }
-        if (hasCachedToken) {
-            return cachedToken
-        }
-        tokenProvider.getCachedAccessToken()?.let { token ->
-            cachedToken = token
-            hasCachedToken = true
-            return token
-        }
-        while (true) {
-            val existing = inFlightTokenLoad.get()
-            if (existing != null) {
-                return try {
-                    existing.get()
-                } catch (e: ExecutionException) {
-                    throw e.cause ?: e
-                }
-            }
-            val candidate = CompletableFuture<String?>()
-            if (inFlightTokenLoad.compareAndSet(null, candidate)) {
-                return try {
-                    val resolved =
-                        if (tokenProvider.isTokenCacheReady()) {
-                            tokenProvider.getCachedAccessToken()
-                        } else {
-                            runBlocking { tokenProvider.getAccessToken() }
-                        }
-                    if (resolved != null || tokenProvider.isTokenCacheReady()) {
-                        cachedToken = resolved
-                        hasCachedToken = true
+            val authHeader =
+                if (isAllowedAuthTarget) {
+                    requestBuilder.header("X-GitHub-Api-Version", "2022-11-28")
+                    if (originalRequest.header("Accept") == null) {
+                        requestBuilder.header("Accept", "application/vnd.github+json")
                     }
-                    candidate.complete(resolved)
-                    resolved
-                } catch (t: Throwable) {
-                    candidate.completeExceptionally(t)
-                    throw t
-                } finally {
-                    inFlightTokenLoad.compareAndSet(candidate, null)
+                    val token = resolveToken()
+                    resolveAuthHeader(token)
+                } else {
+                    requestBuilder.removeHeader("Authorization")
+                    null
+                }
+            if (authHeader != null) {
+                requestBuilder.header("Authorization", authHeader)
+            }
+            return chain.proceed(requestBuilder.build())
+        }
+
+        private fun resolveToken(): String? {
+            if (tokenProvider.isTokenCacheReady()) {
+                return tokenProvider.getCachedAccessToken().also {
+                    cachedToken = it
+                    hasCachedToken = true
+                }
+            }
+            if (hasCachedToken) {
+                return cachedToken
+            }
+            tokenProvider.getCachedAccessToken()?.let { token ->
+                cachedToken = token
+                hasCachedToken = true
+                return token
+            }
+            while (true) {
+                val existing = inFlightTokenLoad.get()
+                if (existing != null) {
+                    return try {
+                        existing.get()
+                    } catch (e: ExecutionException) {
+                        throw e.cause ?: e
+                    }
+                }
+                val candidate = CompletableFuture<String?>()
+                if (inFlightTokenLoad.compareAndSet(null, candidate)) {
+                    return try {
+                        val resolved =
+                            if (tokenProvider.isTokenCacheReady()) {
+                                tokenProvider.getCachedAccessToken()
+                            } else {
+                                runBlocking { tokenProvider.getAccessToken() }
+                            }
+                        if (resolved != null || tokenProvider.isTokenCacheReady()) {
+                            cachedToken = resolved
+                            hasCachedToken = true
+                        }
+                        candidate.complete(resolved)
+                        resolved
+                    } catch (t: Throwable) {
+                        candidate.completeExceptionally(t)
+                        throw t
+                    } finally {
+                        inFlightTokenLoad.compareAndSet(candidate, null)
+                    }
                 }
             }
         }
-    }
 
-    private fun resolveAuthHeader(rawToken: String?): String? {
-        if (rawToken == null) return null
-        val cached = cachedHeader
-        if (cached != null && cached.rawToken == rawToken) {
-            return cached.headerValue
+        private fun resolveAuthHeader(rawToken: String?): String? {
+            if (rawToken == null) return null
+            val cached = cachedHeader
+            if (cached != null && cached.rawToken == rawToken) {
+                return cached.headerValue
+            }
+            val header = formatBearerHeader(rawToken)
+            cachedHeader = CachedAuthHeader(rawToken = rawToken, headerValue = header)
+            return header
         }
-        val header = formatBearerHeader(rawToken)
-        cachedHeader = CachedAuthHeader(rawToken = rawToken, headerValue = header)
-        return header
-    }
 
-    companion object {
-        const val HEADER_CREDENTIAL_PROBE: String = "X-LitHub-Credential-Probe"
-        internal val ALLOWED_AUTH_HOSTS: Set<String> = setOf("api.github.com")
+        companion object {
+            const val HEADER_CREDENTIAL_PROBE: String = "X-LitHub-Credential-Probe"
+            internal val ALLOWED_AUTH_HOSTS: Set<String> = setOf("api.github.com")
+        }
     }
-}

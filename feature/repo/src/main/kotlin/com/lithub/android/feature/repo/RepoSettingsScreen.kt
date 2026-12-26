@@ -104,169 +104,187 @@ data class RepoSettingsUiState(
 }
 
 @HiltViewModel
-class RepoSettingsViewModel @Inject constructor(private val repository: LitHubRepository) : ViewModel() {
+class RepoSettingsViewModel
+    @Inject
+    constructor(
+        private val repository: LitHubRepository,
+    ) : ViewModel() {
+        private val _uiState = MutableStateFlow(RepoSettingsUiState())
+        val uiState: StateFlow<RepoSettingsUiState> = _uiState.asStateFlow()
 
-    private val _uiState = MutableStateFlow(RepoSettingsUiState())
-    val uiState: StateFlow<RepoSettingsUiState> = _uiState.asStateFlow()
+        private var loadJob: Job? = null
 
-    private var loadJob: Job? = null
-
-    fun bind(owner: String, repo: String) {
-        val current = _uiState.value
-        if (current.owner.equals(owner, ignoreCase = true) &&
-            current.repo.equals(repo, ignoreCase = true) &&
-            (current.isLoading || current.hasLoaded)
+        fun bind(
+            owner: String,
+            repo: String,
         ) {
-            return
+            val current = _uiState.value
+            if (current.owner.equals(owner, ignoreCase = true) &&
+                current.repo.equals(repo, ignoreCase = true) &&
+                (current.isLoading || current.hasLoaded)
+            ) {
+                return
+            }
+            loadJob?.cancel()
+            _uiState.value =
+                RepoSettingsUiState(
+                    owner = owner,
+                    repo = repo,
+                    isLoading = true,
+                )
+            loadSettings(owner, repo)
         }
-        loadJob?.cancel()
-        _uiState.value = RepoSettingsUiState(
-            owner = owner,
-            repo = repo,
-            isLoading = true,
-        )
-        loadSettings(owner, repo)
-    }
 
-    fun refresh() {
-        val state = _uiState.value
-        if (state.owner.isBlank() || state.repo.isBlank()) return
-        loadJob?.cancel()
-        loadSettings(state.owner, state.repo, isRefresh = state.settings != null)
-    }
+        fun refresh() {
+            val state = _uiState.value
+            if (state.owner.isBlank() || state.repo.isBlank()) return
+            loadJob?.cancel()
+            loadSettings(state.owner, state.repo, isRefresh = state.settings != null)
+        }
 
-    private fun loadSettings(owner: String, repo: String, isRefresh: Boolean = false) {
-        loadJob = viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    isLoading = !isRefresh,
-                    isRefreshing = isRefresh,
-                    errorMessage = if (isRefresh) it.errorMessage else null,
+        private fun loadSettings(
+            owner: String,
+            repo: String,
+            isRefresh: Boolean = false,
+        ) {
+            loadJob =
+                viewModelScope.launch {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = !isRefresh,
+                            isRefreshing = isRefresh,
+                            errorMessage = if (isRefresh) it.errorMessage else null,
+                        )
+                    }
+                    val (settingsResult, branchesResult) =
+                        coroutineScope {
+                            val settingsDeferred = async { repository.getRepoSettings(owner, repo) }
+                            val branchesDeferred = async { repository.getRepoBranches(owner, repo) }
+                            settingsDeferred.await() to branchesDeferred.await()
+                        }
+                    if (!_uiState.value.owner.equals(owner, ignoreCase = true) ||
+                        !_uiState.value.repo.equals(repo, ignoreCase = true)
+                    ) {
+                        return@launch
+                    }
+                    val branches = branchesResult.getOrDefault(_uiState.value.branches).toImmutableList()
+                    settingsResult.fold(
+                        onSuccess = { settings ->
+                            _uiState.update {
+                                it.copy(
+                                    settings = settings,
+                                    branches = branches,
+                                    isLoading = false,
+                                    isRefreshing = false,
+                                    hasLoaded = true,
+                                    errorMessage = null,
+                                )
+                            }
+                        },
+                        onFailure = { error ->
+                            _uiState.update {
+                                it.copy(
+                                    branches = branches,
+                                    isLoading = false,
+                                    isRefreshing = false,
+                                    hasLoaded = true,
+                                    errorMessage =
+                                        if (isRefresh && it.settings != null) {
+                                            it.errorMessage
+                                        } else {
+                                            GitHubErrorFormatter.classify(error)
+                                        },
+                                )
+                            }
+                        },
+                    )
+                }
+        }
+
+        fun updateSetting(
+            fieldKey: String,
+            request: UpdateRepoSettingsRequest,
+            successMessage: String,
+            onComplete: (Boolean, String?, GitHubError?, RepoSettings?) -> Unit,
+        ) {
+            val state = _uiState.value
+            val owner = state.owner
+            val repo = state.repo
+            if (owner.isBlank() || repo.isBlank() || state.isSaving) return
+            viewModelScope.launch {
+                _uiState.update { it.copy(savingField = fieldKey) }
+                val result = repository.updateRepoSettings(owner, repo, request)
+                result.fold(
+                    onSuccess = { updated ->
+                        _uiState.update {
+                            it.copy(
+                                settings = updated,
+                                savingField = null,
+                            )
+                        }
+                        onComplete(true, successMessage, null, updated)
+                    },
+                    onFailure = { error ->
+                        _uiState.update { it.copy(savingField = null) }
+                        onComplete(false, null, GitHubErrorFormatter.classify(error), null)
+                    },
                 )
             }
-            val (settingsResult, branchesResult) = coroutineScope {
-                val settingsDeferred = async { repository.getRepoSettings(owner, repo) }
-                val branchesDeferred = async { repository.getRepoBranches(owner, repo) }
-                settingsDeferred.await() to branchesDeferred.await()
+        }
+
+        fun updateTopics(
+            rawTopics: String,
+            onComplete: (Boolean, GitHubError?, List<String>?) -> Unit,
+        ) {
+            val state = _uiState.value
+            val owner = state.owner
+            val repo = state.repo
+            if (owner.isBlank() || repo.isBlank() || state.isSaving) return
+            val topics =
+                rawTopics
+                    .split(',', ' ', '\n')
+                    .map { it.trim().lowercase() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+            viewModelScope.launch {
+                _uiState.update { it.copy(savingField = FIELD_TOPICS) }
+                val result = repository.updateRepoTopics(owner, repo, topics)
+                result.fold(
+                    onSuccess = { updatedTopics ->
+                        _uiState.update { current ->
+                            current.copy(
+                                settings = current.settings?.copy(topics = updatedTopics),
+                                savingField = null,
+                            )
+                        }
+                        onComplete(true, null, updatedTopics)
+                    },
+                    onFailure = { error ->
+                        _uiState.update { it.copy(savingField = null) }
+                        onComplete(false, GitHubErrorFormatter.classify(error), null)
+                    },
+                )
             }
-            if (!_uiState.value.owner.equals(owner, ignoreCase = true) ||
-                !_uiState.value.repo.equals(repo, ignoreCase = true)
-            ) {
-                return@launch
-            }
-            val branches = branchesResult.getOrDefault(_uiState.value.branches).toImmutableList()
-            settingsResult.fold(
-                onSuccess = { settings ->
-                    _uiState.update {
-                        it.copy(
-                            settings = settings,
-                            branches = branches,
-                            isLoading = false,
-                            isRefreshing = false,
-                            hasLoaded = true,
-                            errorMessage = null,
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    _uiState.update {
-                        it.copy(
-                            branches = branches,
-                            isLoading = false,
-                            isRefreshing = false,
-                            hasLoaded = true,
-                            errorMessage = if (isRefresh && it.settings != null) {
-                                it.errorMessage
-                            } else {
-                                GitHubErrorFormatter.classify(error)
-                            },
-                        )
-                    }
-                },
-            )
+        }
+
+        companion object {
+            const val FIELD_DESCRIPTION = "description"
+            const val FIELD_HOMEPAGE = "homepage"
+            const val FIELD_TOPICS = "topics"
+            const val FIELD_DEFAULT_BRANCH = "default_branch"
+            const val FIELD_ISSUES = "has_issues"
+            const val FIELD_WIKI = "has_wiki"
+            const val FIELD_DISCUSSIONS = "has_discussions"
+            const val FIELD_PROJECTS = "has_projects"
+            const val FIELD_TEMPLATE = "is_template"
+            const val FIELD_MERGE_COMMIT = "allow_merge_commit"
+            const val FIELD_SQUASH_MERGE = "allow_squash_merge"
+            const val FIELD_REBASE_MERGE = "allow_rebase_merge"
+            const val FIELD_DELETE_BRANCH = "delete_branch_on_merge"
+            const val FIELD_VISIBILITY = "private"
+            const val FIELD_ARCHIVE = "archived"
         }
     }
-
-    fun updateSetting(
-        fieldKey: String,
-        request: UpdateRepoSettingsRequest,
-        successMessage: String,
-        onComplete: (Boolean, String?, GitHubError?, RepoSettings?) -> Unit,
-    ) {
-        val state = _uiState.value
-        val owner = state.owner
-        val repo = state.repo
-        if (owner.isBlank() || repo.isBlank() || state.isSaving) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(savingField = fieldKey) }
-            val result = repository.updateRepoSettings(owner, repo, request)
-            result.fold(
-                onSuccess = { updated ->
-                    _uiState.update {
-                        it.copy(
-                            settings = updated,
-                            savingField = null,
-                        )
-                    }
-                    onComplete(true, successMessage, null, updated)
-                },
-                onFailure = { error ->
-                    _uiState.update { it.copy(savingField = null) }
-                    onComplete(false, null, GitHubErrorFormatter.classify(error), null)
-                },
-            )
-        }
-    }
-
-    fun updateTopics(rawTopics: String, onComplete: (Boolean, GitHubError?, List<String>?) -> Unit) {
-        val state = _uiState.value
-        val owner = state.owner
-        val repo = state.repo
-        if (owner.isBlank() || repo.isBlank() || state.isSaving) return
-        val topics = rawTopics
-            .split(',', ' ', '\n')
-            .map { it.trim().lowercase() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-        viewModelScope.launch {
-            _uiState.update { it.copy(savingField = FIELD_TOPICS) }
-            val result = repository.updateRepoTopics(owner, repo, topics)
-            result.fold(
-                onSuccess = { updatedTopics ->
-                    _uiState.update { current ->
-                        current.copy(
-                            settings = current.settings?.copy(topics = updatedTopics),
-                            savingField = null,
-                        )
-                    }
-                    onComplete(true, null, updatedTopics)
-                },
-                onFailure = { error ->
-                    _uiState.update { it.copy(savingField = null) }
-                    onComplete(false, GitHubErrorFormatter.classify(error), null)
-                },
-            )
-        }
-    }
-
-    companion object {
-        const val FIELD_DESCRIPTION = "description"
-        const val FIELD_HOMEPAGE = "homepage"
-        const val FIELD_TOPICS = "topics"
-        const val FIELD_DEFAULT_BRANCH = "default_branch"
-        const val FIELD_ISSUES = "has_issues"
-        const val FIELD_WIKI = "has_wiki"
-        const val FIELD_DISCUSSIONS = "has_discussions"
-        const val FIELD_PROJECTS = "has_projects"
-        const val FIELD_TEMPLATE = "is_template"
-        const val FIELD_MERGE_COMMIT = "allow_merge_commit"
-        const val FIELD_SQUASH_MERGE = "allow_squash_merge"
-        const val FIELD_REBASE_MERGE = "allow_rebase_merge"
-        const val FIELD_DELETE_BRANCH = "delete_branch_on_merge"
-        const val FIELD_VISIBILITY = "private"
-        const val FIELD_ARCHIVE = "archived"
-    }
-}
 
 @Composable
 fun RepoSettingsScreen(
@@ -299,7 +317,11 @@ fun RepoSettingsScreen(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val settingsUrl = "https://github.com/$owner/$repo/settings"
 
-    fun applySetting(fieldKey: String, request: UpdateRepoSettingsRequest, successMessage: String) {
+    fun applySetting(
+        fieldKey: String,
+        request: UpdateRepoSettingsRequest,
+        successMessage: String,
+    ) {
         viewModel.updateSetting(
             fieldKey = fieldKey,
             request = request,
@@ -348,9 +370,10 @@ fun RepoSettingsScreen(
 
             settings == null -> {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     LitHubErrorState(
@@ -372,17 +395,19 @@ fun RepoSettingsScreen(
                     if (settings.isArchived) {
                         item(key = "archived_banner") {
                             Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
                                 shape = LitHubCardShape,
                                 color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
                                 border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -398,8 +423,9 @@ fun RepoSettingsScreen(
                                     ) {
                                         Text(
                                             text = "This repository is archived",
-                                            style = MaterialTheme.typography.titleSmall
-                                                .copy(fontWeight = FontWeight.SemiBold),
+                                            style =
+                                                MaterialTheme.typography.titleSmall
+                                                    .copy(fontWeight = FontWeight.SemiBold),
                                             color = MaterialTheme.colorScheme.onSurface,
                                         )
                                         Text(
@@ -524,11 +550,12 @@ fun RepoSettingsScreen(
                                     applySetting(
                                         fieldKey = RepoSettingsViewModel.FIELD_TEMPLATE,
                                         request = UpdateRepoSettingsRequest(isTemplate = checked),
-                                        successMessage = if (checked) {
-                                            "Marked as template repository"
-                                        } else {
-                                            "Template repository disabled"
-                                        },
+                                        successMessage =
+                                            if (checked) {
+                                                "Marked as template repository"
+                                            } else {
+                                                "Template repository disabled"
+                                            },
                                     )
                                 },
                             )
@@ -537,11 +564,12 @@ fun RepoSettingsScreen(
 
                     // --- Pull Requests ---
                     item(key = "section_pull_requests") {
-                        val enabledMergeCount = listOf(
-                            settings.allowMergeCommit,
-                            settings.allowSquashMerge,
-                            settings.allowRebaseMerge,
-                        ).count { it }
+                        val enabledMergeCount =
+                            listOf(
+                                settings.allowMergeCommit,
+                                settings.allowSquashMerge,
+                                settings.allowRebaseMerge,
+                            ).count { it }
 
                         RepoSettingsSectionLabel("Pull Requests")
                         RepoSettingsGroupCard {
@@ -559,7 +587,7 @@ fun RepoSettingsScreen(
                                             fieldKey = RepoSettingsViewModel.FIELD_MERGE_COMMIT,
                                             request = UpdateRepoSettingsRequest(allowMergeCommit = checked),
                                             successMessage =
-                                            if (checked) "Merge commits enabled" else "Merge commits disabled",
+                                                if (checked) "Merge commits enabled" else "Merge commits disabled",
                                         )
                                     }
                                 },
@@ -578,7 +606,7 @@ fun RepoSettingsScreen(
                                             fieldKey = RepoSettingsViewModel.FIELD_SQUASH_MERGE,
                                             request = UpdateRepoSettingsRequest(allowSquashMerge = checked),
                                             successMessage =
-                                            if (checked) "Squash merging enabled" else "Squash merging disabled",
+                                                if (checked) "Squash merging enabled" else "Squash merging disabled",
                                         )
                                     }
                                 },
@@ -597,7 +625,7 @@ fun RepoSettingsScreen(
                                             fieldKey = RepoSettingsViewModel.FIELD_REBASE_MERGE,
                                             request = UpdateRepoSettingsRequest(allowRebaseMerge = checked),
                                             successMessage =
-                                            if (checked) "Rebase merging enabled" else "Rebase merging disabled",
+                                                if (checked) "Rebase merging enabled" else "Rebase merging disabled",
                                         )
                                     }
                                 },
@@ -612,11 +640,12 @@ fun RepoSettingsScreen(
                                     applySetting(
                                         fieldKey = RepoSettingsViewModel.FIELD_DELETE_BRANCH,
                                         request = UpdateRepoSettingsRequest(deleteBranchOnMerge = checked),
-                                        successMessage = if (checked) {
-                                            "Auto-delete head branches enabled"
-                                        } else {
-                                            "Auto-delete head branches disabled"
-                                        },
+                                        successMessage =
+                                            if (checked) {
+                                                "Auto-delete head branches enabled"
+                                            } else {
+                                                "Auto-delete head branches disabled"
+                                            },
                                     )
                                 },
                             )
@@ -635,11 +664,12 @@ fun RepoSettingsScreen(
                             RepoSettingsDangerRow(
                                 icon = if (settings.isPrivate) LitHubIcons.VisibilityOff else LitHubIcons.Visibility,
                                 title = "Change repository visibility",
-                                subtitle = if (settings.isPrivate) {
-                                    "Currently private · Make public"
-                                } else {
-                                    "Currently public · Make private"
-                                },
+                                subtitle =
+                                    if (settings.isPrivate) {
+                                        "Currently private · Make public"
+                                    } else {
+                                        "Currently public · Make private"
+                                    },
                                 actionLabel = if (settings.isPrivate) "Make public" else "Make private",
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_VISIBILITY,
                                 enabled = editable,
@@ -648,22 +678,24 @@ fun RepoSettingsScreen(
                             RepoSettingsDangerRow(
                                 icon = LitHubIcons.ErrorOutline,
                                 title =
-                                if (settings.isArchived) "Unarchive this repository" else "Archive this repository",
-                                subtitle = if (settings.isArchived) {
-                                    "Restore write access to code, issues, and pull requests"
-                                } else {
-                                    "Mark this repository as read-only"
-                                },
+                                    if (settings.isArchived) "Unarchive this repository" else "Archive this repository",
+                                subtitle =
+                                    if (settings.isArchived) {
+                                        "Restore write access to code, issues, and pull requests"
+                                    } else {
+                                        "Mark this repository as read-only"
+                                    },
                                 actionLabel = if (settings.isArchived) "Unarchive" else "Archive",
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_ARCHIVE,
                                 enabled = !uiState.isSaving,
                                 onClick = { showArchiveConfirmDialog = true },
                             )
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(role = Role.Button) { onOpenExternalUrl(settingsUrl) }
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable(role = Role.Button) { onOpenExternalUrl(settingsUrl) }
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
@@ -679,8 +711,9 @@ fun RepoSettingsScreen(
                                 ) {
                                     Text(
                                         text = "More settings on GitHub",
-                                        style = MaterialTheme.typography.titleSmall
-                                            .copy(fontWeight = FontWeight.Medium),
+                                        style =
+                                            MaterialTheme.typography.titleSmall
+                                                .copy(fontWeight = FontWeight.Medium),
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
@@ -772,9 +805,10 @@ fun RepoSettingsScreen(
             title = { Text("Default branch") },
             text = {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp),
                 ) {
                     items(
                         items = uiState.branches,
@@ -783,28 +817,30 @@ fun RepoSettingsScreen(
                     ) { branch ->
                         val isCurrent = branch.name == settings.defaultBranch
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    showBranchPickerDialog = false
-                                    if (!isCurrent) {
-                                        pendingDefaultBranch = branch.name
-                                    }
-                                }
-                                .padding(horizontal = 4.dp, vertical = 12.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        showBranchPickerDialog = false
+                                        if (!isCurrent) {
+                                            pendingDefaultBranch = branch.name
+                                        }
+                                    }.padding(horizontal = 4.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text(
                                 text = branch.name,
-                                style = LitHubMonoMetaTextStyle.copy(
-                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                                ),
-                                color = if (isCurrent) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
+                                style =
+                                    LitHubMonoMetaTextStyle.copy(
+                                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                    ),
+                                color =
+                                    if (isCurrent) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -865,12 +901,13 @@ fun RepoSettingsScreen(
         val nextPrivate = !settings.isPrivate
         LitHubDestructiveConfirmDialog(
             title = if (nextPrivate) "Make repository private?" else "Make repository public?",
-            message = if (nextPrivate) {
-                "$owner/$repo will only be visible to you and collaborators with access. Existing stars " +
-                    "and watchers may be affected."
-            } else {
-                "$owner/$repo will become visible to anyone on the internet."
-            },
+            message =
+                if (nextPrivate) {
+                    "$owner/$repo will only be visible to you and collaborators with access. Existing stars " +
+                        "and watchers may be affected."
+                } else {
+                    "$owner/$repo will become visible to anyone on the internet."
+                },
             confirmLabel = if (nextPrivate) "Make private" else "Make public",
             onConfirm = {
                 showVisibilityConfirmDialog = false
@@ -878,7 +915,7 @@ fun RepoSettingsScreen(
                     fieldKey = RepoSettingsViewModel.FIELD_VISIBILITY,
                     request = UpdateRepoSettingsRequest(isPrivate = nextPrivate),
                     successMessage =
-                    if (nextPrivate) "Repository is now private" else "Repository is now public",
+                        if (nextPrivate) "Repository is now private" else "Repository is now public",
                 )
             },
             onDismiss = { showVisibilityConfirmDialog = false },
@@ -889,11 +926,12 @@ fun RepoSettingsScreen(
         val nextArchived = !settings.isArchived
         LitHubDestructiveConfirmDialog(
             title = if (nextArchived) "Archive repository?" else "Unarchive repository?",
-            message = if (nextArchived) {
-                "Archiving $owner/$repo makes it read-only for everyone. You can unarchive it again at any time."
-            } else {
-                "Unarchiving $owner/$repo restores write access to code, issues, pull requests, and settings."
-            },
+            message =
+                if (nextArchived) {
+                    "Archiving $owner/$repo makes it read-only for everyone. You can unarchive it again at any time."
+                } else {
+                    "Unarchiving $owner/$repo restores write access to code, issues, pull requests, and settings."
+                },
             confirmLabel = if (nextArchived) "Archive" else "Unarchive",
             onConfirm = {
                 showArchiveConfirmDialog = false
@@ -909,7 +947,10 @@ fun RepoSettingsScreen(
 }
 
 @Composable
-private fun RepoSettingsSectionLabel(title: String, color: Color? = null) {
+private fun RepoSettingsSectionLabel(
+    title: String,
+    color: Color? = null,
+) {
     if (color == null) {
         LitHubSectionHeader(title = title)
     } else {
@@ -924,7 +965,10 @@ private fun RepoSettingsSectionLabel(title: String, color: Color? = null) {
 }
 
 @Composable
-private fun RepoSettingsGroupCard(borderColor: Color? = null, content: @Composable ColumnScope.() -> Unit) {
+private fun RepoSettingsGroupCard(
+    borderColor: Color? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         content = content,
@@ -945,12 +989,13 @@ private fun RepoSettingsValueRow(
 ) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 58.dp)
-            .alpha(if (enabled) 1f else 0.55f)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 58.dp)
+                .alpha(if (enabled) 1f else 0.55f)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -1004,15 +1049,21 @@ private fun RepoSettingsValueRow(
 }
 
 @Composable
-private fun RepoSettingsTopicsRow(topics: List<String>, isSaving: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun RepoSettingsTopicsRow(
+    topics: List<String>,
+    isSaving: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 58.dp)
-            .alpha(if (enabled) 1f else 0.55f)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 58.dp)
+                .alpha(if (enabled) 1f else 0.55f)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -1083,17 +1134,17 @@ private fun RepoSettingsToggleRow(
         onCheckedChange(next)
     }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 60.dp)
-            .alpha(if (enabled) 1f else 0.55f)
-            .toggleable(
-                value = checked,
-                enabled = enabled && !isSaving,
-                role = Role.Switch,
-                onValueChange = handleCheckedChange,
-            )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 60.dp)
+                .alpha(if (enabled) 1f else 0.55f)
+                .toggleable(
+                    value = checked,
+                    enabled = enabled && !isSaving,
+                    role = Role.Switch,
+                    onValueChange = handleCheckedChange,
+                ).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1143,12 +1194,13 @@ private fun RepoSettingsDangerRow(
 ) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 62.dp)
-            .alpha(if (enabled) 1f else 0.55f)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 62.dp)
+                .alpha(if (enabled) 1f else 0.55f)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

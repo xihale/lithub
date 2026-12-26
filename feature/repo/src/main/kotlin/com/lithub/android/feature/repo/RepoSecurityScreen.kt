@@ -98,106 +98,123 @@ data class RepoSecurityUiState(
 )
 
 @HiltViewModel
-class RepoSecurityViewModel @Inject constructor(private val repository: LitHubRepository) : ViewModel() {
+class RepoSecurityViewModel
+    @Inject
+    constructor(
+        private val repository: LitHubRepository,
+    ) : ViewModel() {
+        private val _uiState = MutableStateFlow(RepoSecurityUiState())
+        val uiState: StateFlow<RepoSecurityUiState> = _uiState.asStateFlow()
 
-    private val _uiState = MutableStateFlow(RepoSecurityUiState())
-    val uiState: StateFlow<RepoSecurityUiState> = _uiState.asStateFlow()
+        private var loadJob: Job? = null
 
-    private var loadJob: Job? = null
-
-    fun bind(owner: String, repo: String) {
-        val current = _uiState.value
-        if (current.owner == owner && current.repo == repo && (current.isLoading || current.hasLoaded)) {
-            return
+        fun bind(
+            owner: String,
+            repo: String,
+        ) {
+            val current = _uiState.value
+            if (current.owner == owner && current.repo == repo && (current.isLoading || current.hasLoaded)) {
+                return
+            }
+            loadJob?.cancel()
+            _uiState.value =
+                RepoSecurityUiState(
+                    owner = owner,
+                    repo = repo,
+                    isLoading = true,
+                )
+            loadAlerts(owner, repo)
         }
-        loadJob?.cancel()
-        _uiState.value = RepoSecurityUiState(
-            owner = owner,
-            repo = repo,
-            isLoading = true,
-        )
-        loadAlerts(owner, repo)
-    }
 
-    fun refresh() {
-        val state = _uiState.value
-        if (state.owner.isBlank() || state.repo.isBlank()) return
-        loadAlerts(state.owner, state.repo, isRefresh = state.hasLoaded)
-    }
-
-    fun selectSeverity(severity: String?) {
-        _uiState.update { it.copy(selectedSeverity = severity) }
-    }
-
-    private fun loadAlerts(owner: String, repo: String, isRefresh: Boolean = false) {
-        loadJob?.cancel()
-        _uiState.update {
-            it.copy(
-                isLoading = !isRefresh,
-                isRefreshing = isRefresh,
-                errorMessage = null,
-                isPermissionOrDisabledError = if (isRefresh) it.isPermissionOrDisabledError else false,
-            )
+        fun refresh() {
+            val state = _uiState.value
+            if (state.owner.isBlank() || state.repo.isBlank()) return
+            loadAlerts(state.owner, state.repo, isRefresh = state.hasLoaded)
         }
-        loadJob = viewModelScope.launch {
-            repository.getDependabotAlerts(owner, repo).fold(
-                onSuccess = { items ->
-                    val sorted = withContext(Dispatchers.Default) {
-                        items.sortedWith(
-                            compareBy<SecurityAlertItem> { severityRank(it.severity) }
-                                .thenByDescending { it.number },
-                        ).toImmutableList()
-                    }
-                    _uiState.update {
-                        if (it.owner != owner || it.repo != repo) return@update it
-                        it.copy(
-                            alerts = sorted,
-                            isLoading = false,
-                            isRefreshing = false,
-                            hasLoaded = true,
-                            errorMessage = null,
-                            isPermissionOrDisabledError = false,
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    val isPermissionOrDisabled = isDependabotPermissionOrDisabledError(error)
-                    _uiState.update {
-                        if (it.owner != owner || it.repo != repo) return@update it
-                        val preserveExisting = isRefresh && it.alerts.isNotEmpty()
-                        it.copy(
-                            isLoading = false,
-                            isRefreshing = false,
-                            hasLoaded = true,
-                            isPermissionOrDisabledError =
-                            if (preserveExisting) false else isPermissionOrDisabled,
-                            errorMessage = if (isPermissionOrDisabled) {
-                                GitHubError.Forbidden
-                            } else {
-                                GitHubErrorFormatter.classify(error)
-                            },
-                        )
-                    }
-                },
-            )
+
+        fun selectSeverity(severity: String?) {
+            _uiState.update { it.copy(selectedSeverity = severity) }
+        }
+
+        private fun loadAlerts(
+            owner: String,
+            repo: String,
+            isRefresh: Boolean = false,
+        ) {
+            loadJob?.cancel()
+            _uiState.update {
+                it.copy(
+                    isLoading = !isRefresh,
+                    isRefreshing = isRefresh,
+                    errorMessage = null,
+                    isPermissionOrDisabledError = if (isRefresh) it.isPermissionOrDisabledError else false,
+                )
+            }
+            loadJob =
+                viewModelScope.launch {
+                    repository.getDependabotAlerts(owner, repo).fold(
+                        onSuccess = { items ->
+                            val sorted =
+                                withContext(Dispatchers.Default) {
+                                    items
+                                        .sortedWith(
+                                            compareBy<SecurityAlertItem> { severityRank(it.severity) }
+                                                .thenByDescending { it.number },
+                                        ).toImmutableList()
+                                }
+                            _uiState.update {
+                                if (it.owner != owner || it.repo != repo) return@update it
+                                it.copy(
+                                    alerts = sorted,
+                                    isLoading = false,
+                                    isRefreshing = false,
+                                    hasLoaded = true,
+                                    errorMessage = null,
+                                    isPermissionOrDisabledError = false,
+                                )
+                            }
+                        },
+                        onFailure = { error ->
+                            val isPermissionOrDisabled = isDependabotPermissionOrDisabledError(error)
+                            _uiState.update {
+                                if (it.owner != owner || it.repo != repo) return@update it
+                                val preserveExisting = isRefresh && it.alerts.isNotEmpty()
+                                it.copy(
+                                    isLoading = false,
+                                    isRefreshing = false,
+                                    hasLoaded = true,
+                                    isPermissionOrDisabledError =
+                                        if (preserveExisting) false else isPermissionOrDisabled,
+                                    errorMessage =
+                                        if (isPermissionOrDisabled) {
+                                            GitHubError.Forbidden
+                                        } else {
+                                            GitHubErrorFormatter.classify(error)
+                                        },
+                                )
+                            }
+                        },
+                    )
+                }
         }
     }
-}
 
-private fun severityRank(severity: String): Int = when (severity.trim().lowercase()) {
-    "critical" -> 0
-    "high" -> 1
-    "medium", "moderate" -> 2
-    "low" -> 3
-    else -> 4
-}
+private fun severityRank(severity: String): Int =
+    when (severity.trim().lowercase()) {
+        "critical" -> 0
+        "high" -> 1
+        "medium", "moderate" -> 2
+        "low" -> 3
+        else -> 4
+    }
 
 private fun isDependabotPermissionOrDisabledError(error: Throwable): Boolean {
-    val raw = buildString {
-        append(error.message.orEmpty())
-        append(' ')
-        append(error.cause?.message.orEmpty())
-    }.lowercase()
+    val raw =
+        buildString {
+            append(error.message.orEmpty())
+            append(' ')
+            append(error.cause?.message.orEmpty())
+        }.lowercase()
     return raw.contains("403") ||
         raw.contains("404") ||
         raw.contains("forbidden") ||
@@ -211,42 +228,50 @@ private fun isDependabotPermissionOrDisabledError(error: Throwable): Boolean {
 }
 
 @Composable
-fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
+fun RepoSecuritySheet(
+    owner: String,
+    repo: String,
+    onDismiss: () -> Unit,
+) {
     val viewModel: RepoSecurityViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     val externalUrlOpener = LocalExternalUrlOpener.current
-    val openExternalUrl: (String) -> Unit = remember(externalUrlOpener, uriHandler) {
-        { url ->
-            if (externalUrlOpener != null) {
-                externalUrlOpener(url)
-            } else {
-                runCatching { uriHandler.openUri(url) }
+    val openExternalUrl: (String) -> Unit =
+        remember(externalUrlOpener, uriHandler) {
+            { url ->
+                if (externalUrlOpener != null) {
+                    externalUrlOpener(url)
+                } else {
+                    runCatching { uriHandler.openUri(url) }
+                }
             }
         }
-    }
     val dependabotWebUrl = "https://github.com/$owner/$repo/security/dependabot"
 
     LaunchedEffect(owner, repo) {
         viewModel.bind(owner, repo)
     }
 
-    val filteredAlerts = remember(uiState.alerts, uiState.selectedSeverity) {
-        val filter = uiState.selectedSeverity ?: return@remember uiState.alerts
-        uiState.alerts.filter { normalizeSeverityKey(it.severity) == filter }
-    }
+    val filteredAlerts =
+        remember(uiState.alerts, uiState.selectedSeverity) {
+            val filter = uiState.selectedSeverity ?: return@remember uiState.alerts
+            uiState.alerts.filter { normalizeSeverityKey(it.severity) == filter }
+        }
 
-    val severityCounts = remember(uiState.alerts) {
-        uiState.alerts.groupingBy { normalizeSeverityKey(it.severity) }.eachCount()
-    }
+    val severityCounts =
+        remember(uiState.alerts) {
+            uiState.alerts.groupingBy { normalizeSeverityKey(it.severity) }.eachCount()
+        }
     val haptics = rememberLitHubHaptics()
 
     RepoSubpageScaffold(
         isRefreshing = uiState.isRefreshing,
         onRefresh = viewModel::refresh,
-        contentModifier = Modifier
-            .navigationBarsPadding()
-            .imePadding(),
+        contentModifier =
+            Modifier
+                .navigationBarsPadding()
+                .imePadding(),
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 LitHubTopAppBar(
@@ -265,9 +290,10 @@ fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
                                 text = "Security alerts",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
+                                style =
+                                    MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -298,10 +324,11 @@ fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (uiState.alerts.isNotEmpty()) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -330,11 +357,12 @@ fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
             }
 
             val securityErrorText = uiState.errorMessage?.asString()
-            val securitySectionState = resolveLoadableSectionState(
-                isLoading = uiState.isLoading,
-                isEmpty = uiState.alerts.isEmpty(),
-                errorMessage = securityErrorText,
-            )
+            val securitySectionState =
+                resolveLoadableSectionState(
+                    isLoading = uiState.isLoading,
+                    isEmpty = uiState.alerts.isEmpty(),
+                    errorMessage = securityErrorText,
+                )
 
             if (securitySectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
                 LitHubInlineStatusPill(
@@ -347,9 +375,10 @@ fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
             when {
                 securitySectionState == LitHubLoadableSectionState.LOADING -> {
                     LitHubListSkeleton(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
                     )
                 }
 
@@ -391,9 +420,10 @@ fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
 
                 else -> {
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
                         contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
                     ) {
                         items(
@@ -415,16 +445,21 @@ fun RepoSecuritySheet(owner: String, repo: String, onDismiss: () -> Unit) {
     }
 }
 
-private fun normalizeSeverityKey(severity: String): String = when (severity.trim().lowercase()) {
-    "critical" -> "critical"
-    "high" -> "high"
-    "medium", "moderate" -> "medium"
-    "low" -> "low"
-    else -> severity.trim().lowercase()
-}
+private fun normalizeSeverityKey(severity: String): String =
+    when (severity.trim().lowercase()) {
+        "critical" -> "critical"
+        "high" -> "high"
+        "medium", "moderate" -> "medium"
+        "low" -> "low"
+        else -> severity.trim().lowercase()
+    }
 
 @Composable
-private fun SecuritySeverityFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun SecuritySeverityFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
     LitHubFilterChip(
         selected = selected,
         onClick = onClick,
@@ -440,12 +475,17 @@ private fun SecuritySeverityFilterChip(label: String, selected: Boolean, onClick
 }
 
 @Composable
-private fun DependabotPermissionState(message: String, onOpenGitHub: () -> Unit, onRetry: () -> Unit) {
+private fun DependabotPermissionState(
+    message: String,
+    onOpenGitHub: () -> Unit,
+    onRetry: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 40.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -491,9 +531,10 @@ private fun DependabotPermissionState(message: String, onOpenGitHub: () -> Unit,
                 onClick = onRetry,
                 shape = LitHubControlShape,
                 border = BorderStroke(0.5.dp, extended.cardBorder),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.primary,
-                ),
+                colors =
+                    ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.primary,
+                    ),
             ) {
                 Text(
                     text = "Try again",
@@ -505,14 +546,19 @@ private fun DependabotPermissionState(message: String, onOpenGitHub: () -> Unit,
 }
 
 @Composable
-private fun SecurityAlertRow(alert: SecurityAlertItem, fallbackUrl: String, onOpenInGitHub: (String) -> Unit) {
+private fun SecurityAlertRow(
+    alert: SecurityAlertItem,
+    fallbackUrl: String,
+    onOpenInGitHub: (String) -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     val targetUrl = alert.htmlUrl.ifBlank { fallbackUrl }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
@@ -565,11 +611,12 @@ private fun SecurityAlertRow(alert: SecurityAlertItem, fallbackUrl: String, onOp
 
         if (!alert.vulnerableRange.isNullOrBlank() || !alert.patchedVersion.isNullOrBlank()) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(LitHubControlShape)
-                    .background(extended.surfaceInset)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(LitHubControlShape)
+                        .background(extended.surfaceInset)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (!alert.vulnerableRange.isNullOrBlank()) {
@@ -637,23 +684,28 @@ private fun SecurityAlertRow(alert: SecurityAlertItem, fallbackUrl: String, onOp
 }
 
 @Composable
-private fun SeverityPill(severity: String, modifier: Modifier = Modifier) {
+private fun SeverityPill(
+    severity: String,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     val normalized = normalizeSeverityKey(severity)
     val label = normalized.replaceFirstChar { it.uppercase() }.ifBlank { "Unknown" }
-    val (containerColor, contentColor) = when (normalized) {
-        "critical" -> extended.coral to MaterialTheme.colorScheme.onError
-        "high" -> extended.coral.copy(alpha = 0.14f) to extended.coral
-        "medium" -> extended.amber.copy(alpha = 0.16f) to extended.amber
-        "low" -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) to MaterialTheme.colorScheme.primary
-        else -> extended.surfaceInset to MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val (containerColor, contentColor) =
+        when (normalized) {
+            "critical" -> extended.coral to MaterialTheme.colorScheme.onError
+            "high" -> extended.coral.copy(alpha = 0.14f) to extended.coral
+            "medium" -> extended.amber.copy(alpha = 0.16f) to extended.amber
+            "low" -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) to MaterialTheme.colorScheme.primary
+            else -> extended.surfaceInset to MaterialTheme.colorScheme.onSurfaceVariant
+        }
 
     Row(
-        modifier = modifier
-            .clip(LitHubControlShape)
-            .background(containerColor)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+        modifier =
+            modifier
+                .clip(LitHubControlShape)
+                .background(containerColor)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

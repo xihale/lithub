@@ -141,8 +141,13 @@ private data class PendingDownloadConflict(
 
 sealed interface RepoInitialDestination {
     data object Overview : RepoInitialDestination
-    data class CodeBrowser(val ref: String? = null, val path: String? = null, val refAndPath: String? = null) :
-        RepoInitialDestination
+
+    data class CodeBrowser(
+        val ref: String? = null,
+        val path: String? = null,
+        val refAndPath: String? = null,
+    ) : RepoInitialDestination
+
     data class CodeViewer(
         val ref: String,
         val path: String,
@@ -150,19 +155,47 @@ sealed interface RepoInitialDestination {
         val endLine: Int? = null,
         val refAndPath: String? = null,
     ) : RepoInitialDestination
-    data class CommitDetail(val sha: String) : RepoInitialDestination
-    data class Actions(val runId: Long? = null) : RepoInitialDestination
-    data class Releases(val tag: String? = null, val releaseId: Long? = null, val selectLatest: Boolean = false) :
-        RepoInitialDestination
+
+    data class CommitDetail(
+        val sha: String,
+    ) : RepoInitialDestination
+
+    data class Actions(
+        val runId: Long? = null,
+    ) : RepoInitialDestination
+
+    data class Releases(
+        val tag: String? = null,
+        val releaseId: Long? = null,
+        val selectLatest: Boolean = false,
+    ) : RepoInitialDestination
+
     data object Issues : RepoInitialDestination
+
     data object PullRequests : RepoInitialDestination
-    data class Commits(val branch: String? = null) : RepoInitialDestination
-    data class Compare(val base: String? = null, val head: String? = null) : RepoInitialDestination
-    data class Discussions(val discussionNumber: Int? = null) : RepoInitialDestination
+
+    data class Commits(
+        val branch: String? = null,
+    ) : RepoInitialDestination
+
+    data class Compare(
+        val base: String? = null,
+        val head: String? = null,
+    ) : RepoInitialDestination
+
+    data class Discussions(
+        val discussionNumber: Int? = null,
+    ) : RepoInitialDestination
+
     data object Security : RepoInitialDestination
+
     data object Settings : RepoInitialDestination
+
     data object Forks : RepoInitialDestination
-    data class People(val initialTab: Int = 0) : RepoInitialDestination
+
+    data class People(
+        val initialTab: Int = 0,
+    ) : RepoInitialDestination
 }
 
 @Composable
@@ -239,9 +272,10 @@ fun RepoOverviewScreen(
 
     var pendingDownloadConflict by remember { mutableStateOf<PendingDownloadConflict?>(null) }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { }
+    val notificationPermissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission(),
+        ) { }
 
     val startManagedDownload: (
         url: String,
@@ -249,89 +283,94 @@ fun RepoOverviewScreen(
         expectedSizeBytes: Long,
         expectedSha256: String?,
         conflictStrategy: DownloadConflictStrategy,
-    ) -> Unit = remember(context, viewModel, coroutineScope, snackbarHostState) {
-        { url, fileName, expectedSizeBytes, expectedSha256, conflictStrategy ->
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.POST_NOTIFICATIONS,
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            viewModel.enqueueDownload(
-                url = url,
-                fileName = fileName,
-                expectedSizeBytes = expectedSizeBytes,
-                expectedSha256 = expectedSha256,
-                conflictStrategy = conflictStrategy,
-            ) { outcome ->
-                when (outcome) {
-                    is DownloadEnqueueResult.Conflict -> {
-                        pendingDownloadConflict = PendingDownloadConflict(
-                            url = url,
-                            fileName = fileName,
-                            expectedSizeBytes = expectedSizeBytes,
-                            expectedSha256 = expectedSha256,
-                            conflict = outcome.conflict,
-                        )
-                    }
-                    else -> {
-                        coroutineScope.launch {
-                            val message = when (outcome) {
-                                is DownloadEnqueueResult.Started -> "Downloading ${outcome.task.fileName}"
-                                is DownloadEnqueueResult.Resumed -> "Resumed ${outcome.task.fileName}"
-                                is DownloadEnqueueResult.AlreadyRunning ->
-                                    "Already downloading ${outcome.task.fileName}"
-                                is DownloadEnqueueResult.Failed -> outcome.reason.resolve(context)
-                                is DownloadEnqueueResult.Conflict -> return@launch
+    ) -> Unit =
+        remember(context, viewModel, coroutineScope, snackbarHostState) {
+            { url, fileName, expectedSizeBytes, expectedSha256, conflictStrategy ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS,
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                viewModel.enqueueDownload(
+                    url = url,
+                    fileName = fileName,
+                    expectedSizeBytes = expectedSizeBytes,
+                    expectedSha256 = expectedSha256,
+                    conflictStrategy = conflictStrategy,
+                ) { outcome ->
+                    when (outcome) {
+                        is DownloadEnqueueResult.Conflict -> {
+                            pendingDownloadConflict =
+                                PendingDownloadConflict(
+                                    url = url,
+                                    fileName = fileName,
+                                    expectedSizeBytes = expectedSizeBytes,
+                                    expectedSha256 = expectedSha256,
+                                    conflict = outcome.conflict,
+                                )
+                        }
+                        else -> {
+                            coroutineScope.launch {
+                                val message =
+                                    when (outcome) {
+                                        is DownloadEnqueueResult.Started -> "Downloading ${outcome.task.fileName}"
+                                        is DownloadEnqueueResult.Resumed -> "Resumed ${outcome.task.fileName}"
+                                        is DownloadEnqueueResult.AlreadyRunning ->
+                                            "Already downloading ${outcome.task.fileName}"
+                                        is DownloadEnqueueResult.Failed -> outcome.reason.resolve(context)
+                                        is DownloadEnqueueResult.Conflict -> return@launch
+                                    }
+                                snackbarHostState.showSnackbar(message)
                             }
-                            snackbarHostState.showSnackbar(message)
                         }
                     }
                 }
             }
         }
-    }
 
-    val openUrl: (String) -> Unit = remember(onOpenUrl, context, uriHandler) {
-        { rawUrl ->
-            val trimmed = rawUrl.trim()
-            if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
-                when {
-                    trimmed.startsWith("mailto:", ignoreCase = true) -> {
-                        if (onOpenUrl === DefaultOpenUrl) {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_SENDTO, trimmed.toUri()))
+    val openUrl: (String) -> Unit =
+        remember(onOpenUrl, context, uriHandler) {
+            { rawUrl ->
+                val trimmed = rawUrl.trim()
+                if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
+                    when {
+                        trimmed.startsWith("mailto:", ignoreCase = true) -> {
+                            if (onOpenUrl === DefaultOpenUrl) {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_SENDTO, trimmed.toUri()))
+                                }
+                            } else {
+                                onOpenUrl(trimmed)
                             }
-                        } else {
-                            onOpenUrl(trimmed)
                         }
-                    }
-                    trimmed.startsWith("http://", ignoreCase = true) ||
-                        trimmed.startsWith("https://", ignoreCase = true) -> {
-                        if (onOpenUrl === DefaultOpenUrl) {
-                            runCatching { uriHandler.openUri(trimmed) }
-                        } else {
-                            onOpenUrl(trimmed)
+                        trimmed.startsWith("http://", ignoreCase = true) ||
+                            trimmed.startsWith("https://", ignoreCase = true) -> {
+                            if (onOpenUrl === DefaultOpenUrl) {
+                                runCatching { uriHandler.openUri(trimmed) }
+                            } else {
+                                onOpenUrl(trimmed)
+                            }
                         }
-                    }
-                    !trimmed.contains("://") && !trimmed.contains(":") -> {
-                        val normalized = "https://$trimmed"
-                        if (onOpenUrl === DefaultOpenUrl) {
-                            runCatching { uriHandler.openUri(normalized) }
-                        } else {
-                            onOpenUrl(normalized)
+                        !trimmed.contains("://") && !trimmed.contains(":") -> {
+                            val normalized = "https://$trimmed"
+                            if (onOpenUrl === DefaultOpenUrl) {
+                                runCatching { uriHandler.openUri(normalized) }
+                            } else {
+                                onOpenUrl(normalized)
+                            }
                         }
                     }
                 }
             }
         }
-    }
     val externalUrlOpener = LocalExternalUrlOpener.current
-    val openExternalUrl: (String) -> Unit = remember(externalUrlOpener, openUrl) {
-        { url -> externalUrlOpener?.invoke(url) ?: openUrl(url) }
-    }
+    val openExternalUrl: (String) -> Unit =
+        remember(externalUrlOpener, openUrl) {
+            { url -> externalUrlOpener?.invoke(url) ?: openUrl(url) }
+        }
     CodeBrowserFallbackUrlEffect(
         viewModel = viewModel,
         openExternalUrl = openExternalUrl,
@@ -340,9 +379,10 @@ fun RepoOverviewScreen(
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showForkDialog by remember { mutableStateOf(false) }
 
-    val repo = overviewState.repo?.takeIf {
-        it.owner.equals(owner, ignoreCase = true) && it.name.equals(name, ignoreCase = true)
-    }
+    val repo =
+        overviewState.repo?.takeIf {
+            it.owner.equals(owner, ignoreCase = true) && it.name.equals(name, ignoreCase = true)
+        }
     val isRepoMismatch = overviewState.repo != null && repo == null
     val resolvedOwner = repo?.owner ?: owner
     val resolvedName = repo?.name ?: name
@@ -355,10 +395,11 @@ fun RepoOverviewScreen(
     val repoListState = rememberLazyListState()
     SyncZenChromeAtTop(listState = repoListState, chromeState = chromeState)
 
-    val repoShareTitle = stringResource(
-        DesignSystemR.string.designsystem_share_chooser_title,
-        "$resolvedOwner/$resolvedName",
-    )
+    val repoShareTitle =
+        stringResource(
+            DesignSystemR.string.designsystem_share_chooser_title,
+            "$resolvedOwner/$resolvedName",
+        )
     val copiedValueFormat = stringResource(DesignSystemR.string.designsystem_clipboard_copied_value)
     val copyFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_failed)
     val clipboardFeedbackHost =
@@ -372,9 +413,10 @@ fun RepoOverviewScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(chromeState.nestedScrollConnection),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .nestedScroll(chromeState.nestedScrollConnection),
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
@@ -403,9 +445,10 @@ fun RepoOverviewScreen(
                                 IconButton(onClick = { showOverflowMenu = true }) {
                                     Icon(
                                         imageVector = LitHubIcons.MoreVert,
-                                        contentDescription = stringResource(
-                                            DesignSystemR.string.designsystem_action_more_options,
-                                        ),
+                                        contentDescription =
+                                            stringResource(
+                                                DesignSystemR.string.designsystem_action_more_options,
+                                            ),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
@@ -429,15 +472,16 @@ fun RepoOverviewScreen(
                                             showOverflowMenu = false
                                             copyTextWithFeedback(
                                                 context = context,
-                                                request = ClipboardCopyRequest(
-                                                    label = "Repository URL",
-                                                    text = repoUrl,
-                                                ),
+                                                request =
+                                                    ClipboardCopyRequest(
+                                                        label = "Repository URL",
+                                                        text = repoUrl,
+                                                    ),
                                                 messages =
-                                                ClipboardFeedbackMessages(
-                                                    copied = String.format(copiedValueFormat, repoUrl),
-                                                    failed = copyFailedMessage,
-                                                ),
+                                                    ClipboardFeedbackMessages(
+                                                        copied = String.format(copiedValueFormat, repoUrl),
+                                                        failed = copyFailedMessage,
+                                                    ),
                                                 feedbackHost = clipboardFeedbackHost,
                                             )
                                         },
@@ -452,10 +496,10 @@ fun RepoOverviewScreen(
                                                 context = context,
                                                 request = ClipboardCopyRequest(label = "Clone URL", text = cloneUrl),
                                                 messages =
-                                                ClipboardFeedbackMessages(
-                                                    copied = String.format(copiedValueFormat, cloneUrl),
-                                                    failed = copyFailedMessage,
-                                                ),
+                                                    ClipboardFeedbackMessages(
+                                                        copied = String.format(copiedValueFormat, cloneUrl),
+                                                        failed = copyFailedMessage,
+                                                    ),
                                                 feedbackHost = clipboardFeedbackHost,
                                             )
                                         },
@@ -501,18 +545,20 @@ fun RepoOverviewScreen(
             LitHubPullToRefreshBox(
                 isRefreshing = overviewState.isRefreshing,
                 onRefresh = viewModel::refresh,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = innerPadding.calculateTopPadding()),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(top = innerPadding.calculateTopPadding()),
             ) {
                 when {
                     (overviewState.isLoading || isRepoMismatch) && repo == null -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                top = 8.dp,
-                                bottom = navBarBottom + 24.dp,
-                            ),
+                            contentPadding =
+                                PaddingValues(
+                                    top = 8.dp,
+                                    bottom = navBarBottom + 24.dp,
+                                ),
                         ) {
                             item(key = "hero_skeleton") {
                                 LitHubRepoHeroSkeleton()
@@ -525,9 +571,10 @@ fun RepoOverviewScreen(
 
                     repo == null -> {
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             LitHubErrorState(
@@ -539,38 +586,44 @@ fun RepoOverviewScreen(
                     }
 
                     else -> {
-                        val baseRawImageUrl = remember(repo.owner, repo.name, overviewState.activeBranch) {
-                            GitHubUrlBuilder.rawBaseUrl(repo.owner, repo.name, overviewState.activeBranch)
-                        }
-                        val baseWebUrl = remember(repo.owner, repo.name, overviewState.activeBranch) {
-                            GitHubUrlBuilder.blobBaseUrl(repo.owner, repo.name, overviewState.activeBranch)
-                        }
-                        val readmeBlocks = rememberParsedMarkdown(
-                            markdown = overviewState.effectiveReadme,
-                            baseRawImageUrl = baseRawImageUrl,
-                            baseWebUrl = baseWebUrl,
-                            repoRootRawImageUrl = baseRawImageUrl,
-                            repoRootWebUrl = baseWebUrl,
-                        )
-                        val readmeDetailsState = rememberMarkdownDetailsState(
-                            repo.owner,
-                            repo.name,
-                            overviewState.activeBranch,
-                        )
-                        val onReadmeAnchorClick = rememberMarkdownAnchorNavigator(
-                            listState = repoListState,
-                            blocks = readmeBlocks,
-                            keyPrefix = "readme",
-                            headerItemCount = { 3 + if (overviewState.errorMessage != null) 1 else 0 },
-                            detailsState = readmeDetailsState,
-                        )
+                        val baseRawImageUrl =
+                            remember(repo.owner, repo.name, overviewState.activeBranch) {
+                                GitHubUrlBuilder.rawBaseUrl(repo.owner, repo.name, overviewState.activeBranch)
+                            }
+                        val baseWebUrl =
+                            remember(repo.owner, repo.name, overviewState.activeBranch) {
+                                GitHubUrlBuilder.blobBaseUrl(repo.owner, repo.name, overviewState.activeBranch)
+                            }
+                        val readmeBlocks =
+                            rememberParsedMarkdown(
+                                markdown = overviewState.effectiveReadme,
+                                baseRawImageUrl = baseRawImageUrl,
+                                baseWebUrl = baseWebUrl,
+                                repoRootRawImageUrl = baseRawImageUrl,
+                                repoRootWebUrl = baseWebUrl,
+                            )
+                        val readmeDetailsState =
+                            rememberMarkdownDetailsState(
+                                repo.owner,
+                                repo.name,
+                                overviewState.activeBranch,
+                            )
+                        val onReadmeAnchorClick =
+                            rememberMarkdownAnchorNavigator(
+                                listState = repoListState,
+                                blocks = readmeBlocks,
+                                keyPrefix = "readme",
+                                headerItemCount = { 3 + if (overviewState.errorMessage != null) 1 else 0 },
+                                detailsState = readmeDetailsState,
+                            )
 
                         LazyColumn(
                             state = repoListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                bottom = navBarBottom + 24.dp,
-                            ),
+                            contentPadding =
+                                PaddingValues(
+                                    bottom = navBarBottom + 24.dp,
+                                ),
                         ) {
                             val overviewError = overviewState.errorMessage
                             if (overviewError != null) {
@@ -672,9 +725,10 @@ fun RepoOverviewScreen(
                             } else if (overviewState.effectiveReadme.isBlank()) {
                                 item(key = "repo_readme_empty", contentType = "readme_empty") {
                                     Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 24.dp, vertical = 24.dp),
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 24.dp, vertical = 24.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
@@ -745,20 +799,22 @@ fun RepoOverviewScreen(
                     showForkDialog = false
                     viewModel.forkRepo { result ->
                         coroutineScope.launch {
-                            result.onSuccess { forked ->
-                                val action = snackbarHostState.showSnackbar(
-                                    message = "Forked to ${forked.fullName}",
-                                    actionLabel = "Open",
-                                    duration = SnackbarDuration.Long,
-                                )
-                                if (action == SnackbarResult.ActionPerformed) {
-                                    viewModel.loadRepo(forked.owner, forked.name)
+                            result
+                                .onSuccess { forked ->
+                                    val action =
+                                        snackbarHostState.showSnackbar(
+                                            message = "Forked to ${forked.fullName}",
+                                            actionLabel = "Open",
+                                            duration = SnackbarDuration.Long,
+                                        )
+                                    if (action == SnackbarResult.ActionPerformed) {
+                                        viewModel.loadRepo(forked.owner, forked.name)
+                                    }
+                                }.onFailure { error ->
+                                    snackbarHostState.showSnackbar(
+                                        error.toLocalizedErrorMessage(context),
+                                    )
                                 }
-                            }.onFailure { error ->
-                                snackbarHostState.showSnackbar(
-                                    error.toLocalizedErrorMessage(context),
-                                )
-                            }
                         }
                     }
                 },
@@ -774,16 +830,19 @@ fun RepoOverviewScreen(
                     haptics.segmentTick()
                     viewModel.setWatchState(selectedState) { result ->
                         coroutineScope.launch {
-                            result.onSuccess { confirmed ->
-                                val message = when (confirmed) {
-                                    RepoWatchState.WATCHING -> "Watching all activity on ${repo.fullName}"
-                                    RepoWatchState.NOT_WATCHING -> "Participating & @mentions on ${repo.fullName}"
-                                    RepoWatchState.IGNORING -> "Ignoring notifications from ${repo.fullName}"
+                            result
+                                .onSuccess { confirmed ->
+                                    val message =
+                                        when (confirmed) {
+                                            RepoWatchState.WATCHING -> "Watching all activity on ${repo.fullName}"
+                                            RepoWatchState.NOT_WATCHING ->
+                                                "Participating & @mentions on ${repo.fullName}"
+                                            RepoWatchState.IGNORING -> "Ignoring notifications from ${repo.fullName}"
+                                        }
+                                    snackbarHostState.showSnackbar(message)
+                                }.onFailure { error ->
+                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                 }
-                                snackbarHostState.showSnackbar(message)
-                            }.onFailure { error ->
-                                snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                            }
                         }
                     }
                 },
@@ -804,29 +863,31 @@ fun RepoOverviewScreen(
         if (conflictState != null) {
             val conflict = conflictState.conflict
             val sizeText = Formatter.formatShortFileSize(context, conflict.existingSizeBytes.coerceAtLeast(0L))
-            val title = when {
-                conflict.hashVerifiedMatch -> "File already exists (verified)"
-                conflict.hashMismatch -> "File already exists (hash differs)"
-                else -> "File already exists"
-            }
-            val body = when {
-                conflict.hashVerifiedMatch -> {
-                    val shortHash = conflict.expectedSha256?.take(12).orEmpty()
-                    "${conflict.fileName} ($sizeText) is already in Downloads " +
-                        "and matches the release SHA-256 ($shortHash…)."
+            val title =
+                when {
+                    conflict.hashVerifiedMatch -> "File already exists (verified)"
+                    conflict.hashMismatch -> "File already exists (hash differs)"
+                    else -> "File already exists"
                 }
-                conflict.hashMismatch -> {
-                    val localShort = conflict.localSha256?.take(12).orEmpty()
-                    val remoteShort = conflict.expectedSha256?.take(12).orEmpty()
-                    "${conflict.fileName} ($sizeText) already exists in Downloads, " +
-                        "but its SHA-256 ($localShort…) differs from the release ($remoteShort…). " +
-                        "Overwrite the existing file or keep both?"
+            val body =
+                when {
+                    conflict.hashVerifiedMatch -> {
+                        val shortHash = conflict.expectedSha256?.take(12).orEmpty()
+                        "${conflict.fileName} ($sizeText) is already in Downloads " +
+                            "and matches the release SHA-256 ($shortHash…)."
+                    }
+                    conflict.hashMismatch -> {
+                        val localShort = conflict.localSha256?.take(12).orEmpty()
+                        val remoteShort = conflict.expectedSha256?.take(12).orEmpty()
+                        "${conflict.fileName} ($sizeText) already exists in Downloads, " +
+                            "but its SHA-256 ($localShort…) differs from the release ($remoteShort…). " +
+                            "Overwrite the existing file or keep both?"
+                    }
+                    else -> {
+                        "${conflict.fileName} ($sizeText) already exists in Downloads. " +
+                            "Overwrite the existing file or keep both?"
+                    }
                 }
-                else -> {
-                    "${conflict.fileName} ($sizeText) already exists in Downloads. " +
-                        "Overwrite the existing file or keep both?"
-                }
-            }
             LitHubAlertDialog(
                 onDismissRequest = { pendingDownloadConflict = null },
                 title = { Text(text = title) },
@@ -836,13 +897,18 @@ fun RepoOverviewScreen(
                         TextButton(
                             onClick = {
                                 pendingDownloadConflict = null
-                                val opened = runCatching {
-                                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                                        setDataAndType(conflict.existingUri.toUri(), "*/*")
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(viewIntent)
-                                }.isSuccess
+                                val opened =
+                                    runCatching {
+                                        val viewIntent =
+                                            Intent(Intent.ACTION_VIEW).apply {
+                                                setDataAndType(conflict.existingUri.toUri(), "*/*")
+                                                addFlags(
+                                                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                                                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                                                )
+                                            }
+                                        context.startActivity(viewIntent)
+                                    }.isSuccess
                                 if (!opened) {
                                     coroutineScope.launch {
                                         snackbarHostState.showSnackbar("No app available to open ${conflict.fileName}")
@@ -956,9 +1022,10 @@ internal fun RepoHeroCard(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // Tappable owner / bold repo name
@@ -970,10 +1037,11 @@ internal fun RepoHeroCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .clip(LitHubControlShape)
-                        .clickable(onClick = onUserClick)
-                        .padding(vertical = 2.dp, horizontal = 2.dp),
+                    modifier =
+                        Modifier
+                            .clip(LitHubControlShape)
+                            .clickable(onClick = onUserClick)
+                            .padding(vertical = 2.dp, horizontal = 2.dp),
                 ) {
                     LitHubAvatar(
                         avatarUrl = repo.ownerAvatarUrl,
@@ -995,10 +1063,11 @@ internal fun RepoHeroCard(
                 )
                 Text(
                     text = repo.name,
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
+                    style =
+                        MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1006,10 +1075,11 @@ internal fun RepoHeroCard(
                 )
                 if (repo.isPrivate) {
                     Box(
-                        modifier = Modifier
-                            .clip(LitHubControlShape)
-                            .background(extended.surfaceInset)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier =
+                            Modifier
+                                .clip(LitHubControlShape)
+                                .background(extended.surfaceInset)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
                         Text(
                             text = "Private",
@@ -1031,14 +1101,16 @@ internal fun RepoHeroCard(
 
             // Optional clickable homepage link
             if (homepage.isNotBlank()) {
-                val displayHomepage = remember(homepage) {
-                    homepage.removePrefix("https://").removePrefix("http://").trimEnd('/')
-                }
+                val displayHomepage =
+                    remember(homepage) {
+                        homepage.removePrefix("https://").removePrefix("http://").trimEnd('/')
+                    }
                 Row(
-                    modifier = Modifier
-                        .clip(LitHubControlShape)
-                        .clickable { onOpenHomepage(homepage) }
-                        .padding(vertical = 2.dp),
+                    modifier =
+                        Modifier
+                            .clip(LitHubControlShape)
+                            .clickable { onOpenHomepage(homepage) }
+                            .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -1068,17 +1140,17 @@ internal fun RepoHeroCard(
                     topics.forEach { topic ->
                         val trimmedTopic = topic.trim()
                         Box(
-                            modifier = Modifier
-                                .clip(LitHubControlShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
-                                .then(
-                                    if (trimmedTopic.isNotEmpty()) {
-                                        Modifier.clickable { onTopicClick(trimmedTopic) }
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                            modifier =
+                                Modifier
+                                    .clip(LitHubControlShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
+                                    .then(
+                                        if (trimmedTopic.isNotEmpty()) {
+                                            Modifier.clickable { onTopicClick(trimmedTopic) }
+                                        } else {
+                                            Modifier
+                                        },
+                                    ).padding(horizontal = 8.dp, vertical = 3.dp),
                         ) {
                             Text(
                                 text = topic,
@@ -1120,10 +1192,11 @@ internal fun RepoHeroCard(
 
                 // Borderless tappable branch switcher
                 Row(
-                    modifier = Modifier
-                        .clip(LitHubControlShape)
-                        .clickable(onClick = onOpenBranchSwitcher)
-                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                    modifier =
+                        Modifier
+                            .clip(LitHubControlShape)
+                            .clickable(onClick = onOpenBranchSwitcher)
+                            .padding(horizontal = 2.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
@@ -1188,11 +1261,12 @@ internal fun RepoHeroCard(
             label = "starFg",
         )
         val watchContent by animateColorAsState(
-            targetValue = when (watchState) {
-                RepoWatchState.WATCHING -> MaterialTheme.colorScheme.primary
-                RepoWatchState.IGNORING -> MaterialTheme.colorScheme.onSurfaceVariant
-                RepoWatchState.NOT_WATCHING -> MaterialTheme.colorScheme.onSurface
-            },
+            targetValue =
+                when (watchState) {
+                    RepoWatchState.WATCHING -> MaterialTheme.colorScheme.primary
+                    RepoWatchState.IGNORING -> MaterialTheme.colorScheme.onSurfaceVariant
+                    RepoWatchState.NOT_WATCHING -> MaterialTheme.colorScheme.onSurface
+                },
             animationSpec = actionColorSpec,
             label = "watchFg",
         )
@@ -1204,9 +1278,10 @@ internal fun RepoHeroCard(
 
         LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RepoActionSegment(
@@ -1214,10 +1289,11 @@ internal fun RepoHeroCard(
                 label = if (repo.isStarred) "Starred" else "Star",
                 countText = if (hideSocialMetrics) null else formatCompactCount(repo.starsCount),
                 contentColor = starContent,
-                iconModifier = Modifier.graphicsLayer {
-                    scaleX = starScale
-                    scaleY = starScale
-                },
+                iconModifier =
+                    Modifier.graphicsLayer {
+                        scaleX = starScale
+                        scaleY = starScale
+                    },
                 onClick = {
                     if (repo.isStarred) heroHaptics.toggleOff() else heroHaptics.toggleOn()
                     starPulsing = true
@@ -1226,35 +1302,39 @@ internal fun RepoHeroCard(
                 modifier = Modifier.weight(if (hideSocialMetrics) 1f else 1.15f),
             )
             Box(
-                modifier = Modifier
-                    .width(0.5.dp)
-                    .fillMaxHeight()
-                    .background(extended.hairline),
+                modifier =
+                    Modifier
+                        .width(0.5.dp)
+                        .fillMaxHeight()
+                        .background(extended.hairline),
             )
             RepoActionSegment(
                 icon = if (watchState == RepoWatchState.IGNORING) LitHubIcons.VisibilityOff else LitHubIcons.Visibility,
-                label = when (watchState) {
-                    RepoWatchState.WATCHING -> "Watching"
-                    RepoWatchState.IGNORING -> "Ignoring"
-                    RepoWatchState.NOT_WATCHING -> "Watch"
-                },
-                countText = if (hideSocialMetrics) {
-                    null
-                } else if (watchersCount > 0 || watchState == RepoWatchState.WATCHING) {
-                    formatCompactCount(watchersCount)
-                } else {
-                    null
-                },
+                label =
+                    when (watchState) {
+                        RepoWatchState.WATCHING -> "Watching"
+                        RepoWatchState.IGNORING -> "Ignoring"
+                        RepoWatchState.NOT_WATCHING -> "Watch"
+                    },
+                countText =
+                    if (hideSocialMetrics) {
+                        null
+                    } else if (watchersCount > 0 || watchState == RepoWatchState.WATCHING) {
+                        formatCompactCount(watchersCount)
+                    } else {
+                        null
+                    },
                 contentColor = watchContent,
                 enabled = !isTogglingWatch,
                 onClick = onWatchClick,
                 modifier = Modifier.weight(if (hideSocialMetrics) 1f else 1.1f),
             )
             Box(
-                modifier = Modifier
-                    .width(0.5.dp)
-                    .fillMaxHeight()
-                    .background(extended.hairline),
+                modifier =
+                    Modifier
+                        .width(0.5.dp)
+                        .fillMaxHeight()
+                        .background(extended.hairline),
             )
             RepoActionSegment(
                 icon = LitHubIcons.CallSplit,
@@ -1286,24 +1366,26 @@ private fun RepoActionSegment(
     iconModifier: Modifier = Modifier,
 ) {
     val haptics = rememberLitHubHaptics()
-    val clickModifier = if (onLongClick != null) {
-        Modifier.combinedClickable(
-            enabled = enabled,
-            onClick = onClick,
-            onLongClickLabel = onLongClickLabel,
-            onLongClick = {
-                haptics.confirm()
-                onLongClick()
-            },
-        )
-    } else {
-        Modifier.clickable(enabled = enabled, onClick = onClick)
-    }
+    val clickModifier =
+        if (onLongClick != null) {
+            Modifier.combinedClickable(
+                enabled = enabled,
+                onClick = onClick,
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = {
+                    haptics.confirm()
+                    onLongClick()
+                },
+            )
+        } else {
+            Modifier.clickable(enabled = enabled, onClick = onClick)
+        }
     Box(
-        modifier = modifier
-            .fillMaxHeight()
-            .then(clickModifier)
-            .padding(horizontal = 6.dp),
+        modifier =
+            modifier
+                .fillMaxHeight()
+                .then(clickModifier)
+                .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -1399,25 +1481,28 @@ private fun RepoNavigationCard(
         )
         LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
 
-        val activeCiDotColor = when (latestWorkflow?.status) {
-            CheckStatus.FAILING -> extended.coral
-            CheckStatus.RUNNING -> MaterialTheme.colorScheme.primary
-            else -> null
-        }
+        val activeCiDotColor =
+            when (latestWorkflow?.status) {
+                CheckStatus.FAILING -> extended.coral
+                CheckStatus.RUNNING -> MaterialTheme.colorScheme.primary
+                else -> null
+            }
         RepoNavRow(
             icon = LitHubIcons.PlayCircle,
             iconTint = if (isCiFailing) extended.coral else MaterialTheme.colorScheme.onSurfaceVariant,
             title = "Actions",
-            trailing = activeCiDotColor?.let { dotColor ->
-                {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(dotColor),
-                    )
-                }
-            },
+            trailing =
+                activeCiDotColor?.let { dotColor ->
+                    {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor),
+                        )
+                    }
+                },
             onClick = onActionsClick,
         )
         LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
@@ -1470,11 +1555,12 @@ private fun RepoNavRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1512,14 +1598,19 @@ private fun RepoNavRow(
 }
 
 @Composable
-private fun RepoReadmeHeader(activeBranch: String, isLoading: Boolean, modifier: Modifier = Modifier) {
+private fun RepoReadmeHeader(
+    activeBranch: String,
+    isLoading: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1556,12 +1647,16 @@ private fun RepoReadmeHeader(activeBranch: String, isLoading: Boolean, modifier:
 }
 
 @Composable
-private fun CodeBrowserFallbackUrlEffect(viewModel: RepoViewModel, openExternalUrl: (String) -> Unit) {
-    val fallbackUrlFlow = remember(viewModel) {
-        viewModel.codeBrowserState
-            .map { it.fallbackExternalUrl }
-            .distinctUntilChanged()
-    }
+private fun CodeBrowserFallbackUrlEffect(
+    viewModel: RepoViewModel,
+    openExternalUrl: (String) -> Unit,
+) {
+    val fallbackUrlFlow =
+        remember(viewModel) {
+            viewModel.codeBrowserState
+                .map { it.fallbackExternalUrl }
+                .distinctUntilChanged()
+        }
     val fallbackExternalUrl by fallbackUrlFlow.collectAsStateWithLifecycle(initialValue = null)
     LaunchedEffect(fallbackExternalUrl) {
         val url = fallbackExternalUrl
@@ -1611,8 +1706,9 @@ private fun RepoSubpageHost(
 
     val isDirectCommitDetail = initialDestination is RepoInitialDestination.CommitDetail
     val isDirectCommits = initialDestination is RepoInitialDestination.Commits
-    val isAtCommitsExit = isDirectCommitDetail ||
-        (isDirectCommits && !backState.hasSelectedCommit)
+    val isAtCommitsExit =
+        isDirectCommitDetail ||
+            (isDirectCommits && !backState.hasSelectedCommit)
     val isDirectCompare = initialDestination is RepoInitialDestination.Compare
     val isAtCompareExit = isDirectCompare
     val isDirectIssues = initialDestination is RepoInitialDestination.Issues
@@ -1621,65 +1717,74 @@ private fun RepoSubpageHost(
     val isAtPullRequestsExit = isDirectPullRequests && !backState.isPrComposerOpen
     val isDirectCodeViewer = initialDestination is RepoInitialDestination.CodeViewer
     val isDirectCodeBrowser = initialDestination is RepoInitialDestination.CodeBrowser
-    val directCodeBrowserPath = backState.codeResolvedInitialPath
-        ?: (initialDestination as? RepoInitialDestination.CodeBrowser)
-            ?.path.orEmpty().trim().trim('/')
-    val isAtCodeExit = when {
-        isDirectCodeViewer -> true
-        isDirectCodeBrowser ->
-            !backState.hasSelectedCodeFile &&
-                backState.codeCurrentPath.trim().trim('/') == directCodeBrowserPath
-        else -> false
-    }
+    val directCodeBrowserPath =
+        backState.codeResolvedInitialPath
+            ?: (initialDestination as? RepoInitialDestination.CodeBrowser)
+                ?.path
+                .orEmpty()
+                .trim()
+                .trim('/')
+    val isAtCodeExit =
+        when {
+            isDirectCodeViewer -> true
+            isDirectCodeBrowser ->
+                !backState.hasSelectedCodeFile &&
+                    backState.codeCurrentPath.trim().trim('/') == directCodeBrowserPath
+            else -> false
+        }
     val isDirectActions = initialDestination is RepoInitialDestination.Actions
     val directWorkflowRunId = (initialDestination as? RepoInitialDestination.Actions)?.runId
     val isDirectWorkflowRun = directWorkflowRunId != null
-    val isAtActionsExit = when {
-        backState.hasSelectedActionJob -> false
-        isDirectWorkflowRun -> true
-        isDirectActions -> !backState.hasSelectedActionRun
-        else -> false
-    }
+    val isAtActionsExit =
+        when {
+            backState.hasSelectedActionJob -> false
+            isDirectWorkflowRun -> true
+            isDirectActions -> !backState.hasSelectedActionRun
+            else -> false
+        }
     val isDirectReleases = initialDestination is RepoInitialDestination.Releases
     val directReleaseId = (initialDestination as? RepoInitialDestination.Releases)?.releaseId
     val isDirectLatestRelease = (initialDestination as? RepoInitialDestination.Releases)?.selectLatest == true
-    val isDirectLatestSelected = isDirectLatestRelease &&
-        backState.autoSelectedLatestReleaseId != null &&
-        backState.selectedReleaseId == backState.autoSelectedLatestReleaseId
-    val isAtReleasesExit = isDirectReleases &&
-        !backState.isReleaseComposerOpen &&
-        (
-            backState.selectedReleaseId == null ||
-                (directReleaseId != null && backState.selectedReleaseId == directReleaseId.toString()) ||
-                isDirectLatestSelected
+    val isDirectLatestSelected =
+        isDirectLatestRelease &&
+            backState.autoSelectedLatestReleaseId != null &&
+            backState.selectedReleaseId == backState.autoSelectedLatestReleaseId
+    val isAtReleasesExit =
+        isDirectReleases &&
+            !backState.isReleaseComposerOpen &&
+            (
+                backState.selectedReleaseId == null ||
+                    (directReleaseId != null && backState.selectedReleaseId == directReleaseId.toString()) ||
+                    isDirectLatestSelected
             )
     val isDirectPeople = initialDestination is RepoInitialDestination.People
     val isDirectForks = initialDestination is RepoInitialDestination.Forks
     val isDirectSettings = initialDestination is RepoInitialDestination.Settings
     val isDirectSecurity = initialDestination is RepoInitialDestination.Security
-    val activeSubpage = when {
-        rawActiveSubpage == RepoActiveSubpage.COMMITS &&
-            backState.hasSelectedCommit -> RepoActiveSubpage.COMMITS
-        rawActiveSubpage == RepoActiveSubpage.PULL_REQUESTS &&
-            backState.isPrComposerOpen -> RepoActiveSubpage.PULL_REQUESTS
-        isDirectCodeViewer || isDirectCodeBrowser -> RepoActiveSubpage.CODE
-        isDirectIssues -> RepoActiveSubpage.ISSUES
-        isDirectPullRequests -> RepoActiveSubpage.PULL_REQUESTS
-        isDirectCommitDetail || isDirectCommits -> RepoActiveSubpage.COMMITS
-        isDirectCompare -> RepoActiveSubpage.COMPARE
-        isDirectActions -> RepoActiveSubpage.ACTIONS
-        isDirectReleases -> RepoActiveSubpage.RELEASES
-        isDirectDiscussions -> RepoActiveSubpage.DISCUSSIONS
-        isDirectPeople -> RepoActiveSubpage.PEOPLE
-        isDirectForks -> RepoActiveSubpage.FORKS
-        isDirectSettings -> RepoActiveSubpage.SETTINGS
-        isDirectSecurity -> RepoActiveSubpage.SECURITY
-        rawActiveSubpage == RepoActiveSubpage.CODE ||
-            rawActiveSubpage == RepoActiveSubpage.ISSUES ||
-            rawActiveSubpage == RepoActiveSubpage.PULL_REQUESTS ->
-            if (repo != null) rawActiveSubpage else RepoActiveSubpage.NONE
-        else -> rawActiveSubpage
-    }
+    val activeSubpage =
+        when {
+            rawActiveSubpage == RepoActiveSubpage.COMMITS &&
+                backState.hasSelectedCommit -> RepoActiveSubpage.COMMITS
+            rawActiveSubpage == RepoActiveSubpage.PULL_REQUESTS &&
+                backState.isPrComposerOpen -> RepoActiveSubpage.PULL_REQUESTS
+            isDirectCodeViewer || isDirectCodeBrowser -> RepoActiveSubpage.CODE
+            isDirectIssues -> RepoActiveSubpage.ISSUES
+            isDirectPullRequests -> RepoActiveSubpage.PULL_REQUESTS
+            isDirectCommitDetail || isDirectCommits -> RepoActiveSubpage.COMMITS
+            isDirectCompare -> RepoActiveSubpage.COMPARE
+            isDirectActions -> RepoActiveSubpage.ACTIONS
+            isDirectReleases -> RepoActiveSubpage.RELEASES
+            isDirectDiscussions -> RepoActiveSubpage.DISCUSSIONS
+            isDirectPeople -> RepoActiveSubpage.PEOPLE
+            isDirectForks -> RepoActiveSubpage.FORKS
+            isDirectSettings -> RepoActiveSubpage.SETTINGS
+            isDirectSecurity -> RepoActiveSubpage.SECURITY
+            rawActiveSubpage == RepoActiveSubpage.CODE ||
+                rawActiveSubpage == RepoActiveSubpage.ISSUES ||
+                rawActiveSubpage == RepoActiveSubpage.PULL_REQUESTS ->
+                if (repo != null) rawActiveSubpage else RepoActiveSubpage.NONE
+            else -> rawActiveSubpage
+        }
     val navigateBackFromSubpage: () -> Unit = {
         when (activeSubpage) {
             RepoActiveSubpage.NONE -> Unit
@@ -1750,27 +1855,29 @@ private fun RepoSubpageHost(
         }
     }
 
-    val isAtDirectSubpageExit = when (activeSubpage) {
-        RepoActiveSubpage.COMMITS -> isAtCommitsExit
-        RepoActiveSubpage.COMPARE -> isAtCompareExit
-        RepoActiveSubpage.ISSUES -> isAtIssuesExit
-        RepoActiveSubpage.PULL_REQUESTS -> isAtPullRequestsExit
-        RepoActiveSubpage.CODE -> isAtCodeExit
-        RepoActiveSubpage.ACTIONS -> isAtActionsExit
-        RepoActiveSubpage.RELEASES -> isAtReleasesExit
-        RepoActiveSubpage.DISCUSSIONS -> isDirectDiscussions
-        RepoActiveSubpage.PEOPLE -> isDirectPeople
-        RepoActiveSubpage.FORKS -> isDirectForks
-        RepoActiveSubpage.SETTINGS -> isDirectSettings
-        RepoActiveSubpage.SECURITY -> isDirectSecurity
-        else -> false
-    }
+    val isAtDirectSubpageExit =
+        when (activeSubpage) {
+            RepoActiveSubpage.COMMITS -> isAtCommitsExit
+            RepoActiveSubpage.COMPARE -> isAtCompareExit
+            RepoActiveSubpage.ISSUES -> isAtIssuesExit
+            RepoActiveSubpage.PULL_REQUESTS -> isAtPullRequestsExit
+            RepoActiveSubpage.CODE -> isAtCodeExit
+            RepoActiveSubpage.ACTIONS -> isAtActionsExit
+            RepoActiveSubpage.RELEASES -> isAtReleasesExit
+            RepoActiveSubpage.DISCUSSIONS -> isDirectDiscussions
+            RepoActiveSubpage.PEOPLE -> isDirectPeople
+            RepoActiveSubpage.FORKS -> isDirectForks
+            RepoActiveSubpage.SETTINGS -> isDirectSettings
+            RepoActiveSubpage.SECURITY -> isDirectSecurity
+            else -> false
+        }
     val handleSubpageBackInternally = activeSubpage != RepoActiveSubpage.NONE && !isAtDirectSubpageExit
-    val willDismissSubpage = shouldDismissRepoSubpageOnBack(
-        activeSubpage = activeSubpage,
-        backState = backState,
-        hasNestedDiscussionsLayer = hasNestedDiscussionsLayer,
-    )
+    val willDismissSubpage =
+        shouldDismissRepoSubpageOnBack(
+            activeSubpage = activeSubpage,
+            backState = backState,
+            hasNestedDiscussionsLayer = hasNestedDiscussionsLayer,
+        )
     LaunchedEffect(activeSubpage) {
         if (activeSubpage != RepoActiveSubpage.DISCUSSIONS) {
             hasNestedDiscussionsLayer = false
@@ -1801,58 +1908,61 @@ private fun RepoSubpageHost(
             when (subpage) {
                 RepoActiveSubpage.NONE -> Unit
 
-                RepoActiveSubpage.CODE -> if (repo != null || isDirectCodeViewer || isDirectCodeBrowser) {
-                    RepoCodeSubpageHost(
-                        viewModel = viewModel,
-                        resolvedOwner = resolvedOwner,
-                        resolvedName = resolvedName,
-                        activeBranch = activeBranch,
-                        canManageActions = canManageActions,
-                        initialDestination = initialDestination,
-                        isAtCodeExit = isAtCodeExit,
-                        onBack = onBack,
-                        openExternalUrl = openExternalUrl,
-                        snackbarHostState = snackbarHostState,
-                        coroutineScope = coroutineScope,
-                    )
-                }
+                RepoActiveSubpage.CODE ->
+                    if (repo != null || isDirectCodeViewer || isDirectCodeBrowser) {
+                        RepoCodeSubpageHost(
+                            viewModel = viewModel,
+                            resolvedOwner = resolvedOwner,
+                            resolvedName = resolvedName,
+                            activeBranch = activeBranch,
+                            canManageActions = canManageActions,
+                            initialDestination = initialDestination,
+                            isAtCodeExit = isAtCodeExit,
+                            onBack = onBack,
+                            openExternalUrl = openExternalUrl,
+                            snackbarHostState = snackbarHostState,
+                            coroutineScope = coroutineScope,
+                        )
+                    }
 
-                RepoActiveSubpage.ISSUES -> if (repo != null || isDirectIssues) {
-                    RepoIssuesSubpageHost(
-                        viewModel = viewModel,
-                        resolvedOwner = resolvedOwner,
-                        resolvedName = resolvedName,
-                        canTriageIssues = canTriageIssues,
-                        isDirectIssues = isDirectIssues,
-                        onIssueClick = onIssueClick,
-                        onBack = onBack,
-                        openExternalUrl = openExternalUrl,
-                        onOpenSavedReplies = onOpenSavedReplies,
-                        snackbarHostState = snackbarHostState,
-                        coroutineScope = coroutineScope,
-                    )
-                }
+                RepoActiveSubpage.ISSUES ->
+                    if (repo != null || isDirectIssues) {
+                        RepoIssuesSubpageHost(
+                            viewModel = viewModel,
+                            resolvedOwner = resolvedOwner,
+                            resolvedName = resolvedName,
+                            canTriageIssues = canTriageIssues,
+                            isDirectIssues = isDirectIssues,
+                            onIssueClick = onIssueClick,
+                            onBack = onBack,
+                            openExternalUrl = openExternalUrl,
+                            onOpenSavedReplies = onOpenSavedReplies,
+                            snackbarHostState = snackbarHostState,
+                            coroutineScope = coroutineScope,
+                        )
+                    }
 
-                RepoActiveSubpage.PULL_REQUESTS -> if (
-                    repo != null ||
-                    isDirectPullRequests ||
-                    backState.isPrComposerOpen
-                ) {
-                    RepoPullRequestsSubpageHost(
-                        viewModel = viewModel,
-                        resolvedOwner = resolvedOwner,
-                        resolvedName = resolvedName,
-                        defaultBranch = repo?.defaultBranch ?: activeBranch,
-                        activeBranch = activeBranch,
-                        isDirectPullRequests = isDirectPullRequests,
-                        onOpenPr = onOpenPr,
-                        onBack = onBack,
-                        openExternalUrl = openExternalUrl,
-                        onOpenSavedReplies = onOpenSavedReplies,
-                        snackbarHostState = snackbarHostState,
-                        coroutineScope = coroutineScope,
-                    )
-                }
+                RepoActiveSubpage.PULL_REQUESTS ->
+                    if (
+                        repo != null ||
+                        isDirectPullRequests ||
+                        backState.isPrComposerOpen
+                    ) {
+                        RepoPullRequestsSubpageHost(
+                            viewModel = viewModel,
+                            resolvedOwner = resolvedOwner,
+                            resolvedName = resolvedName,
+                            defaultBranch = repo?.defaultBranch ?: activeBranch,
+                            activeBranch = activeBranch,
+                            isDirectPullRequests = isDirectPullRequests,
+                            onOpenPr = onOpenPr,
+                            onBack = onBack,
+                            openExternalUrl = openExternalUrl,
+                            onOpenSavedReplies = onOpenSavedReplies,
+                            snackbarHostState = snackbarHostState,
+                            coroutineScope = coroutineScope,
+                        )
+                    }
 
                 RepoActiveSubpage.COMMITS -> {
                     RepoCommitsSubpageHost(
@@ -2035,9 +2145,10 @@ private fun RepoCodeSubpageHost(
         CodeBrowserScreen(
             owner = resolvedOwner,
             repoName = resolvedName,
-            branch = activeBranch.ifBlank {
-                directCodeViewer?.ref ?: directCodeBrowser?.ref.orEmpty()
-            },
+            branch =
+                activeBranch.ifBlank {
+                    directCodeViewer?.ref ?: directCodeBrowser?.ref.orEmpty()
+                },
             browserState = codeBrowserState,
             canEditCode = canManageActions,
             initialFilePath = directCodeViewer?.path,
@@ -2085,11 +2196,12 @@ private fun RepoCodeSubpageHost(
             onCopyFile = { content ->
                 val result = copySensitiveTextToClipboard(context, "file", content)
                 coroutineScope.launch {
-                    val message = when {
-                        !result.copied -> "Failed to copy file contents"
-                        result.truncated -> "Copied file contents (truncated to 256 KB)"
-                        else -> "Copied file contents"
-                    }
+                    val message =
+                        when {
+                            !result.copied -> "Failed to copy file contents"
+                            result.truncated -> "Copied file contents (truncated to 256 KB)"
+                            else -> "Copied file contents"
+                        }
                     snackbarHostState.showSnackbar(message)
                 }
             },
@@ -2153,11 +2265,12 @@ private fun RepoIssuesSubpageHost(
                             milestone = milestone,
                         ) { result ->
                             coroutineScope.launch {
-                                result.onSuccess { number ->
-                                    snackbarHostState.showSnackbar("Created issue #$number")
-                                }.onFailure { error ->
-                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                                }
+                                result
+                                    .onSuccess { number ->
+                                        snackbarHostState.showSnackbar("Created issue #$number")
+                                    }.onFailure { error ->
+                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                    }
                             }
                         }
                     },
@@ -2249,11 +2362,12 @@ private fun RepoPullRequestsSubpageHost(
                             draft = draft,
                         ) { result ->
                             coroutineScope.launch {
-                                result.onSuccess { createdPr ->
-                                    snackbarHostState.showSnackbar("Created PR #${createdPr.number}")
-                                }.onFailure { error ->
-                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                                }
+                                result
+                                    .onSuccess { createdPr ->
+                                        snackbarHostState.showSnackbar("Created PR #${createdPr.number}")
+                                    }.onFailure { error ->
+                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                    }
                             }
                         }
                     },
@@ -2473,11 +2587,12 @@ private fun RepoActionsSubpageHost(
                     onCopyLogs = { logs ->
                         val result = copySensitiveTextToClipboard(context, "logs", logs)
                         coroutineScope.launch {
-                            val message = when {
-                                !result.copied -> "Failed to copy job logs"
-                                result.truncated -> "Copied job logs (truncated to 256 KB)"
-                                else -> "Copied job logs"
-                            }
+                            val message =
+                                when {
+                                    !result.copied -> "Failed to copy job logs"
+                                    result.truncated -> "Copied job logs (truncated to 256 KB)"
+                                    else -> "Copied job logs"
+                                }
                             snackbarHostState.showSnackbar(message)
                         }
                     },
@@ -2485,33 +2600,36 @@ private fun RepoActionsSubpageHost(
                     onCancelRun = { run ->
                         viewModel.cancelWorkflowRun(run) { result ->
                             coroutineScope.launch {
-                                result.onSuccess {
-                                    snackbarHostState.showSnackbar("Cancelled workflow run")
-                                }.onFailure { error ->
-                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                                }
+                                result
+                                    .onSuccess {
+                                        snackbarHostState.showSnackbar("Cancelled workflow run")
+                                    }.onFailure { error ->
+                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                    }
                             }
                         }
                     },
                     onRerunAll = { run ->
                         viewModel.rerunWorkflowRun(run) { result ->
                             coroutineScope.launch {
-                                result.onSuccess {
-                                    snackbarHostState.showSnackbar("Re-run requested")
-                                }.onFailure { error ->
-                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                                }
+                                result
+                                    .onSuccess {
+                                        snackbarHostState.showSnackbar("Re-run requested")
+                                    }.onFailure { error ->
+                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                    }
                             }
                         }
                     },
                     onRerunFailedJobs = { run ->
                         viewModel.rerunWorkflowFailedJobs(run) { result ->
                             coroutineScope.launch {
-                                result.onSuccess {
-                                    snackbarHostState.showSnackbar("Re-running failed jobs")
-                                }.onFailure { error ->
-                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                                }
+                                result
+                                    .onSuccess {
+                                        snackbarHostState.showSnackbar("Re-running failed jobs")
+                                    }.onFailure { error ->
+                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                    }
                             }
                         }
                     },
@@ -2521,19 +2639,21 @@ private fun RepoActionsSubpageHost(
                     onDispatchWorkflow = { workflowId, ref ->
                         viewModel.dispatchWorkflow(workflowId, ref) { result ->
                             coroutineScope.launch {
-                                result.onSuccess {
-                                    snackbarHostState.showSnackbar("Dispatched workflow on $ref")
-                                }.onFailure { error ->
-                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                                }
+                                result
+                                    .onSuccess {
+                                        snackbarHostState.showSnackbar("Dispatched workflow on $ref")
+                                    }.onFailure { error ->
+                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                    }
                             }
                         }
                     },
                     onViewWorkflowYaml = { path ->
                         val cleanPath = path.trim().trimStart('/')
                         if (cleanPath.isNotEmpty()) {
-                            val branch = repo?.defaultBranch?.ifBlank { activeBranch }
-                                ?: activeBranch
+                            val branch =
+                                repo?.defaultBranch?.ifBlank { activeBranch }
+                                    ?: activeBranch
                             if (onOpenUrl !== DefaultOpenUrl && branch.isNotBlank()) {
                                 openUrl(
                                     GitHubUrlBuilder.blobUrl(
@@ -2551,22 +2671,24 @@ private fun RepoActionsSubpageHost(
                     onDownloadArtifact = { artifact ->
                         viewModel.resolveArtifactDownloadUrl(artifact) { result ->
                             coroutineScope.launch {
-                                result.onSuccess { resolvedUrl ->
-                                    val fileName = if (artifact.name.endsWith(".zip", ignoreCase = true)) {
-                                        artifact.name
-                                    } else {
-                                        "${artifact.name}.zip"
+                                result
+                                    .onSuccess { resolvedUrl ->
+                                        val fileName =
+                                            if (artifact.name.endsWith(".zip", ignoreCase = true)) {
+                                                artifact.name
+                                            } else {
+                                                "${artifact.name}.zip"
+                                            }
+                                        startManagedDownload(
+                                            resolvedUrl,
+                                            fileName,
+                                            artifact.sizeInBytes,
+                                            null,
+                                            DownloadConflictStrategy.ASK,
+                                        )
+                                    }.onFailure { error ->
+                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                     }
-                                    startManagedDownload(
-                                        resolvedUrl,
-                                        fileName,
-                                        artifact.sizeInBytes,
-                                        null,
-                                        DownloadConflictStrategy.ASK,
-                                    )
-                                }.onFailure { error ->
-                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                                }
                             }
                         }
                     },
@@ -2664,34 +2786,37 @@ private fun RepoReleasesSubpageHost(
                     onDismissReleaseComposer = viewModel::dismissReleaseComposer,
                     onGenerateReleaseNotes = { tagName, onGenerated ->
                         viewModel.generateReleaseNotes(tagName) { result ->
-                            result.onSuccess { notes ->
-                                onGenerated(notes)
-                            }.onFailure { error ->
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                            result
+                                .onSuccess { notes ->
+                                    onGenerated(notes)
+                                }.onFailure { error ->
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                    }
                                 }
-                            }
                         }
                     },
                     onSaveRelease = { editing, tagName, releaseName, body, draft, prerelease ->
                         if (editing == null) {
                             viewModel.createRelease(tagName, releaseName, body, draft, prerelease) { result ->
                                 coroutineScope.launch {
-                                    result.onSuccess { created ->
-                                        snackbarHostState.showSnackbar("Published release ${created.tagName}")
-                                    }.onFailure { error ->
-                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                                    }
+                                    result
+                                        .onSuccess { created ->
+                                            snackbarHostState.showSnackbar("Published release ${created.tagName}")
+                                        }.onFailure { error ->
+                                            snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                        }
                                 }
                             }
                         } else {
                             viewModel.updateRelease(editing, tagName, releaseName, body, draft, prerelease) { result ->
                                 coroutineScope.launch {
-                                    result.onSuccess { updated ->
-                                        snackbarHostState.showSnackbar("Updated release ${updated.tagName}")
-                                    }.onFailure { error ->
-                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                                    }
+                                    result
+                                        .onSuccess { updated ->
+                                            snackbarHostState.showSnackbar("Updated release ${updated.tagName}")
+                                        }.onFailure { error ->
+                                            snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                        }
                                 }
                             }
                         }
@@ -2699,11 +2824,12 @@ private fun RepoReleasesSubpageHost(
                     onDeleteRelease = { release ->
                         viewModel.deleteRelease(release) { result ->
                             coroutineScope.launch {
-                                result.onSuccess {
-                                    snackbarHostState.showSnackbar("Deleted release ${release.tagName}")
-                                }.onFailure { error ->
-                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                                }
+                                result
+                                    .onSuccess {
+                                        snackbarHostState.showSnackbar("Deleted release ${release.tagName}")
+                                    }.onFailure { error ->
+                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                    }
                             }
                         }
                     },
@@ -2821,11 +2947,12 @@ private fun StarListsSheetHost(
         onDeleteList = { listId ->
             viewModel.deleteStarList(listId) { result ->
                 coroutineScope.launch {
-                    result.onSuccess {
-                        snackbarHostState.showSnackbar("Deleted star list")
-                    }.onFailure { error ->
-                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                    }
+                    result
+                        .onSuccess {
+                            snackbarHostState.showSnackbar("Deleted star list")
+                        }.onFailure { error ->
+                            snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                        }
                 }
             }
         },
@@ -2833,16 +2960,18 @@ private fun StarListsSheetHost(
             haptics.confirm()
             viewModel.saveStarLists { result ->
                 coroutineScope.launch {
-                    result.onSuccess { count ->
-                        val msg = if (count == 0) {
-                            "Removed ${repo.fullName} from lists"
-                        } else {
-                            "Saved ${repo.fullName} to $count ${if (count == 1) "list" else "lists"}"
+                    result
+                        .onSuccess { count ->
+                            val msg =
+                                if (count == 0) {
+                                    "Removed ${repo.fullName} from lists"
+                                } else {
+                                    "Saved ${repo.fullName} to $count ${if (count == 1) "list" else "lists"}"
+                                }
+                            snackbarHostState.showSnackbar(msg)
+                        }.onFailure { error ->
+                            snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                         }
-                        snackbarHostState.showSnackbar(msg)
-                    }.onFailure { error ->
-                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                    }
                 }
             }
         },
@@ -2851,31 +2980,33 @@ private fun StarListsSheetHost(
             haptics.toggleOff()
             viewModel.unstarRepo { result ->
                 coroutineScope.launch {
-                    result.onSuccess {
-                        if (offerUndo) {
-                            val action = snackbarHostState.showSnackbar(
-                                message = "Removed star from ${repo.fullName}",
-                                actionLabel = "Undo",
-                                duration = SnackbarDuration.Long,
-                            )
-                            if (action == SnackbarResult.ActionPerformed) {
-                                haptics.toggleOn()
-                                viewModel.undoUnstarRepo { undoResult ->
-                                    undoResult.onFailure { error ->
-                                        coroutineScope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                error.toLocalizedErrorMessage(context),
-                                            )
+                    result
+                        .onSuccess {
+                            if (offerUndo) {
+                                val action =
+                                    snackbarHostState.showSnackbar(
+                                        message = "Removed star from ${repo.fullName}",
+                                        actionLabel = "Undo",
+                                        duration = SnackbarDuration.Long,
+                                    )
+                                if (action == SnackbarResult.ActionPerformed) {
+                                    haptics.toggleOn()
+                                    viewModel.undoUnstarRepo { undoResult ->
+                                        undoResult.onFailure { error ->
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    error.toLocalizedErrorMessage(context),
+                                                )
+                                            }
                                         }
                                     }
                                 }
+                            } else {
+                                snackbarHostState.showSnackbar("Removed star from ${repo.fullName}")
                             }
-                        } else {
-                            snackbarHostState.showSnackbar("Removed star from ${repo.fullName}")
+                        }.onFailure { error ->
+                            snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                         }
-                    }.onFailure { error ->
-                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                    }
                 }
             }
         },
@@ -2913,22 +3044,24 @@ private fun BranchTagSwitcherSheetHost(
         onCreateBranch = { newBranchName, fromBranch ->
             viewModel.createBranch(newBranchName, fromBranch) { result ->
                 coroutineScope.launch {
-                    result.onSuccess {
-                        snackbarHostState.showSnackbar("Created branch $newBranchName")
-                    }.onFailure { error ->
-                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                    }
+                    result
+                        .onSuccess {
+                            snackbarHostState.showSnackbar("Created branch $newBranchName")
+                        }.onFailure { error ->
+                            snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                        }
                 }
             }
         },
         onDeleteBranch = { branchName ->
             viewModel.deleteBranch(branchName) { result ->
                 coroutineScope.launch {
-                    result.onSuccess {
-                        snackbarHostState.showSnackbar("Deleted branch $branchName")
-                    }.onFailure { error ->
-                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                    }
+                    result
+                        .onSuccess {
+                            snackbarHostState.showSnackbar("Deleted branch $branchName")
+                        }.onFailure { error ->
+                            snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                        }
                 }
             }
         },
@@ -2942,39 +3075,42 @@ internal fun shouldDismissRepoSubpageOnBack(
     activeSubpage: RepoActiveSubpage,
     backState: RepoSubpageBackState,
     hasNestedDiscussionsLayer: Boolean,
-): Boolean = when (activeSubpage) {
-    RepoActiveSubpage.NONE -> false
-    RepoActiveSubpage.CODE ->
-        !backState.hasSelectedCodeFile && backState.codeCurrentPath.isEmpty()
-    RepoActiveSubpage.ISSUES -> !backState.isIssueComposerOpen
-    RepoActiveSubpage.PULL_REQUESTS -> !backState.isPrComposerOpen
-    RepoActiveSubpage.COMMITS -> !backState.hasSelectedCommit
-    RepoActiveSubpage.ACTIONS ->
-        !backState.hasSelectedActionJob && !backState.hasSelectedActionRun
-    RepoActiveSubpage.RELEASES ->
-        !backState.isReleaseComposerOpen && backState.selectedReleaseId == null
-    RepoActiveSubpage.DISCUSSIONS -> !hasNestedDiscussionsLayer
-    else -> true
-}
+): Boolean =
+    when (activeSubpage) {
+        RepoActiveSubpage.NONE -> false
+        RepoActiveSubpage.CODE ->
+            !backState.hasSelectedCodeFile && backState.codeCurrentPath.isEmpty()
+        RepoActiveSubpage.ISSUES -> !backState.isIssueComposerOpen
+        RepoActiveSubpage.PULL_REQUESTS -> !backState.isPrComposerOpen
+        RepoActiveSubpage.COMMITS -> !backState.hasSelectedCommit
+        RepoActiveSubpage.ACTIONS ->
+            !backState.hasSelectedActionJob && !backState.hasSelectedActionRun
+        RepoActiveSubpage.RELEASES ->
+            !backState.isReleaseComposerOpen && backState.selectedReleaseId == null
+        RepoActiveSubpage.DISCUSSIONS -> !hasNestedDiscussionsLayer
+        else -> true
+    }
 
 internal fun shouldDismissRepoSubpageOnBack(
     activeSubpage: RepoActiveSubpage,
     uiState: RepoUiState,
     hasNestedDiscussionsLayer: Boolean,
-): Boolean = shouldDismissRepoSubpageOnBack(
-    activeSubpage = activeSubpage,
-    backState = RepoSubpageBackState(
-        hasSelectedCommit = uiState.commitsSheet.selectedCommitSha != null,
-        isIssueComposerOpen = uiState.issuesSheet.isComposerOpen,
-        isPrComposerOpen = uiState.pullRequestsSheet.isComposerOpen,
-        hasSelectedCodeFile = uiState.codeBrowser.selectedFile != null,
-        codeCurrentPath = uiState.codeBrowser.currentPath,
-        codeResolvedInitialPath = uiState.codeBrowser.resolvedInitialPath,
-        hasSelectedActionJob = uiState.actionsSheet.selectedJob != null,
-        hasSelectedActionRun = uiState.actionsSheet.selectedRun != null,
-        isReleaseComposerOpen = uiState.releasesSheet.isComposerOpen,
-        selectedReleaseId = uiState.releasesSheet.selectedRelease?.id,
-        autoSelectedLatestReleaseId = uiState.releasesSheet.autoSelectedLatestReleaseId,
-    ),
-    hasNestedDiscussionsLayer = hasNestedDiscussionsLayer,
-)
+): Boolean =
+    shouldDismissRepoSubpageOnBack(
+        activeSubpage = activeSubpage,
+        backState =
+            RepoSubpageBackState(
+                hasSelectedCommit = uiState.commitsSheet.selectedCommitSha != null,
+                isIssueComposerOpen = uiState.issuesSheet.isComposerOpen,
+                isPrComposerOpen = uiState.pullRequestsSheet.isComposerOpen,
+                hasSelectedCodeFile = uiState.codeBrowser.selectedFile != null,
+                codeCurrentPath = uiState.codeBrowser.currentPath,
+                codeResolvedInitialPath = uiState.codeBrowser.resolvedInitialPath,
+                hasSelectedActionJob = uiState.actionsSheet.selectedJob != null,
+                hasSelectedActionRun = uiState.actionsSheet.selectedRun != null,
+                isReleaseComposerOpen = uiState.releasesSheet.isComposerOpen,
+                selectedReleaseId = uiState.releasesSheet.selectedRelease?.id,
+                autoSelectedLatestReleaseId = uiState.releasesSheet.autoSelectedLatestReleaseId,
+            ),
+        hasNestedDiscussionsLayer = hasNestedDiscussionsLayer,
+    )

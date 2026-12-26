@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TodayActivityRoutingTest {
-
     private fun sampleEvent(
         targetKind: ActivityTargetKind,
         repoFullName: String = "octocat/hello-world",

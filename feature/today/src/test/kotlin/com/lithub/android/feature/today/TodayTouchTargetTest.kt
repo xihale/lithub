@@ -98,7 +98,9 @@ class TodayTouchTargetTest {
 
         assertFalse(
             "Following-feed filter trigger and See all trigger must not overlap",
-            filterNode.fetchSemanticsNode().touchBoundsInRoot
+            filterNode
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
                 .overlaps(seeAllNode.fetchSemanticsNode().touchBoundsInRoot),
         )
 

@@ -58,22 +58,22 @@ class RepoSubpageHostAndRefreshTest {
             RepoCodeBrowserState(
                 currentPath = "src",
                 entries =
-                persistentListOf(
-                    RepoContentItem(
-                        name = "README.md",
-                        path = "README.md",
-                        type = "file",
-                        size = 128L,
+                    persistentListOf(
+                        RepoContentItem(
+                            name = "README.md",
+                            path = "README.md",
+                            type = "file",
+                            size = 128L,
+                        ),
                     ),
-                ),
                 selectedFile =
-                CodeFile(
-                    repoFullName = "xihale/lithub",
-                    branch = "main",
-                    path = "README.md",
-                    language = "markdown",
-                    lines = listOf("# LitHub"),
-                ),
+                    CodeFile(
+                        repoFullName = "xihale/lithub",
+                        branch = "main",
+                        path = "README.md",
+                        language = "markdown",
+                        lines = listOf("# LitHub"),
+                    ),
             ).copy(isRefreshing = true)
         assertTrue(codeState.isRefreshing)
         assertFalse(codeState.isLoading)
@@ -133,9 +133,9 @@ class RepoSubpageHostAndRefreshTest {
         val peopleState =
             RepoPeopleSheetState(
                 contributors =
-                persistentListOf(
-                    UserSummary(login = "octocat"),
-                ),
+                    persistentListOf(
+                        UserSummary(login = "octocat"),
+                    ),
             ).copy(isRefreshing = true)
         assertTrue(peopleState.isRefreshing)
         assertEquals(1, peopleState.contributors.size)
@@ -173,11 +173,11 @@ class RepoSubpageHostAndRefreshTest {
                 owner = "xihale",
                 repo = "lithub",
                 settings =
-                RepoSettings(
-                    owner = "xihale",
-                    name = "lithub",
-                    description = "GitHub client",
-                ),
+                    RepoSettings(
+                        owner = "xihale",
+                        name = "lithub",
+                        description = "GitHub client",
+                    ),
                 hasLoaded = true,
             ).copy(isRefreshing = true)
         assertTrue(settingsState.isRefreshing)
@@ -188,11 +188,12 @@ class RepoSubpageHostAndRefreshTest {
 
     @Test
     fun shouldDismissRepoSubpageOnBack_releasesReturnsFalseWhenComposerOrDetailOpen() {
-        val sampleRelease = ReleaseItem(
-            id = "42",
-            tagName = "v1.0.0",
-            name = "Release 1.0.0",
-        )
+        val sampleRelease =
+            ReleaseItem(
+                id = "42",
+                tagName = "v1.0.0",
+                name = "Release 1.0.0",
+            )
         val rootState = RepoUiState()
         assertTrue(
             shouldDismissRepoSubpageOnBack(
@@ -202,9 +203,10 @@ class RepoSubpageHostAndRefreshTest {
             ),
         )
 
-        val composerState = rootState.copy(
-            releasesSheet = RepoReleasesSheetState(isComposerOpen = true),
-        )
+        val composerState =
+            rootState.copy(
+                releasesSheet = RepoReleasesSheetState(isComposerOpen = true),
+            )
         assertFalse(
             shouldDismissRepoSubpageOnBack(
                 activeSubpage = RepoActiveSubpage.RELEASES,
@@ -213,9 +215,10 @@ class RepoSubpageHostAndRefreshTest {
             ),
         )
 
-        val detailState = rootState.copy(
-            releasesSheet = RepoReleasesSheetState(selectedRelease = sampleRelease),
-        )
+        val detailState =
+            rootState.copy(
+                releasesSheet = RepoReleasesSheetState(selectedRelease = sampleRelease),
+            )
         assertFalse(
             shouldDismissRepoSubpageOnBack(
                 activeSubpage = RepoActiveSubpage.RELEASES,

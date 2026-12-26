@@ -11,16 +11,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TodayTrackedSwrTest {
-    private fun sampleItem(number: Int) = TrackedItemSummary(
-        owner = "alice",
-        repo = "lithub",
-        number = number,
-        title = "Item #$number",
-        isPullRequest = false,
-        state = "open",
-        author = "alice",
-        updatedAt = "2026-12-20T00:00:00Z",
-    )
+    private fun sampleItem(number: Int) =
+        TrackedItemSummary(
+            owner = "alice",
+            repo = "lithub",
+            number = number,
+            title = "Item #$number",
+            isPullRequest = false,
+            state = "open",
+            author = "alice",
+            updatedAt = "2026-12-20T00:00:00Z",
+        )
 
     @Test
     fun freshCacheHit_showsItemsImmediatelyAndSkipsNetwork() {

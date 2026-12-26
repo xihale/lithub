@@ -11,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdaptiveSvgTest {
-
     @Test
     fun `SvgAdaptationMode fromStorageValue normalizes known and unknown values`() {
         assertEquals(SvgAdaptationMode.AUTO, SvgAdaptationMode.fromStorageValue("AUTO"))
@@ -26,12 +25,13 @@ class AdaptiveSvgTest {
 
     @Test
     fun `light theme and OFF mode leave SVG completely untouched`() {
-        val svg = """
+        val svg =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
               <rect width="100%" height="100%" fill="#ffffff"/>
               <text x="10" y="50" fill="#000000">Diagram</text>
             </svg>
-        """.trimIndent()
+            """.trimIndent()
 
         assertEquals(svg, SvgDarkModeRewriter.adapt(svg, isDarkTheme = false, mode = SvgAdaptationMode.AUTO))
         assertEquals(svg, SvgDarkModeRewriter.adapt(svg, isDarkTheme = false, mode = SvgAdaptationMode.SMART_INVERT))
@@ -40,7 +40,8 @@ class AdaptiveSvgTest {
 
     @Test
     fun `AUTO mode adapts forced-light SVG canvas, dark ink, and light grays while preserving brand colors`() {
-        val svg = """
+        val svg =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">
               <rect x="0" y="0" width="400" height="200" fill="#ffffff"/>
               <rect x="20" y="20" width="140" height="60" fill="#f6f8fa" stroke="#eaeef2"/>
@@ -50,7 +51,7 @@ class AdaptiveSvgTest {
               <circle cx="310" cy="50" r="18" fill="#1a7f37"/>
               <circle cx="360" cy="50" r="18" fill="#cf222e"/>
             </svg>
-        """.trimIndent()
+            """.trimIndent()
 
         val adapted = SvgDarkModeRewriter.adapt(svg, isDarkTheme = true, mode = SvgAdaptationMode.AUTO)
 
@@ -70,7 +71,8 @@ class AdaptiveSvgTest {
 
     @Test
     fun `AUTO mode rewrites CSS style block and root svg background-color`() {
-        val svg = """
+        val svg =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" width="300" height="120" style="background-color: white;">
               <style>
                 .label { fill: #24292f; }
@@ -80,7 +82,7 @@ class AdaptiveSvgTest {
               <rect class="box" x="10" y="10" width="100" height="40"/>
               <text class="label" x="20" y="35">Hello</text>
             </svg>
-        """.trimIndent()
+            """.trimIndent()
 
         val adapted = SvgDarkModeRewriter.adapt(svg, isDarkTheme = true, mode = SvgAdaptationMode.AUTO)
 
@@ -93,11 +95,12 @@ class AdaptiveSvgTest {
 
     @Test
     fun `AUTO mode injects default light ink for monochrome implicit-black SVG icons`() {
-        val icon = """
+        val icon =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
               <path d="M8 0C3.58 0 0 3.58 0 8s3.58 8 8 8 8-3.58 8-8-3.58-8-8-8z"/>
             </svg>
-        """.trimIndent()
+            """.trimIndent()
 
         val adapted = SvgDarkModeRewriter.adapt(icon, isDarkTheme = true, mode = SvgAdaptationMode.AUTO)
         assertTrue(adapted.contains("""fill="#E6EDF3""""))
@@ -106,7 +109,8 @@ class AdaptiveSvgTest {
 
     @Test
     fun `already dark-aware SVG with prefers-color-scheme dark is left untouched`() {
-        val darkAwareSvg = """
+        val darkAwareSvg =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" width="320" height="120">
               <style>
                 .ink { fill: #1f2328; }
@@ -117,7 +121,7 @@ class AdaptiveSvgTest {
               <rect width="100%" height="100%" fill="#ffffff"/>
               <text class="ink" x="12" y="40">Adaptive</text>
             </svg>
-        """.trimIndent()
+            """.trimIndent()
 
         assertEquals(
             darkAwareSvg,
@@ -131,7 +135,8 @@ class AdaptiveSvgTest {
 
     @Test
     fun `colorful shields-io style badge SVG is preserved untouched`() {
-        val badgeSvg = """
+        val badgeSvg =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" width="104" height="20" role="img" aria-label="build: passing">
               <linearGradient id="s" x2="0" y2="100%">
                 <stop offset="0" stop-color="#bbb" stop-opacity=".1"/>
@@ -147,7 +152,7 @@ class AdaptiveSvgTest {
                 <text x="69" y="14">passing</text>
               </g>
             </svg>
-        """.trimIndent()
+            """.trimIndent()
 
         assertEquals(
             badgeSvg,
@@ -161,7 +166,8 @@ class AdaptiveSvgTest {
 
     @Test
     fun `flat monochrome dark shields-io for-the-badge SVG is preserved untouched`() {
-        val badgeSvg = """
+        val badgeSvg =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" width="226.75" height="28"
                  role="img" aria-label="GOOGLE PLAY: DOWNLOAD">
               <title>GOOGLE PLAY: DOWNLOAD</title>
@@ -174,7 +180,7 @@ class AdaptiveSvgTest {
                 <text transform="scale(.1)" x="1762.5" y="175" textLength="770" font-weight="bold">DOWNLOAD</text>
               </g>
             </svg>
-        """.trimIndent()
+            """.trimIndent()
 
         assertEquals(
             badgeSvg,
@@ -188,12 +194,13 @@ class AdaptiveSvgTest {
 
     @Test
     fun `already light-on-transparent dark-mode logo is left untouched in AUTO mode`() {
-        val darkLogo = """
+        val darkLogo =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" width="180" height="60">
               <path d="M10 10 L50 50" stroke="#ffffff" fill="none"/>
               <text x="60" y="38" fill="#f0f6fc">LitHub</text>
             </svg>
-        """.trimIndent()
+            """.trimIndent()
 
         assertEquals(
             darkLogo,
@@ -203,18 +210,20 @@ class AdaptiveSvgTest {
 
     @Test
     fun `SMART_INVERT inverts light pastel boxes and dark saturated text while preserving hue`() {
-        val pastelDiagram = """
+        val pastelDiagram =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" width="300" height="120">
               <rect x="10" y="10" width="280" height="100" fill="#E8F4FD"/>
               <text x="30" y="65" fill="#1B365D">Architecture</text>
             </svg>
-        """.trimIndent()
+            """.trimIndent()
 
-        val inverted = SvgDarkModeRewriter.adapt(
-            pastelDiagram,
-            isDarkTheme = true,
-            mode = SvgAdaptationMode.SMART_INVERT,
-        )
+        val inverted =
+            SvgDarkModeRewriter.adapt(
+                pastelDiagram,
+                isDarkTheme = true,
+                mode = SvgAdaptationMode.SMART_INVERT,
+            )
 
         assertNotEquals(pastelDiagram, inverted)
         assertFalse(inverted.contains("#E8F4FD", ignoreCase = true))
@@ -251,17 +260,19 @@ class AdaptiveSvgTest {
 
     @Test
     fun `markdown parser handles case-insensitive gh-dark-mode-only and HTML img theme fragments`() {
-        val md = """
+        val md =
+            """
             <img src="assets/diagram-dark.svg#GH-DARK-MODE-ONLY" alt="Dark Diagram" />
             <img src="assets/diagram-light.svg#GH-LIGHT-MODE-ONLY" alt="Light Diagram" />
-        """.trimIndent()
+            """.trimIndent()
 
-        val darkContent = (
-            preprocessGitHubMarkdownSections(
-                rawMarkdown = md,
-                baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
-                isDark = true,
-            ).single() as MarkdownSection.Content
+        val darkContent =
+            (
+                preprocessGitHubMarkdownSections(
+                    rawMarkdown = md,
+                    baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+                    isDark = true,
+                ).single() as MarkdownSection.Content
             ).markdown
         assertTrue(
             darkContent.contains(
@@ -272,12 +283,13 @@ class AdaptiveSvgTest {
         assertFalse(darkContent.contains("GH-DARK-MODE-ONLY"))
         assertFalse(darkContent.contains("diagram-light.svg"))
 
-        val lightContent = (
-            preprocessGitHubMarkdownSections(
-                rawMarkdown = md,
-                baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
-                isDark = false,
-            ).single() as MarkdownSection.Content
+        val lightContent =
+            (
+                preprocessGitHubMarkdownSections(
+                    rawMarkdown = md,
+                    baseRawImageUrl = "https://raw.githubusercontent.com/org/repo/main/",
+                    isDark = false,
+                ).single() as MarkdownSection.Content
             ).markdown
         assertTrue(
             lightContent.contains(
@@ -294,49 +306,54 @@ class AdaptiveSvgTest {
         val density = 3f
 
         // 1. Responsive width="100%" diagram with small viewBox -> upscaled to 360dp * 3 = 1080px wide
-        val responsiveSvg = """
+        val responsiveSvg =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 180 80">
               <rect width="100%" height="100%" fill="#ffffff"/>
               <text x="10" y="40" fill="#000000">Architecture</text>
             </svg>
-        """.trimIndent()
+            """.trimIndent()
         val responsivePlan = SvgDarkModeRewriter.resolveDecodePlan(responsiveSvg, density, isOriginalSizeRequest = true)
         assertEquals(1080, responsivePlan.targetWidthPx)
         assertEquals(480, responsivePlan.targetHeightPx)
 
         // 2. Explicit 800x400 SVG with normalized 100x50 viewBox -> uses explicit dimensions, not tiny viewBox
-        val explicitLargeSvg = """
+        val explicitLargeSvg =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" width="800" height="400" viewBox="0 0 100 50">
               <rect width="100" height="50" fill="#ffffff"/>
             </svg>
-        """.trimIndent()
-        val explicitPlan = SvgDarkModeRewriter.resolveDecodePlan(
-            explicitLargeSvg,
-            density,
-            isOriginalSizeRequest = true,
-        )
+            """.trimIndent()
+        val explicitPlan =
+            SvgDarkModeRewriter.resolveDecodePlan(
+                explicitLargeSvg,
+                density,
+                isOriginalSizeRequest = true,
+            )
         assertFalse(explicitPlan.useViewBoundsAsIntrinsicSize)
         assertNull(explicitPlan.targetWidthPx)
 
         // 3. Shields.io badge -> keeps natural compact size (not upscaled)
-        val badgeSvg = """
+        val badgeSvg =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" width="104" height="20">
               <linearGradient id="s"><stop offset="0" stop-color="#bbb"/></linearGradient>
               <rect width="37" height="20" fill="#555"/>
               <rect x="37" width="67" height="20" fill="#4c1"/>
               <g fill="#fff"><text x="19" y="14">build</text></g>
             </svg>
-        """.trimIndent()
+            """.trimIndent()
         val badgePlan = SvgDarkModeRewriter.resolveDecodePlan(badgeSvg, density, isOriginalSizeRequest = true)
         assertFalse(badgePlan.useViewBoundsAsIntrinsicSize)
         assertNull(badgePlan.targetWidthPx)
 
         // 4. Small 24x24 icon -> keeps natural 24x24 size
-        val iconSvg = """
+        val iconSvg =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
               <path d="M4 4h16v16H4z"/>
             </svg>
-        """.trimIndent()
+            """.trimIndent()
         val iconPlan = SvgDarkModeRewriter.resolveDecodePlan(iconSvg, density, isOriginalSizeRequest = true)
         assertNull(iconPlan.targetWidthPx)
     }
@@ -347,57 +364,63 @@ class AdaptiveSvgTest {
         val container = Size(width = 328f * 3f, height = 800f * 3f)
 
         // Diagram (200dp x 100dp) -> fills 328dp width x 164dp height
-        val diagramSize = computeMarkdownImagePlaceholderSize(
-            density = density,
-            containerSize = container,
-            intrinsicImageSize = Size(200f * 3f, 100f * 3f),
-        )
+        val diagramSize =
+            computeMarkdownImagePlaceholderSize(
+                density = density,
+                containerSize = container,
+                intrinsicImageSize = Size(200f * 3f, 100f * 3f),
+            )
         assertEquals(328f, diagramSize.width, 0.5f)
         assertEquals(164f, diagramSize.height, 0.5f)
 
         // Shields.io badge (104dp x 20dp) -> stays compact 104dp x 20dp
-        val badgeSize = computeMarkdownImagePlaceholderSize(
-            density = density,
-            containerSize = container,
-            intrinsicImageSize = Size(104f * 3f, 20f * 3f),
-        )
+        val badgeSize =
+            computeMarkdownImagePlaceholderSize(
+                density = density,
+                containerSize = container,
+                intrinsicImageSize = Size(104f * 3f, 20f * 3f),
+            )
         assertEquals(104f, badgeSize.width, 0.5f)
         assertEquals(20f, badgeSize.height, 0.5f)
 
         // Tiny badge (70dp x 14dp) -> lifted to readable 20dp height (100dp x 20dp)
-        val tinyBadgeSize = computeMarkdownImagePlaceholderSize(
-            density = density,
-            containerSize = container,
-            intrinsicImageSize = Size(70f * 3f, 14f * 3f),
-        )
+        val tinyBadgeSize =
+            computeMarkdownImagePlaceholderSize(
+                density = density,
+                containerSize = container,
+                intrinsicImageSize = Size(70f * 3f, 14f * 3f),
+            )
         assertEquals(100f, tinyBadgeSize.width, 0.5f)
         assertEquals(20f, tinyBadgeSize.height, 0.5f)
 
         // Small 24x24 inline icon -> stays 24dp x 24dp
-        val iconSize = computeMarkdownImagePlaceholderSize(
-            density = density,
-            containerSize = container,
-            intrinsicImageSize = Size(24f * 3f, 24f * 3f),
-        )
+        val iconSize =
+            computeMarkdownImagePlaceholderSize(
+                density = density,
+                containerSize = container,
+                intrinsicImageSize = Size(24f * 3f, 24f * 3f),
+            )
         assertEquals(24f, iconSize.width, 0.5f)
         assertEquals(24f, iconSize.height, 0.5f)
 
         // Tall portrait graphic (300dp x 900dp) -> capped at 420dp height, width 140dp
-        val tallSize = computeMarkdownImagePlaceholderSize(
-            density = density,
-            containerSize = container,
-            intrinsicImageSize = Size(300f * 3f, 900f * 3f),
-        )
+        val tallSize =
+            computeMarkdownImagePlaceholderSize(
+                density = density,
+                containerSize = container,
+                intrinsicImageSize = Size(300f * 3f, 900f * 3f),
+            )
         assertEquals(140f, tallSize.width, 0.5f)
         assertEquals(420f, tallSize.height, 0.5f)
 
         // Loading placeholder for a badge stays compact instead of jumping to 240x96dp
-        val badgeLoadingSize = computeMarkdownImagePlaceholderSize(
-            density = density,
-            containerSize = container,
-            intrinsicImageSize = Size.Unspecified,
-            isLikelyBadge = true,
-        )
+        val badgeLoadingSize =
+            computeMarkdownImagePlaceholderSize(
+                density = density,
+                containerSize = container,
+                intrinsicImageSize = Size.Unspecified,
+                isLikelyBadge = true,
+            )
         assertEquals(96f, badgeLoadingSize.width, 0.5f)
         assertEquals(22f, badgeLoadingSize.height, 0.5f)
     }
@@ -433,36 +456,40 @@ class AdaptiveSvgTest {
 
     @Test
     fun `ensureViewBox synthesizes missing viewBox on shields-io badges to prevent Coil density shrink`() {
-        val shieldsBadgeNoViewBox = """
+        val shieldsBadgeNoViewBox =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" width="90" height="20" role="img" aria-label="CI: passing">
               <rect width="30" height="20" fill="#555"/>
               <rect x="30" width="60" height="20" fill="#4c1"/>
               <g fill="#fff"><text x="15" y="14">CI</text></g>
             </svg>
-        """.trimIndent()
+            """.trimIndent()
 
         val normalized = SvgDarkModeRewriter.ensureViewBox(shieldsBadgeNoViewBox)
         assertTrue(normalized.contains("""viewBox="0 0 90 20""""))
 
         // Already having viewBox should remain untouched
-        val withViewBox = """<svg xmlns="http://www.w3.org/2000/svg" width="90" height="20" viewBox="0 0 90 """ +
-            """20"></svg>"""
+        val withViewBox =
+            """<svg xmlns="http://www.w3.org/2000/svg" width="90" height="20" viewBox="0 0 90 """ +
+                """20"></svg>"""
         assertEquals(withViewBox, SvgDarkModeRewriter.ensureViewBox(withViewBox))
 
         // On a 3x density phone, 90x20 badge decodes at 270px x 60px -> placeholder is exact 90dp x 20dp
         val density3x = Density(density = 3f, fontScale = 1f)
-        val placeholder = computeMarkdownImagePlaceholderSize(
-            density = density3x,
-            containerSize = Size(width = 360f * 3f, height = 800f * 3f),
-            intrinsicImageSize = Size(width = 90f * 3f, height = 20f * 3f),
-        )
+        val placeholder =
+            computeMarkdownImagePlaceholderSize(
+                density = density3x,
+                containerSize = Size(width = 360f * 3f, height = 800f * 3f),
+                intrinsicImageSize = Size(width = 90f * 3f, height = 20f * 3f),
+            )
         assertEquals(90f, placeholder.width, 0.5f)
         assertEquals(20f, placeholder.height, 0.5f)
     }
 
     @Test
     fun `clipPath white mask rect does not trigger canvas detection or darken badge text`() {
-        val redBadge = """
+        val redBadge =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" width="85" height="20" role="img" aria-label="Best Practice">
               <linearGradient id="s" x2="0" y2="100%">
                 <stop offset="0" stop-color="#bbb" stop-opacity=".1"/>
@@ -479,10 +506,11 @@ class AdaptiveSvgTest {
                 <text x="42.5" y="14">Best Practice</text>
               </g>
             </svg>
-        """.trimIndent()
+            """.trimIndent()
         assertEquals(redBadge, SvgDarkModeRewriter.adapt(redBadge, isDarkTheme = true, mode = SvgAdaptationMode.AUTO))
 
-        val yellowBadge = """
+        val yellowBadge =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" width="78" height="20" role="img" aria-label="Community">
               <clipPath id="r">
                 <rect width="78" height="20" rx="3" fill="#fff"/>
@@ -494,7 +522,7 @@ class AdaptiveSvgTest {
                 <text x="39" y="14">Community</text>
               </g>
             </svg>
-        """.trimIndent()
+            """.trimIndent()
         assertEquals(
             yellowBadge,
             SvgDarkModeRewriter.adapt(yellowBadge, isDarkTheme = true, mode = SvgAdaptationMode.AUTO),
@@ -503,7 +531,8 @@ class AdaptiveSvgTest {
 
     @Test
     fun `convertSimpleForeignObjectText turns html div into native svg text and lifts dark saturated text`() {
-        val svg = """
+        val svg =
+            """
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 53" width="250" height="55">
               <rect stroke="#4a0e99" stroke-width="1" fill="#FFFFFF" x="0.5" y="0.5" width="249" height="53" rx="10"/>
               <foreignObject width="198" height="17"
@@ -517,7 +546,7 @@ class AdaptiveSvgTest {
                 <div xmlns="http://www.w3.org/1999/xhtml">#1 Repository Of The Day</div>
               </foreignObject>
             </svg>
-        """.trimIndent()
+            """.trimIndent()
 
         val converted = SvgDarkModeRewriter.convertSimpleForeignObjectText(svg)
         assertFalse(converted.contains("<foreignObject"))

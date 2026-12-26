@@ -5,7 +5,10 @@ enum class NotificationCommentKind {
     PULL_REQUEST_REVIEW_COMMENT,
 }
 
-data class NotificationCommentAnchor(val id: Long, val kind: NotificationCommentKind)
+data class NotificationCommentAnchor(
+    val id: Long,
+    val kind: NotificationCommentKind,
+)
 
 sealed interface NotificationDestination {
     fun toDeepLinkUri(): String
@@ -21,7 +24,11 @@ sealed interface NotificationDestination {
             "https://github.com/$repoFullName/pull/$number${formatCommentFragment(targetCommentId, commentKind)}"
     }
 
-    data class Discussion(val owner: String, val repo: String, val number: Int) : NotificationDestination {
+    data class Discussion(
+        val owner: String,
+        val repo: String,
+        val number: Int,
+    ) : NotificationDestination {
         override fun toDeepLinkUri(): String = "https://github.com/$owner/$repo/discussions/$number"
     }
 
@@ -37,7 +44,11 @@ sealed interface NotificationDestination {
             "https://github.com/$owner/$repo/issues/$number${formatCommentFragment(targetCommentId, commentKind)}"
     }
 
-    data class Release(val owner: String, val repo: String, val releaseId: Long? = null) : NotificationDestination {
+    data class Release(
+        val owner: String,
+        val repo: String,
+        val releaseId: Long? = null,
+    ) : NotificationDestination {
         override fun toDeepLinkUri(): String {
             val validReleaseId = releaseId?.takeIf { it > 0L }
             return if (validReleaseId != null) {
@@ -48,23 +59,39 @@ sealed interface NotificationDestination {
         }
     }
 
-    data class Commit(val owner: String, val repo: String, val sha: String) : NotificationDestination {
+    data class Commit(
+        val owner: String,
+        val repo: String,
+        val sha: String,
+    ) : NotificationDestination {
         override fun toDeepLinkUri(): String = "https://github.com/$owner/$repo/commit/$sha"
     }
 
-    data class WorkflowRun(val owner: String, val repo: String, val runId: Long) : NotificationDestination {
+    data class WorkflowRun(
+        val owner: String,
+        val repo: String,
+        val runId: Long,
+    ) : NotificationDestination {
         override fun toDeepLinkUri(): String = "https://github.com/$owner/$repo/actions/runs/$runId"
     }
 
-    data class Actions(val owner: String, val repo: String) : NotificationDestination {
+    data class Actions(
+        val owner: String,
+        val repo: String,
+    ) : NotificationDestination {
         override fun toDeepLinkUri(): String = "https://github.com/$owner/$repo/actions"
     }
 
-    data class ExternalUrl(val url: String) : NotificationDestination {
+    data class ExternalUrl(
+        val url: String,
+    ) : NotificationDestination {
         override fun toDeepLinkUri(): String = url
     }
 
-    data class Repository(val owner: String, val repo: String) : NotificationDestination {
+    data class Repository(
+        val owner: String,
+        val repo: String,
+    ) : NotificationDestination {
         override fun toDeepLinkUri(): String = "https://github.com/$owner/$repo"
     }
 }
@@ -97,9 +124,10 @@ fun resolveNotificationDestination(item: NotificationItem): NotificationDestinat
         "repositoryvulnerabilityalert",
         "repositorydependabotalertsthread",
         -> NotificationDestination.ExternalUrl(url = "https://github.com/$owner/$repo/security/dependabot")
-        "repositoryinvitation" -> NotificationDestination.ExternalUrl(
-            url = "https://github.com/$owner/$repo/invitations",
-        )
+        "repositoryinvitation" ->
+            NotificationDestination.ExternalUrl(
+                url = "https://github.com/$owner/$repo/invitations",
+            )
         else -> NotificationDestination.Repository(owner = owner, repo = repo)
     }
 }
@@ -124,14 +152,16 @@ fun parseNotificationCommentAnchor(commentUrl: String?): NotificationCommentAnch
             ?.takeIf { it > 0L }
 
     return when {
-        issueCommentId != null -> NotificationCommentAnchor(
-            id = issueCommentId,
-            kind = NotificationCommentKind.ISSUE_COMMENT,
-        )
-        reviewCommentId != null -> NotificationCommentAnchor(
-            id = reviewCommentId,
-            kind = NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT,
-        )
+        issueCommentId != null ->
+            NotificationCommentAnchor(
+                id = issueCommentId,
+                kind = NotificationCommentKind.ISSUE_COMMENT,
+            )
+        reviewCommentId != null ->
+            NotificationCommentAnchor(
+                id = reviewCommentId,
+                kind = NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT,
+            )
         else -> null
     }
 }
@@ -147,7 +177,12 @@ private fun resolvePullRequestDestination(
 ): NotificationDestination {
     val number =
         subjectNumber?.takeIf { it > 0 }
-            ?: PR_NUMBER_REGEX.find(subjectUrl)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
+            ?: PR_NUMBER_REGEX
+                .find(subjectUrl)
+                ?.groupValues
+                ?.get(1)
+                ?.toIntOrNull()
+                ?.takeIf { it > 0 }
     return if (number != null) {
         NotificationDestination.PullRequest(
             repoFullName = "$owner/$repo",
@@ -169,7 +204,12 @@ private fun resolveIssueDestination(
 ): NotificationDestination {
     val number =
         subjectNumber?.takeIf { it > 0 }
-            ?: ISSUE_NUMBER_REGEX.find(subjectUrl)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
+            ?: ISSUE_NUMBER_REGEX
+                .find(subjectUrl)
+                ?.groupValues
+                ?.get(1)
+                ?.toIntOrNull()
+                ?.takeIf { it > 0 }
     return if (number != null) {
         NotificationDestination.Issue(
             owner = owner,
@@ -190,12 +230,21 @@ private fun resolveReleaseDestination(
     subjectUrl: String,
 ): NotificationDestination.Release {
     val releaseId =
-        RELEASE_ID_REGEX.find(subjectUrl)?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0L }
+        RELEASE_ID_REGEX
+            .find(subjectUrl)
+            ?.groupValues
+            ?.get(1)
+            ?.toLongOrNull()
+            ?.takeIf { it > 0L }
             ?: subjectNumber?.takeIf { it > 0 }?.toLong()
     return NotificationDestination.Release(owner = owner, repo = repo, releaseId = releaseId)
 }
 
-private fun resolveCommitDestination(owner: String, repo: String, subjectUrl: String): NotificationDestination {
+private fun resolveCommitDestination(
+    owner: String,
+    repo: String,
+    subjectUrl: String,
+): NotificationDestination {
     val sha = COMMIT_SHA_REGEX.find(subjectUrl)?.groupValues?.get(1)
     return if (!sha.isNullOrBlank()) {
         NotificationDestination.Commit(owner = owner, repo = repo, sha = sha)
@@ -204,8 +253,18 @@ private fun resolveCommitDestination(owner: String, repo: String, subjectUrl: St
     }
 }
 
-private fun resolveWorkflowDestination(owner: String, repo: String, subjectUrl: String): NotificationDestination {
-    val runId = WORKFLOW_RUN_ID_REGEX.find(subjectUrl)?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0L }
+private fun resolveWorkflowDestination(
+    owner: String,
+    repo: String,
+    subjectUrl: String,
+): NotificationDestination {
+    val runId =
+        WORKFLOW_RUN_ID_REGEX
+            .find(subjectUrl)
+            ?.groupValues
+            ?.get(1)
+            ?.toLongOrNull()
+            ?.takeIf { it > 0L }
     return if (runId != null) {
         NotificationDestination.WorkflowRun(owner = owner, repo = repo, runId = runId)
     } else {
@@ -221,7 +280,12 @@ private fun resolveDiscussionDestination(
 ): NotificationDestination {
     val number =
         subjectNumber?.takeIf { it > 0 }
-            ?: DISCUSSION_NUMBER_REGEX.find(subjectUrl)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
+            ?: DISCUSSION_NUMBER_REGEX
+                .find(subjectUrl)
+                ?.groupValues
+                ?.get(1)
+                ?.toIntOrNull()
+                ?.takeIf { it > 0 }
     return if (number != null) {
         NotificationDestination.Discussion(owner = owner, repo = repo, number = number)
     } else {
@@ -229,7 +293,10 @@ private fun resolveDiscussionDestination(
     }
 }
 
-private fun formatCommentFragment(targetCommentId: Long?, commentKind: NotificationCommentKind?): String {
+private fun formatCommentFragment(
+    targetCommentId: Long?,
+    commentKind: NotificationCommentKind?,
+): String {
     val validId = targetCommentId?.takeIf { it > 0L } ?: return ""
     return when (commentKind) {
         NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT -> "#discussion_r$validId"

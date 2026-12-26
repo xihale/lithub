@@ -21,7 +21,9 @@ sealed interface SniStrategy {
     data object EmptySni : SniStrategy
 
     /** Send a different SNI hostname that shares the same edge certificate SAN. */
-    data class DisguisedSni(val sniHost: String) : SniStrategy
+    data class DisguisedSni(
+        val sniHost: String,
+    ) : SniStrategy
 }
 
 /**

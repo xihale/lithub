@@ -32,8 +32,10 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
 
 class TodayDerivedFlowsIsolationTest {
-
-    private fun samplePr(number: Int, state: PrState = PrState.OPEN) = PullRequestDetail(
+    private fun samplePr(
+        number: Int,
+        state: PrState = PrState.OPEN,
+    ) = PullRequestDetail(
         id = "pr-$number",
         repoFullName = "xihale/lithub",
         number = number,
@@ -47,14 +49,18 @@ class TodayDerivedFlowsIsolationTest {
         additions = 10,
         deletions = 2,
         changedFilesCount = 2,
-        checks = PrCheckSummary(
-            passed = 1,
-            total = 1,
-            status = CheckStatus.PASSING,
-        ),
+        checks =
+            PrCheckSummary(
+                passed = 1,
+                total = 1,
+                status = CheckStatus.PASSING,
+            ),
     )
 
-    private fun sampleRepo(id: String, name: String) = RepoSummary(
+    private fun sampleRepo(
+        id: String,
+        name: String,
+    ) = RepoSummary(
         id = id,
         owner = "xihale",
         name = name,
@@ -69,34 +75,37 @@ class TodayDerivedFlowsIsolationTest {
         readmePreview = "",
     )
 
-    private fun sampleActivity(id: String) = ActivityEvent(
-        id = id,
-        actorLogin = "alice",
-        actionSummary = "pushed to main",
-        targetRef = "main",
-        repoFullName = "xihale/lithub",
-        timestampRelative = "5m ago",
-    )
+    private fun sampleActivity(id: String) =
+        ActivityEvent(
+            id = id,
+            actorLogin = "alice",
+            actionSummary = "pushed to main",
+            targetRef = "main",
+            repoFullName = "xihale/lithub",
+            timestampRelative = "5m ago",
+        )
 
-    private fun sampleFollowingEvent(index: Int) = GitHubEventItem(
-        id = (10_000L + index).toString(),
-        type = "IssueCommentEvent",
-        actorLogin = "actor$index",
-        repoFullName = "xihale/lithub",
-        summary = "commented on #$index in xihale/lithub",
-        createdAt = "2026-12-20T12:%02d:%02dZ".format(index / 60, index % 60),
-    )
+    private fun sampleFollowingEvent(index: Int) =
+        GitHubEventItem(
+            id = (10_000L + index).toString(),
+            type = "IssueCommentEvent",
+            actorLogin = "actor$index",
+            repoFullName = "xihale/lithub",
+            summary = "commented on #$index in xihale/lithub",
+            createdAt = "2026-12-20T12:%02d:%02dZ".format(index / 60, index % 60),
+        )
 
-    private fun sampleTrackedItem(number: Int) = TrackedItemSummary(
-        owner = "xihale",
-        repo = "lithub",
-        number = number,
-        title = "Tracked #$number",
-        isPullRequest = true,
-        state = "open",
-        author = "alice",
-        updatedAt = "2026-12-20T00:00:00Z",
-    )
+    private fun sampleTrackedItem(number: Int) =
+        TrackedItemSummary(
+            owner = "xihale",
+            repo = "lithub",
+            number = number,
+            title = "Tracked #$number",
+            isPullRequest = true,
+            state = "open",
+            author = "alice",
+            updatedAt = "2026-12-20T00:00:00Z",
+        )
 
     @Test
     fun unrelatedTodayActions_preserveImmutableListReferences_andSkipFollowingFeedProcessing() {
@@ -107,28 +116,30 @@ class TodayDerivedFlowsIsolationTest {
         val initialActivity = listOf(sampleActivity("act-1"), sampleActivity("act-2"))
         val initialTracked = listOf(sampleTrackedItem(1), sampleTrackedItem(2))
 
-        val repo = FakeIsolationRepository(
-            initialPrs = initialPrs,
-            initialRepos = initialRepos,
-            initialPinnedIds = listOf("2", "1"),
-            initialActivity = initialActivity,
-            initialFollowing = initialEvents,
-            initialTracked = initialTracked,
-            initialWatchedRepos = listOf("xihale/lithub"),
-        )
+        val repo =
+            FakeIsolationRepository(
+                initialPrs = initialPrs,
+                initialRepos = initialRepos,
+                initialPinnedIds = listOf("2", "1"),
+                initialActivity = initialActivity,
+                initialFollowing = initialEvents,
+                initialTracked = initialTracked,
+                initialWatchedRepos = listOf("xihale/lithub"),
+            )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val viewModel = TodayViewModel(
-            repository = repo,
-            customScope = scope,
-            ioDispatcher = Dispatchers.Unconfined,
-            computeDispatcher = Dispatchers.Unconfined,
-            initialTrackedDelayMs = 0L,
-            initialFollowingDelayMs = 0L,
-            followingFeedProcessor = { events, prefs ->
-                processCalls.incrementAndGet()
-                FollowingFeedProcessor.process(events, prefs)
-            },
-        )
+        val viewModel =
+            TodayViewModel(
+                repository = repo,
+                customScope = scope,
+                ioDispatcher = Dispatchers.Unconfined,
+                computeDispatcher = Dispatchers.Unconfined,
+                initialTrackedDelayMs = 0L,
+                initialFollowingDelayMs = 0L,
+                followingFeedProcessor = { events, prefs ->
+                    processCalls.incrementAndGet()
+                    FollowingFeedProcessor.process(events, prefs)
+                },
+            )
         val collector: Job = scope.launch { viewModel.uiState.collect {} }
 
         try {
@@ -240,22 +251,31 @@ class TodayDerivedFlowsIsolationTest {
         val trackedFilterFlow = MutableStateFlow(TrackedFilter.ASSIGNED)
         val trackedKindFlow = MutableStateFlow(TrackedItemKind.ALL)
         val watchedReposFlow = MutableStateFlow(initialWatchedRepos)
-        val trackedSnapshotFlow = MutableStateFlow<TrackedItemsCacheSnapshot?>(
-            TrackedItemsCacheSnapshot(
-                items = initialTracked,
-                updatedAtEpochMs = 1L,
-                isFresh = true,
-            ),
-        )
+        val trackedSnapshotFlow =
+            MutableStateFlow<TrackedItemsCacheSnapshot?>(
+                TrackedItemsCacheSnapshot(
+                    items = initialTracked,
+                    updatedAtEpochMs = 1L,
+                    isFresh = true,
+                ),
+            )
 
         override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> = prsFlow
+
         override fun observeAllRepos(): Flow<List<RepoSummary>> = allReposFlow
+
         override fun observePinnedRepoIds(): Flow<List<String>> = pinnedIdsFlow
+
         override fun observeActivityEvents(): Flow<List<ActivityEvent>> = activityFlow
+
         override fun observeFollowingEvents(): Flow<List<GitHubEventItem>> = followingFlow
+
         override fun observeFollowingFeedPreferences(): Flow<FollowingFeedPreferences> = followingPrefsFlow
+
         override fun observeTrackedFilter(): Flow<TrackedFilter> = trackedFilterFlow
+
         override fun observeTrackedKind(): Flow<TrackedItemKind> = trackedKindFlow
+
         override fun observeTrackedWatchedRepos(): Flow<List<String>> = watchedReposFlow
 
         override suspend fun setTrackedFilter(filter: TrackedFilter) {
@@ -294,11 +314,12 @@ class TodayDerivedFlowsIsolationTest {
     }
 
     companion object {
-        private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-            LitHubRepository::class.java.classLoader,
-            arrayOf(LitHubRepository::class.java),
-        ) { _, method, _ ->
-            error("Unexpected call to LitHubRepository.${method.name}")
-        } as LitHubRepository
+        private val unimplementedRepo: LitHubRepository =
+            Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, _ ->
+                error("Unexpected call to LitHubRepository.${method.name}")
+            } as LitHubRepository
     }
 }

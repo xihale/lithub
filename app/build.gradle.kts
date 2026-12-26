@@ -137,18 +137,26 @@ val localProperties =
         }
     }
 
-fun resolveConfigProperty(localKey: String, envKey: String): String = localProperties.getProperty(localKey)
-    ?: providers.gradleProperty(localKey).orNull
-    ?: providers.environmentVariable(envKey).orNull
-    ?: ""
+fun resolveConfigProperty(
+    localKey: String,
+    envKey: String,
+): String =
+    localProperties.getProperty(localKey)
+        ?: providers.gradleProperty(localKey).orNull
+        ?: providers.environmentVariable(envKey).orNull
+        ?: ""
 
-fun resolveVersionInput(propertyKey: String, envKey: String): String? =
+fun resolveVersionInput(
+    propertyKey: String,
+    envKey: String,
+): String? =
     providers.gradleProperty(propertyKey).orNull?.takeUnless { it.isBlank() }
         ?: providers.environmentVariable(envKey).orNull?.takeUnless { it.isBlank() }
 
 fun resolveVersionCode(defaultValue: Int): Int {
-    val rawValue = resolveVersionInput("lithub.versionCode", "LITHUB_VERSION_CODE")
-        ?: return defaultValue
+    val rawValue =
+        resolveVersionInput("lithub.versionCode", "LITHUB_VERSION_CODE")
+            ?: return defaultValue
     val trimmed = rawValue.trim()
     val parsed = trimmed.toIntOrNull()
     if (parsed == null || parsed <= 0) {
@@ -161,8 +169,9 @@ fun resolveVersionCode(defaultValue: Int): Int {
 }
 
 fun resolveVersionName(defaultValue: String): String {
-    val rawValue = resolveVersionInput("lithub.versionName", "LITHUB_VERSION_NAME")
-        ?: return defaultValue
+    val rawValue =
+        resolveVersionInput("lithub.versionName", "LITHUB_VERSION_NAME")
+            ?: return defaultValue
     if (rawValue.any { it.isISOControl() || it == '\u2028' || it == '\u2029' }) {
         throw GradleException(
             "Invalid versionName from lithub.versionName / LITHUB_VERSION_NAME: " +
@@ -175,10 +184,11 @@ fun resolveVersionName(defaultValue: String): String {
 val appVersionCode = resolveVersionCode(defaultValue = 1)
 val appVersionName = resolveVersionName(defaultValue = "0.0.1-beta.1")
 
-val githubClientId = resolveConfigProperty("lithub.github.clientId", "LITHUB_GITHUB_CLIENT_ID")
-    .trim()
-    .replace("\\", "\\\\")
-    .replace("\"", "\\\"")
+val githubClientId =
+    resolveConfigProperty("lithub.github.clientId", "LITHUB_GITHUB_CLIENT_ID")
+        .trim()
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
 
 val releaseStoreFilePath = resolveConfigProperty("lithub.release.storeFile", "LITHUB_RELEASE_STORE_FILE").trim()
 val releaseStorePassword = resolveConfigProperty("lithub.release.storePassword", "LITHUB_RELEASE_STORE_PASSWORD")
@@ -211,7 +221,10 @@ val allowDebugReleaseSigning =
 
 android {
     namespace = "com.lithub.android"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk =
+        libs.versions.compileSdk
+            .get()
+            .toInt()
 
     defaultConfig {
         applicationId = "com.lithub.android"

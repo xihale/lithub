@@ -57,16 +57,18 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideJson(): Json = Json {
-        ignoreUnknownKeys = true
-        coerceInputValues = true
-        isLenient = true
-    }
+    fun provideJson(): Json =
+        Json {
+            ignoreUnknownKeys = true
+            coerceInputValues = true
+            isLenient = true
+        }
 
     @Provides
     @Singleton
-    fun provideHttpCache(@ApplicationContext context: Context): Cache =
-        Cache(File(context.cacheDir, "http_cache"), HTTP_CACHE_SIZE_BYTES)
+    fun provideHttpCache(
+        @ApplicationContext context: Context,
+    ): Cache = Cache(File(context.cacheDir, "http_cache"), HTTP_CACHE_SIZE_BYTES)
 
     @Provides
     @Singleton
@@ -80,10 +82,14 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideDohGitHubDns(configProvider: NetworkAccelerationConfigProvider, json: Json): DohGitHubDns = DohGitHubDns(
-        configProvider = configProvider,
-        json = json,
-    )
+    fun provideDohGitHubDns(
+        configProvider: NetworkAccelerationConfigProvider,
+        json: Json,
+    ): DohGitHubDns =
+        DohGitHubDns(
+            configProvider = configProvider,
+            json = json,
+        )
 
     @Provides
     @Singleton
@@ -94,10 +100,11 @@ object NetworkModule {
     fun provideSniDisguiseSocketFactory(
         trustManager: X509TrustManager,
         accelerationConfigProvider: NetworkAccelerationConfigProvider,
-    ): SniDisguiseSocketFactory = SniDisguiseSocketFactory(
-        delegate = SniDisguiseSocketFactory.createPlatformSslSocketFactory(trustManager),
-        configProvider = accelerationConfigProvider,
-    )
+    ): SniDisguiseSocketFactory =
+        SniDisguiseSocketFactory(
+            delegate = SniDisguiseSocketFactory.createPlatformSslSocketFactory(trustManager),
+            configProvider = accelerationConfigProvider,
+        )
 
     @Provides
     @Singleton
@@ -111,12 +118,13 @@ object NetworkModule {
         connectionPool: Lazy<ConnectionPool>,
         sniSocketFactory: Lazy<SniDisguiseSocketFactory>,
         configProvider: NetworkAccelerationConfigProvider,
-    ): NetworkAccelerationController = NetworkAccelerationController(
-        dnsProvider = { dohGitHubDns.get() },
-        connectionPoolProvider = { connectionPool.get() },
-        clearSniFallbacks = { sniSocketFactory.get().clearFallbacks() },
-        configProvider = configProvider,
-    )
+    ): NetworkAccelerationController =
+        NetworkAccelerationController(
+            dnsProvider = { dohGitHubDns.get() },
+            connectionPoolProvider = { connectionPool.get() },
+            clearSniFallbacks = { sniSocketFactory.get().clearFallbacks() },
+            configProvider = configProvider,
+        )
 
     @Provides
     @Singleton
@@ -171,7 +179,10 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideRetrofit(okHttpClient: OkHttpClient, json: Json): Retrofit {
+    fun provideRetrofit(
+        okHttpClient: OkHttpClient,
+        json: Json,
+    ): Retrofit {
         val contentType = "application/json".toMediaType()
         return Retrofit
             .Builder()
@@ -241,8 +252,9 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideGitHubOAuthApi(@GitHubOAuthRetrofit retrofit: Retrofit): GitHubOAuthApi =
-        retrofit.create(GitHubOAuthApi::class.java)
+    fun provideGitHubOAuthApi(
+        @GitHubOAuthRetrofit retrofit: Retrofit,
+    ): GitHubOAuthApi = retrofit.create(GitHubOAuthApi::class.java)
 }
 
 @Module

@@ -214,29 +214,35 @@ internal fun queryActiveWidgetCounts(context: Context): Map<String, Int> {
 
 internal fun queryTotalActiveWidgets(context: Context): Int = queryActiveWidgetCounts(context).values.sum()
 
-private fun isPinAppWidgetSupported(context: Context): Boolean = runCatching {
-    AppWidgetManager.getInstance(context.applicationContext).isRequestPinAppWidgetSupported
-}.getOrDefault(false)
+private fun isPinAppWidgetSupported(context: Context): Boolean =
+    runCatching {
+        AppWidgetManager.getInstance(context.applicationContext).isRequestPinAppWidgetSupported
+    }.getOrDefault(false)
 
-private fun requestPinLitHubWidget(context: Context, receiverClass: Class<*>): Boolean = runCatching {
-    val manager = AppWidgetManager.getInstance(context.applicationContext)
-    if (!manager.isRequestPinAppWidgetSupported) {
-        false
-    } else {
-        manager.requestPinAppWidget(ComponentName(context.applicationContext, receiverClass), null, null)
-    }
-}.getOrDefault(false)
+private fun requestPinLitHubWidget(
+    context: Context,
+    receiverClass: Class<*>,
+): Boolean =
+    runCatching {
+        val manager = AppWidgetManager.getInstance(context.applicationContext)
+        if (!manager.isRequestPinAppWidgetSupported) {
+            false
+        } else {
+            manager.requestPinAppWidget(ComponentName(context.applicationContext, receiverClass), null, null)
+        }
+    }.getOrDefault(false)
 
 internal fun resolveWidgetRefreshFeedback(
     result: WidgetRefreshResult,
     allRefreshedMessage: String,
     partialFailureFormatter: (succeeded: Int, failed: Int) -> String,
     totalFailureMessage: String,
-): String = when {
-    result.isFullSuccess -> allRefreshedMessage
-    result.isPartialFailure -> partialFailureFormatter(result.succeeded, result.failed)
-    else -> totalFailureMessage
-}
+): String =
+    when {
+        result.isFullSuccess -> allRefreshedMessage
+        result.isPartialFailure -> partialFailureFormatter(result.succeeded, result.failed)
+        else -> totalFailureMessage
+    }
 
 /**
  * In-app gallery for previewing, refreshing, and pinning all 5 LitHub home screen widgets.
@@ -350,9 +356,9 @@ fun WidgetsHubScreen(
     ) { innerPadding ->
         LazyColumn(
             modifier =
-            Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
             contentPadding = PaddingValues(top = 8.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -505,10 +511,10 @@ private fun WidgetsOverviewHeader(
                 ) {
                     Box(
                         modifier =
-                        Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(0.dp))
-                            .background(extended.emeraldContainer),
+                            Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(0.dp))
+                                .background(extended.emeraldContainer),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -524,11 +530,11 @@ private fun WidgetsOverviewHeader(
                     ) {
                         Text(
                             text =
-                            if (totalActive > 0) {
-                                stringResource(R.string.settings_widgets_overview_active, totalActive)
-                            } else {
-                                stringResource(R.string.settings_widgets_title)
-                            },
+                                if (totalActive > 0) {
+                                    stringResource(R.string.settings_widgets_overview_active, totalActive)
+                                } else {
+                                    stringResource(R.string.settings_widgets_title)
+                                },
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -548,10 +554,10 @@ private fun WidgetsOverviewHeader(
                     )
                     SettingsSegmentedRow(
                         options =
-                        listOf(
-                            false to lightLabel,
-                            true to darkLabel,
-                        ),
+                            listOf(
+                                false to lightLabel,
+                                true to darkLabel,
+                            ),
                         selected = previewDark,
                         onSelect = onSelectPreviewDark,
                     )
@@ -666,18 +672,18 @@ private fun WidgetGalleryCard(
             ) {
                 Box(
                     modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
                         modifier =
-                        if (isCompactSquare) {
-                            Modifier.width(188.dp)
-                        } else {
-                            Modifier.fillMaxWidth()
-                        },
+                            if (isCompactSquare) {
+                                Modifier.width(188.dp)
+                            } else {
+                                Modifier.fillMaxWidth()
+                            },
                     ) {
                         previewContent()
                     }
@@ -691,9 +697,9 @@ private fun WidgetGalleryCard(
             Button(
                 onClick = onAddToHomeScreen,
                 modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(44.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .height(44.dp),
                 shape = RoundedCornerShape(0.dp),
             ) {
                 Icon(
@@ -730,9 +736,9 @@ private fun TrackedPreviewControls(
         )
         Row(
             modifier =
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             PreviewTrackedFilters.forEach { (filter, labelRes) ->
@@ -741,31 +747,31 @@ private fun TrackedPreviewControls(
                     onClick = { onSelectFilter(filter) },
                     shape = RoundedCornerShape(0.dp),
                     color =
-                    if (selected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        extended.segmentedTrack
-                    },
+                        if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            extended.segmentedTrack
+                        },
                     border =
-                    if (selected) {
-                        BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
-                    } else {
-                        null
-                    },
+                        if (selected) {
+                            BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                        } else {
+                            null
+                        },
                     shadowElevation = 0.dp,
                 ) {
                     Text(
                         text = stringResource(labelRes),
                         style =
-                        MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
+                            MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
                         color =
-                        if (selected) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                            if (selected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     )

@@ -28,154 +28,163 @@ data class SignInUiState(
 
 @HiltViewModel
 class SignInViewModel
-@VisibleForTesting
-internal constructor(
-    private val authRepository: AuthRepository,
-    private val customScope: CoroutineScope?,
-) : ViewModel() {
-    @Inject
-    constructor(
-        authRepository: AuthRepository,
-    ) : this(
-        authRepository = authRepository,
-        customScope = null,
-    )
-
-    private val scope: CoroutineScope
-        get() = customScope ?: viewModelScope
-
-    private val statusMessage = MutableStateFlow<String?>(null)
-    private val isSubmitting = MutableStateFlow(false)
-    private val uiError = MutableStateFlow<GitHubError?>(null)
-    private val errorMessage = MutableStateFlow<String?>(null)
-
-    init {
-        scope.launch {
-            authRepository.secondaryAuthGitHubErrors.collect { typedError ->
-                uiError.value = typedError
-                errorMessage.value = null
-            }
-        }
-        scope.launch {
-            authRepository.secondaryAuthErrors.collect { message ->
-                if (uiError.value == null) {
-                    errorMessage.value = message
-                }
-            }
-        }
-        scope.launch {
-            authRepository.signInCompletions.collect {
-                uiError.value = null
-                errorMessage.value = null
-            }
-        }
-    }
-
-    val uiState: StateFlow<SignInUiState> =
-        combine(
-            authRepository.authState,
-            authRepository.configuredClientId,
-            statusMessage,
-            isSubmitting,
-            combine(uiError, errorMessage) { typedError, message -> typedError to message },
-        ) { authState, clientId, message, submitting, (typedError, fallbackMessage) ->
-            SignInUiState(
-                authState = authState,
-                configuredClientId = clientId,
-                statusMessage = message,
-                isSubmitting = submitting,
-                error = typedError,
-                errorMessage = fallbackMessage,
-            )
-        }.stateIn(
-            scope = scope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = SignInUiState(authState = authRepository.authState.value),
+    @VisibleForTesting
+    internal constructor(
+        private val authRepository: AuthRepository,
+        private val customScope: CoroutineScope?,
+    ) : ViewModel() {
+        @Inject
+        constructor(
+            authRepository: AuthRepository,
+        ) : this(
+            authRepository = authRepository,
+            customScope = null,
         )
 
-    fun startDeviceFlow(clientIdOverride: String? = null) {
-        scope.launch {
-            uiError.value = null
-            errorMessage.value = null
-            authRepository.startDeviceFlow(clientIdOverride).onFailure { error ->
-                uiError.value = GitHubErrorFormatter.classify(error)
+        private val scope: CoroutineScope
+            get() = customScope ?: viewModelScope
+
+        private val statusMessage = MutableStateFlow<String?>(null)
+        private val isSubmitting = MutableStateFlow(false)
+        private val uiError = MutableStateFlow<GitHubError?>(null)
+        private val errorMessage = MutableStateFlow<String?>(null)
+
+        init {
+            scope.launch {
+                authRepository.secondaryAuthGitHubErrors.collect { typedError ->
+                    uiError.value = typedError
+                    errorMessage.value = null
+                }
+            }
+            scope.launch {
+                authRepository.secondaryAuthErrors.collect { message ->
+                    if (uiError.value == null) {
+                        errorMessage.value = message
+                    }
+                }
+            }
+            scope.launch {
+                authRepository.signInCompletions.collect {
+                    uiError.value = null
+                    errorMessage.value = null
+                }
             }
         }
-    }
 
-    fun cancelDeviceFlow() {
-        uiError.value = null
-        errorMessage.value = null
-        isSubmitting.value = false
-        authRepository.cancelDeviceFlow()
-    }
+        val uiState: StateFlow<SignInUiState> =
+            combine(
+                authRepository.authState,
+                authRepository.configuredClientId,
+                statusMessage,
+                isSubmitting,
+                combine(uiError, errorMessage) { typedError, message -> typedError to message },
+            ) { authState, clientId, message, submitting, (typedError, fallbackMessage) ->
+                SignInUiState(
+                    authState = authState,
+                    configuredClientId = clientId,
+                    statusMessage = message,
+                    isSubmitting = submitting,
+                    error = typedError,
+                    errorMessage = fallbackMessage,
+                )
+            }.stateIn(
+                scope = scope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = SignInUiState(authState = authRepository.authState.value),
+            )
 
-    fun launchPkceAuth(clientIdOverride: String? = null, onUriReady: (String) -> Unit) {
-        scope.launch {
+        fun startDeviceFlow(clientIdOverride: String? = null) {
+            scope.launch {
+                uiError.value = null
+                errorMessage.value = null
+                authRepository.startDeviceFlow(clientIdOverride).onFailure { error ->
+                    uiError.value = GitHubErrorFormatter.classify(error)
+                }
+            }
+        }
+
+        fun cancelDeviceFlow() {
             uiError.value = null
             errorMessage.value = null
+            isSubmitting.value = false
+            authRepository.cancelDeviceFlow()
+        }
+
+        fun launchPkceAuth(
+            clientIdOverride: String? = null,
+            onUriReady: (String) -> Unit,
+        ) {
+            scope.launch {
+                uiError.value = null
+                errorMessage.value = null
+                statusMessage.value = null
+                val uri = authRepository.buildPkceAuthUri(clientIdOverride)
+                if (uri != null) {
+                    onUriReady(uri)
+                } else if (
+                    authRepository.authState.value !is AuthState.Error &&
+                    uiError.value == null &&
+                    errorMessage.value == null &&
+                    statusMessage.value == null
+                ) {
+                    statusMessage.value = "Unable to start GitHub sign-in. Please try again."
+                }
+            }
+        }
+
+        fun signInWithPersonalAccessToken(token: String) {
+            scope.launch {
+                uiError.value = null
+                errorMessage.value = null
+                isSubmitting.value = true
+                try {
+                    authRepository.signInWithPersonalAccessToken(token).onFailure { error ->
+                        uiError.value = GitHubErrorFormatter.classify(error)
+                    }
+                } finally {
+                    isSubmitting.value = false
+                }
+            }
+        }
+
+        fun signInWithEnterprisePat(
+            host: String,
+            token: String,
+        ) {
+            scope.launch {
+                uiError.value = null
+                errorMessage.value = null
+                isSubmitting.value = true
+                try {
+                    authRepository.signInWithEnterprisePat(host = host, token = token).onFailure { error ->
+                        uiError.value = GitHubErrorFormatter.classify(error)
+                    }
+                } finally {
+                    isSubmitting.value = false
+                }
+            }
+        }
+
+        fun saveCustomClientId(
+            clientId: String,
+            onSaved: (() -> Unit)? = null,
+        ) {
+            scope.launch {
+                authRepository.saveCustomClientId(clientId)
+                onSaved?.invoke()
+            }
+        }
+
+        fun showMessage(message: String) {
+            statusMessage.value = message
+        }
+
+        fun clearStatusMessage() {
             statusMessage.value = null
-            val uri = authRepository.buildPkceAuthUri(clientIdOverride)
-            if (uri != null) {
-                onUriReady(uri)
-            } else if (
-                authRepository.authState.value !is AuthState.Error &&
-                uiError.value == null &&
-                errorMessage.value == null &&
-                statusMessage.value == null
-            ) {
-                statusMessage.value = "Unable to start GitHub sign-in. Please try again."
-            }
         }
-    }
 
-    fun signInWithPersonalAccessToken(token: String) {
-        scope.launch {
+        fun clearError() {
             uiError.value = null
             errorMessage.value = null
-            isSubmitting.value = true
-            try {
-                authRepository.signInWithPersonalAccessToken(token).onFailure { error ->
-                    uiError.value = GitHubErrorFormatter.classify(error)
-                }
-            } finally {
-                isSubmitting.value = false
-            }
         }
     }
-
-    fun signInWithEnterprisePat(host: String, token: String) {
-        scope.launch {
-            uiError.value = null
-            errorMessage.value = null
-            isSubmitting.value = true
-            try {
-                authRepository.signInWithEnterprisePat(host = host, token = token).onFailure { error ->
-                    uiError.value = GitHubErrorFormatter.classify(error)
-                }
-            } finally {
-                isSubmitting.value = false
-            }
-        }
-    }
-
-    fun saveCustomClientId(clientId: String, onSaved: (() -> Unit)? = null) {
-        scope.launch {
-            authRepository.saveCustomClientId(clientId)
-            onSaved?.invoke()
-        }
-    }
-
-    fun showMessage(message: String) {
-        statusMessage.value = message
-    }
-
-    fun clearStatusMessage() {
-        statusMessage.value = null
-    }
-
-    fun clearError() {
-        uiError.value = null
-        errorMessage.value = null
-    }
-}

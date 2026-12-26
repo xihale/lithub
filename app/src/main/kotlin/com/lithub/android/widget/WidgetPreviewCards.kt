@@ -64,35 +64,36 @@ private data class PreviewPalette(
     val rhythmColors: List<Color>,
 )
 
-private fun previewPalette(isDark: Boolean): PreviewPalette = if (isDark) {
-    PreviewPalette(
-        surface = LitHubWidgetColors.DarkSurface,
-        border = Color(0xFF252B37),
-        primaryInk = LitHubWidgetColors.DarkPrimaryInk,
-        secondaryInk = LitHubWidgetColors.DarkSecondaryInk,
-        mutedInk = LitHubWidgetColors.DarkMutedInk,
-        accent = LitHubWidgetColors.DarkAccent,
-        emerald = LitHubWidgetColors.DarkEmerald,
-        amber = LitHubWidgetColors.DarkAmber,
-        purple = LitHubWidgetColors.DarkPurple,
-        heatmapColors = LitHubWidgetColors.DarkHeatmapArgb.map { Color(it) },
-        rhythmColors = LitHubWidgetColors.DarkRhythmArgb.map { Color(it) },
-    )
-} else {
-    PreviewPalette(
-        surface = LitHubWidgetColors.LightSurface,
-        border = Color(0xFFE5E9F0),
-        primaryInk = LitHubWidgetColors.LightPrimaryInk,
-        secondaryInk = LitHubWidgetColors.LightSecondaryInk,
-        mutedInk = LitHubWidgetColors.LightMutedInk,
-        accent = LitHubWidgetColors.LightAccent,
-        emerald = LitHubWidgetColors.LightEmerald,
-        amber = LitHubWidgetColors.LightAmber,
-        purple = LitHubWidgetColors.LightPurple,
-        heatmapColors = LitHubWidgetColors.LightHeatmapArgb.map { Color(it) },
-        rhythmColors = LitHubWidgetColors.LightRhythmArgb.map { Color(it) },
-    )
-}
+private fun previewPalette(isDark: Boolean): PreviewPalette =
+    if (isDark) {
+        PreviewPalette(
+            surface = LitHubWidgetColors.DarkSurface,
+            border = Color(0xFF252B37),
+            primaryInk = LitHubWidgetColors.DarkPrimaryInk,
+            secondaryInk = LitHubWidgetColors.DarkSecondaryInk,
+            mutedInk = LitHubWidgetColors.DarkMutedInk,
+            accent = LitHubWidgetColors.DarkAccent,
+            emerald = LitHubWidgetColors.DarkEmerald,
+            amber = LitHubWidgetColors.DarkAmber,
+            purple = LitHubWidgetColors.DarkPurple,
+            heatmapColors = LitHubWidgetColors.DarkHeatmapArgb.map { Color(it) },
+            rhythmColors = LitHubWidgetColors.DarkRhythmArgb.map { Color(it) },
+        )
+    } else {
+        PreviewPalette(
+            surface = LitHubWidgetColors.LightSurface,
+            border = Color(0xFFE5E9F0),
+            primaryInk = LitHubWidgetColors.LightPrimaryInk,
+            secondaryInk = LitHubWidgetColors.LightSecondaryInk,
+            mutedInk = LitHubWidgetColors.LightMutedInk,
+            accent = LitHubWidgetColors.LightAccent,
+            emerald = LitHubWidgetColors.LightEmerald,
+            amber = LitHubWidgetColors.LightAmber,
+            purple = LitHubWidgetColors.LightPurple,
+            heatmapColors = LitHubWidgetColors.LightHeatmapArgb.map { Color(it) },
+            rhythmColors = LitHubWidgetColors.LightRhythmArgb.map { Color(it) },
+        )
+    }
 
 private val WidgetPreviewShape = RoundedCornerShape(24.dp)
 
@@ -119,72 +120,75 @@ private fun PreviewWidgetFrame(
 /**
  * Default sample items for [TrackedItemsPreviewCard].
  */
-val DefaultTrackedPreviewItems: List<TrackedItemSummary> = listOf(
-    TrackedItemSummary(
-        owner = "lithub",
-        repo = "android",
-        number = 142,
-        title = "Review Glance widget preview cards",
-        state = "OPEN",
-        isPullRequest = true,
-        updatedAt = "12m",
-    ),
-    TrackedItemSummary(
-        owner = "lithub",
-        repo = "android",
-        number = 98,
-        title = "Fix dark card border token",
-        state = "OPEN",
-        isPullRequest = false,
-        updatedAt = "1h",
-    ),
-    TrackedItemSummary(
-        owner = "lithub",
-        repo = "core",
-        number = 56,
-        title = "Add maintained repo tracking",
-        state = "MERGED",
-        isPullRequest = true,
-        updatedAt = "3h",
-    ),
-)
+val DefaultTrackedPreviewItems: List<TrackedItemSummary> =
+    listOf(
+        TrackedItemSummary(
+            owner = "lithub",
+            repo = "android",
+            number = 142,
+            title = "Review Glance widget preview cards",
+            state = "OPEN",
+            isPullRequest = true,
+            updatedAt = "12m",
+        ),
+        TrackedItemSummary(
+            owner = "lithub",
+            repo = "android",
+            number = 98,
+            title = "Fix dark card border token",
+            state = "OPEN",
+            isPullRequest = false,
+            updatedAt = "1h",
+        ),
+        TrackedItemSummary(
+            owner = "lithub",
+            repo = "core",
+            number = 56,
+            title = "Add maintained repo tracking",
+            state = "MERGED",
+            isPullRequest = true,
+            updatedAt = "3h",
+        ),
+    )
 
 @Composable
-private fun defaultSummaryPreviewItems(): List<WidgetPreviewListItem> = listOf(
-    WidgetPreviewListItem(
-        title = stringResource(R.string.widget_preview_item1_title),
-        subtitle = stringResource(R.string.widget_preview_item1_sub),
-        isPullRequest = false,
-    ),
-    WidgetPreviewListItem(
-        title = stringResource(R.string.widget_preview_item2_title),
-        subtitle = stringResource(R.string.widget_preview_item2_sub),
-        isPullRequest = true,
-    ),
-    WidgetPreviewListItem(
-        title = stringResource(R.string.widget_preview_item3_title),
-        subtitle = stringResource(R.string.widget_preview_item3_sub),
-        isPullRequest = false,
-    ),
-)
+private fun defaultSummaryPreviewItems(): List<WidgetPreviewListItem> =
+    listOf(
+        WidgetPreviewListItem(
+            title = stringResource(R.string.widget_preview_item1_title),
+            subtitle = stringResource(R.string.widget_preview_item1_sub),
+            isPullRequest = false,
+        ),
+        WidgetPreviewListItem(
+            title = stringResource(R.string.widget_preview_item2_title),
+            subtitle = stringResource(R.string.widget_preview_item2_sub),
+            isPullRequest = true,
+        ),
+        WidgetPreviewListItem(
+            title = stringResource(R.string.widget_preview_item3_title),
+            subtitle = stringResource(R.string.widget_preview_item3_sub),
+            isPullRequest = false,
+        ),
+    )
 
-private val SampleHeatmapLevels: List<List<Int>> = listOf(
-    listOf(1, 2, 0, 3, 1, 2, 0),
-    listOf(2, 1, 3, 2, 4, 1, 1),
-    listOf(0, 3, 2, 1, 0, 2, 3),
-    listOf(3, 2, 1, 4, 2, 3, 2),
-    listOf(1, 4, 2, 0, 3, 1, 0),
-    listOf(4, 1, 3, 2, 1, 4, 2),
-    listOf(2, 3, 4, 1, 2, 0, 3),
-    listOf(0, 1, 2, 3, 4, 2, 1),
-    listOf(3, 2, 1, 2, 0, 3, 4),
-    listOf(4, 3, 2, 1, 3, 2, 2),
-    listOf(2, 4, 3, 3, 1, 4, 1),
-    listOf(3, 1, 4, 2, 4, 3, 3),
-    listOf(1, 2, 0, 4, 3, 1, 2),
-    listOf(4, 3, 2, 3, 2, 4, 3),
-    listOf(2, 4, 3, 1, 4, 2, 4),
-)
+private val SampleHeatmapLevels: List<List<Int>> =
+    listOf(
+        listOf(1, 2, 0, 3, 1, 2, 0),
+        listOf(2, 1, 3, 2, 4, 1, 1),
+        listOf(0, 3, 2, 1, 0, 2, 3),
+        listOf(3, 2, 1, 4, 2, 3, 2),
+        listOf(1, 4, 2, 0, 3, 1, 0),
+        listOf(4, 1, 3, 2, 1, 4, 2),
+        listOf(2, 3, 4, 1, 2, 0, 3),
+        listOf(0, 1, 2, 3, 4, 2, 1),
+        listOf(3, 2, 1, 2, 0, 3, 4),
+        listOf(4, 3, 2, 1, 3, 2, 2),
+        listOf(2, 4, 3, 3, 1, 4, 1),
+        listOf(3, 1, 4, 2, 4, 3, 3),
+        listOf(1, 2, 0, 4, 3, 1, 2),
+        listOf(4, 3, 2, 3, 2, 4, 3),
+        listOf(2, 4, 3, 1, 4, 2, 4),
+    )
 
 private val SampleSevenDayLevels: List<Int> = listOf(2, 4, 0, 3, 4, 2, 3)
 
@@ -241,9 +245,10 @@ fun SummaryWidgetPreviewCard(
 
         if (resolvedItems.isEmpty()) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(
@@ -263,20 +268,22 @@ fun SummaryWidgetPreviewCard(
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 resolvedItems.take(3).forEach { item ->
-                    val dotColor = when {
-                        item.isPullRequest && item.isMerged -> palette.purple
-                        item.isPullRequest -> palette.emerald
-                        else -> palette.accent
-                    }
+                    val dotColor =
+                        when {
+                            item.isPullRequest && item.isMerged -> palette.purple
+                            item.isPullRequest -> palette.emerald
+                            else -> palette.accent
+                        }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(dotColor),
+                            modifier =
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor),
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -316,15 +323,16 @@ fun HeatmapWidgetPreviewCard(
     weeks: List<List<ContributionDay>> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
-    val gridColumns = remember(weeks) {
-        if (weeks.isNotEmpty()) {
-            weeks.takeLast(15).map { week ->
-                List(7) { row -> week.getOrNull(row)?.level?.coerceIn(0, 4) ?: 0 }
+    val gridColumns =
+        remember(weeks) {
+            if (weeks.isNotEmpty()) {
+                weeks.takeLast(15).map { week ->
+                    List(7) { row -> week.getOrNull(row)?.level?.coerceIn(0, 4) ?: 0 }
+                }
+            } else {
+                SampleHeatmapLevels
             }
-        } else {
-            SampleHeatmapLevels
         }
-    }
 
     PreviewWidgetFrame(isDark = isDark, modifier = modifier) { palette ->
         Row(
@@ -368,9 +376,10 @@ fun HeatmapWidgetPreviewCard(
         val rows = 7
         val leftPad = (cols - gridColumns.size).coerceAtLeast(0)
         Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(82.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(82.dp),
         ) {
             val gapRatio = 0.24f
             val tileW = size.width / (cols + gapRatio * (cols - 1))
@@ -413,24 +422,27 @@ fun StreakWidgetPreviewCard(
     lastSevenDays: List<ContributionDay> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
-    val barLevels = remember(lastSevenDays) {
-        if (lastSevenDays.isNotEmpty()) {
-            val normalized = if (lastSevenDays.size >= 7) {
-                lastSevenDays.takeLast(7)
-            } else {
-                List(7 - lastSevenDays.size) { ContributionDay(date = "", count = 0, level = 0) } + lastSevenDays
-            }
-            normalized.map { day ->
-                when {
-                    day.count <= 0 && day.level <= 0 -> 0
-                    day.level > 0 -> day.level.coerceIn(1, 4)
-                    else -> 1
+    val barLevels =
+        remember(lastSevenDays) {
+            if (lastSevenDays.isNotEmpty()) {
+                val normalized =
+                    if (lastSevenDays.size >= 7) {
+                        lastSevenDays.takeLast(7)
+                    } else {
+                        List(7 - lastSevenDays.size) { ContributionDay(date = "", count = 0, level = 0) } +
+                            lastSevenDays
+                    }
+                normalized.map { day ->
+                    when {
+                        day.count <= 0 && day.level <= 0 -> 0
+                        day.level > 0 -> day.level.coerceIn(1, 4)
+                        else -> 1
+                    }
                 }
+            } else {
+                SampleSevenDayLevels
             }
-        } else {
-            SampleSevenDayLevels
         }
-    }
 
     PreviewWidgetFrame(isDark = isDark, modifier = modifier) { palette ->
         Row(
@@ -477,9 +489,10 @@ fun StreakWidgetPreviewCard(
 
         val heightFractions = remember { floatArrayOf(0.28f, 0.48f, 0.66f, 0.84f, 1.0f) }
         Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(22.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(22.dp),
         ) {
             val count = 7
             val gapRatio = 0.36f
@@ -503,11 +516,12 @@ fun StreakWidgetPreviewCard(
         Spacer(modifier = Modifier.height(6.dp))
 
         Text(
-            text = if (todayCount > 0) {
-                stringResource(R.string.widget_today_commits, todayCount)
-            } else {
-                stringResource(R.string.widget_today_none)
-            },
+            text =
+                if (todayCount > 0) {
+                    stringResource(R.string.widget_today_commits, todayCount)
+                } else {
+                    stringResource(R.string.widget_today_none)
+                },
             color = if (todayCount > 0) palette.emerald else palette.mutedInk,
             fontSize = 11.sp,
             fontWeight = if (todayCount > 0) FontWeight.Medium else FontWeight.Normal,
@@ -542,10 +556,11 @@ fun RepoSpotlightPreviewCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(dotColor ?: palette.mutedInk),
+                modifier =
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(dotColor ?: palette.mutedInk),
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
@@ -595,16 +610,17 @@ fun RepoSpotlightPreviewCard(
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(modifier = Modifier.height(2.dp))
-        val caption = when {
-            forks != null ->
-                "$owner · " +
-                    "${stringResource(R.string.widget_forks_short, LitHubWidgetLogic.formatCompactCount(forks))}"
-            openIssues != null -> "$owner · ${stringResource(
-                R.string.widget_issues_short,
-                LitHubWidgetLogic.formatCompactCount(openIssues),
-            )}"
-            else -> "$owner · ${stringResource(R.string.widget_repo_unavailable)}"
-        }
+        val caption =
+            when {
+                forks != null ->
+                    "$owner · " +
+                        "${stringResource(R.string.widget_forks_short, LitHubWidgetLogic.formatCompactCount(forks))}"
+                openIssues != null -> "$owner · ${stringResource(
+                    R.string.widget_issues_short,
+                    LitHubWidgetLogic.formatCompactCount(openIssues),
+                )}"
+                else -> "$owner · ${stringResource(R.string.widget_repo_unavailable)}"
+            }
         Text(
             text = caption,
             color = palette.mutedInk,
@@ -628,32 +644,36 @@ fun TrackedItemsPreviewCard(
     modifier: Modifier = Modifier,
 ) {
     val effectiveKind = if (filter == TrackedFilter.REVIEW_REQUESTED) TrackedItemKind.PR else kind
-    val filterLabel = when (filter) {
-        TrackedFilter.ASSIGNED -> stringResource(R.string.widget_tracked_filter_assigned)
-        TrackedFilter.REVIEW_REQUESTED -> stringResource(R.string.widget_tracked_filter_review)
-        TrackedFilter.AUTHORED -> stringResource(R.string.widget_tracked_filter_created)
-        TrackedFilter.MENTIONED -> stringResource(R.string.widget_tracked_filter_mentioned)
-        TrackedFilter.MAINTAINED -> stringResource(R.string.widget_tracked_filter_maintained)
-        TrackedFilter.PINNED -> stringResource(R.string.widget_tracked_filter_pinned)
-    }
-    val kindLabel = when (effectiveKind) {
-        TrackedItemKind.ALL -> stringResource(R.string.widget_tracked_kind_all)
-        TrackedItemKind.PR -> stringResource(R.string.widget_tracked_kind_pr)
-        TrackedItemKind.ISSUE -> stringResource(R.string.widget_tracked_kind_issue)
-    }
-    val headerLabel = LitHubWidgetLogic.formatTrackedHeaderLabel(
-        filterLabel = filterLabel,
-        kindLabel = kindLabel,
-        watchedReposCount = if (filter == TrackedFilter.MAINTAINED) watchedReposCount else 0,
-    )
-
-    val filteredItems = remember(items, effectiveKind) {
-        when (effectiveKind) {
-            TrackedItemKind.ALL -> items
-            TrackedItemKind.PR -> items.filter { it.isPullRequest }
-            TrackedItemKind.ISSUE -> items.filter { !it.isPullRequest }
+    val filterLabel =
+        when (filter) {
+            TrackedFilter.ASSIGNED -> stringResource(R.string.widget_tracked_filter_assigned)
+            TrackedFilter.REVIEW_REQUESTED -> stringResource(R.string.widget_tracked_filter_review)
+            TrackedFilter.AUTHORED -> stringResource(R.string.widget_tracked_filter_created)
+            TrackedFilter.MENTIONED -> stringResource(R.string.widget_tracked_filter_mentioned)
+            TrackedFilter.MAINTAINED -> stringResource(R.string.widget_tracked_filter_maintained)
+            TrackedFilter.PINNED -> stringResource(R.string.widget_tracked_filter_pinned)
         }
-    }
+    val kindLabel =
+        when (effectiveKind) {
+            TrackedItemKind.ALL -> stringResource(R.string.widget_tracked_kind_all)
+            TrackedItemKind.PR -> stringResource(R.string.widget_tracked_kind_pr)
+            TrackedItemKind.ISSUE -> stringResource(R.string.widget_tracked_kind_issue)
+        }
+    val headerLabel =
+        LitHubWidgetLogic.formatTrackedHeaderLabel(
+            filterLabel = filterLabel,
+            kindLabel = kindLabel,
+            watchedReposCount = if (filter == TrackedFilter.MAINTAINED) watchedReposCount else 0,
+        )
+
+    val filteredItems =
+        remember(items, effectiveKind) {
+            when (effectiveKind) {
+                TrackedItemKind.ALL -> items
+                TrackedItemKind.PR -> items.filter { it.isPullRequest }
+                TrackedItemKind.ISSUE -> items.filter { !it.isPullRequest }
+            }
+        }
 
     PreviewWidgetFrame(isDark = isDark, modifier = modifier) { palette ->
         Row(
@@ -695,9 +715,10 @@ fun TrackedItemsPreviewCard(
 
         if (filteredItems.isEmpty()) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(
@@ -717,30 +738,33 @@ fun TrackedItemsPreviewCard(
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 filteredItems.take(3).forEach { item ->
-                    val dotColor = when {
-                        item.isPullRequest && item.state == "MERGED" -> palette.purple
-                        item.isPullRequest -> palette.emerald
-                        item.state == "CLOSED" -> palette.mutedInk
-                        else -> palette.accent
-                    }
-                    val subtitle = buildString {
-                        append(item.repoFullName)
-                        append(" #")
-                        append(item.number)
-                        if (item.updatedAt.isNotBlank()) {
-                            append(" · ")
-                            append(item.updatedAt)
+                    val dotColor =
+                        when {
+                            item.isPullRequest && item.state == "MERGED" -> palette.purple
+                            item.isPullRequest -> palette.emerald
+                            item.state == "CLOSED" -> palette.mutedInk
+                            else -> palette.accent
                         }
-                    }
+                    val subtitle =
+                        buildString {
+                            append(item.repoFullName)
+                            append(" #")
+                            append(item.number)
+                            if (item.updatedAt.isNotBlank()) {
+                                append(" · ")
+                                append(item.updatedAt)
+                            }
+                        }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(dotColor),
+                            modifier =
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor),
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {

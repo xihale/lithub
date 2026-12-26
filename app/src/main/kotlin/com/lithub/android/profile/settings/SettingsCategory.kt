@@ -35,19 +35,23 @@ data class SyncIntervalStop(
     override val showAxisLabel: Boolean = false,
 ) : MagneticSliderStop
 
-val SYNC_INTERVAL_STOPS: List<SyncIntervalStop> = listOf(
-    SyncIntervalStop(minutes = 15, label = "15 min", shortLabel = "15m", showAxisLabel = true),
-    SyncIntervalStop(minutes = 30, label = "30 min", shortLabel = "30m"),
-    SyncIntervalStop(minutes = 45, label = "45 min", shortLabel = "45m"),
-    SyncIntervalStop(minutes = 60, label = "1 hr", shortLabel = "1h", showAxisLabel = true),
-    SyncIntervalStop(minutes = 120, label = "2 hr", shortLabel = "2h"),
-    SyncIntervalStop(minutes = 180, label = "3 hr", shortLabel = "3h", showAxisLabel = true),
-    SyncIntervalStop(minutes = 360, label = "6 hr", shortLabel = "6h"),
-    SyncIntervalStop(minutes = 720, label = "12 hr", shortLabel = "12h"),
-    SyncIntervalStop(minutes = 1440, label = "24 hr", shortLabel = "24h", showAxisLabel = true),
-)
+val SYNC_INTERVAL_STOPS: List<SyncIntervalStop> =
+    listOf(
+        SyncIntervalStop(minutes = 15, label = "15 min", shortLabel = "15m", showAxisLabel = true),
+        SyncIntervalStop(minutes = 30, label = "30 min", shortLabel = "30m"),
+        SyncIntervalStop(minutes = 45, label = "45 min", shortLabel = "45m"),
+        SyncIntervalStop(minutes = 60, label = "1 hr", shortLabel = "1h", showAxisLabel = true),
+        SyncIntervalStop(minutes = 120, label = "2 hr", shortLabel = "2h"),
+        SyncIntervalStop(minutes = 180, label = "3 hr", shortLabel = "3h", showAxisLabel = true),
+        SyncIntervalStop(minutes = 360, label = "6 hr", shortLabel = "6h"),
+        SyncIntervalStop(minutes = 720, label = "12 hr", shortLabel = "12h"),
+        SyncIntervalStop(minutes = 1440, label = "24 hr", shortLabel = "24h", showAxisLabel = true),
+    )
 
-fun nearestSyncIntervalIndex(minutes: Int, stops: List<SyncIntervalStop> = SYNC_INTERVAL_STOPS): Int {
+fun nearestSyncIntervalIndex(
+    minutes: Int,
+    stops: List<SyncIntervalStop> = SYNC_INTERVAL_STOPS,
+): Int {
     if (stops.isEmpty()) return 0
     val clamped = minutes.coerceAtLeast(15)
     var bestIndex = 0
@@ -66,24 +70,28 @@ fun nearestSyncIntervalIndex(minutes: Int, stops: List<SyncIntervalStop> = SYNC_
  * Nonlinear lock timeout detents giving fine control for short windows (0s–2m)
  * alongside relaxed intervals up to 1 hour.
  */
-val BIOMETRIC_TIMEOUT_STOPS: List<BiometricTimeoutStop> = listOf(
-    BiometricTimeoutStop(seconds = 0, label = "Immediate", shortLabel = "Imm.", showAxisLabel = true),
-    BiometricTimeoutStop(seconds = 15, label = "15 sec", shortLabel = "15s"),
-    BiometricTimeoutStop(seconds = 30, label = "30 sec", shortLabel = "30s"),
-    BiometricTimeoutStop(seconds = 60, label = "1 min", shortLabel = "1m", showAxisLabel = true),
-    BiometricTimeoutStop(seconds = 120, label = "2 min", shortLabel = "2m"),
-    BiometricTimeoutStop(seconds = 300, label = "5 min", shortLabel = "5m", showAxisLabel = true),
-    BiometricTimeoutStop(seconds = 600, label = "10 min", shortLabel = "10m"),
-    BiometricTimeoutStop(seconds = 900, label = "15 min", shortLabel = "15m", showAxisLabel = true),
-    BiometricTimeoutStop(seconds = 1800, label = "30 min", shortLabel = "30m"),
-    BiometricTimeoutStop(seconds = 3600, label = "1 hr", shortLabel = "1h", showAxisLabel = true),
-)
+val BIOMETRIC_TIMEOUT_STOPS: List<BiometricTimeoutStop> =
+    listOf(
+        BiometricTimeoutStop(seconds = 0, label = "Immediate", shortLabel = "Imm.", showAxisLabel = true),
+        BiometricTimeoutStop(seconds = 15, label = "15 sec", shortLabel = "15s"),
+        BiometricTimeoutStop(seconds = 30, label = "30 sec", shortLabel = "30s"),
+        BiometricTimeoutStop(seconds = 60, label = "1 min", shortLabel = "1m", showAxisLabel = true),
+        BiometricTimeoutStop(seconds = 120, label = "2 min", shortLabel = "2m"),
+        BiometricTimeoutStop(seconds = 300, label = "5 min", shortLabel = "5m", showAxisLabel = true),
+        BiometricTimeoutStop(seconds = 600, label = "10 min", shortLabel = "10m"),
+        BiometricTimeoutStop(seconds = 900, label = "15 min", shortLabel = "15m", showAxisLabel = true),
+        BiometricTimeoutStop(seconds = 1800, label = "30 min", shortLabel = "30m"),
+        BiometricTimeoutStop(seconds = 3600, label = "1 hr", shortLabel = "1h", showAxisLabel = true),
+    )
 
 /**
  * Maps any persisted timeout in seconds to the nearest preset stop index.
  * Ties prefer the shorter (more secure) timeout.
  */
-fun nearestBiometricTimeoutIndex(seconds: Int, stops: List<BiometricTimeoutStop> = BIOMETRIC_TIMEOUT_STOPS): Int {
+fun nearestBiometricTimeoutIndex(
+    seconds: Int,
+    stops: List<BiometricTimeoutStop> = BIOMETRIC_TIMEOUT_STOPS,
+): Int {
     if (stops.isEmpty()) return 0
     val clamped = seconds.coerceAtLeast(0)
     var bestIndex = 0
@@ -104,7 +112,11 @@ fun nearestBiometricTimeoutIndex(seconds: Int, stops: List<BiometricTimeoutStop>
  * pulled onto the notch; outside, it smoothly eases to the midpoint (0.5) so
  * adjacent intervals join continuously without jumps.
  */
-fun magneticDetentPosition(rawIndex: Float, stopCount: Int, snapRadius: Float = 0.22f): Float {
+fun magneticDetentPosition(
+    rawIndex: Float,
+    stopCount: Int,
+    snapRadius: Float = 0.22f,
+): Float {
     if (stopCount <= 1) return 0f
     val maxIndex = (stopCount - 1).toFloat()
     val clamped = rawIndex.coerceIn(0f, maxIndex)
@@ -113,13 +125,14 @@ fun magneticDetentPosition(rawIndex: Float, stopCount: Int, snapRadius: Float = 
     val distance = abs(delta)
     val clampedRadius = snapRadius.coerceIn(0.05f, 0.45f)
     val wellEdgeOutput = clampedRadius * 0.08f
-    val warpedDistance = if (distance <= clampedRadius) {
-        distance * 0.08f
-    } else {
-        val t = ((distance - clampedRadius) / (0.5f - clampedRadius)).coerceIn(0f, 1f)
-        val eased = t * t
-        wellEdgeOutput + (0.5f - wellEdgeOutput) * eased
-    }
+    val warpedDistance =
+        if (distance <= clampedRadius) {
+            distance * 0.08f
+        } else {
+            val t = ((distance - clampedRadius) / (0.5f - clampedRadius)).coerceIn(0f, 1f)
+            val eased = t * t
+            wellEdgeOutput + (0.5f - wellEdgeOutput) * eased
+        }
     return (nearest + if (delta < 0f) -warpedDistance else warpedDistance).coerceIn(0f, maxIndex)
 }
 
@@ -194,38 +207,42 @@ enum class SettingsGroup(
     PERSONALIZE(
         title = "Personalize",
         titleRes = R.string.settings_group_personalize,
-        categories = listOf(
-            SettingsCategory.ZEN,
-            SettingsCategory.APPEARANCE_READING,
-            SettingsCategory.WIDGETS,
-        ),
+        categories =
+            listOf(
+                SettingsCategory.ZEN,
+                SettingsCategory.APPEARANCE_READING,
+                SettingsCategory.WIDGETS,
+            ),
     ),
     ACCOUNT_AND_APP(
         title = "Account & App",
         titleRes = R.string.settings_group_account_app,
-        categories = listOf(
-            SettingsCategory.ACCOUNTS,
-            SettingsCategory.PRIVACY,
-            SettingsCategory.SYNC_STORAGE,
-        ),
+        categories =
+            listOf(
+                SettingsCategory.ACCOUNTS,
+                SettingsCategory.PRIVACY,
+                SettingsCategory.SYNC_STORAGE,
+            ),
     ),
 }
 
 /**
  * Secondary destinations tucked inside the collapsed "Advanced & About" disclosure on the Settings Hub.
  */
-val ADVANCED_SETTINGS_CATEGORIES: List<SettingsCategory> = listOf(
-    SettingsCategory.NETWORK,
-    SettingsCategory.ABOUT,
-)
+val ADVANCED_SETTINGS_CATEGORIES: List<SettingsCategory> =
+    listOf(
+        SettingsCategory.NETWORK,
+        SettingsCategory.ABOUT,
+    )
 
-internal val DNS_REFRESH_INTERVAL_STOPS: List<SyncIntervalStop> = listOf(
-    SyncIntervalStop(minutes = 1_440, label = "1 day", shortLabel = "1d", showAxisLabel = true),
-    SyncIntervalStop(minutes = 4_320, label = "3 days", shortLabel = "3d", showAxisLabel = true),
-    SyncIntervalStop(minutes = 10_080, label = "7 days", shortLabel = "7d", showAxisLabel = true),
-    SyncIntervalStop(minutes = 20_160, label = "14 days", shortLabel = "14d", showAxisLabel = true),
-    SyncIntervalStop(minutes = 43_200, label = "30 days", shortLabel = "30d", showAxisLabel = true),
-)
+internal val DNS_REFRESH_INTERVAL_STOPS: List<SyncIntervalStop> =
+    listOf(
+        SyncIntervalStop(minutes = 1_440, label = "1 day", shortLabel = "1d", showAxisLabel = true),
+        SyncIntervalStop(minutes = 4_320, label = "3 days", shortLabel = "3d", showAxisLabel = true),
+        SyncIntervalStop(minutes = 10_080, label = "7 days", shortLabel = "7d", showAxisLabel = true),
+        SyncIntervalStop(minutes = 20_160, label = "14 days", shortLabel = "14d", showAxisLabel = true),
+        SyncIntervalStop(minutes = 43_200, label = "30 days", shortLabel = "30d", showAxisLabel = true),
+    )
 
 internal fun nearestDnsRefreshIntervalIndex(minutes: Int): Int {
     if (minutes <= DNS_REFRESH_INTERVAL_STOPS.first().minutes) return 0
@@ -239,44 +256,49 @@ internal fun nearestDnsRefreshIntervalIndex(minutes: Int): Int {
  * Pure formatting helpers for live category summaries and setting labels.
  */
 object SettingsFormatters {
+    fun formatCacheBytes(bytes: Long): String =
+        when {
+            bytes < 1024L -> "${bytes.coerceAtLeast(0L)} B"
+            bytes < 1024L * 1024L -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+            else -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+        }
 
-    fun formatCacheBytes(bytes: Long): String = when {
-        bytes < 1024L -> "${bytes.coerceAtLeast(0L)} B"
-        bytes < 1024L * 1024L -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
-        else -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
-    }
+    fun languageLabel(tag: String): String =
+        when {
+            tag.startsWith("zh", ignoreCase = true) -> "中文"
+            tag.startsWith("en", ignoreCase = true) -> "English"
+            else -> "System"
+        }
 
-    fun languageLabel(tag: String): String = when {
-        tag.startsWith("zh", ignoreCase = true) -> "中文"
-        tag.startsWith("en", ignoreCase = true) -> "English"
-        else -> "System"
-    }
+    fun biometricTimeoutLabel(seconds: Int): String =
+        when {
+            seconds <= 0 -> "Immediate"
+            seconds < 60 -> "$seconds sec"
+            seconds % 3600 == 0 -> "${seconds / 3600} hr"
+            seconds % 60 == 0 -> "${seconds / 60} min"
+            else -> "${seconds / 60}m ${seconds % 60}s"
+        }
 
-    fun biometricTimeoutLabel(seconds: Int): String = when {
-        seconds <= 0 -> "Immediate"
-        seconds < 60 -> "$seconds sec"
-        seconds % 3600 == 0 -> "${seconds / 3600} hr"
-        seconds % 60 == 0 -> "${seconds / 60} min"
-        else -> "${seconds / 60}m ${seconds % 60}s"
-    }
+    fun syncIntervalLabel(minutes: Int): String =
+        when {
+            minutes <= 15 -> "15 min"
+            minutes >= 60 && minutes % 60 == 0 -> "${minutes / 60} hr"
+            minutes > 60 -> "${minutes / 60}h ${minutes % 60}m"
+            else -> "$minutes min"
+        }
 
-    fun syncIntervalLabel(minutes: Int): String = when {
-        minutes <= 15 -> "15 min"
-        minutes >= 60 && minutes % 60 == 0 -> "${minutes / 60} hr"
-        minutes > 60 -> "${minutes / 60}h ${minutes % 60}m"
-        else -> "$minutes min"
-    }
+    fun svgAdaptationLabel(modeKey: String): String =
+        when (modeKey.uppercase()) {
+            "SMART_INVERT" -> "Smart Invert"
+            "OFF" -> "Off"
+            else -> "Auto"
+        }
 
-    fun svgAdaptationLabel(modeKey: String): String = when (modeKey.uppercase()) {
-        "SMART_INVERT" -> "Smart Invert"
-        "OFF" -> "Off"
-        else -> "Auto"
-    }
-
-    fun codeFontSizeLabel(codeFontSizeSp: Int): String = when (codeFontSizeSp.coerceIn(11, 18)) {
-        in 11..12 -> "Small text"
-        in 13..14 -> "Medium text"
-        in 15..16 -> "Large text"
-        else -> "Extra-large text"
-    }
+    fun codeFontSizeLabel(codeFontSizeSp: Int): String =
+        when (codeFontSizeSp.coerceIn(11, 18)) {
+            in 11..12 -> "Small text"
+            in 13..14 -> "Medium text"
+            in 15..16 -> "Large text"
+            else -> "Extra-large text"
+        }
 }

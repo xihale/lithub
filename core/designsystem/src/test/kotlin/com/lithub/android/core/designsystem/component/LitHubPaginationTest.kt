@@ -31,7 +31,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class LitHubPaginationTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -61,9 +60,10 @@ class LitHubPaginationTest {
                 )
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(300.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(300.dp),
                 ) {
                     items(listOf("Item 1", "Item 2", "Item 3")) { item ->
                         Box(modifier = Modifier.height(40.dp)) {
@@ -129,16 +129,18 @@ class LitHubPaginationTest {
 
         // Error state with 48dp minimum touch target Retry button
         composeRule.runOnIdle {
-            paginationState = LitHubPaginationState(
-                hasMore = true,
-                isLoadingMore = false,
-                loadMoreError = GitHubError.CustomMessage("Page 2 failed"),
-            )
+            paginationState =
+                LitHubPaginationState(
+                    hasMore = true,
+                    isLoadingMore = false,
+                    loadMoreError = GitHubError.CustomMessage("Page 2 failed"),
+                )
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Loading more…").assertDoesNotExist()
         composeRule.onNodeWithText("Page 2 failed").assertIsDisplayed()
-        composeRule.onNodeWithText("Retry")
+        composeRule
+            .onNodeWithText("Retry")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
@@ -148,12 +150,13 @@ class LitHubPaginationTest {
 
         // End of list state
         composeRule.runOnIdle {
-            paginationState = LitHubPaginationState(
-                hasMore = false,
-                isLoadingMore = false,
-                loadMoreError = null,
-                hasLoadedAdditionalPage = true,
-            )
+            paginationState =
+                LitHubPaginationState(
+                    hasMore = false,
+                    isLoadingMore = false,
+                    loadMoreError = null,
+                    hasLoadedAdditionalPage = true,
+                )
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("All caught up").assertIsDisplayed()

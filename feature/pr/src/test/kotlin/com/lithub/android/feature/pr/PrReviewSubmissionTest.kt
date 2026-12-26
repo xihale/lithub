@@ -46,9 +46,15 @@ class PrReviewSubmissionTest {
     ) : LitHubRepository by unimplementedRepository() {
         val submittedReviews = mutableListOf<RecordedReviewCall>()
 
-        override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> = flowOf(prDetail)
+        override fun observePullRequest(
+            repoFullName: String,
+            number: Int,
+        ): Flow<PullRequestDetail?> = flowOf(prDetail)
 
-        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail = prDetail
+        override suspend fun getPullRequestDetail(
+            repoFullName: String,
+            number: Int,
+        ): PullRequestDetail = prDetail
 
         override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = flowOf(emptyList())
 
@@ -65,7 +71,10 @@ class PrReviewSubmissionTest {
             number: Int,
         ): Result<List<PrReviewSummary>> = Result.success(emptyList())
 
-        override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> = flowOf(emptyList())
+        override fun observeDiffFiles(
+            repoFullName: String,
+            prNumber: Int,
+        ): Flow<List<DiffFile>> = flowOf(emptyList())
 
         override suspend fun getPullRequestFilesPaged(
             repoFullName: String,
@@ -75,8 +84,10 @@ class PrReviewSubmissionTest {
         ): Result<PagedResult<DiffFile>> =
             Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
 
-        override suspend fun getPullRequestCommits(repoFullName: String, prNumber: Int): Result<List<CommitSummary>> =
-            Result.success(emptyList())
+        override suspend fun getPullRequestCommits(
+            repoFullName: String,
+            prNumber: Int,
+        ): Result<List<CommitSummary>> = Result.success(emptyList())
 
         override suspend fun getPullRequestReviewThreads(
             owner: String,
@@ -100,7 +111,10 @@ class PrReviewSubmissionTest {
         override val authState: StateFlow<AuthState> = MutableStateFlow(AuthState.SignedOut)
     }
 
-    private fun samplePr(viewerCanReview: Boolean = true, state: PrState = PrState.OPEN): PullRequestDetail =
+    private fun samplePr(
+        viewerCanReview: Boolean = true,
+        state: PrState = PrState.OPEN,
+    ): PullRequestDetail =
         PullRequestDetail(
             id = "pr-418",
             repoFullName = "acme/lithub",
@@ -338,16 +352,18 @@ class PrReviewSubmissionTest {
     }
 }
 
-private fun unimplementedRepository(): LitHubRepository = Proxy.newProxyInstance(
-    LitHubRepository::class.java.classLoader,
-    arrayOf(LitHubRepository::class.java),
-) { _, method, _ ->
-    throw UnsupportedOperationException("Unexpected call to LitHubRepository.${method.name}")
-} as LitHubRepository
+private fun unimplementedRepository(): LitHubRepository =
+    Proxy.newProxyInstance(
+        LitHubRepository::class.java.classLoader,
+        arrayOf(LitHubRepository::class.java),
+    ) { _, method, _ ->
+        throw UnsupportedOperationException("Unexpected call to LitHubRepository.${method.name}")
+    } as LitHubRepository
 
-private fun unimplementedAuthRepository(): AuthRepository = Proxy.newProxyInstance(
-    AuthRepository::class.java.classLoader,
-    arrayOf(AuthRepository::class.java),
-) { _, method, _ ->
-    throw UnsupportedOperationException("Unexpected call to AuthRepository.${method.name}")
-} as AuthRepository
+private fun unimplementedAuthRepository(): AuthRepository =
+    Proxy.newProxyInstance(
+        AuthRepository::class.java.classLoader,
+        arrayOf(AuthRepository::class.java),
+    ) { _, method, _ ->
+        throw UnsupportedOperationException("Unexpected call to AuthRepository.${method.name}")
+    } as AuthRepository

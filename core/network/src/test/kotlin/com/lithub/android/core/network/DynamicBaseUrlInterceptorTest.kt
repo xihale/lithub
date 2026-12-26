@@ -11,7 +11,9 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DynamicBaseUrlInterceptorTest {
-    private class FakeChain(private val initialRequest: Request) : StubInterceptorChain() {
+    private class FakeChain(
+        private val initialRequest: Request,
+    ) : StubInterceptorChain() {
         var proceededRequest: Request? = null
             private set
 

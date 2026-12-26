@@ -62,7 +62,10 @@ class LitHubSummaryWidget : GlanceAppWidget() {
             ),
         )
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
+    override suspend fun provideGlance(
+        context: Context,
+        id: GlanceId,
+    ) {
         val snapshot = loadSnapshot(context)
         provideContent {
             LitHubSummaryContent(context = context, snapshot = snapshot)
@@ -178,7 +181,10 @@ class LitHubSummaryWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun LitHubSummaryContent(context: Context, snapshot: WidgetSummarySnapshot) {
+private fun LitHubSummaryContent(
+    context: Context,
+    snapshot: WidgetSummarySnapshot,
+) {
     val size = LocalSize.current
     val isCompact = size.width < 200.dp
     val isTall = size.height >= 160.dp
@@ -234,9 +240,9 @@ private fun LitHubSummaryContent(context: Context, snapshot: WidgetSummarySnapsh
         } else {
             Column(
                 modifier =
-                GlanceModifier
-                    .fillMaxWidth()
-                    .defaultWeight(),
+                    GlanceModifier
+                        .fillMaxWidth()
+                        .defaultWeight(),
                 verticalAlignment = Alignment.Top,
             ) {
                 visibleItems.forEachIndexed { index, item ->

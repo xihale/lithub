@@ -21,41 +21,55 @@ class TtlLruCache<K : Any, V : Any>(
     private val maxWeightBytes: Long = Long.MAX_VALUE,
     private val weightOf: (V) -> Long = { 1L },
 ) {
-    private data class Entry<V>(val value: V, val storedAtMs: Long, val weightBytes: Long)
+    private data class Entry<V>(
+        val value: V,
+        val storedAtMs: Long,
+        val weightBytes: Long,
+    )
 
     private val lock = Any()
     private var currentWeightBytes: Long = 0L
     private val map = LinkedHashMap<K, Entry<V>>(16, 0.75f, true)
 
     /** Returns the cached value if present and within [ttlMs], otherwise null. */
-    fun getFresh(key: K): V? = synchronized(lock) {
-        val entry = map[key] ?: return null
-        if (clock() - entry.storedAtMs <= ttlMs) {
-            entry.value
-        } else {
-            null
+    fun getFresh(key: K): V? =
+        synchronized(lock) {
+            val entry = map[key] ?: return null
+            if (clock() - entry.storedAtMs <= ttlMs) {
+                entry.value
+            } else {
+                null
+            }
         }
-    }
 
     /** Snapshot of a cached entry including storage timestamp and TTL freshness. */
-    data class CachedValue<V>(val value: V, val storedAtMs: Long, val isFresh: Boolean)
+    data class CachedValue<V>(
+        val value: V,
+        val storedAtMs: Long,
+        val isFresh: Boolean,
+    )
 
     /** Returns the cached value with timestamp and freshness if present, otherwise null. */
-    fun getSnapshot(key: K): CachedValue<V>? = synchronized(lock) {
-        val entry = map[key] ?: return null
-        CachedValue(
-            value = entry.value,
-            storedAtMs = entry.storedAtMs,
-            isFresh = clock() - entry.storedAtMs <= ttlMs,
-        )
-    }
+    fun getSnapshot(key: K): CachedValue<V>? =
+        synchronized(lock) {
+            val entry = map[key] ?: return null
+            CachedValue(
+                value = entry.value,
+                storedAtMs = entry.storedAtMs,
+                isFresh = clock() - entry.storedAtMs <= ttlMs,
+            )
+        }
 
     /** Returns the cached value regardless of TTL (used for stale-while-revalidate / offline fallback). */
-    fun getStale(key: K): V? = synchronized(lock) {
-        map[key]?.value
-    }
+    fun getStale(key: K): V? =
+        synchronized(lock) {
+            map[key]?.value
+        }
 
-    fun put(key: K, value: V) {
+    fun put(
+        key: K,
+        value: V,
+    ) {
         synchronized(lock) {
             val weight = weightOf(value).coerceAtLeast(1L)
             if (weight > maxWeightBytes) {
@@ -77,16 +91,17 @@ class TtlLruCache<K : Any, V : Any>(
         }
     }
 
-    fun invalidateIf(predicate: (K) -> Boolean) = synchronized(lock) {
-        val iterator = map.entries.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next()
-            if (predicate(entry.key)) {
-                currentWeightBytes -= entry.value.weightBytes
-                iterator.remove()
+    fun invalidateIf(predicate: (K) -> Boolean) =
+        synchronized(lock) {
+            val iterator = map.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (predicate(entry.key)) {
+                    currentWeightBytes -= entry.value.weightBytes
+                    iterator.remove()
+                }
             }
         }
-    }
 
     fun trimToRatio(keepRatio: Double) {
         synchronized(lock) {
@@ -107,16 +122,20 @@ class TtlLruCache<K : Any, V : Any>(
         }
     }
 
-    fun clear() = synchronized(lock) {
-        map.clear()
-        currentWeightBytes = 0L
-    }
+    fun clear() =
+        synchronized(lock) {
+            map.clear()
+            currentWeightBytes = 0L
+        }
 
     fun size(): Int = synchronized(lock) { map.size }
 
     fun weightBytes(): Long = synchronized(lock) { currentWeightBytes }
 
-    private fun trimLocked(maxEntries: Int, maxWeight: Long) {
+    private fun trimLocked(
+        maxEntries: Int,
+        maxWeight: Long,
+    ) {
         val now = clock()
         val purgeIterator = map.entries.iterator()
         while (purgeIterator.hasNext()) {
@@ -148,12 +167,18 @@ class TtlLruCache<K : Any, V : Any>(
 class SingleFlight<K : Any>(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
-    private class Flight(val deferred: Deferred<Any?>, val waiters: AtomicInteger = AtomicInteger(0))
+    private class Flight(
+        val deferred: Deferred<Any?>,
+        val waiters: AtomicInteger = AtomicInteger(0),
+    )
 
     private val inFlight = ConcurrentHashMap<K, Flight>()
 
     @Suppress("UNCHECKED_CAST")
-    suspend fun <V> run(key: K, block: suspend () -> V): V {
+    suspend fun <V> run(
+        key: K,
+        block: suspend () -> V,
+    ): V {
         while (true) {
             val existing = inFlight[key]
             if (existing != null) {
@@ -177,14 +202,18 @@ class SingleFlight<K : Any>(
         }
     }
 
-    private suspend fun awaitFlight(key: K, flight: Flight): Any? = try {
-        flight.deferred.await()
-    } finally {
-        if (flight.waiters.decrementAndGet() == 0 && !flight.deferred.isCompleted) {
-            inFlight.remove(key, flight)
-            flight.deferred.cancel()
+    private suspend fun awaitFlight(
+        key: K,
+        flight: Flight,
+    ): Any? =
+        try {
+            flight.deferred.await()
+        } finally {
+            if (flight.waiters.decrementAndGet() == 0 && !flight.deferred.isCompleted) {
+                inFlight.remove(key, flight)
+                flight.deferred.cancel()
+            }
         }
-    }
 
     private fun incrementIfPositive(counter: AtomicInteger): Boolean {
         while (true) {

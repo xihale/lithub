@@ -34,19 +34,20 @@ class ExternalBrowserLauncherTest {
 
     @Test
     fun `normalizeLaunchUrl in strict sign-in mode rejects blank, bare, and non-http schemes`() {
-        val rejected = listOf(
-            "",
-            "   ",
-            "#section",
-            "https://",
-            "http://   ",
-            "github.com/login/device",
-            "mailto:user@example.com",
-            "javascript:alert(1)",
-            "file:///etc/passwd",
-            "intent://github.com#Intent;scheme=https;end",
-            "lithub://oauth/callback",
-        )
+        val rejected =
+            listOf(
+                "",
+                "   ",
+                "#section",
+                "https://",
+                "http://   ",
+                "github.com/login/device",
+                "mailto:user@example.com",
+                "javascript:alert(1)",
+                "file:///etc/passwd",
+                "intent://github.com#Intent;scheme=https;end",
+                "lithub://oauth/callback",
+            )
         rejected.forEach { rawUrl ->
             assertNull(
                 "Expected '$rawUrl' to be rejected in strict sign-in mode",
@@ -85,29 +86,32 @@ class ExternalBrowserLauncherTest {
 
     @Test
     fun `filterExternalBrowserPackages excludes self package, android resolver, blanks, and duplicates`() {
-        val filtered = ExternalBrowserLauncher.filterExternalBrowserPackages(
-            candidatePackages = listOf(
-                "com.lithub.android",
-                "android",
-                null,
-                "",
-                "   ",
-                "com.android.chrome",
-                "org.mozilla.firefox",
-                "com.android.chrome",
-            ),
-            selfPackageName = "com.lithub.android",
-        )
+        val filtered =
+            ExternalBrowserLauncher.filterExternalBrowserPackages(
+                candidatePackages =
+                    listOf(
+                        "com.lithub.android",
+                        "android",
+                        null,
+                        "",
+                        "   ",
+                        "com.android.chrome",
+                        "org.mozilla.firefox",
+                        "com.android.chrome",
+                    ),
+                selfPackageName = "com.lithub.android",
+            )
 
         assertEquals(listOf("com.android.chrome", "org.mozilla.firefox"), filtered)
     }
 
     @Test
     fun `filterExternalBrowserPackages returns empty when only self and android resolver match`() {
-        val filtered = ExternalBrowserLauncher.filterExternalBrowserPackages(
-            candidatePackages = listOf("com.lithub.android", "android"),
-            selfPackageName = "com.lithub.android",
-        )
+        val filtered =
+            ExternalBrowserLauncher.filterExternalBrowserPackages(
+                candidatePackages = listOf("com.lithub.android", "android"),
+                selfPackageName = "com.lithub.android",
+            )
 
         assertTrue(filtered.isEmpty())
     }

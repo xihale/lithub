@@ -18,12 +18,13 @@ class GitHubRequestDtoSerializationTest {
 
     @Test
     fun `create issue request omits labels assignees and milestone for non-collaborators`() {
-        val raw = json.encodeToString(
-            GitHubCreateIssueRequestDto(
-                title = "Crash on startup",
-                body = "Steps to reproduce",
-            ),
-        )
+        val raw =
+            json.encodeToString(
+                GitHubCreateIssueRequestDto(
+                    title = "Crash on startup",
+                    body = "Steps to reproduce",
+                ),
+            )
         val obj = json.decodeFromString<JsonObject>(raw)
 
         assertEquals("Crash on startup", obj.getValue("title").jsonPrimitive.content)
@@ -35,15 +36,16 @@ class GitHubRequestDtoSerializationTest {
 
     @Test
     fun `create issue request encodes labels assignees and milestone for collaborators`() {
-        val raw = json.encodeToString(
-            GitHubCreateIssueRequestDto(
-                title = "Support YAML forms",
-                body = "Rendered form body",
-                labels = listOf("enhancement", "triage"),
-                assignees = listOf("octocat"),
-                milestone = 4,
-            ),
-        )
+        val raw =
+            json.encodeToString(
+                GitHubCreateIssueRequestDto(
+                    title = "Support YAML forms",
+                    body = "Rendered form body",
+                    labels = listOf("enhancement", "triage"),
+                    assignees = listOf("octocat"),
+                    milestone = 4,
+                ),
+            )
         val obj = json.decodeFromString<JsonObject>(raw)
 
         assertEquals("Support YAML forms", obj.getValue("title").jsonPrimitive.content)

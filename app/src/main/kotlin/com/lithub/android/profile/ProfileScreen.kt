@@ -124,32 +124,33 @@ fun ProfileScreen(
     val context = LocalContext.current
     var showAccountSwitcher by rememberSaveable { mutableStateOf(false) }
 
-    val onOpenEvent = remember(
-        onOpenRepo,
-        onOpenPr,
-        onOpenPrComment,
-        onOpenIssue,
-        onOpenRelease,
-        onOpenCommit,
-        onOpenDiscussions,
-    ) {
-        { event: GitHubEventItem ->
-            event.dispatchTarget(
-                onOpenRepo = onOpenRepo,
-                onOpenPr = { repoFullName, number, commentId ->
-                    if (onOpenPrComment != null) {
-                        onOpenPrComment(repoFullName, number, commentId)
-                    } else {
-                        onOpenPr(repoFullName, number)
-                    }
-                },
-                onOpenIssue = onOpenIssue,
-                onOpenRelease = onOpenRelease,
-                onOpenCommit = onOpenCommit,
-                onOpenDiscussions = onOpenDiscussions,
-            )
+    val onOpenEvent =
+        remember(
+            onOpenRepo,
+            onOpenPr,
+            onOpenPrComment,
+            onOpenIssue,
+            onOpenRelease,
+            onOpenCommit,
+            onOpenDiscussions,
+        ) {
+            { event: GitHubEventItem ->
+                event.dispatchTarget(
+                    onOpenRepo = onOpenRepo,
+                    onOpenPr = { repoFullName, number, commentId ->
+                        if (onOpenPrComment != null) {
+                            onOpenPrComment(repoFullName, number, commentId)
+                        } else {
+                            onOpenPr(repoFullName, number)
+                        }
+                    },
+                    onOpenIssue = onOpenIssue,
+                    onOpenRelease = onOpenRelease,
+                    onOpenCommit = onOpenCommit,
+                    onOpenDiscussions = onOpenDiscussions,
+                )
+            }
         }
-    }
 
     val signedInUser = uiState.signedInUser
     val haptics = rememberLitHubHaptics()
@@ -158,19 +159,21 @@ fun ProfileScreen(
     val uriHandler = LocalUriHandler.current
     val zenMode = LitHubTheme.zenMode
     val listState = rememberLazyListState()
-    val chromeState = rememberZenScrollChromeState(
-        enabled = zenMode.isMinimalistUiActive,
-    )
+    val chromeState =
+        rememberZenScrollChromeState(
+            enabled = zenMode.isMinimalistUiActive,
+        )
     SyncZenChromeAtTop(listState = listState, chromeState = chromeState)
 
     LaunchedEffect(uiState.statusMessage, uiState.statusActionLabel, uiState.statusEventId) {
         val message = uiState.statusMessage ?: return@LaunchedEffect
         val actionLabel = uiState.statusActionLabel
         try {
-            val result = snackbarHostState.showSnackbar(
-                message = message,
-                actionLabel = actionLabel,
-            )
+            val result =
+                snackbarHostState.showSnackbar(
+                    message = message,
+                    actionLabel = actionLabel,
+                )
             if (result == SnackbarResult.ActionPerformed && actionLabel != null) {
                 viewModel.onStatusSnackbarAction()
             }
@@ -180,14 +183,16 @@ fun ProfileScreen(
     }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(chromeState.nestedScrollConnection),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .nestedScroll(chromeState.nestedScrollConnection),
         ) {
             ZenAutoHideHeader(state = chromeState) {
                 LitHubScreenHeader(
@@ -203,9 +208,10 @@ fun ProfileScreen(
                                 )
                             val copiedValueFormat =
                                 stringResource(DesignSystemR.string.designsystem_clipboard_copied_value)
-                            val copyFailedMessage = stringResource(
-                                DesignSystemR.string.designsystem_clipboard_copy_failed,
-                            )
+                            val copyFailedMessage =
+                                stringResource(
+                                    DesignSystemR.string.designsystem_clipboard_copy_failed,
+                                )
                             var overflowExpanded by remember(login) { mutableStateOf(false) }
                             IconButton(
                                 onClick = {
@@ -228,9 +234,10 @@ fun ProfileScreen(
                                 IconButton(onClick = { overflowExpanded = true }) {
                                     Icon(
                                         imageVector = LitHubIcons.MoreVert,
-                                        contentDescription = stringResource(
-                                            DesignSystemR.string.designsystem_action_more_options,
-                                        ),
+                                        contentDescription =
+                                            stringResource(
+                                                DesignSystemR.string.designsystem_action_more_options,
+                                            ),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp),
                                     )
@@ -247,17 +254,18 @@ fun ProfileScreen(
                                             overflowExpanded = false
                                             copyTextWithFeedback(
                                                 context = context,
-                                                request = ClipboardCopyRequest(
-                                                    label = "Profile URL",
-                                                    text = profileUrl,
-                                                ),
+                                                request =
+                                                    ClipboardCopyRequest(
+                                                        label = "Profile URL",
+                                                        text = profileUrl,
+                                                    ),
                                                 messages =
-                                                ClipboardFeedbackMessages(
-                                                    copied = String.format(copiedValueFormat, profileUrl),
-                                                    failed = copyFailedMessage,
-                                                ),
+                                                    ClipboardFeedbackMessages(
+                                                        copied = String.format(copiedValueFormat, profileUrl),
+                                                        failed = copyFailedMessage,
+                                                    ),
                                                 feedbackHost =
-                                                ClipboardFeedbackHost(coroutineScope, snackbarHostState, haptics),
+                                                    ClipboardFeedbackHost(coroutineScope, snackbarHostState, haptics),
                                             )
                                         },
                                     )
@@ -288,9 +296,10 @@ fun ProfileScreen(
             LitHubPullToRefreshBox(
                 isRefreshing = uiState.isSyncing,
                 onRefresh = viewModel::syncNow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
             ) {
                 val detail = uiState.profileDetail
                 val publicRepos = detail?.publicRepos ?: signedInUser?.publicRepos ?: 0
@@ -299,12 +308,14 @@ fun ProfileScreen(
                 val publicGists = detail?.totalGists ?: 0
                 val profileLogin = detail?.login?.takeIf { it.isNotBlank() } ?: signedInUser?.login.orEmpty()
                 val hasProfile = signedInUser != null || detail != null
-                val authErrorMessage = (uiState.authState as? AuthState.Error)?.let { state ->
-                    state.error?.asString() ?: state.message
-                }
-                val profileDetailError = (uiState.profileDetailLoadState as? LoadState.Error)?.let { state ->
-                    state.githubErrorOrNull?.asString() ?: state.message
-                }
+                val authErrorMessage =
+                    (uiState.authState as? AuthState.Error)?.let { state ->
+                        state.error?.asString() ?: state.message
+                    }
+                val profileDetailError =
+                    (uiState.profileDetailLoadState as? LoadState.Error)?.let { state ->
+                        state.githubErrorOrNull?.asString() ?: state.message
+                    }
                 val combinedProfileError = profileDetailError ?: authErrorMessage
 
                 LazyColumn(
@@ -317,7 +328,7 @@ fun ProfileScreen(
                             (
                                 uiState.authState is AuthState.Restoring ||
                                     uiState.profileDetailLoadState is LoadState.Loading
-                                ) -> {
+                            ) -> {
                             item(key = "hero-skeleton", contentType = "skeleton") {
                                 UserProfileHeroSkeleton()
                             }
@@ -355,8 +366,9 @@ fun ProfileScreen(
                                 ProfileHeroHeader(
                                     login = profileLogin,
                                     name = detail?.name?.takeIf { it.isNotBlank() } ?: signedInUser?.name.orEmpty(),
-                                    avatarUrl = detail?.avatarUrl?.takeIf { it.isNotBlank() }
-                                        ?: signedInUser?.avatarUrl.orEmpty(),
+                                    avatarUrl =
+                                        detail?.avatarUrl?.takeIf { it.isNotBlank() }
+                                            ?: signedInUser?.avatarUrl.orEmpty(),
                                     bio = detail?.bio?.takeIf { it.isNotBlank() } ?: signedInUser?.bio.orEmpty(),
                                     company = detail?.company.orEmpty(),
                                     location = detail?.location.orEmpty(),
@@ -405,11 +417,12 @@ fun ProfileScreen(
                                 )
                             }
 
-                            val hasBodyContent = !uiState.contributionCalendar.isEmpty ||
-                                uiState.recentEvents.isNotEmpty() ||
-                                uiState.activePullRequests.isNotEmpty() ||
-                                uiState.unreadNotificationCount > 0 ||
-                                uiState.recentRepos.isNotEmpty()
+                            val hasBodyContent =
+                                !uiState.contributionCalendar.isEmpty ||
+                                    uiState.recentEvents.isNotEmpty() ||
+                                    uiState.activePullRequests.isNotEmpty() ||
+                                    uiState.unreadNotificationCount > 0 ||
+                                    uiState.recentRepos.isNotEmpty()
 
                             when {
                                 uiState.profileDetailLoadState is LoadState.Loading &&
@@ -524,19 +537,20 @@ fun ProfileScreen(
         }
 
         if (showAccountSwitcher) {
-            val effectiveAccounts = uiState.accounts.ifEmpty {
-                listOfNotNull(
-                    signedInUser?.let { user ->
-                        StoredAccount(
-                            login = user.login,
-                            displayName = user.name.takeIf { it.isNotBlank() },
-                            avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
-                            accessToken = "",
-                            authMethod = "token",
-                        )
-                    },
-                )
-            }
+            val effectiveAccounts =
+                uiState.accounts.ifEmpty {
+                    listOfNotNull(
+                        signedInUser?.let { user ->
+                            StoredAccount(
+                                login = user.login,
+                                displayName = user.name.takeIf { it.isNotBlank() },
+                                avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
+                                accessToken = "",
+                                authMethod = "token",
+                            )
+                        },
+                    )
+                }
             AccountSwitcherSheet(
                 accounts = effectiveAccounts,
                 activeAccountLogin = uiState.activeAccountLogin ?: signedInUser?.login,
@@ -564,7 +578,10 @@ fun ProfileScreen(
 // ---------------------------------------------------------------------------
 
 @Composable
-internal fun AccountSwitcherTrigger(accountCount: Int, onClick: () -> Unit) {
+internal fun AccountSwitcherTrigger(
+    accountCount: Int,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     LitHubInlineAction(
         onClick = onClick,
@@ -577,9 +594,10 @@ internal fun AccountSwitcherTrigger(accountCount: Int, onClick: () -> Unit) {
         ) {
             Text(
                 text = if (accountCount > 1) "$accountCount" else "Switch",
-                style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
-                    fontWeight = FontWeight.Medium,
-                ),
+                style =
+                    MaterialTheme.typography.labelMedium.tabularNumbers().copy(
+                        fontWeight = FontWeight.Medium,
+                    ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
@@ -594,7 +612,10 @@ internal fun AccountSwitcherTrigger(accountCount: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CleanSurfaceBand(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun CleanSurfaceBand(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(
         modifier = modifier.fillMaxWidth(),
         content = content,
@@ -602,21 +623,27 @@ private fun CleanSurfaceBand(modifier: Modifier = Modifier, content: @Composable
 }
 
 @Composable
-internal fun ProfileRepositoriesSeeAllAction(publicRepos: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ProfileRepositoriesSeeAllAction(
+    publicRepos: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     LitHubTouchTarget(
         onClick = onClick,
         role = Role.Button,
         modifier = modifier,
     ) {
         Text(
-            text = if (publicRepos > 0) {
-                "All ${formatCompactCount(publicRepos)}"
-            } else {
-                "See all"
-            },
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.Medium,
-            ),
+            text =
+                if (publicRepos > 0) {
+                    "All ${formatCompactCount(publicRepos)}"
+                } else {
+                    "See all"
+                },
+            style =
+                MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Medium,
+                ),
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
         )
@@ -627,11 +654,12 @@ internal fun ProfileRepositoriesSeeAllAction(publicRepos: Int, onClick: () -> Un
 internal fun StarredReposRow(onClick: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .litHubMinTouchTarget()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .litHubMinTouchTarget()
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -665,15 +693,17 @@ internal fun StarredReposRow(onClick: () -> Unit) {
 private fun ProfileHeatmapSkeleton(modifier: Modifier = Modifier) {
     LitHubShimmerGroup {
         Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             LitHubShimmerBox(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(92.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(92.dp),
                 shape = RoundedCornerShape(0.dp),
             )
         }
@@ -684,23 +714,26 @@ private fun ProfileHeatmapSkeleton(modifier: Modifier = Modifier) {
 private fun ProfileEventsSkeleton(modifier: Modifier = Modifier) {
     LitHubShimmerGroup {
         Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             repeat(2) { index ->
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     LitHubShimmerBox(
-                        modifier = Modifier
-                            .fillMaxWidth(if (index == 0) 0.72f else 0.58f)
-                            .height(13.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth(if (index == 0) 0.72f else 0.58f)
+                                .height(13.dp),
                         shape = RoundedCornerShape(0.dp),
                     )
                     LitHubShimmerBox(
-                        modifier = Modifier
-                            .fillMaxWidth(0.40f)
-                            .height(10.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth(0.40f)
+                                .height(10.dp),
                         shape = RoundedCornerShape(0.dp),
                     )
                 }
@@ -728,8 +761,9 @@ private fun ProfileActivityBand(
                 )
             }
             is LoadState.StaleContent -> {
-                val errorText = calendarState.githubErrorOrNull?.asString()
-                    ?: calendarState.errorMessage
+                val errorText =
+                    calendarState.githubErrorOrNull?.asString()
+                        ?: calendarState.errorMessage
                 LitHubInlineStatusPill(
                     message = "Showing cached contributions · $errorText",
                     onRetry = onRetryCalendar,
@@ -760,8 +794,9 @@ private fun ProfileActivityBand(
                 )
             }
             is LoadState.StaleContent -> {
-                val errorText = recentEventsState.githubErrorOrNull?.asString()
-                    ?: recentEventsState.errorMessage
+                val errorText =
+                    recentEventsState.githubErrorOrNull?.asString()
+                        ?: recentEventsState.errorMessage
                 LitHubInlineStatusPill(
                     message = "Showing cached activity · $errorText",
                     onRetry = onRetryEvents,
@@ -795,30 +830,36 @@ private fun ProfileActivityBand(
 }
 
 @Composable
-private fun CompactActivityRow(event: GitHubEventItem, onClick: () -> Unit) {
+private fun CompactActivityRow(
+    event: GitHubEventItem,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
-    val dotColor = when (event.type) {
-        "PushEvent" -> extended.emerald
-        "PullRequestEvent", "PullRequestReviewEvent" -> extended.purple
-        "WatchEvent" -> extended.amber
-        "IssuesEvent", "IssueCommentEvent" -> MaterialTheme.colorScheme.primary
-        else -> extended.textTertiary
-    }
+    val dotColor =
+        when (event.type) {
+            "PushEvent" -> extended.emerald
+            "PullRequestEvent", "PullRequestReviewEvent" -> extended.purple
+            "WatchEvent" -> extended.amber
+            "IssuesEvent", "IssueCommentEvent" -> MaterialTheme.colorScheme.primary
+            else -> extended.textTertiary
+        }
     val relativeTime = rememberFormattedRelativeTime(event.createdAt)
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
-            modifier = Modifier
-                .size(7.dp)
-                .clip(CircleShape)
-                .background(dotColor),
+            modifier =
+                Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(dotColor),
         )
         Column(
             modifier = Modifier.weight(1f),
@@ -868,11 +909,12 @@ private fun ProfileWorkRadarBand(
     CleanSurfaceBand {
         if (unreadNotificationCount > 0) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .clickable(onClick = onOpenInbox)
-                    .padding(horizontal = 16.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clickable(onClick = onOpenInbox)
+                        .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -892,10 +934,11 @@ private fun ProfileWorkRadarBand(
                 )
                 if (zenMode.isHideSocialMetricsActive) {
                     Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                        modifier =
+                            Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                 } else {
@@ -916,25 +959,28 @@ private fun ProfileWorkRadarBand(
         }
 
         activePullRequests.forEach { pr ->
-            val prTone = when {
-                pr.isDraft || pr.state == PrState.DRAFT -> extended.amber
-                pr.state == PrState.MERGED -> extended.purple
-                pr.state == PrState.CLOSED -> extended.coral
-                else -> extended.emerald
-            }
+            val prTone =
+                when {
+                    pr.isDraft || pr.state == PrState.DRAFT -> extended.amber
+                    pr.state == PrState.MERGED -> extended.purple
+                    pr.state == PrState.CLOSED -> extended.coral
+                    else -> extended.emerald
+                }
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenPr(pr.repoFullName, pr.number) }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenPr(pr.repoFullName, pr.number) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(prTone),
+                    modifier =
+                        Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(prTone),
                 )
                 Column(
                     modifier = Modifier.weight(1f),

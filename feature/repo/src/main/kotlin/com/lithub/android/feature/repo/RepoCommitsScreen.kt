@@ -163,18 +163,20 @@ internal fun RepoCommitsScreen(
     val detailListState = rememberLazyListState()
     val commitsListState = rememberLazyListState()
     val activeListState = if (selectedSha != null) detailListState else commitsListState
-    val scrollChromeState = rememberZenScrollChromeState(
-        enabled = zenMode.isImmersiveReadingActive,
-    )
+    val scrollChromeState =
+        rememberZenScrollChromeState(
+            enabled = zenMode.isImmersiveReadingActive,
+        )
     SyncZenChromeAtTop(listState = activeListState, chromeState = scrollChromeState)
     val isAtBottom by remember(detailListState) {
         derivedStateOf { !detailListState.canScrollForward }
     }
     val hideTopChrome = zenMode.isImmersiveReadingActive && !scrollChromeState.isChromeVisible
-    val hideBottomChrome = zenMode.isImmersiveReadingActive &&
-        powerState.commitCommentDraft.isBlank() &&
-        !scrollChromeState.isChromeVisible &&
-        !isAtBottom
+    val hideBottomChrome =
+        zenMode.isImmersiveReadingActive &&
+            powerState.commitCommentDraft.isBlank() &&
+            !scrollChromeState.isChromeVisible &&
+            !isAtBottom
     val canComment = selectedSha != null && resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()
     val composerFocusRequester = remember(selectedSha) { FocusRequester() }
 
@@ -200,11 +202,12 @@ internal fun RepoCommitsScreen(
             }
         },
         modifier = Modifier.nestedScroll(scrollChromeState.nestedScrollConnection),
-        contentModifier = if (hideTopChrome) {
-            Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
-        } else {
-            Modifier
-        },
+        contentModifier =
+            if (hideTopChrome) {
+                Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
+            } else {
+                Modifier
+            },
         topBar = {
             ZenAutoHideHeader(state = scrollChromeState) {
                 Box(modifier = Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())) {
@@ -215,14 +218,14 @@ internal fun RepoCommitsScreen(
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
                                     contentDescription =
-                                    if (selectedSha != null &&
-                                        !isDirectCommitDetail &&
-                                        state.returnSubpage == null
-                                    ) {
-                                        "Back to commits"
-                                    } else {
-                                        "Back"
-                                    },
+                                        if (selectedSha != null &&
+                                            !isDirectCommitDetail &&
+                                            state.returnSubpage == null
+                                        ) {
+                                            "Back to commits"
+                                        } else {
+                                            "Back"
+                                        },
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -240,12 +243,13 @@ internal fun RepoCommitsScreen(
                                     val detail = state.commitDetail
                                     if (detail != null) {
                                         Text(
-                                            text = buildString {
-                                                append(detail.files.size)
-                                                append(' ')
-                                                append(if (detail.files.size == 1) "file" else "files")
-                                                append(" changed")
-                                            },
+                                            text =
+                                                buildString {
+                                                    append(detail.files.size)
+                                                    append(' ')
+                                                    append(if (detail.files.size == 1) "file" else "files")
+                                                    append(" changed")
+                                                },
                                             style = LitHubMetaTextStyle,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
@@ -289,9 +293,10 @@ internal fun RepoCommitsScreen(
                                     ) {
                                         Icon(
                                             imageVector = LitHubIcons.Share,
-                                            contentDescription = stringResource(
-                                                DesignSystemR.string.designsystem_action_share,
-                                            ),
+                                            contentDescription =
+                                                stringResource(
+                                                    DesignSystemR.string.designsystem_action_share,
+                                                ),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -300,9 +305,10 @@ internal fun RepoCommitsScreen(
                                     IconButton(onClick = { overflowExpanded = true }) {
                                         Icon(
                                             imageVector = LitHubIcons.MoreVert,
-                                            contentDescription = stringResource(
-                                                DesignSystemR.string.designsystem_action_more_options,
-                                            ),
+                                            contentDescription =
+                                                stringResource(
+                                                    DesignSystemR.string.designsystem_action_more_options,
+                                                ),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -313,9 +319,10 @@ internal fun RepoCommitsScreen(
                                     ) {
                                         if (commitUrl.isNotBlank()) {
                                             LitHubDropdownMenuItem(
-                                                text = stringResource(
-                                                    DesignSystemR.string.designsystem_action_copy_url,
-                                                ),
+                                                text =
+                                                    stringResource(
+                                                        DesignSystemR.string.designsystem_action_copy_url,
+                                                    ),
                                                 leadingIcon = LitHubIcons.ContentCopy,
                                                 onClick = {
                                                     overflowExpanded = false
@@ -323,9 +330,10 @@ internal fun RepoCommitsScreen(
                                                 },
                                             )
                                             LitHubDropdownMenuItem(
-                                                text = stringResource(
-                                                    DesignSystemR.string.designsystem_action_open_in_browser,
-                                                ),
+                                                text =
+                                                    stringResource(
+                                                        DesignSystemR.string.designsystem_action_open_in_browser,
+                                                    ),
                                                 leadingIcon = LitHubIcons.OpenInNew,
                                                 onClick = {
                                                     overflowExpanded = false
@@ -355,43 +363,45 @@ internal fun RepoCommitsScreen(
                                 }
                                 val canSwitchBranch = onOpenBranchSwitcher != null && activeBranch.isNotBlank()
                                 Row(
-                                    modifier = Modifier
-                                        .padding(end = 8.dp)
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(LitHubControlShape)
-                                        .then(
-                                            if (onOpenBranchSwitcher != null && activeBranch.isNotBlank()) {
-                                                Modifier.clickable(
-                                                    role = Role.Button,
-                                                    onClickLabel = "Switch branch or tag",
-                                                    onClick = onOpenBranchSwitcher,
-                                                )
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                        .padding(horizontal = 8.dp),
+                                    modifier =
+                                        Modifier
+                                            .padding(end = 8.dp)
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .clip(LitHubControlShape)
+                                            .then(
+                                                if (onOpenBranchSwitcher != null && activeBranch.isNotBlank()) {
+                                                    Modifier.clickable(
+                                                        role = Role.Button,
+                                                        onClickLabel = "Switch branch or tag",
+                                                        onClick = onOpenBranchSwitcher,
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                },
+                                            ).padding(horizontal = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                                 ) {
                                     Icon(
                                         imageVector = LitHubIcons.AccountTree,
                                         contentDescription = null,
-                                        tint = if (canSwitchBranch) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
+                                        tint =
+                                            if (canSwitchBranch) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
                                         modifier = Modifier.size(13.dp),
                                     )
                                     Text(
                                         text = activeBranch,
                                         style = LitHubMonoMetaTextStyle,
-                                        color = if (canSwitchBranch) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
+                                        color =
+                                            if (canSwitchBranch) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.widthIn(max = 140.dp),
@@ -451,9 +461,10 @@ internal fun RepoCommitsScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             if (selectedSha != null) {
-                val baseWebUrl = remember(resolvedOwner, resolvedRepo) {
-                    if (canComment) "https://github.com/$resolvedOwner/$resolvedRepo" else null
-                }
+                val baseWebUrl =
+                    remember(resolvedOwner, resolvedRepo) {
+                        if (canComment) "https://github.com/$resolvedOwner/$resolvedRepo" else null
+                    }
                 CommitDetailDiffView(
                     sha = selectedSha,
                     detail = state.commitDetail,
@@ -472,49 +483,56 @@ internal fun RepoCommitsScreen(
                             force = true,
                         )
                     },
-                    onFocusComposer = if (canComment) {
-                        { composerFocusRequester.requestFocus() }
-                    } else {
-                        null
-                    },
+                    onFocusComposer =
+                        if (canComment) {
+                            { composerFocusRequester.requestFocus() }
+                        } else {
+                            null
+                        },
                     baseWebUrl = baseWebUrl,
                     bottomPadding = 24.dp,
                     listState = detailListState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
                 )
             } else {
                 when {
                     state.isLoading && state.commits.isEmpty() -> LitHubListSkeleton(itemCount = 7)
-                    state.errorMessage != null && state.commits.isEmpty() -> Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                    ) {
-                        LitHubErrorState(
-                            error = state.errorMessage,
-                            onRetry = onRetryCommits,
-                        )
-                    }
-                    state.commits.isEmpty() -> Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                    ) {
-                        LitHubEmptyState(
-                            title = "No commits found",
-                            subtitle = "No commits were returned for $activeBranch.",
-                            icon = LitHubIcons.Commit,
-                        )
-                    }
+                    state.errorMessage != null && state.commits.isEmpty() ->
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                        ) {
+                            LitHubErrorState(
+                                error = state.errorMessage,
+                                onRetry = onRetryCommits,
+                            )
+                        }
+                    state.commits.isEmpty() ->
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                        ) {
+                            LitHubEmptyState(
+                                title = "No commits found",
+                                subtitle = "No commits were returned for $activeBranch.",
+                                icon = LitHubIcons.Commit,
+                            )
+                        }
                     else -> {
-                        val paginationState = LitHubPaginationState(
-                            hasMore = state.hasMore,
-                            isLoading = state.isLoading,
-                            isLoadingMore = state.isLoadingMore,
-                            loadMoreError = state.loadMoreError,
-                        )
+                        val paginationState =
+                            LitHubPaginationState(
+                                hasMore = state.hasMore,
+                                isLoading = state.isLoading,
+                                isLoadingMore = state.isLoadingMore,
+                                loadMoreError = state.loadMoreError,
+                            )
                         LitHubPaginationEffect(
                             listState = commitsListState,
                             itemCount = state.commits.size,
@@ -523,9 +541,10 @@ internal fun RepoCommitsScreen(
                         )
                         LazyColumn(
                             state = commitsListState,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
                             contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
                         ) {
                             itemsIndexed(
@@ -571,17 +590,19 @@ internal fun CommitHistoryRow(
     val extended = LitHubTheme.extendedColors
     val displayAuthor = commit.authorLogin.ifBlank { commit.authorName }
     val relativeTime = rememberFormattedRelativeTime(commit.authoredAt)
-    val effectiveAuthorClick = if (onAuthorClick != null && commit.authorLogin.isNotBlank()) {
-        onAuthorClick
-    } else {
-        null
-    }
+    val effectiveAuthorClick =
+        if (onAuthorClick != null && commit.authorLogin.isNotBlank()) {
+            onAuthorClick
+        } else {
+            null
+        }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -629,22 +650,24 @@ internal fun CommitHistoryRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .then(
-                                if (effectiveAuthorClick != null) {
-                                    Modifier.clickable(onClick = effectiveAuthorClick)
-                                } else {
-                                    Modifier
-                                },
-                            ),
+                        modifier =
+                            Modifier
+                                .weight(1f, fill = false)
+                                .then(
+                                    if (effectiveAuthorClick != null) {
+                                        Modifier.clickable(onClick = effectiveAuthorClick)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                     )
                 }
                 Box(
-                    modifier = Modifier
-                        .clip(LitHubControlShape)
-                        .background(Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f))
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                    modifier =
+                        Modifier
+                            .clip(LitHubControlShape)
+                            .background(Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f))
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
                 ) {
                     Text(
                         text = commit.shortSha.ifBlank { commit.sha.take(7) },
@@ -681,24 +704,28 @@ private fun CommitDetailDiffView(
 
     when {
         isLoading -> LitHubListSkeleton(itemCount = 6)
-        errorMessage != null -> Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-        ) {
-            LitHubErrorState(error = errorMessage, onRetry = onRetry)
-        }
-        detail == null -> Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-        ) {
-            LitHubEmptyState(
-                title = "Commit unavailable",
-                subtitle = "Unable to load diff details for ${sha.take(7)}.",
-                icon = LitHubIcons.Commit,
-            )
-        }
+        errorMessage != null ->
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+            ) {
+                LitHubErrorState(error = errorMessage, onRetry = onRetry)
+            }
+        detail == null ->
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+            ) {
+                LitHubEmptyState(
+                    title = "Commit unavailable",
+                    subtitle = "Unable to load diff details for ${sha.take(7)}.",
+                    icon = LitHubIcons.Commit,
+                )
+            }
         else -> {
             LazyColumn(
                 state = listState,
@@ -710,9 +737,10 @@ private fun CommitDetailDiffView(
                     val displayAuthor = summary.authorLogin.ifBlank { summary.authorName }
                     val relativeTime = rememberFormattedRelativeTime(summary.authoredAt)
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
@@ -736,16 +764,18 @@ private fun CommitDetailDiffView(
                                 avatarUrl = summary.authorAvatarUrl,
                                 fallbackName = displayAuthor.ifBlank { "?" },
                                 size = 22.dp,
-                                onClick = if (summary.authorLogin.isNotBlank()) {
-                                    { onUserClick(summary.authorLogin) }
-                                } else {
-                                    null
-                                },
+                                onClick =
+                                    if (summary.authorLogin.isNotBlank()) {
+                                        { onUserClick(summary.authorLogin) }
+                                    } else {
+                                        null
+                                    },
                             )
                             Text(
-                                text = listOf(displayAuthor, relativeTime)
-                                    .filter { it.isNotBlank() }
-                                    .joinToString(" · "),
+                                text =
+                                    listOf(displayAuthor, relativeTime)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
@@ -790,14 +820,16 @@ private fun CommitDetailDiffView(
                                 key = { hunkIndex, _ -> "diff_hunk_${diffFile.path}_$hunkIndex" },
                                 contentType = { _, _ -> "diff_hunk" },
                             ) { hunkIndex, hunk ->
-                                val inferredLanguage = remember(diffFile.path) {
-                                    LitHubSyntaxHighlighter.inferLanguage(diffFile.path)
-                                }
+                                val inferredLanguage =
+                                    remember(diffFile.path) {
+                                        LitHubSyntaxHighlighter.inferLanguage(diffFile.path)
+                                    }
                                 val codeTheme = LocalCodeTheme.current
                                 Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(extended.codeWell),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .background(extended.codeWell),
                                 ) {
                                     CommitDiffHunkBlock(
                                         hunk = hunk,
@@ -873,26 +905,29 @@ private const val DIFF_HUNK_INITIAL_MAX_LINES = 200
 @Composable
 internal fun CommitDiffFileHeader(diffFile: DiffFile) {
     val extended = LitHubTheme.extendedColors
-    val (badgeLabel, badgeContainer, badgeContent) = when (diffFile.status.lowercase(Locale.US)) {
-        "added" -> Triple("A", extended.emeraldContainer, extended.emerald)
-        "removed", "deleted" -> Triple("D", extended.coralContainer, extended.coral)
-        "renamed" -> Triple("R", extended.amberContainer, extended.amber)
-        else -> Triple("M", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary)
-    }
+    val (badgeLabel, badgeContainer, badgeContent) =
+        when (diffFile.status.lowercase(Locale.US)) {
+            "added" -> Triple("A", extended.emeraldContainer, extended.emerald)
+            "removed", "deleted" -> Triple("D", extended.coralContainer, extended.coral)
+            "renamed" -> Triple("R", extended.amberContainer, extended.amber)
+            else -> Triple("M", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary)
+        }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(
-                modifier = Modifier
-                    .clip(LitHubControlShape)
-                    .background(badgeContainer)
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                modifier =
+                    Modifier
+                        .clip(LitHubControlShape)
+                        .background(badgeContainer)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -928,39 +963,48 @@ internal fun CommitDiffFileHeader(diffFile: DiffFile) {
 }
 
 @Composable
-internal fun CommitDiffHunkBlock(hunk: DiffHunk, inferredLanguage: String, isDark: Boolean, codeTheme: CodeTheme) {
+internal fun CommitDiffHunkBlock(
+    hunk: DiffHunk,
+    inferredLanguage: String,
+    isDark: Boolean,
+    codeTheme: CodeTheme,
+) {
     val extended = LitHubTheme.extendedColors
     var showAllLines by remember(hunk) { mutableStateOf(false) }
     val hasMoreLines = !showAllLines && hunk.lines.size > DIFF_HUNK_INITIAL_MAX_LINES
-    val visibleLines = remember(hunk.lines, showAllLines) {
-        if (showAllLines || hunk.lines.size <= DIFF_HUNK_INITIAL_MAX_LINES) {
-            hunk.lines
-        } else {
-            hunk.lines.take(DIFF_HUNK_INITIAL_MAX_LINES)
+    val visibleLines =
+        remember(hunk.lines, showAllLines) {
+            if (showAllLines || hunk.lines.size <= DIFF_HUNK_INITIAL_MAX_LINES) {
+                hunk.lines
+            } else {
+                hunk.lines.take(DIFF_HUNK_INITIAL_MAX_LINES)
+            }
         }
-    }
-    val normalizedLines = remember(visibleLines) {
-        visibleLines.map {
-            it.content
-                .replace("\t", "    ")
-                .replace("\r\n", " ")
-                .replace('\r', ' ')
-                .replace('\n', ' ')
+    val normalizedLines =
+        remember(visibleLines) {
+            visibleLines.map {
+                it.content
+                    .replace("\t", "    ")
+                    .replace("\r\n", " ")
+                    .replace('\r', ' ')
+                    .replace('\n', ' ')
+            }
         }
-    }
-    val highlightedLines = rememberHighlightedCodeLines(
-        lines = normalizedLines,
-        languageOrFileName = inferredLanguage,
-        isDark = isDark,
-        codeTheme = codeTheme,
-    )
+    val highlightedLines =
+        rememberHighlightedCodeLines(
+            lines = normalizedLines,
+            languageOrFileName = inferredLanguage,
+            isDark = isDark,
+            codeTheme = codeTheme,
+        )
 
     if (hunk.header.isNotBlank()) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
             Text(
                 text = hunk.header,
@@ -977,68 +1021,85 @@ internal fun CommitDiffHunkBlock(hunk: DiffHunk, inferredLanguage: String, isDar
         val density = LocalDensity.current
         val wrapLines = LocalCodeWordWrapDefault.current
         val codeTextStyle = LitHubTheme.codeTextStyle
-        val prefixTextStyle = remember(codeTextStyle) {
-            codeTextStyle.copy(fontWeight = FontWeight.SemiBold)
-        }
-        val lineNumTextStyle = remember(codeTextStyle) {
-            codeTextStyle.copy(
-                fontSize = (codeTextStyle.fontSize.value - 1f).coerceAtLeast(10f).sp,
-                lineHeight = codeTextStyle.lineHeight,
-            )
-        }
-        val measuredContentWidth = remember(
-            visibleLines,
-            textMeasurer,
-            density,
-            minContentWidth,
-            codeTextStyle,
-            prefixTextStyle,
-            lineNumTextStyle,
-        ) {
-            val widestText = visibleLines.maxByOrNull { line ->
-                var weight = 0
-                val s = line.content
-                for (i in s.indices) {
-                    weight += if (s[i].code > 0x7F) 2 else 1
-                }
-                weight
-            }?.content.orEmpty()
-            val gutterPx = textMeasurer.measure(AnnotatedString("00000000"), style = lineNumTextStyle).size.width +
-                textMeasurer.measure(AnnotatedString("+"), style = prefixTextStyle).size.width
-            val textPx = if (widestText.isEmpty()) {
-                0
-            } else {
-                textMeasurer.measure(AnnotatedString(widestText), style = codeTextStyle, softWrap = false).size.width
+        val prefixTextStyle =
+            remember(codeTextStyle) {
+                codeTextStyle.copy(fontWeight = FontWeight.SemiBold)
             }
-            val totalDp = with(density) { (gutterPx + textPx).toDp() } + 36.dp
-            maxOf(minContentWidth, totalDp)
-        }
+        val lineNumTextStyle =
+            remember(codeTextStyle) {
+                codeTextStyle.copy(
+                    fontSize = (codeTextStyle.fontSize.value - 1f).coerceAtLeast(10f).sp,
+                    lineHeight = codeTextStyle.lineHeight,
+                )
+            }
+        val measuredContentWidth =
+            remember(
+                visibleLines,
+                textMeasurer,
+                density,
+                minContentWidth,
+                codeTextStyle,
+                prefixTextStyle,
+                lineNumTextStyle,
+            ) {
+                val widestText =
+                    visibleLines
+                        .maxByOrNull { line ->
+                            var weight = 0
+                            val s = line.content
+                            for (i in s.indices) {
+                                weight += if (s[i].code > 0x7F) 2 else 1
+                            }
+                            weight
+                        }?.content
+                        .orEmpty()
+                val gutterPx =
+                    textMeasurer.measure(AnnotatedString("00000000"), style = lineNumTextStyle).size.width +
+                        textMeasurer.measure(AnnotatedString("+"), style = prefixTextStyle).size.width
+                val textPx =
+                    if (widestText.isEmpty()) {
+                        0
+                    } else {
+                        textMeasurer
+                            .measure(
+                                AnnotatedString(widestText),
+                                style = codeTextStyle,
+                                softWrap = false,
+                            ).size.width
+                    }
+                val totalDp = with(density) { (gutterPx + textPx).toDp() } + 36.dp
+                maxOf(minContentWidth, totalDp)
+            }
 
         @Composable
         fun CommitDiffLinesColumn(modifier: Modifier) {
             Column(modifier = modifier) {
                 visibleLines.forEachIndexed { index, line ->
-                    val rowBg = when (line.type) {
-                        DiffLineType.ADD -> extended.diffAddBackground
-                        DiffLineType.DELETE -> extended.diffDeleteBackground
-                        DiffLineType.CONTEXT -> Color.Transparent
-                    }
-                    val prefix = when (line.type) {
-                        DiffLineType.ADD -> "+"
-                        DiffLineType.DELETE -> "-"
-                        DiffLineType.CONTEXT -> " "
-                    }
-                    val prefixColor = when (line.type) {
-                        DiffLineType.ADD -> extended.emerald
-                        DiffLineType.DELETE -> extended.coral
-                        DiffLineType.CONTEXT -> extended.textTertiary
-                    }
+                    val rowBg =
+                        when (line.type) {
+                            DiffLineType.ADD -> extended.diffAddBackground
+                            DiffLineType.DELETE -> extended.diffDeleteBackground
+                            DiffLineType.CONTEXT -> Color.Transparent
+                        }
+                    val prefix =
+                        when (line.type) {
+                            DiffLineType.ADD -> "+"
+                            DiffLineType.DELETE -> "-"
+                            DiffLineType.CONTEXT -> " "
+                        }
+                    val prefixColor =
+                        when (line.type) {
+                            DiffLineType.ADD -> extended.emerald
+                            DiffLineType.DELETE -> extended.coral
+                            DiffLineType.CONTEXT -> extended.textTertiary
+                        }
                     val highlightedLine = highlightedLines.getOrElse(index) { AnnotatedString(normalizedLines[index]) }
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(rowBg)
-                            .padding(horizontal = 8.dp, vertical = 1.5.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .background(rowBg)
+                                .padding(horizontal = 8.dp, vertical = 1.5.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Text(
@@ -1086,10 +1147,11 @@ internal fun CommitDiffHunkBlock(hunk: DiffHunk, inferredLanguage: String, isDar
     }
     if (hasMoreLines) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(extended.codeWell)
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(extended.codeWell)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -1123,9 +1185,10 @@ private fun CommitCommentRow(
     val author = comment.authorLogin.ifBlank { "ghost" }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
@@ -1137,11 +1200,12 @@ private fun CommitCommentRow(
                 avatarUrl = comment.authorAvatarUrl,
                 fallbackName = author,
                 size = 26.dp,
-                onClick = if (comment.authorLogin.isNotBlank()) {
-                    { onUserClick(comment.authorLogin) }
-                } else {
-                    null
-                },
+                onClick =
+                    if (comment.authorLogin.isNotBlank()) {
+                        { onUserClick(comment.authorLogin) }
+                    } else {
+                        null
+                    },
             )
             Text(
                 text = author,
@@ -1149,15 +1213,16 @@ private fun CommitCommentRow(
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .then(
-                        if (comment.authorLogin.isNotBlank()) {
-                            Modifier.clickable { onUserClick(comment.authorLogin) }
-                        } else {
-                            Modifier
-                        },
-                    ),
+                modifier =
+                    Modifier
+                        .weight(1f, fill = false)
+                        .then(
+                            if (comment.authorLogin.isNotBlank()) {
+                                Modifier.clickable { onUserClick(comment.authorLogin) }
+                            } else {
+                                Modifier
+                            },
+                        ),
             )
             if (relativeTime.isNotBlank()) {
                 Text(
@@ -1176,12 +1241,13 @@ private fun CommitCommentRow(
 
         if (!comment.path.isNullOrBlank()) {
             val commentLine = comment.line
-            val locationLabel = buildString {
-                append(comment.path)
-                if (commentLine != null && commentLine > 0) {
-                    append(":L$commentLine")
+            val locationLabel =
+                buildString {
+                    append(comment.path)
+                    if (commentLine != null && commentLine > 0) {
+                        append(":L$commentLine")
+                    }
                 }
-            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),

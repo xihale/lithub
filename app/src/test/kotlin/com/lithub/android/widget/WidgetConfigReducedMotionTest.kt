@@ -99,7 +99,8 @@ class WidgetConfigReducedMotionTest {
         val widgetId = registerWidget(TestWidgetProvider::class.java)
         val provider = ComponentName(context, TestWidgetProvider::class.java)
         val intent =
-            android.content.Intent(context, AppCompatActivity::class.java)
+            android.content
+                .Intent(context, AppCompatActivity::class.java)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
 
         val controller = Robolectric.buildActivity(AppCompatActivity::class.java, intent).create()
@@ -138,7 +139,8 @@ class WidgetConfigReducedMotionTest {
         val widgetId = registerWidget(TestWidgetProvider::class.java)
         val provider = ComponentName(context, TestWidgetProvider::class.java)
         val intent =
-            android.content.Intent(context, AppCompatActivity::class.java)
+            android.content
+                .Intent(context, AppCompatActivity::class.java)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
 
         val controller = Robolectric.buildActivity(AppCompatActivity::class.java, intent).create()
@@ -211,7 +213,10 @@ class WidgetConfigReducedMotionTest {
         return shadowManager.createWidget(providerClass, android.R.layout.simple_list_item_1)
     }
 
-    private fun waitForCondition(timeoutMs: Long = 3_000L, predicate: () -> Boolean) {
+    private fun waitForCondition(
+        timeoutMs: Long = 3_000L,
+        predicate: () -> Boolean,
+    ) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (!predicate() && System.currentTimeMillis() < deadline) {
             Shadows.shadowOf(Looper.getMainLooper()).idle()

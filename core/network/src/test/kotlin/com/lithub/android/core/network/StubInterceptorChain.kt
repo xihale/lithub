@@ -25,15 +25,24 @@ internal abstract class StubInterceptorChain : Interceptor.Chain {
 
     override fun connectTimeoutMillis(): Int = 10_000
 
-    override fun withConnectTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
+    override fun withConnectTimeout(
+        timeout: Int,
+        unit: TimeUnit,
+    ): Interceptor.Chain = this
 
     override fun readTimeoutMillis(): Int = 10_000
 
-    override fun withReadTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
+    override fun withReadTimeout(
+        timeout: Int,
+        unit: TimeUnit,
+    ): Interceptor.Chain = this
 
     override fun writeTimeoutMillis(): Int = 10_000
 
-    override fun withWriteTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
+    override fun withWriteTimeout(
+        timeout: Int,
+        unit: TimeUnit,
+    ): Interceptor.Chain = this
 
     override val followSslRedirects: Boolean get() = true
     override val followRedirects: Boolean get() = true

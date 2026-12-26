@@ -51,9 +51,9 @@ fun LitHubInlineStatusPill(
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = if (onRetry != null) 4.dp else 16.dp, top = 4.dp, bottom = 4.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = if (onRetry != null) 4.dp else 16.dp, top = 4.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -70,9 +70,9 @@ fun LitHubInlineStatusPill(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier =
-                    Modifier
-                        .weight(1f)
-                        .padding(vertical = 8.dp),
+                        Modifier
+                            .weight(1f)
+                            .padding(vertical = 8.dp),
                 )
                 if (onRetry != null) {
                     TextButton(
@@ -80,18 +80,18 @@ fun LitHubInlineStatusPill(
                         shape = RectangleShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         colors =
-                        ButtonDefaults.textButtonColors(
-                            containerColor = Color.Transparent,
-                            contentColor = MaterialTheme.colorScheme.primary,
-                        ),
+                            ButtonDefaults.textButtonColors(
+                                containerColor = Color.Transparent,
+                                contentColor = MaterialTheme.colorScheme.primary,
+                            ),
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
                         Text(
                             text = retryLabel,
                             style =
-                            MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
+                                MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
                             maxLines = 1,
                         )
                     }
@@ -119,16 +119,16 @@ fun LitHubSectionErrorRow(
 
     Column(
         modifier =
-        modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background),
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background),
     ) {
         LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         Row(
             modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = if (onRetry != null) 4.dp else 16.dp, top = 12.dp, bottom = 12.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = if (onRetry != null) 4.dp else 16.dp, top = 12.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -142,9 +142,9 @@ fun LitHubSectionErrorRow(
                     contentDescription = null,
                     tint = extended.coral,
                     modifier =
-                    Modifier
-                        .padding(top = 2.dp)
-                        .size(18.dp),
+                        Modifier
+                            .padding(top = 2.dp)
+                            .size(18.dp),
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -172,18 +172,18 @@ fun LitHubSectionErrorRow(
                     shape = RectangleShape,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     colors =
-                    ButtonDefaults.textButtonColors(
-                        containerColor = Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                    ),
+                        ButtonDefaults.textButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                        ),
                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
                     Text(
                         text = retryLabel,
                         style =
-                        MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
+                            MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                         maxLines = 1,
                     )
                 }

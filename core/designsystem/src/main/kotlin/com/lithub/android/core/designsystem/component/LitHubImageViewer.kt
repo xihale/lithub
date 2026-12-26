@@ -251,7 +251,9 @@ fun upgradeAvatarUrlForPreview(url: String): String {
     }
 }
 
-private enum class ViewerBackdrop(@param:androidx.annotation.StringRes val labelRes: Int) {
+private enum class ViewerBackdrop(
+    @param:androidx.annotation.StringRes val labelRes: Int,
+) {
     DARK(R.string.designsystem_image_backdrop_dark),
     LIGHT(R.string.designsystem_image_backdrop_light),
 }
@@ -260,7 +262,10 @@ private const val MIN_ZOOM_SCALE = 1f
 private const val MAX_ZOOM_SCALE = 8f
 private const val DOUBLE_TAP_ZOOM_SCALE = 2.5f
 
-internal fun computePanBounds(scale: Float, containerSize: IntSize): Offset {
+internal fun computePanBounds(
+    scale: Float,
+    containerSize: IntSize,
+): Offset {
     if (scale <= 1f || containerSize.width <= 0 || containerSize.height <= 0) {
         return Offset.Zero
     }
@@ -270,7 +275,11 @@ internal fun computePanBounds(scale: Float, containerSize: IntSize): Offset {
     )
 }
 
-internal fun clampPanOffset(offset: Offset, scale: Float, containerSize: IntSize): Offset {
+internal fun clampPanOffset(
+    offset: Offset,
+    scale: Float,
+    containerSize: IntSize,
+): Offset {
     val bounds = computePanBounds(scale, containerSize)
     if (bounds == Offset.Zero) {
         return Offset.Zero
@@ -286,7 +295,10 @@ internal fun clampPanOffset(offset: Offset, scale: Float, containerSize: IntSize
  * free 2D pan, swipe-down to dismiss, light/dark backdrop toggle, copy/share/open actions.
  */
 @Composable
-fun LitHubImageViewerDialog(request: MediaPreviewRequest, onDismiss: () -> Unit) {
+fun LitHubImageViewerDialog(
+    request: MediaPreviewRequest,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val externalUrlOpener = LocalExternalUrlOpener.current
     val uriHandler = LocalUriHandler.current
@@ -329,27 +341,27 @@ fun LitHubImageViewerDialog(request: MediaPreviewRequest, onDismiss: () -> Unit)
     Dialog(
         onDismissRequest = onDismiss,
         properties =
-        DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-            dismissOnBackPress = true,
-            dismissOnClickOutside = false,
-        ),
+            DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+                dismissOnBackPress = true,
+                dismissOnClickOutside = false,
+            ),
     ) {
         SyncOverlayZenStatusBar()
         Box(
             modifier =
-            Modifier
-                .fillMaxSize()
-                .then(
-                    if (LocalZenStatusBarHidden.current) {
-                        Modifier.consumeWindowInsets(
-                            WindowInsets.statusBars.only(WindowInsetsSides.Top),
-                        )
-                    } else {
-                        Modifier
-                    },
-                ).background(baseBgColor.copy(alpha = scrimAlpha)),
+                Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (LocalZenStatusBarHidden.current) {
+                            Modifier.consumeWindowInsets(
+                                WindowInsets.statusBars.only(WindowInsetsSides.Top),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ).background(baseBgColor.copy(alpha = scrimAlpha)),
         ) {
             ZoomableImageCanvas(
                 imageUrl = request.imageUrl,
@@ -380,11 +392,11 @@ fun LitHubImageViewerDialog(request: MediaPreviewRequest, onDismiss: () -> Unit)
             ) {
                 Row(
                     modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Color.Black.copy(alpha = 0.62f))
+                            .statusBarsPadding()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -499,10 +511,10 @@ fun LitHubImageViewerDialog(request: MediaPreviewRequest, onDismiss: () -> Unit)
                 enter = LitHubMotion.fadeEnter(),
                 exit = LitHubMotion.fadeExit(),
                 modifier =
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 20.dp),
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 20.dp),
             ) {
                 Surface(
                     onClick = { resetSignal++ },
@@ -614,192 +626,192 @@ fun ZoomableImageCanvas(
 
     Box(
         modifier =
-        modifier
-            .onSizeChanged { containerSize = it }
-            .pointerInput(imageUrl, containerSize) {
-                detectTapGestures(
-                    onTap = { onTap?.invoke() },
-                    onDoubleTap = { tapOffset ->
-                        scope.launch {
-                            val current = scaleAnim.value
-                            if (current > 1.05f) {
-                                launch {
-                                    scaleAnim.animateTo(
-                                        MIN_ZOOM_SCALE,
-                                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                    )
+            modifier
+                .onSizeChanged { containerSize = it }
+                .pointerInput(imageUrl, containerSize) {
+                    detectTapGestures(
+                        onTap = { onTap?.invoke() },
+                        onDoubleTap = { tapOffset ->
+                            scope.launch {
+                                val current = scaleAnim.value
+                                if (current > 1.05f) {
+                                    launch {
+                                        scaleAnim.animateTo(
+                                            MIN_ZOOM_SCALE,
+                                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                        )
+                                    }
+                                    launch {
+                                        offsetAnim.animateTo(
+                                            Offset.Zero,
+                                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                        )
+                                    }
+                                } else {
+                                    val targetScale = DOUBLE_TAP_ZOOM_SCALE
+                                    val center =
+                                        Offset(
+                                            containerSize.width / 2f,
+                                            containerSize.height / 2f,
+                                        )
+                                    val centroidFromCenter = tapOffset - center
+                                    val rawTargetOffset = -centroidFromCenter * (targetScale - 1f)
+                                    val clamped = clampPanOffset(rawTargetOffset, targetScale, containerSize)
+                                    launch {
+                                        scaleAnim.animateTo(
+                                            targetScale,
+                                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                        )
+                                    }
+                                    launch {
+                                        offsetAnim.animateTo(
+                                            clamped,
+                                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                        )
+                                    }
                                 }
-                                launch {
-                                    offsetAnim.animateTo(
-                                        Offset.Zero,
-                                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                    )
+                            }
+                        },
+                    )
+                }.pointerInput(imageUrl, containerSize, onDismiss) {
+                    val velocityTracker = VelocityTracker()
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        activeFlingJob?.cancel()
+                        activeFlingJob = null
+                        velocityTracker.resetTracking()
+
+                        var gestureScale = scaleAnim.value
+                        var gestureOffset = offsetAnim.value
+                        var isDraggingToDismiss = false
+                        var isDismissDirectionRejected = false
+                        var accumulatedDismissY = 0f
+                        var totalDrag = Offset.Zero
+                        var didPanWhileZoomed = false
+                        var lastWasPinching = false
+
+                        do {
+                            val event = awaitPointerEvent()
+                            val canceled = event.changes.any { it.isConsumed }
+                            if (canceled) break
+
+                            val pressedChanges = event.changes.filter { it.pressed }
+                            val pressedCount = pressedChanges.size
+                            val zoomChange = event.calculateZoom()
+                            val panChange = event.calculatePan()
+                            val centroid = event.calculateCentroid(useCurrent = true)
+
+                            val isPinching = pressedCount >= 2 && zoomChange != 1f
+
+                            if (pressedCount >= 2) {
+                                velocityTracker.resetTracking()
+                                lastWasPinching = true
+                            }
+
+                            if (isPinching || gestureScale > 1.01f) {
+                                // Reset any partial dismiss drag when zooming
+                                if (isDraggingToDismiss) {
+                                    isDraggingToDismiss = false
+                                    accumulatedDismissY = 0f
+                                    scope.launch { dismissOffsetYAnim.snapTo(0f) }
                                 }
-                            } else {
-                                val targetScale = DOUBLE_TAP_ZOOM_SCALE
+
+                                val newScale = (gestureScale * zoomChange).coerceIn(MIN_ZOOM_SCALE, MAX_ZOOM_SCALE)
+                                val scaleRatio = if (gestureScale > 0f) newScale / gestureScale else 1f
                                 val center =
                                     Offset(
                                         containerSize.width / 2f,
                                         containerSize.height / 2f,
                                     )
-                                val centroidFromCenter = tapOffset - center
-                                val rawTargetOffset = -centroidFromCenter * (targetScale - 1f)
-                                val clamped = clampPanOffset(rawTargetOffset, targetScale, containerSize)
-                                launch {
-                                    scaleAnim.animateTo(
-                                        targetScale,
-                                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                    )
+                                val centroidFromCenter =
+                                    if (centroid != Offset.Unspecified) {
+                                        centroid - center
+                                    } else {
+                                        Offset.Zero
+                                    }
+                                val rawOffset =
+                                    (gestureOffset - centroidFromCenter) * scaleRatio +
+                                        centroidFromCenter + panChange
+                                val clampedOffset = clampPanOffset(rawOffset, newScale, containerSize)
+
+                                // Track locally in awaitEachGesture so subsequent pointer events
+                                // never read stale Animatable values and drop pan deltas.
+                                gestureScale = newScale
+                                gestureOffset = clampedOffset
+                                scope.launch {
+                                    scaleAnim.snapTo(newScale)
+                                    offsetAnim.snapTo(clampedOffset)
                                 }
-                                launch {
-                                    offsetAnim.animateTo(
-                                        clamped,
-                                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                    )
+
+                                if (pressedCount == 1 && panChange != Offset.Zero) {
+                                    val pointer = pressedChanges.first()
+                                    velocityTracker.addPosition(pointer.uptimeMillis, pointer.position)
+                                    didPanWhileZoomed = true
+                                    lastWasPinching = false
                                 }
-                            }
-                        }
-                    },
-                )
-            }.pointerInput(imageUrl, containerSize, onDismiss) {
-                val velocityTracker = VelocityTracker()
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    activeFlingJob?.cancel()
-                    activeFlingJob = null
-                    velocityTracker.resetTracking()
 
-                    var gestureScale = scaleAnim.value
-                    var gestureOffset = offsetAnim.value
-                    var isDraggingToDismiss = false
-                    var isDismissDirectionRejected = false
-                    var accumulatedDismissY = 0f
-                    var totalDrag = Offset.Zero
-                    var didPanWhileZoomed = false
-                    var lastWasPinching = false
-
-                    do {
-                        val event = awaitPointerEvent()
-                        val canceled = event.changes.any { it.isConsumed }
-                        if (canceled) break
-
-                        val pressedChanges = event.changes.filter { it.pressed }
-                        val pressedCount = pressedChanges.size
-                        val zoomChange = event.calculateZoom()
-                        val panChange = event.calculatePan()
-                        val centroid = event.calculateCentroid(useCurrent = true)
-
-                        val isPinching = pressedCount >= 2 && zoomChange != 1f
-
-                        if (pressedCount >= 2) {
-                            velocityTracker.resetTracking()
-                            lastWasPinching = true
-                        }
-
-                        if (isPinching || gestureScale > 1.01f) {
-                            // Reset any partial dismiss drag when zooming
-                            if (isDraggingToDismiss) {
-                                isDraggingToDismiss = false
-                                accumulatedDismissY = 0f
-                                scope.launch { dismissOffsetYAnim.snapTo(0f) }
-                            }
-
-                            val newScale = (gestureScale * zoomChange).coerceIn(MIN_ZOOM_SCALE, MAX_ZOOM_SCALE)
-                            val scaleRatio = if (gestureScale > 0f) newScale / gestureScale else 1f
-                            val center =
-                                Offset(
-                                    containerSize.width / 2f,
-                                    containerSize.height / 2f,
-                                )
-                            val centroidFromCenter =
-                                if (centroid != Offset.Unspecified) {
-                                    centroid - center
-                                } else {
-                                    Offset.Zero
-                                }
-                            val rawOffset =
-                                (gestureOffset - centroidFromCenter) * scaleRatio +
-                                    centroidFromCenter + panChange
-                            val clampedOffset = clampPanOffset(rawOffset, newScale, containerSize)
-
-                            // Track locally in awaitEachGesture so subsequent pointer events
-                            // never read stale Animatable values and drop pan deltas.
-                            gestureScale = newScale
-                            gestureOffset = clampedOffset
-                            scope.launch {
-                                scaleAnim.snapTo(newScale)
-                                offsetAnim.snapTo(clampedOffset)
-                            }
-
-                            if (pressedCount == 1 && panChange != Offset.Zero) {
-                                val pointer = pressedChanges.first()
-                                velocityTracker.addPosition(pointer.uptimeMillis, pointer.position)
-                                didPanWhileZoomed = true
-                                lastWasPinching = false
-                            }
-
-                            event.changes.forEach { change ->
-                                if (change.positionChanged()) change.consume()
-                            }
-                        } else if (onDismiss != null && pressedCount == 1 && panChange != Offset.Zero) {
-                            totalDrag += panChange
-                            if (!isDraggingToDismiss &&
-                                !isDismissDirectionRejected &&
-                                totalDrag.getDistance() > touchSlopPx
-                            ) {
-                                if (abs(totalDrag.y) > abs(totalDrag.x) * 1.25f) {
-                                    isDraggingToDismiss = true
-                                } else {
-                                    isDismissDirectionRejected = true
-                                }
-                            }
-                            if (isDraggingToDismiss) {
-                                accumulatedDismissY = totalDrag.y
-                                val targetDismissY = accumulatedDismissY
-                                scope.launch { dismissOffsetYAnim.snapTo(targetDismissY) }
                                 event.changes.forEach { change ->
                                     if (change.positionChanged()) change.consume()
                                 }
-                            }
-                        }
-                    } while (event.changes.any { it.pressed })
-
-                    if (isDraggingToDismiss) {
-                        if (abs(accumulatedDismissY) >= dismissThresholdPx) {
-                            onDismiss?.invoke()
-                        } else {
-                            scope.launch {
-                                dismissOffsetYAnim.animateTo(
-                                    0f,
-                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                )
-                            }
-                        }
-                    } else if (didPanWhileZoomed && !lastWasPinching && gestureScale > 1.01f) {
-                        val velocity = velocityTracker.calculateVelocity()
-                        val initialVelocity = Offset(velocity.x, velocity.y)
-                        if (initialVelocity.getDistance() > 100f) {
-                            val bounds = computePanBounds(gestureScale, containerSize)
-                            activeFlingJob =
-                                scope.launch {
-                                    offsetAnim.snapTo(gestureOffset)
-                                    offsetAnim.updateBounds(
-                                        lowerBound = Offset(-bounds.x, -bounds.y),
-                                        upperBound = Offset(bounds.x, bounds.y),
-                                    )
-                                    try {
-                                        offsetAnim.animateDecay(
-                                            initialVelocity = initialVelocity,
-                                            animationSpec = decay,
-                                        )
-                                    } finally {
-                                        offsetAnim.updateBounds(lowerBound = null, upperBound = null)
+                            } else if (onDismiss != null && pressedCount == 1 && panChange != Offset.Zero) {
+                                totalDrag += panChange
+                                if (!isDraggingToDismiss &&
+                                    !isDismissDirectionRejected &&
+                                    totalDrag.getDistance() > touchSlopPx
+                                ) {
+                                    if (abs(totalDrag.y) > abs(totalDrag.x) * 1.25f) {
+                                        isDraggingToDismiss = true
+                                    } else {
+                                        isDismissDirectionRejected = true
                                     }
                                 }
+                                if (isDraggingToDismiss) {
+                                    accumulatedDismissY = totalDrag.y
+                                    val targetDismissY = accumulatedDismissY
+                                    scope.launch { dismissOffsetYAnim.snapTo(targetDismissY) }
+                                    event.changes.forEach { change ->
+                                        if (change.positionChanged()) change.consume()
+                                    }
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+
+                        if (isDraggingToDismiss) {
+                            if (abs(accumulatedDismissY) >= dismissThresholdPx) {
+                                onDismiss?.invoke()
+                            } else {
+                                scope.launch {
+                                    dismissOffsetYAnim.animateTo(
+                                        0f,
+                                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    )
+                                }
+                            }
+                        } else if (didPanWhileZoomed && !lastWasPinching && gestureScale > 1.01f) {
+                            val velocity = velocityTracker.calculateVelocity()
+                            val initialVelocity = Offset(velocity.x, velocity.y)
+                            if (initialVelocity.getDistance() > 100f) {
+                                val bounds = computePanBounds(gestureScale, containerSize)
+                                activeFlingJob =
+                                    scope.launch {
+                                        offsetAnim.snapTo(gestureOffset)
+                                        offsetAnim.updateBounds(
+                                            lowerBound = Offset(-bounds.x, -bounds.y),
+                                            upperBound = Offset(bounds.x, bounds.y),
+                                        )
+                                        try {
+                                            offsetAnim.animateDecay(
+                                                initialVelocity = initialVelocity,
+                                                animationSpec = decay,
+                                            )
+                                        } finally {
+                                            offsetAnim.updateBounds(lowerBound = null, upperBound = null)
+                                        }
+                                    }
+                            }
                         }
                     }
-                }
-            },
+                },
         contentAlignment = Alignment.Center,
     ) {
         SubcomposeAsyncImage(
@@ -807,14 +819,14 @@ fun ZoomableImageCanvas(
             contentDescription = contentDescription,
             contentScale = ContentScale.Fit,
             modifier =
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = scaleAnim.value
-                    scaleY = scaleAnim.value
-                    translationX = offsetAnim.value.x
-                    translationY = offsetAnim.value.y + dismissOffsetYAnim.value
-                },
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scaleAnim.value
+                        scaleY = scaleAnim.value
+                        translationX = offsetAnim.value.x
+                        translationY = offsetAnim.value.y + dismissOffsetYAnim.value
+                    },
             loading = {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -829,9 +841,9 @@ fun ZoomableImageCanvas(
             error = {
                 Box(
                     modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
+                        Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(

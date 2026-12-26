@@ -171,41 +171,52 @@ private data class MarkdownCacheKey(
 )
 
 private val markdownCacheLock = Any()
-private val markdownSectionsCache = object : LinkedHashMap<MarkdownCacheKey, List<MarkdownSection>>(
-    MAX_MARKDOWN_CACHE_ENTRIES,
-    0.75f,
-    true,
-) {
-    override fun removeEldestEntry(
-        eldest: MutableMap.MutableEntry<MarkdownCacheKey, List<MarkdownSection>>?,
-    ): Boolean = size > MAX_MARKDOWN_CACHE_ENTRIES
-}
+private val markdownSectionsCache =
+    object : LinkedHashMap<MarkdownCacheKey, List<MarkdownSection>>(
+        MAX_MARKDOWN_CACHE_ENTRIES,
+        0.75f,
+        true,
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<MarkdownCacheKey, List<MarkdownSection>>?,
+        ): Boolean = size > MAX_MARKDOWN_CACHE_ENTRIES
+    }
 
 private fun getCachedMarkdownSections(key: MarkdownCacheKey): List<MarkdownSection>? =
     synchronized(markdownCacheLock) { markdownSectionsCache[key] }
 
-private fun putCachedMarkdownSections(key: MarkdownCacheKey, sections: List<MarkdownSection>) {
+private fun putCachedMarkdownSections(
+    key: MarkdownCacheKey,
+    sections: List<MarkdownSection>,
+) {
     synchronized(markdownCacheLock) { markdownSectionsCache[key] = sections }
 }
 
 private val markdownAstCacheLock = Any()
-private val markdownAstStateCache = object : LinkedHashMap<String, MarkdownParseState.Success>(
-    MAX_MARKDOWN_AST_CACHE_ENTRIES,
-    0.75f,
-    true,
-) {
-    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MarkdownParseState.Success>?): Boolean =
-        size > MAX_MARKDOWN_AST_CACHE_ENTRIES
-}
+private val markdownAstStateCache =
+    object : LinkedHashMap<String, MarkdownParseState.Success>(
+        MAX_MARKDOWN_AST_CACHE_ENTRIES,
+        0.75f,
+        true,
+    ) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MarkdownParseState.Success>?): Boolean =
+            size > MAX_MARKDOWN_AST_CACHE_ENTRIES
+    }
 
 private fun getCachedMarkdownAstState(content: String): MarkdownParseState.Success? =
     synchronized(markdownAstCacheLock) { markdownAstStateCache[content] }
 
-private fun putCachedMarkdownAstState(content: String, state: MarkdownParseState.Success) {
+private fun putCachedMarkdownAstState(
+    content: String,
+    state: MarkdownParseState.Success,
+) {
     synchronized(markdownAstCacheLock) { markdownAstStateCache[content] = state }
 }
 
-enum class GitHubAlertType(val label: String, @param:androidx.annotation.StringRes val labelRes: Int) {
+enum class GitHubAlertType(
+    val label: String,
+    @param:androidx.annotation.StringRes val labelRes: Int,
+) {
     NOTE("Note", com.lithub.android.core.designsystem.R.string.designsystem_markdown_alert_note),
     TIP("Tip", com.lithub.android.core.designsystem.R.string.designsystem_markdown_alert_tip),
     IMPORTANT("Important", com.lithub.android.core.designsystem.R.string.designsystem_markdown_alert_important),
@@ -260,9 +271,10 @@ fun rememberParsedMarkdown(
 ): List<MarkdownSection> {
     if (markdown.isBlank()) return emptyList()
     val isDark = LitHubTheme.extendedColors.isDark
-    val cacheKey = remember(markdown, baseRawImageUrl, baseWebUrl, repoRootRawImageUrl, repoRootWebUrl, isDark) {
-        MarkdownCacheKey(markdown, baseRawImageUrl, baseWebUrl, repoRootRawImageUrl, repoRootWebUrl, isDark)
-    }
+    val cacheKey =
+        remember(markdown, baseRawImageUrl, baseWebUrl, repoRootRawImageUrl, repoRootWebUrl, isDark) {
+            MarkdownCacheKey(markdown, baseRawImageUrl, baseWebUrl, repoRootRawImageUrl, repoRootWebUrl, isDark)
+        }
     val cached = remember(cacheKey) { getCachedMarkdownSections(cacheKey) }
     if (cached != null) return cached
 
@@ -288,16 +300,17 @@ fun rememberParsedMarkdown(
             value = hit
             return@produceState
         }
-        value = withContext(Dispatchers.Default) {
-            preprocessGitHubMarkdownSections(
-                rawMarkdown = markdown,
-                baseRawImageUrl = baseRawImageUrl,
-                baseWebUrl = baseWebUrl,
-                repoRootRawImageUrl = repoRootRawImageUrl,
-                repoRootWebUrl = repoRootWebUrl,
-                isDark = isDark,
-            ).also { putCachedMarkdownSections(cacheKey, it) }
-        }
+        value =
+            withContext(Dispatchers.Default) {
+                preprocessGitHubMarkdownSections(
+                    rawMarkdown = markdown,
+                    baseRawImageUrl = baseRawImageUrl,
+                    baseWebUrl = baseWebUrl,
+                    repoRootRawImageUrl = repoRootRawImageUrl,
+                    repoRootWebUrl = repoRootWebUrl,
+                    isDark = isDark,
+                ).also { putCachedMarkdownSections(cacheKey, it) }
+            }
     }
     return parsed
 }
@@ -310,9 +323,15 @@ fun rememberParsedMarkdown(
 class MarkdownDetailsState {
     private val expandedOverrides = mutableStateMapOf<String, Boolean>()
 
-    fun isExpanded(key: String, initiallyOpen: Boolean): Boolean = expandedOverrides[key] ?: initiallyOpen
+    fun isExpanded(
+        key: String,
+        initiallyOpen: Boolean,
+    ): Boolean = expandedOverrides[key] ?: initiallyOpen
 
-    fun toggle(key: String, initiallyOpen: Boolean) {
+    fun toggle(
+        key: String,
+        initiallyOpen: Boolean,
+    ) {
         expandedOverrides[key] = !isExpanded(key, initiallyOpen)
     }
 
@@ -324,14 +343,18 @@ class MarkdownDetailsState {
 @Composable
 fun rememberMarkdownDetailsState(vararg keys: Any?): MarkdownDetailsState = remember(*keys) { MarkdownDetailsState() }
 
-internal data class MarkdownAnchorTarget(val itemKey: String, val enclosingDetailsKeys: List<String>)
+internal data class MarkdownAnchorTarget(
+    val itemKey: String,
+    val enclosingDetailsKeys: List<String>,
+)
 
 internal fun normalizeAnchorSlug(rawAnchor: String): String {
     val stripped = rawAnchor.trim().removePrefix("#").trim()
     if (stripped.isEmpty()) return ""
-    val decoded = runCatching {
-        URLDecoder.decode(stripped, StandardCharsets.UTF_8.name())
-    }.getOrDefault(stripped)
+    val decoded =
+        runCatching {
+            URLDecoder.decode(stripped, StandardCharsets.UTF_8.name())
+        }.getOrDefault(stripped)
     return decoded.trim().lowercase(Locale.ROOT)
 }
 
@@ -372,19 +395,21 @@ internal fun findMarkdownAnchorTarget(
                 )
             }
             if (section is MarkdownSection.Details) {
-                val children = section.bodySections.ifEmpty {
-                    listOf(
-                        MarkdownSection.Content(
-                            markdown = section.body,
-                            checkboxStartIndex = section.checkboxStartIndex,
-                        ),
+                val children =
+                    section.bodySections.ifEmpty {
+                        listOf(
+                            MarkdownSection.Content(
+                                markdown = section.body,
+                                checkboxStartIndex = section.checkboxStartIndex,
+                            ),
+                        )
+                    }
+                val nested =
+                    searchLevel(
+                        sections = children,
+                        prefix = "$key/body",
+                        enclosingDetails = enclosingDetails + key,
                     )
-                }
-                val nested = searchLevel(
-                    sections = children,
-                    prefix = "$key/body",
-                    enclosingDetails = enclosingDetails + key,
-                )
                 if (nested != null) return nested
             }
         }
@@ -413,11 +438,12 @@ internal fun findFlattenedMarkdownItemIndex(
         }
         return null
     }
-    val flattened = flattenMarkdownSectionsForLazyList(
-        blocks = blocks,
-        keyPrefix = keyPrefix,
-        isDetailsExpanded = detailsState::isExpanded,
-    )
+    val flattened =
+        flattenMarkdownSectionsForLazyList(
+            blocks = blocks,
+            keyPrefix = keyPrefix,
+            isDetailsExpanded = detailsState::isExpanded,
+        )
     return flattened.indexOfFirst { it.key == targetItemKey }.takeIf { it >= 0 }
 }
 
@@ -444,11 +470,12 @@ fun rememberMarkdownAnchorNavigator(
     val currentDetailsState by rememberUpdatedState(detailsState)
     return remember(listState, keyPrefix, coroutineScope) {
         { rawAnchor: String ->
-            val target = findMarkdownAnchorTarget(
-                blocks = currentBlocks,
-                keyPrefix = keyPrefix,
-                rawAnchor = rawAnchor,
-            )
+            val target =
+                findMarkdownAnchorTarget(
+                    blocks = currentBlocks,
+                    keyPrefix = keyPrefix,
+                    rawAnchor = rawAnchor,
+                )
             if (target == null) {
                 false
             } else {
@@ -462,12 +489,13 @@ fun rememberMarkdownAnchorNavigator(
                         activeDetailsState.expand(detailsKey)
                     }
                 }
-                val relativeIndex = findFlattenedMarkdownItemIndex(
-                    blocks = currentBlocks,
-                    keyPrefix = keyPrefix,
-                    targetItemKey = target.itemKey,
-                    detailsState = activeDetailsState,
-                )
+                val relativeIndex =
+                    findFlattenedMarkdownItemIndex(
+                        blocks = currentBlocks,
+                        keyPrefix = keyPrefix,
+                        targetItemKey = target.itemKey,
+                        detailsState = activeDetailsState,
+                    )
                 if (relativeIndex == null) {
                     false
                 } else {
@@ -515,8 +543,11 @@ internal sealed interface LazyMarkdownItem {
         override val contentType: String = "DetailsHeader"
     }
 
-    data class DetailsFooter(override val key: String, override val depth: Int, override val hasNextSibling: Boolean) :
-        LazyMarkdownItem {
+    data class DetailsFooter(
+        override val key: String,
+        override val depth: Int,
+        override val hasNextSibling: Boolean,
+    ) : LazyMarkdownItem {
         override val contentType: String = "DetailsFooter"
         override val isFirstInDetails: Boolean = false
     }
@@ -530,49 +561,57 @@ internal fun flattenMarkdownSectionsForLazyList(
     if (blocks.isEmpty()) return emptyList()
     val out = ArrayList<LazyMarkdownItem>(blocks.size)
 
-    fun appendLevel(sections: List<MarkdownSection>, prefix: String, depth: Int) {
+    fun appendLevel(
+        sections: List<MarkdownSection>,
+        prefix: String,
+        depth: Int,
+    ) {
         sections.forEachIndexed { index, section ->
             val key = "${prefix}_${index}_${section::class.simpleName}"
             val isFirstInDetails = depth > 0 && index == 0
             val hasNextSibling = index < sections.lastIndex
             if (section is MarkdownSection.Details) {
                 val expanded = isDetailsExpanded(key, section.initiallyOpen)
-                out += LazyMarkdownItem.DetailsHeader(
-                    key = key,
-                    depth = depth,
-                    isFirstInDetails = isFirstInDetails,
-                    hasNextSibling = hasNextSibling,
-                    section = section,
-                    expanded = expanded,
-                )
+                out +=
+                    LazyMarkdownItem.DetailsHeader(
+                        key = key,
+                        depth = depth,
+                        isFirstInDetails = isFirstInDetails,
+                        hasNextSibling = hasNextSibling,
+                        section = section,
+                        expanded = expanded,
+                    )
                 if (expanded) {
-                    val children = section.bodySections.ifEmpty {
-                        listOf(
-                            MarkdownSection.Content(
-                                markdown = section.body,
-                                checkboxStartIndex = section.checkboxStartIndex,
-                            ),
-                        )
-                    }
+                    val children =
+                        section.bodySections.ifEmpty {
+                            listOf(
+                                MarkdownSection.Content(
+                                    markdown = section.body,
+                                    checkboxStartIndex = section.checkboxStartIndex,
+                                ),
+                            )
+                        }
                     appendLevel(
                         sections = children,
                         prefix = "$key/body",
                         depth = depth + 1,
                     )
-                    out += LazyMarkdownItem.DetailsFooter(
-                        key = "$key/_footer",
-                        depth = depth,
-                        hasNextSibling = hasNextSibling,
-                    )
+                    out +=
+                        LazyMarkdownItem.DetailsFooter(
+                            key = "$key/_footer",
+                            depth = depth,
+                            hasNextSibling = hasNextSibling,
+                        )
                 }
             } else {
-                out += LazyMarkdownItem.Section(
-                    key = key,
-                    depth = depth,
-                    isFirstInDetails = isFirstInDetails,
-                    hasNextSibling = hasNextSibling,
-                    section = section,
-                )
+                out +=
+                    LazyMarkdownItem.Section(
+                        key = key,
+                        depth = depth,
+                        isFirstInDetails = isFirstInDetails,
+                        hasNextSibling = hasNextSibling,
+                        section = section,
+                    )
             }
         }
     }
@@ -616,14 +655,15 @@ fun LazyListScope.litHubMarkdownItems(
             val remainingStart = (startPadding - horizontalPadding).coerceAtLeast(0.dp)
             val remainingEnd = (endPadding - horizontalPadding).coerceAtLeast(0.dp)
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = remainingStart,
-                        top = topPadding,
-                        end = remainingEnd,
-                        bottom = bottomPadding + if (index < blocks.lastIndex) 10.dp else 0.dp,
-                    ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = remainingStart,
+                            top = topPadding,
+                            end = remainingEnd,
+                            bottom = bottomPadding + if (index < blocks.lastIndex) 10.dp else 0.dp,
+                        ),
             ) {
                 MarkdownSectionView(
                     section = section,
@@ -639,11 +679,12 @@ fun LazyListScope.litHubMarkdownItems(
         return
     }
 
-    val flattened = flattenMarkdownSectionsForLazyList(
-        blocks = blocks,
-        keyPrefix = keyPrefix,
-        isDetailsExpanded = detailsState::isExpanded,
-    )
+    val flattened =
+        flattenMarkdownSectionsForLazyList(
+            blocks = blocks,
+            keyPrefix = keyPrefix,
+            isDetailsExpanded = detailsState::isExpanded,
+        )
     items(
         items = flattened,
         key = { it.key },
@@ -659,18 +700,20 @@ fun LazyListScope.litHubMarkdownItems(
         val remainingStart = (startPadding - horizontalPadding).coerceAtLeast(0.dp)
         val remainingEnd = (endPadding - horizontalPadding).coerceAtLeast(0.dp)
         val depth = item.depth
-        val topGap = if (depth > 0 && item.isFirstInDetails) {
-            10.dp
-        } else if (depth == 0) {
-            topPadding
-        } else {
-            0.dp
-        }
-        val siblingGap = if (item.hasNextSibling) {
-            if (depth == 0) 10.dp else 8.dp
-        } else {
-            0.dp
-        }
+        val topGap =
+            if (depth > 0 && item.isFirstInDetails) {
+                10.dp
+            } else if (depth == 0) {
+                topPadding
+            } else {
+                0.dp
+            }
+        val siblingGap =
+            if (item.hasNextSibling) {
+                if (depth == 0) 10.dp else 8.dp
+            } else {
+                0.dp
+            }
 
         when (item) {
             is LazyMarkdownItem.DetailsHeader -> {
@@ -678,35 +721,36 @@ fun LazyListScope.litHubMarkdownItems(
                 val cardEnd = endPadding + DetailsCardNestedInset * depth
                 val bottomGap = if (item.expanded) 0.dp else (if (depth == 0) bottomPadding else 0.dp) + siblingGap
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .drawDetailsAncestorChrome(
-                            startPadding = startPadding,
-                            endPadding = endPadding,
-                            depth = depth,
-                            cardSurface = extended.cardSurface,
-                            hairline = extended.hairline,
-                        )
-                        .padding(
-                            start = cardStart,
-                            top = topGap,
-                            end = cardEnd,
-                            bottom = bottomGap,
-                        ),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .drawDetailsAncestorChrome(
+                                startPadding = startPadding,
+                                endPadding = endPadding,
+                                depth = depth,
+                                cardSurface = extended.cardSurface,
+                                hairline = extended.hairline,
+                            ).padding(
+                                start = cardStart,
+                                top = topGap,
+                                end = cardEnd,
+                                bottom = bottomGap,
+                            ),
                 ) {
-                    val cardModifier = if (item.expanded) {
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(DetailsHeaderOpenShape)
-                            .background(extended.cardSurface)
-                            .drawDetailsOpenTopBorder(extended.hairline)
-                    } else {
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(DetailsCardShape)
-                            .background(extended.cardSurface)
-                            .border(0.5.dp, extended.hairline, DetailsCardShape)
-                    }
+                    val cardModifier =
+                        if (item.expanded) {
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(DetailsHeaderOpenShape)
+                                .background(extended.cardSurface)
+                                .drawDetailsOpenTopBorder(extended.hairline)
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(DetailsCardShape)
+                                .background(extended.cardSurface)
+                                .border(0.5.dp, extended.hairline, DetailsCardShape)
+                        }
                     Column(modifier = cardModifier) {
                         MarkdownDetailsHeader(
                             section = item.section,
@@ -731,28 +775,29 @@ fun LazyListScope.litHubMarkdownItems(
                 val cardEnd = endPadding + DetailsCardNestedInset * depth
                 val bottomGap = (if (depth == 0) bottomPadding else 0.dp) + siblingGap
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .drawDetailsAncestorChrome(
-                            startPadding = startPadding,
-                            endPadding = endPadding,
-                            depth = depth,
-                            cardSurface = extended.cardSurface,
-                            hairline = extended.hairline,
-                        )
-                        .padding(
-                            start = cardStart,
-                            end = cardEnd,
-                            bottom = bottomGap,
-                        ),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .drawDetailsAncestorChrome(
+                                startPadding = startPadding,
+                                endPadding = endPadding,
+                                depth = depth,
+                                cardSurface = extended.cardSurface,
+                                hairline = extended.hairline,
+                            ).padding(
+                                start = cardStart,
+                                end = cardEnd,
+                                bottom = bottomGap,
+                            ),
                 ) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(10.dp)
-                            .clip(DetailsFooterShape)
-                            .background(extended.cardSurface)
-                            .drawDetailsOpenBottomBorder(extended.hairline),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(10.dp)
+                                .clip(DetailsFooterShape)
+                                .background(extended.cardSurface)
+                                .drawDetailsOpenBottomBorder(extended.hairline),
                     )
                 }
             }
@@ -760,14 +805,15 @@ fun LazyListScope.litHubMarkdownItems(
             is LazyMarkdownItem.Section -> {
                 if (depth == 0) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = remainingStart,
-                                top = topGap,
-                                end = remainingEnd,
-                                bottom = bottomPadding + siblingGap,
-                            ),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = remainingStart,
+                                    top = topGap,
+                                    end = remainingEnd,
+                                    bottom = bottomPadding + siblingGap,
+                                ),
                     ) {
                         MarkdownSectionView(
                             section = item.section,
@@ -783,21 +829,21 @@ fun LazyListScope.litHubMarkdownItems(
                     val parentStart = startPadding + DetailsCardNestedInset * (depth - 1)
                     val parentEnd = endPadding + DetailsCardNestedInset * (depth - 1)
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .drawDetailsAncestorChrome(
-                                startPadding = startPadding,
-                                endPadding = endPadding,
-                                depth = depth,
-                                cardSurface = extended.cardSurface,
-                                hairline = extended.hairline,
-                            )
-                            .padding(
-                                start = parentStart,
-                                top = topGap,
-                                end = parentEnd,
-                                bottom = siblingGap,
-                            ),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .drawDetailsAncestorChrome(
+                                    startPadding = startPadding,
+                                    endPadding = endPadding,
+                                    depth = depth,
+                                    cardSurface = extended.cardSurface,
+                                    hairline = extended.hairline,
+                                ).padding(
+                                    start = parentStart,
+                                    top = topGap,
+                                    end = parentEnd,
+                                    bottom = siblingGap,
+                                ),
                     ) {
                         MarkdownSectionView(
                             section = item.section,
@@ -838,13 +884,14 @@ fun LitHubMarkdown(
     onTaskCheckboxToggle: ((Int, Boolean) -> Unit)? = null,
 ) {
     val effectiveWebUrl = baseWebUrl ?: deriveBaseWebUrl(baseRawImageUrl)
-    val sections = rememberParsedMarkdown(
-        markdown = markdown,
-        baseRawImageUrl = baseRawImageUrl,
-        baseWebUrl = baseWebUrl,
-        repoRootRawImageUrl = repoRootRawImageUrl,
-        repoRootWebUrl = repoRootWebUrl,
-    )
+    val sections =
+        rememberParsedMarkdown(
+            markdown = markdown,
+            baseRawImageUrl = baseRawImageUrl,
+            baseWebUrl = baseWebUrl,
+            repoRootRawImageUrl = repoRootRawImageUrl,
+            repoRootWebUrl = repoRootWebUrl,
+        )
     if (sections.isEmpty()) return
 
     Column(
@@ -876,60 +923,67 @@ private fun MarkdownSectionView(
     onTaskCheckboxToggle: ((Int, Boolean) -> Unit)? = null,
 ) {
     when (section) {
-        is MarkdownSection.Content -> LitHubMarkdownCore(
-            content = section.markdown,
-            onLinkClick = onLinkClick,
-            onUserClick = onUserClick,
-            onAnchorClick = onAnchorClick,
-            baseWebUrl = baseWebUrl,
-            contentHorizontalPadding = contentHorizontalPadding,
-            checkboxStartIndex = section.checkboxStartIndex,
-            onTaskCheckboxToggle = onTaskCheckboxToggle,
-        )
-
-        is MarkdownSection.Alert -> Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = contentHorizontalPadding),
-        ) {
-            MarkdownAlertCard(
-                section = section,
+        is MarkdownSection.Content ->
+            LitHubMarkdownCore(
+                content = section.markdown,
                 onLinkClick = onLinkClick,
                 onUserClick = onUserClick,
                 onAnchorClick = onAnchorClick,
                 baseWebUrl = baseWebUrl,
+                contentHorizontalPadding = contentHorizontalPadding,
+                checkboxStartIndex = section.checkboxStartIndex,
                 onTaskCheckboxToggle = onTaskCheckboxToggle,
             )
-        }
 
-        is MarkdownSection.Details -> Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = contentHorizontalPadding),
-        ) {
-            MarkdownDetailsCard(
-                section = section,
-                onLinkClick = onLinkClick,
-                onUserClick = onUserClick,
-                onAnchorClick = onAnchorClick,
-                baseWebUrl = baseWebUrl,
-                onTaskCheckboxToggle = onTaskCheckboxToggle,
-            )
-        }
+        is MarkdownSection.Alert ->
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = contentHorizontalPadding),
+            ) {
+                MarkdownAlertCard(
+                    section = section,
+                    onLinkClick = onLinkClick,
+                    onUserClick = onUserClick,
+                    onAnchorClick = onAnchorClick,
+                    baseWebUrl = baseWebUrl,
+                    onTaskCheckboxToggle = onTaskCheckboxToggle,
+                )
+            }
+
+        is MarkdownSection.Details ->
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = contentHorizontalPadding),
+            ) {
+                MarkdownDetailsCard(
+                    section = section,
+                    onLinkClick = onLinkClick,
+                    onUserClick = onUserClick,
+                    onAnchorClick = onAnchorClick,
+                    baseWebUrl = baseWebUrl,
+                    onTaskCheckboxToggle = onTaskCheckboxToggle,
+                )
+            }
     }
 }
 
 private val DetailsCardCornerRadius = 6.dp
 private val DetailsCardNestedInset = 12.dp
 private val DetailsCardShape = RoundedCornerShape(DetailsCardCornerRadius)
-private val DetailsHeaderOpenShape = RoundedCornerShape(
-    topStart = DetailsCardCornerRadius,
-    topEnd = DetailsCardCornerRadius,
-)
-private val DetailsFooterShape = RoundedCornerShape(
-    bottomStart = DetailsCardCornerRadius,
-    bottomEnd = DetailsCardCornerRadius,
-)
+private val DetailsHeaderOpenShape =
+    RoundedCornerShape(
+        topStart = DetailsCardCornerRadius,
+        topEnd = DetailsCardCornerRadius,
+    )
+private val DetailsFooterShape =
+    RoundedCornerShape(
+        bottomStart = DetailsCardCornerRadius,
+        bottomEnd = DetailsCardCornerRadius,
+    )
 private val AlertCardShape = RoundedCornerShape(0.dp)
 private val CheckboxShape = RoundedCornerShape(0.dp)
 
@@ -972,49 +1026,53 @@ private fun Modifier.drawDetailsAncestorChrome(
     }
 }
 
-private fun Modifier.drawDetailsOpenTopBorder(hairline: Color): Modifier = drawWithCache {
-    val strokePx = 0.5.dp.toPx()
-    val halfStroke = strokePx / 2f
-    val r = DetailsCardCornerRadius.toPx()
-    val path = Path().apply {
-        moveTo(halfStroke, size.height)
-        lineTo(halfStroke, r)
-        quadraticTo(halfStroke, halfStroke, r, halfStroke)
-        lineTo(size.width - r, halfStroke)
-        quadraticTo(size.width - halfStroke, halfStroke, size.width - halfStroke, r)
-        lineTo(size.width - halfStroke, size.height)
+private fun Modifier.drawDetailsOpenTopBorder(hairline: Color): Modifier =
+    drawWithCache {
+        val strokePx = 0.5.dp.toPx()
+        val halfStroke = strokePx / 2f
+        val r = DetailsCardCornerRadius.toPx()
+        val path =
+            Path().apply {
+                moveTo(halfStroke, size.height)
+                lineTo(halfStroke, r)
+                quadraticTo(halfStroke, halfStroke, r, halfStroke)
+                lineTo(size.width - r, halfStroke)
+                quadraticTo(size.width - halfStroke, halfStroke, size.width - halfStroke, r)
+                lineTo(size.width - halfStroke, size.height)
+            }
+        val stroke = Stroke(width = strokePx)
+        onDrawBehind {
+            drawPath(
+                path = path,
+                color = hairline,
+                style = stroke,
+            )
+        }
     }
-    val stroke = Stroke(width = strokePx)
-    onDrawBehind {
-        drawPath(
-            path = path,
-            color = hairline,
-            style = stroke,
-        )
-    }
-}
 
-private fun Modifier.drawDetailsOpenBottomBorder(hairline: Color): Modifier = drawWithCache {
-    val strokePx = 0.5.dp.toPx()
-    val halfStroke = strokePx / 2f
-    val r = DetailsCardCornerRadius.toPx()
-    val path = Path().apply {
-        moveTo(halfStroke, 0f)
-        lineTo(halfStroke, size.height - r)
-        quadraticTo(halfStroke, size.height - halfStroke, r, size.height - halfStroke)
-        lineTo(size.width - r, size.height - halfStroke)
-        quadraticTo(size.width - halfStroke, size.height - halfStroke, size.width - halfStroke, size.height - r)
-        lineTo(size.width - halfStroke, 0f)
+private fun Modifier.drawDetailsOpenBottomBorder(hairline: Color): Modifier =
+    drawWithCache {
+        val strokePx = 0.5.dp.toPx()
+        val halfStroke = strokePx / 2f
+        val r = DetailsCardCornerRadius.toPx()
+        val path =
+            Path().apply {
+                moveTo(halfStroke, 0f)
+                lineTo(halfStroke, size.height - r)
+                quadraticTo(halfStroke, size.height - halfStroke, r, size.height - halfStroke)
+                lineTo(size.width - r, size.height - halfStroke)
+                quadraticTo(size.width - halfStroke, size.height - halfStroke, size.width - halfStroke, size.height - r)
+                lineTo(size.width - halfStroke, 0f)
+            }
+        val stroke = Stroke(width = strokePx)
+        onDrawBehind {
+            drawPath(
+                path = path,
+                color = hairline,
+                style = stroke,
+            )
+        }
     }
-    val stroke = Stroke(width = strokePx)
-    onDrawBehind {
-        drawPath(
-            path = path,
-            color = hairline,
-            style = stroke,
-        )
-    }
-}
 
 @Composable
 private fun MarkdownAlertCard(
@@ -1026,52 +1084,58 @@ private fun MarkdownAlertCard(
     onTaskCheckboxToggle: ((Int, Boolean) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
-    val (accentColor, containerColor, icon) = when (section.type) {
-        GitHubAlertType.NOTE -> Triple(
-            MaterialTheme.colorScheme.primary,
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (extended.isDark) 0.45f else 0.55f),
-            Icons.Rounded.Info,
-        )
+    val (accentColor, containerColor, icon) =
+        when (section.type) {
+            GitHubAlertType.NOTE ->
+                Triple(
+                    MaterialTheme.colorScheme.primary,
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (extended.isDark) 0.45f else 0.55f),
+                    Icons.Rounded.Info,
+                )
 
-        GitHubAlertType.TIP -> Triple(
-            extended.emerald,
-            extended.emeraldContainer.copy(alpha = if (extended.isDark) 0.55f else 0.7f),
-            LitHubIcons.WbSunny,
-        )
+            GitHubAlertType.TIP ->
+                Triple(
+                    extended.emerald,
+                    extended.emeraldContainer.copy(alpha = if (extended.isDark) 0.55f else 0.7f),
+                    LitHubIcons.WbSunny,
+                )
 
-        GitHubAlertType.IMPORTANT -> Triple(
-            extended.purple,
-            extended.purpleContainer.copy(alpha = if (extended.isDark) 0.55f else 0.7f),
-            LitHubIcons.ChatBubbleOutline,
-        )
+            GitHubAlertType.IMPORTANT ->
+                Triple(
+                    extended.purple,
+                    extended.purpleContainer.copy(alpha = if (extended.isDark) 0.55f else 0.7f),
+                    LitHubIcons.ChatBubbleOutline,
+                )
 
-        GitHubAlertType.WARNING -> Triple(
-            extended.amber,
-            extended.amberContainer.copy(alpha = if (extended.isDark) 0.55f else 0.7f),
-            Icons.Rounded.Warning,
-        )
+            GitHubAlertType.WARNING ->
+                Triple(
+                    extended.amber,
+                    extended.amberContainer.copy(alpha = if (extended.isDark) 0.55f else 0.7f),
+                    Icons.Rounded.Warning,
+                )
 
-        GitHubAlertType.CAUTION -> Triple(
-            extended.coral,
-            extended.coralContainer.copy(alpha = if (extended.isDark) 0.55f else 0.7f),
-            LitHubIcons.ErrorOutline,
-        )
-    }
+            GitHubAlertType.CAUTION ->
+                Triple(
+                    extended.coral,
+                    extended.coralContainer.copy(alpha = if (extended.isDark) 0.55f else 0.7f),
+                    LitHubIcons.ErrorOutline,
+                )
+        }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(AlertCardShape)
-            .background(containerColor)
-            .border(0.5.dp, accentColor.copy(alpha = 0.25f), AlertCardShape)
-            .drawBehind {
-                val barWidthPx = 3.dp.toPx()
-                drawRect(
-                    color = accentColor,
-                    size = Size(barWidthPx, size.height),
-                )
-            }
-            .padding(start = 3.dp, top = 10.dp, bottom = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(AlertCardShape)
+                .background(containerColor)
+                .border(0.5.dp, accentColor.copy(alpha = 0.25f), AlertCardShape)
+                .drawBehind {
+                    val barWidthPx = 3.dp.toPx()
+                    drawRect(
+                        color = accentColor,
+                        size = Size(barWidthPx, size.height),
+                    )
+                }.padding(start = 3.dp, top = 10.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
@@ -1118,16 +1182,17 @@ private fun MarkdownTaskCheckbox(
     val borderColor = MaterialTheme.colorScheme.outline
     val visualBox: @Composable (Modifier) -> Unit = { boxModifier ->
         Box(
-            modifier = boxModifier
-                .size(16.dp)
-                .clip(CheckboxShape)
-                .then(
-                    if (checked) {
-                        Modifier.background(accentColor)
-                    } else {
-                        Modifier.border(1.25.dp, borderColor, CheckboxShape)
-                    },
-                ),
+            modifier =
+                boxModifier
+                    .size(16.dp)
+                    .clip(CheckboxShape)
+                    .then(
+                        if (checked) {
+                            Modifier.background(accentColor)
+                        } else {
+                            Modifier.border(1.25.dp, borderColor, CheckboxShape)
+                        },
+                    ),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) {
@@ -1142,13 +1207,14 @@ private fun MarkdownTaskCheckbox(
     }
     if (onToggle != null) {
         Box(
-            modifier = modifier
-                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                .toggleable(
-                    value = checked,
-                    role = Role.Checkbox,
-                    onValueChange = onToggle,
-                ),
+            modifier =
+                modifier
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    .toggleable(
+                        value = checked,
+                        role = Role.Checkbox,
+                        onValueChange = onToggle,
+                    ),
             contentAlignment = Alignment.Center,
         ) {
             visualBox(Modifier)
@@ -1172,39 +1238,44 @@ private fun MarkdownDetailsHeader(
     val context = LocalContext.current
     val iconPx = with(LocalDensity.current) { 16.dp.roundToPx().coerceAtLeast(16) }
     val reducedMotion = LitHubTheme.reducedMotion
-    val chevronRotation = animateFloatAsState(
-        targetValue = if (expanded) 90f else 0f,
-        animationSpec = if (reducedMotion) snap() else LitHubMotion.FastFloatSpatialSpec,
-        label = "detailsChevron",
-    )
+    val chevronRotation =
+        animateFloatAsState(
+            targetValue = if (expanded) 90f else 0f,
+            animationSpec = if (reducedMotion) snap() else LitHubMotion.FastFloatSpatialSpec,
+            label = "detailsChevron",
+        )
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onToggle)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = LitHubIcons.ChevronRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .size(16.dp)
-                .graphicsLayer { rotationZ = chevronRotation.value },
+            modifier =
+                Modifier
+                    .size(16.dp)
+                    .graphicsLayer { rotationZ = chevronRotation.value },
         )
         Spacer(modifier = Modifier.width(6.dp))
         section.summaryIcons.forEach { iconUrl ->
             if (!isAllowedRemoteImageUrl(iconUrl)) return@forEach
             var loadFailed by remember(iconUrl) { mutableStateOf(false) }
             if (!loadFailed) {
-                val iconRequest = remember(iconUrl, context, iconPx) {
-                    ImageRequest.Builder(context)
-                        .data(iconUrl)
-                        .size(iconPx, iconPx)
-                        .crossfade(false)
-                        .build()
-                }
+                val iconRequest =
+                    remember(iconUrl, context, iconPx) {
+                        ImageRequest
+                            .Builder(context)
+                            .data(iconUrl)
+                            .size(iconPx, iconPx)
+                            .crossfade(false)
+                            .build()
+                    }
                 AsyncImage(
                     model = iconRequest,
                     contentDescription = null,
@@ -1218,32 +1289,35 @@ private fun MarkdownDetailsHeader(
                             )
                         }
                     },
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clip(RoundedCornerShape(0.dp)),
+                    modifier =
+                        Modifier
+                            .size(16.dp)
+                            .clip(RoundedCornerShape(0.dp)),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
             }
         }
         val linkColor = MaterialTheme.colorScheme.primary
         val codeBg = Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f)
-        val summaryAnnotated = remember(section.summaryMarkdown, linkColor, codeBg) {
-            buildSummaryAnnotatedString(
-                summaryMarkdown = section.summaryMarkdown,
-                linkColor = linkColor,
-                codeBackground = codeBg,
-            )
-        }
+        val summaryAnnotated =
+            remember(section.summaryMarkdown, linkColor, codeBg) {
+                buildSummaryAnnotatedString(
+                    summaryMarkdown = section.summaryMarkdown,
+                    linkColor = linkColor,
+                    codeBackground = codeBg,
+                )
+            }
         val fallbackUriHandler = LocalUriHandler.current
-        val summaryUriHandler = remember(onLinkClick, onUserClick, onAnchorClick, baseWebUrl, fallbackUriHandler) {
-            createMarkdownUriHandler(
-                onLinkClick = onLinkClick,
-                onUserClick = onUserClick,
-                fallbackUriHandler = fallbackUriHandler,
-                onAnchorClick = onAnchorClick,
-                baseWebUrl = baseWebUrl,
-            )
-        }
+        val summaryUriHandler =
+            remember(onLinkClick, onUserClick, onAnchorClick, baseWebUrl, fallbackUriHandler) {
+                createMarkdownUriHandler(
+                    onLinkClick = onLinkClick,
+                    onUserClick = onUserClick,
+                    fallbackUriHandler = fallbackUriHandler,
+                    onAnchorClick = onAnchorClick,
+                    baseWebUrl = baseWebUrl,
+                )
+            }
         CompositionLocalProvider(LocalUriHandler provides summaryUriHandler) {
             Text(
                 text = summaryAnnotated,
@@ -1268,11 +1342,12 @@ private fun MarkdownDetailsCard(
     var expanded by remember(section) { mutableStateOf(section.initiallyOpen) }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(DetailsCardShape)
-            .background(extended.cardSurface)
-            .border(0.5.dp, extended.hairline, DetailsCardShape),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(DetailsCardShape)
+                .background(extended.cardSurface)
+                .border(0.5.dp, extended.hairline, DetailsCardShape),
     ) {
         MarkdownDetailsHeader(
             section = section,
@@ -1287,19 +1362,21 @@ private fun MarkdownDetailsCard(
             Column(modifier = Modifier.fillMaxWidth()) {
                 HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val children = section.bodySections.ifEmpty {
-                        listOf(
-                            MarkdownSection.Content(
-                                markdown = section.body,
-                                checkboxStartIndex = section.checkboxStartIndex,
-                            ),
-                        )
-                    }
+                    val children =
+                        section.bodySections.ifEmpty {
+                            listOf(
+                                MarkdownSection.Content(
+                                    markdown = section.body,
+                                    checkboxStartIndex = section.checkboxStartIndex,
+                                ),
+                            )
+                        }
                     children.forEach { child ->
                         MarkdownSectionView(
                             section = child,
@@ -1333,71 +1410,80 @@ private fun LitHubMarkdownCore(
     val externalImagePreviewer = LocalImagePreviewer.current
     var localPreviewRequest by remember { mutableStateOf<MediaPreviewRequest?>(null) }
 
-    val imagePreviewer: (MediaPreviewRequest) -> Unit = remember(externalImagePreviewer) {
-        { request ->
-            if (externalImagePreviewer != null) {
-                externalImagePreviewer(request)
-            } else {
-                localPreviewRequest = request
+    val imagePreviewer: (MediaPreviewRequest) -> Unit =
+        remember(externalImagePreviewer) {
+            { request ->
+                if (externalImagePreviewer != null) {
+                    externalImagePreviewer(request)
+                } else {
+                    localPreviewRequest = request
+                }
             }
         }
-    }
 
-    val uriHandler = remember(onLinkClick, onUserClick, onAnchorClick, baseWebUrl, fallbackUriHandler, imagePreviewer) {
-        createMarkdownUriHandler(
-            onLinkClick = onLinkClick,
-            onUserClick = onUserClick,
-            fallbackUriHandler = fallbackUriHandler,
-            onImagePreview = imagePreviewer,
-            onAnchorClick = onAnchorClick,
-            baseWebUrl = baseWebUrl,
-        )
-    }
+    val uriHandler =
+        remember(onLinkClick, onUserClick, onAnchorClick, baseWebUrl, fallbackUriHandler, imagePreviewer) {
+            createMarkdownUriHandler(
+                onLinkClick = onLinkClick,
+                onUserClick = onUserClick,
+                fallbackUriHandler = fallbackUriHandler,
+                onImagePreview = imagePreviewer,
+                onAnchorClick = onAnchorClick,
+                baseWebUrl = baseWebUrl,
+            )
+        }
 
     val inlineCodeBg = Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f)
-    val colors = markdownColor(
-        text = MaterialTheme.colorScheme.onSurface,
-        codeBackground = extended.codeWell,
-        inlineCodeBackground = inlineCodeBg,
-        dividerColor = extended.hairline,
-        tableBackground = extended.cardSurface,
-    )
+    val colors =
+        markdownColor(
+            text = MaterialTheme.colorScheme.onSurface,
+            codeBackground = extended.codeWell,
+            inlineCodeBackground = inlineCodeBg,
+            dividerColor = extended.hairline,
+            tableBackground = extended.cardSurface,
+        )
 
-    val dimens = markdownDimens(
-        tableCellWidth = 148.dp,
-        tableCellPadding = 10.dp,
-        tableCornerSize = 0.dp,
-    )
+    val dimens =
+        markdownDimens(
+            tableCellWidth = 148.dp,
+            tableCellPadding = 10.dp,
+            tableCornerSize = 0.dp,
+        )
 
-    val typography = markdownTypography(
-        h1 = MaterialTheme.typography.headlineMedium,
-        h2 = MaterialTheme.typography.titleLarge,
-        h3 = MaterialTheme.typography.titleMedium,
-        h4 = MaterialTheme.typography.titleSmall,
-        h5 = MaterialTheme.typography.titleSmall,
-        h6 = MaterialTheme.typography.labelLarge,
-        text = MaterialTheme.typography.bodyLarge,
-        code = LitHubTheme.codeTextStyle,
-        inlineCode = LitHubInlineCodeTextStyle.copy(
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
-        ),
-        quote = MaterialTheme.typography.bodyLarge.copy(
-            fontStyle = FontStyle.Italic,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-        paragraph = MaterialTheme.typography.bodyLarge,
-        ordered = MaterialTheme.typography.bodyLarge,
-        bullet = MaterialTheme.typography.bodyLarge,
-        list = MaterialTheme.typography.bodyLarge,
-        table = MaterialTheme.typography.bodyMedium,
-        textLink = TextLinkStyles(
-            style = SpanStyle(
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Medium,
-                textDecoration = TextDecoration.Underline,
-            ),
-        ),
-    )
+    val typography =
+        markdownTypography(
+            h1 = MaterialTheme.typography.headlineMedium,
+            h2 = MaterialTheme.typography.titleLarge,
+            h3 = MaterialTheme.typography.titleMedium,
+            h4 = MaterialTheme.typography.titleSmall,
+            h5 = MaterialTheme.typography.titleSmall,
+            h6 = MaterialTheme.typography.labelLarge,
+            text = MaterialTheme.typography.bodyLarge,
+            code = LitHubTheme.codeTextStyle,
+            inlineCode =
+                LitHubInlineCodeTextStyle.copy(
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                ),
+            quote =
+                MaterialTheme.typography.bodyLarge.copy(
+                    fontStyle = FontStyle.Italic,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            paragraph = MaterialTheme.typography.bodyLarge,
+            ordered = MaterialTheme.typography.bodyLarge,
+            bullet = MaterialTheme.typography.bodyLarge,
+            list = MaterialTheme.typography.bodyLarge,
+            table = MaterialTheme.typography.bodyMedium,
+            textLink =
+                TextLinkStyles(
+                    style =
+                        SpanStyle(
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium,
+                            textDecoration = TextDecoration.Underline,
+                        ),
+                ),
+        )
 
     val edgePadding = if (contentHorizontalPadding > 0.dp) contentHorizontalPadding else 12.dp
 
@@ -1405,112 +1491,120 @@ private fun LitHubMarkdownCore(
     // LazyColumn items re-entering from above never emit a 0px Loading frame (which clamps
     // firstVisibleItemScrollOffset to 0 and jumps the viewport back to the top).
     val cachedAstState = remember(content) { getCachedMarkdownAstState(content) }
-    val markdownState = if (cachedAstState == null) {
-        rememberMarkdownState(
-            content = content,
-            retainState = true,
-            immediate = true,
-        )
-    } else {
-        null
-    }
-    val resolvedMarkdownState: MarkdownParseState = if (cachedAstState != null) {
-        cachedAstState
-    } else {
-        val current by markdownState!!.state.collectAsState()
-        if (current is MarkdownParseState.Success) {
-            LaunchedEffect(content, current) {
-                putCachedMarkdownAstState(content, current as MarkdownParseState.Success)
-            }
+    val markdownState =
+        if (cachedAstState == null) {
+            rememberMarkdownState(
+                content = content,
+                retainState = true,
+                immediate = true,
+            )
+        } else {
+            null
         }
-        current
-    }
+    val resolvedMarkdownState: MarkdownParseState =
+        if (cachedAstState != null) {
+            cachedAstState
+        } else {
+            val current by markdownState!!.state.collectAsState()
+            if (current is MarkdownParseState.Success) {
+                LaunchedEffect(content, current) {
+                    putCachedMarkdownAstState(content, current as MarkdownParseState.Success)
+                }
+            }
+            current
+        }
 
-    val checkboxIndexByOffset = remember(resolvedMarkdownState) {
-        collectMarkdownCheckboxIndexMap(resolvedMarkdownState)
-    }
+    val checkboxIndexByOffset =
+        remember(resolvedMarkdownState) {
+            collectMarkdownCheckboxIndexMap(resolvedMarkdownState)
+        }
     val currentOnTaskCheckboxToggle by rememberUpdatedState(onTaskCheckboxToggle)
     val hasTaskCheckboxToggle = onTaskCheckboxToggle != null
 
-    val components = remember(
-        contentHorizontalPadding,
-        edgePadding,
-        checkboxStartIndex,
-        checkboxIndexByOffset,
-        hasTaskCheckboxToggle,
-    ) {
-        markdownComponents(
-            codeBlock = {
-                val bleed = if (it.node.parent?.type == MarkdownElementTypes.MARKDOWN_FILE) {
-                    contentHorizontalPadding
-                } else {
-                    0.dp
-                }
-                LitHubMarkdownCodeBlock(
-                    content = it.content,
-                    node = it.node,
-                    isFence = false,
-                    bleedHorizontal = bleed,
-                    edgeHorizontalPadding = edgePadding,
-                )
-            },
-            codeFence = {
-                val bleed = if (it.node.parent?.type == MarkdownElementTypes.MARKDOWN_FILE) {
-                    contentHorizontalPadding
-                } else {
-                    0.dp
-                }
-                LitHubMarkdownCodeBlock(
-                    content = it.content,
-                    node = it.node,
-                    isFence = true,
-                    bleedHorizontal = bleed,
-                    edgeHorizontalPadding = edgePadding,
-                )
-            },
-            checkbox = {
-                val checked = isMarkdownCheckboxChecked(it.node.getTextInNode(it.content))
-                val localIndex = checkboxIndexByOffset[it.node.startOffset]
-                val onToggle: ((Boolean) -> Unit)? = if (hasTaskCheckboxToggle && localIndex != null) {
-                    { nextChecked ->
-                        currentOnTaskCheckboxToggle?.invoke(checkboxStartIndex + localIndex, nextChecked)
-                    }
-                } else {
-                    null
-                }
-                MarkdownTaskCheckbox(
-                    checked = checked,
-                    onToggle = onToggle,
-                )
-            },
-            paragraph = {
-                val blockImages = extractStandaloneBlockImages(it.content, it.node)
-                if (blockImages != null) {
-                    MarkdownBlockImages(images = blockImages)
-                } else {
-                    MarkdownParagraph(
+    val components =
+        remember(
+            contentHorizontalPadding,
+            edgePadding,
+            checkboxStartIndex,
+            checkboxIndexByOffset,
+            hasTaskCheckboxToggle,
+        ) {
+            markdownComponents(
+                codeBlock = {
+                    val bleed =
+                        if (it.node.parent?.type == MarkdownElementTypes.MARKDOWN_FILE) {
+                            contentHorizontalPadding
+                        } else {
+                            0.dp
+                        }
+                    LitHubMarkdownCodeBlock(
                         content = it.content,
                         node = it.node,
-                        style = it.typography.paragraph,
+                        isFence = false,
+                        bleedHorizontal = bleed,
+                        edgeHorizontalPadding = edgePadding,
                     )
-                }
-            },
-            table = {
-                val bleed = if (it.node.parent?.type == MarkdownElementTypes.MARKDOWN_FILE) {
-                    contentHorizontalPadding
-                } else {
-                    0.dp
-                }
-                LitHubMarkdownTable(
-                    content = it.content,
-                    node = it.node,
-                    style = it.typography.table,
-                    bleedHorizontal = bleed,
-                    edgeHorizontalPadding = edgePadding,
-                )
-            },
-        )
-    }
+                },
+                codeFence = {
+                    val bleed =
+                        if (it.node.parent?.type == MarkdownElementTypes.MARKDOWN_FILE) {
+                            contentHorizontalPadding
+                        } else {
+                            0.dp
+                        }
+                    LitHubMarkdownCodeBlock(
+                        content = it.content,
+                        node = it.node,
+                        isFence = true,
+                        bleedHorizontal = bleed,
+                        edgeHorizontalPadding = edgePadding,
+                    )
+                },
+                checkbox = {
+                    val checked = isMarkdownCheckboxChecked(it.node.getTextInNode(it.content))
+                    val localIndex = checkboxIndexByOffset[it.node.startOffset]
+                    val onToggle: ((Boolean) -> Unit)? =
+                        if (hasTaskCheckboxToggle && localIndex != null) {
+                            { nextChecked ->
+                                currentOnTaskCheckboxToggle?.invoke(checkboxStartIndex + localIndex, nextChecked)
+                            }
+                        } else {
+                            null
+                        }
+                    MarkdownTaskCheckbox(
+                        checked = checked,
+                        onToggle = onToggle,
+                    )
+                },
+                paragraph = {
+                    val blockImages = extractStandaloneBlockImages(it.content, it.node)
+                    if (blockImages != null) {
+                        MarkdownBlockImages(images = blockImages)
+                    } else {
+                        MarkdownParagraph(
+                            content = it.content,
+                            node = it.node,
+                            style = it.typography.paragraph,
+                        )
+                    }
+                },
+                table = {
+                    val bleed =
+                        if (it.node.parent?.type == MarkdownElementTypes.MARKDOWN_FILE) {
+                            contentHorizontalPadding
+                        } else {
+                            0.dp
+                        }
+                    LitHubMarkdownTable(
+                        content = it.content,
+                        node = it.node,
+                        style = it.typography.table,
+                        bleedHorizontal = bleed,
+                        edgeHorizontalPadding = edgePadding,
+                    )
+                },
+            )
+        }
 
     CompositionLocalProvider(
         LocalUriHandler provides uriHandler,
@@ -1524,9 +1618,10 @@ private fun LitHubMarkdownCore(
             imageTransformer = SafeCoil3ImageTransformer,
             components = components,
             animations = NoOpMarkdownAnimations,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = contentHorizontalPadding),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = contentHorizontalPadding),
         )
     }
 
@@ -1543,18 +1638,21 @@ private fun Modifier.bleedHorizontal(padding: Dp): Modifier {
     return layout { measurable, constraints ->
         val bleedPx = padding.roundToPx()
         val extraWidth = bleedPx * 2
-        val expandedConstraints = constraints.copy(
-            minWidth = if (constraints.hasBoundedWidth) {
-                (constraints.minWidth + extraWidth).coerceAtLeast(0)
-            } else {
-                constraints.minWidth
-            },
-            maxWidth = if (constraints.hasBoundedWidth) {
-                constraints.maxWidth + extraWidth
-            } else {
-                constraints.maxWidth
-            },
-        )
+        val expandedConstraints =
+            constraints.copy(
+                minWidth =
+                    if (constraints.hasBoundedWidth) {
+                        (constraints.minWidth + extraWidth).coerceAtLeast(0)
+                    } else {
+                        constraints.minWidth
+                    },
+                maxWidth =
+                    if (constraints.hasBoundedWidth) {
+                        constraints.maxWidth + extraWidth
+                    } else {
+                        constraints.maxWidth
+                    },
+            )
         val placeable = measurable.measure(expandedConstraints)
         val reportedWidth = (placeable.width - extraWidth).coerceAtLeast(0)
         layout(reportedWidth, placeable.height) {
@@ -1564,15 +1662,25 @@ private fun Modifier.bleedHorizontal(padding: Dp): Modifier {
 }
 
 @Immutable
-internal data class ParsedCodeBlock(val code: String, val language: String?)
+internal data class ParsedCodeBlock(
+    val code: String,
+    val language: String?,
+)
 
-private fun lineStartOffset(content: String, offset: Int): Int {
+private fun lineStartOffset(
+    content: String,
+    offset: Int,
+): Int {
     if (offset <= 0) return 0
     val prevNewline = content.lastIndexOf('\n', offset - 1)
     return if (prevNewline < 0) 0 else prevNewline + 1
 }
 
-private fun visualColumn(content: String, lineStart: Int, endOffset: Int): Int {
+private fun visualColumn(
+    content: String,
+    lineStart: Int,
+    endOffset: Int,
+): Int {
     var col = 0
     val safeEnd = endOffset.coerceAtMost(content.length)
     for (i in lineStart until safeEnd) {
@@ -1581,7 +1689,10 @@ private fun visualColumn(content: String, lineStart: Int, endOffset: Int): Int {
     return col
 }
 
-private fun leadingSpaceColumns(line: String, startColumn: Int = 0): Int {
+private fun leadingSpaceColumns(
+    line: String,
+    startColumn: Int = 0,
+): Int {
     var col = startColumn
     var added = 0
     for (ch in line) {
@@ -1603,7 +1714,11 @@ private fun leadingSpaceColumns(line: String, startColumn: Int = 0): Int {
     return added
 }
 
-private fun stripLeadingColumns(line: String, columnsToStrip: Int, startColumn: Int = 0): String {
+private fun stripLeadingColumns(
+    line: String,
+    columnsToStrip: Int,
+    startColumn: Int = 0,
+): String {
     if (columnsToStrip <= 0 || line.isEmpty()) return line
     var stripped = 0
     var col = startColumn
@@ -1634,27 +1749,32 @@ private fun stripLeadingColumns(line: String, columnsToStrip: Int, startColumn: 
     return if (index == 0) line else line.substring(index)
 }
 
-internal fun parseCodeFenceNode(content: String, node: ASTNode): ParsedCodeBlock {
+internal fun parseCodeFenceNode(
+    content: String,
+    node: ASTNode,
+): ParsedCodeBlock {
     val children = node.children
-    val lang = children
-        .firstOrNull { it.type == MarkdownTokenTypes.FENCE_LANG }
-        ?.getTextInNode(content)
-        ?.toString()
-        ?.trim()
-        ?.takeWhile { !it.isWhitespace() }
-        ?.ifBlank { null }
+    val lang =
+        children
+            .firstOrNull { it.type == MarkdownTokenTypes.FENCE_LANG }
+            ?.getTextInNode(content)
+            ?.toString()
+            ?.trim()
+            ?.takeWhile { !it.isWhitespace() }
+            ?.ifBlank { null }
 
     val firstEolIndex = children.indexOfFirst { it.type == MarkdownTokenTypes.EOL }
     if (firstEolIndex < 0 || firstEolIndex + 1 >= children.size) {
         return ParsedCodeBlock(code = "", language = lang)
     }
     val fenceStartNode = children.firstOrNull { it.type == MarkdownTokenTypes.CODE_FENCE_START }
-    val fenceColumn = if (fenceStartNode != null) {
-        val fenceLineStart = lineStartOffset(content, fenceStartNode.startOffset)
-        visualColumn(content, fenceLineStart, fenceStartNode.startOffset)
-    } else {
-        0
-    }
+    val fenceColumn =
+        if (fenceStartNode != null) {
+            val fenceLineStart = lineStartOffset(content, fenceStartNode.startOffset)
+            visualColumn(content, fenceLineStart, fenceStartNode.startOffset)
+        } else {
+            0
+        }
 
     val endFenceIndex = children.indexOfLast { it.type == MarkdownTokenTypes.CODE_FENCE_END }
     val limit = if (endFenceIndex > firstEolIndex) endFenceIndex else children.size
@@ -1677,27 +1797,31 @@ internal fun parseCodeFenceNode(content: String, node: ASTNode): ParsedCodeBlock
     return ParsedCodeBlock(code = code, language = lang)
 }
 
-internal fun parseCodeBlockNode(content: String, node: ASTNode): ParsedCodeBlock {
+internal fun parseCodeBlockNode(
+    content: String,
+    node: ASTNode,
+): ParsedCodeBlock {
     val isTopLevel = node.parent?.type == MarkdownElementTypes.MARKDOWN_FILE
-    val targetColumn = if (isTopLevel) {
-        4
-    } else {
-        var minTotalColumn = Int.MAX_VALUE
-        for (child in node.children) {
-            if (child.type == MarkdownTokenTypes.CODE_LINE) {
-                val line = child.getTextInNode(content).toString()
-                if (line.isNotBlank()) {
-                    val lineStart = lineStartOffset(content, child.startOffset)
-                    val childColumn = visualColumn(content, lineStart, child.startOffset)
-                    val totalIndent = childColumn + leadingSpaceColumns(line, childColumn)
-                    if (totalIndent < minTotalColumn) {
-                        minTotalColumn = totalIndent
+    val targetColumn =
+        if (isTopLevel) {
+            4
+        } else {
+            var minTotalColumn = Int.MAX_VALUE
+            for (child in node.children) {
+                if (child.type == MarkdownTokenTypes.CODE_LINE) {
+                    val line = child.getTextInNode(content).toString()
+                    if (line.isNotBlank()) {
+                        val lineStart = lineStartOffset(content, child.startOffset)
+                        val childColumn = visualColumn(content, lineStart, child.startOffset)
+                        val totalIndent = childColumn + leadingSpaceColumns(line, childColumn)
+                        if (totalIndent < minTotalColumn) {
+                            minTotalColumn = totalIndent
+                        }
                     }
                 }
             }
+            if (minTotalColumn == Int.MAX_VALUE) 4 else minTotalColumn
         }
-        if (minTotalColumn == Int.MAX_VALUE) 4 else minTotalColumn
-    }
 
     val sb = StringBuilder()
     for (child in node.children) {
@@ -1725,9 +1849,10 @@ private fun LitHubMarkdownCodeBlock(
     bleedHorizontal: Dp,
     edgeHorizontalPadding: Dp,
 ) {
-    val parsed = remember(content, node, isFence) {
-        if (isFence) parseCodeFenceNode(content, node) else parseCodeBlockNode(content, node)
-    }
+    val parsed =
+        remember(content, node, isFence) {
+            if (isFence) parseCodeFenceNode(content, node) else parseCodeBlockNode(content, node)
+        }
     val extended = LitHubTheme.extendedColors
     val codeTheme = LocalCodeTheme.current
     val context = LocalContext.current
@@ -1739,36 +1864,40 @@ private fun LitHubMarkdownCodeBlock(
             copied = false
         }
     }
-    val resolvedLanguage = remember(parsed.language) {
-        parsed.language?.let { lang ->
-            LitHubSyntaxHighlighter.inferLanguage(lang).ifEmpty { lang }
+    val resolvedLanguage =
+        remember(parsed.language) {
+            parsed.language?.let { lang ->
+                LitHubSyntaxHighlighter.inferLanguage(lang).ifEmpty { lang }
+            }
         }
-    }
-    val previewInfo = remember(parsed.code) {
-        computeCodeBlockPreviewInfo(parsed.code)
-    }
+    val previewInfo =
+        remember(parsed.code) {
+            computeCodeBlockPreviewInfo(parsed.code)
+        }
     val totalLineCount = previewInfo.totalLineCount
     val isTruncatable = previewInfo.isTruncatable
     var showAllLines by remember(parsed.code) { mutableStateOf(false) }
-    val activeCode = remember(parsed.code, previewInfo, showAllLines) {
-        selectCodeBlockSliceForHighlighting(
-            code = parsed.code,
-            previewInfo = previewInfo,
-            showAllLines = showAllLines,
-        )
-    }
-    val cachedHighlight = remember(activeCode, resolvedLanguage, extended.isDark, codeTheme) {
-        if (activeCode.isEmpty()) {
-            AnnotatedString("")
-        } else {
-            LitHubSyntaxHighlighter.getCachedHighlightedCode(
-                code = activeCode,
-                language = resolvedLanguage,
-                isDark = extended.isDark,
-                codeTheme = codeTheme,
+    val activeCode =
+        remember(parsed.code, previewInfo, showAllLines) {
+            selectCodeBlockSliceForHighlighting(
+                code = parsed.code,
+                previewInfo = previewInfo,
+                showAllLines = showAllLines,
             )
         }
-    }
+    val cachedHighlight =
+        remember(activeCode, resolvedLanguage, extended.isDark, codeTheme) {
+            if (activeCode.isEmpty()) {
+                AnnotatedString("")
+            } else {
+                LitHubSyntaxHighlighter.getCachedHighlightedCode(
+                    code = activeCode,
+                    language = resolvedLanguage,
+                    isDark = extended.isDark,
+                    codeTheme = codeTheme,
+                )
+            }
+        }
     val plainText = remember(activeCode) { AnnotatedString(activeCode) }
     val highlighted by produceState(
         initialValue = cachedHighlight ?: plainText,
@@ -1783,14 +1912,15 @@ private fun LitHubMarkdownCodeBlock(
         }
         value = plainText
         if (activeCode.isNotEmpty()) {
-            value = withContext(Dispatchers.Default) {
-                LitHubSyntaxHighlighter.highlightCode(
-                    code = activeCode,
-                    language = resolvedLanguage,
-                    isDark = extended.isDark,
-                    codeTheme = codeTheme,
-                )
-            }
+            value =
+                withContext(Dispatchers.Default) {
+                    LitHubSyntaxHighlighter.highlightCode(
+                        code = activeCode,
+                        language = resolvedLanguage,
+                        isDark = extended.isDark,
+                        codeTheme = codeTheme,
+                    )
+                }
         }
     }
 
@@ -1800,46 +1930,48 @@ private fun LitHubMarkdownCodeBlock(
     val isSingleLine = !parsed.code.contains('\n')
     val displayedText = cachedHighlight ?: highlighted
 
-    val containerModifier = if (isFullBleed) {
-        Modifier
-            .fillMaxWidth()
-            .bleedHorizontal(bleedHorizontal)
-            .clip(RectangleShape)
-            .background(extended.codeWell, RectangleShape)
-    } else {
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .clip(NestedCodeBlockShape)
-            .background(extended.codeWell, NestedCodeBlockShape)
-            .border(0.5.dp, extended.hairline, NestedCodeBlockShape)
-    }
+    val containerModifier =
+        if (isFullBleed) {
+            Modifier
+                .fillMaxWidth()
+                .bleedHorizontal(bleedHorizontal)
+                .clip(RectangleShape)
+                .background(extended.codeWell, RectangleShape)
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
+                .clip(NestedCodeBlockShape)
+                .background(extended.codeWell, NestedCodeBlockShape)
+                .border(0.5.dp, extended.hairline, NestedCodeBlockShape)
+        }
 
     @Composable
     fun CopyCodeButton() {
         Row(
-            modifier = Modifier
-                .clip(CopyButtonShape)
-                .clickable(enabled = parsed.code.isNotEmpty()) {
-                    if (copySensitiveTextToClipboard(context, "code", parsed.code).copied) {
-                        haptics.confirm()
-                        copied = true
-                    }
-                }
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+            modifier =
+                Modifier
+                    .clip(CopyButtonShape)
+                    .clickable(enabled = parsed.code.isNotEmpty()) {
+                        if (copySensitiveTextToClipboard(context, "code", parsed.code).copied) {
+                            haptics.confirm()
+                            copied = true
+                        }
+                    }.padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             val copiedText = stringResource(com.lithub.android.core.designsystem.R.string.designsystem_markdown_copied)
             Icon(
                 imageVector = if (copied) LitHubIcons.Check else LitHubIcons.ContentCopy,
-                contentDescription = if (copied) {
-                    copiedText
-                } else {
-                    stringResource(
-                        com.lithub.android.core.designsystem.R.string.designsystem_markdown_copy_code,
-                    )
-                },
+                contentDescription =
+                    if (copied) {
+                        copiedText
+                    } else {
+                        stringResource(
+                            com.lithub.android.core.designsystem.R.string.designsystem_markdown_copy_code,
+                        )
+                    },
                 modifier = Modifier.size(16.dp),
                 tint = if (copied) extended.emerald else MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1860,9 +1992,10 @@ private fun LitHubMarkdownCodeBlock(
         }
         if (hasLanguage) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = contentHorizontalPad, vertical = 4.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = contentHorizontalPad, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -1877,12 +2010,13 @@ private fun LitHubMarkdownCodeBlock(
             HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
             val codeTextStyle = LitHubTheme.codeTextStyle
             val wrapCode = LocalCodeWordWrapDefault.current
-            val codeContentModifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = contentHorizontalPad,
-                    vertical = if (isFullBleed) 12.dp else 10.dp,
-                )
+            val codeContentModifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = contentHorizontalPad,
+                        vertical = if (isFullBleed) 12.dp else 10.dp,
+                    )
             if (wrapCode) {
                 Box(modifier = codeContentModifier) {
                     SelectionContainer {
@@ -1913,14 +2047,15 @@ private fun LitHubMarkdownCodeBlock(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = if (isSingleLine) Alignment.CenterVertically else Alignment.Top,
             ) {
-                val codeContentModifier = Modifier
-                    .weight(1f)
-                    .padding(
-                        start = contentHorizontalPad,
-                        top = if (isFullBleed) 12.dp else 10.dp,
-                        bottom = if (isFullBleed) 12.dp else 10.dp,
-                        end = 8.dp,
-                    )
+                val codeContentModifier =
+                    Modifier
+                        .weight(1f)
+                        .padding(
+                            start = contentHorizontalPad,
+                            top = if (isFullBleed) 12.dp else 10.dp,
+                            bottom = if (isFullBleed) 12.dp else 10.dp,
+                            end = 8.dp,
+                        )
                 if (wrapCode) {
                     Box(modifier = codeContentModifier) {
                         SelectionContainer {
@@ -1945,11 +2080,12 @@ private fun LitHubMarkdownCodeBlock(
                     }
                 }
                 Box(
-                    modifier = Modifier.padding(
-                        top = if (isSingleLine) 4.dp else 6.dp,
-                        bottom = if (isSingleLine) 4.dp else 6.dp,
-                        end = (contentHorizontalPad - 6.dp).coerceAtLeast(4.dp),
-                    ),
+                    modifier =
+                        Modifier.padding(
+                            top = if (isSingleLine) 4.dp else 6.dp,
+                            bottom = if (isSingleLine) 4.dp else 6.dp,
+                            end = (contentHorizontalPad - 6.dp).coerceAtLeast(4.dp),
+                        ),
                 ) {
                     CopyCodeButton()
                 }
@@ -1958,21 +2094,25 @@ private fun LitHubMarkdownCodeBlock(
         if (isTruncatable) {
             HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showAllLines = !showAllLines }
-                    .padding(horizontal = contentHorizontalPad, vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { showAllLines = !showAllLines }
+                        .padding(horizontal = contentHorizontalPad, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (showAllLines) {
-                        stringResource(com.lithub.android.core.designsystem.R.string.designsystem_markdown_show_less)
-                    } else {
-                        stringResource(
-                            com.lithub.android.core.designsystem.R.string.designsystem_markdown_show_all_lines,
-                            totalLineCount,
-                        )
-                    },
+                    text =
+                        if (showAllLines) {
+                            stringResource(
+                                com.lithub.android.core.designsystem.R.string.designsystem_markdown_show_less,
+                            )
+                        } else {
+                            stringResource(
+                                com.lithub.android.core.designsystem.R.string.designsystem_markdown_show_all_lines,
+                                totalLineCount,
+                            )
+                        },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
@@ -2028,11 +2168,13 @@ internal fun selectCodeBlockSliceForHighlighting(
     code: String,
     previewInfo: CodeBlockPreviewInfo,
     showAllLines: Boolean,
-): String = if (previewInfo.isTruncatable && !showAllLines) {
-    code.substring(0, previewInfo.previewEndOffset)
-} else {
-    code
-}
+): String =
+    if (previewInfo.isTruncatable && !showAllLines) {
+        code.substring(0, previewInfo.previewEndOffset)
+    } else {
+        code
+    }
+
 private const val TABLE_WIDTH_SAMPLE_ROWS = 6
 private const val TABLE_INITIAL_MAX_ROWS = 50
 private const val MAX_IMAGE_LAYOUT_CACHE_ENTRIES = 256
@@ -2047,34 +2189,43 @@ private data class CachedImageLayoutMeta(
 )
 
 private val imageLayoutCacheLock = Any()
-private val imageLayoutMetaCache = object : LinkedHashMap<String, CachedImageLayoutMeta>(
-    MAX_IMAGE_LAYOUT_CACHE_ENTRIES,
-    0.75f,
-    true,
-) {
-    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedImageLayoutMeta>?): Boolean =
-        size > MAX_IMAGE_LAYOUT_CACHE_ENTRIES
-}
+private val imageLayoutMetaCache =
+    object : LinkedHashMap<String, CachedImageLayoutMeta>(
+        MAX_IMAGE_LAYOUT_CACHE_ENTRIES,
+        0.75f,
+        true,
+    ) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedImageLayoutMeta>?): Boolean =
+            size > MAX_IMAGE_LAYOUT_CACHE_ENTRIES
+    }
 
 private fun getCachedImageLayoutMeta(url: String): CachedImageLayoutMeta? =
     synchronized(imageLayoutCacheLock) { imageLayoutMetaCache[url] }
 
-private fun putCachedImageLayoutMeta(url: String, meta: CachedImageLayoutMeta) {
+private fun putCachedImageLayoutMeta(
+    url: String,
+    meta: CachedImageLayoutMeta,
+) {
     synchronized(imageLayoutCacheLock) { imageLayoutMetaCache[url] = meta }
 }
 
-private data class SummaryAnnotatedCacheKey(val markdown: String, val linkColor: ULong, val codeBackground: ULong)
+private data class SummaryAnnotatedCacheKey(
+    val markdown: String,
+    val linkColor: ULong,
+    val codeBackground: ULong,
+)
 
 private val summaryAnnotatedCacheLock = Any()
-private val summaryAnnotatedCache = object : LinkedHashMap<SummaryAnnotatedCacheKey, AnnotatedString>(
-    MAX_SUMMARY_ANNOTATED_CACHE_ENTRIES,
-    0.75f,
-    true,
-) {
-    override fun removeEldestEntry(
-        eldest: MutableMap.MutableEntry<SummaryAnnotatedCacheKey, AnnotatedString>?,
-    ): Boolean = size > MAX_SUMMARY_ANNOTATED_CACHE_ENTRIES
-}
+private val summaryAnnotatedCache =
+    object : LinkedHashMap<SummaryAnnotatedCacheKey, AnnotatedString>(
+        MAX_SUMMARY_ANNOTATED_CACHE_ENTRIES,
+        0.75f,
+        true,
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<SummaryAnnotatedCacheKey, AnnotatedString>?,
+        ): Boolean = size > MAX_SUMMARY_ANNOTATED_CACHE_ENTRIES
+    }
 
 private fun getCachedSummaryAnnotatedString(
     summaryMarkdown: String,
@@ -2085,11 +2236,12 @@ private fun getCachedSummaryAnnotatedString(
     synchronized(summaryAnnotatedCacheLock) {
         summaryAnnotatedCache[key]?.let { return it }
     }
-    val built = buildSummaryAnnotatedString(
-        summaryMarkdown = summaryMarkdown,
-        linkColor = linkColor,
-        codeBackground = codeBackground,
-    )
+    val built =
+        buildSummaryAnnotatedString(
+            summaryMarkdown = summaryMarkdown,
+            linkColor = linkColor,
+            codeBackground = codeBackground,
+        )
     synchronized(summaryAnnotatedCacheLock) {
         summaryAnnotatedCache[key] = built
     }
@@ -2106,11 +2258,12 @@ private fun buildCellSegmentAnnotatedMap(
     for (seg in cell.segments) {
         if (seg is TableCellSegment.Text) {
             val out = map ?: HashMap<String, AnnotatedString>(2).also { map = it }
-            out[seg.markdown] = getCachedSummaryAnnotatedString(
-                summaryMarkdown = seg.markdown,
-                linkColor = linkColor,
-                codeBackground = codeBackground,
-            )
+            out[seg.markdown] =
+                getCachedSummaryAnnotatedString(
+                    summaryMarkdown = seg.markdown,
+                    linkColor = linkColor,
+                    codeBackground = codeBackground,
+                )
         }
     }
     return map ?: emptyMap()
@@ -2129,19 +2282,24 @@ private const val IMAGE_SIZE_HINT_WIDTH_PARAM = "lh-w"
 private const val IMAGE_SIZE_HINT_HEIGHT_PARAM = "lh-h"
 
 @Immutable
-internal data class MarkdownImageSizeHint(val widthDp: Int? = null, val heightDp: Int? = null) {
+internal data class MarkdownImageSizeHint(
+    val widthDp: Int? = null,
+    val heightDp: Int? = null,
+) {
     val isCompactBadge: Boolean
         get() = heightDp != null && heightDp in 1..44 && (widthDp == null || widthDp > heightDp)
 
     val isCompactIcon: Boolean
-        get() = (widthDp != null && widthDp <= 64 && (heightDp == null || heightDp <= 64)) ||
-            (heightDp != null && heightDp <= 28 && widthDp == null)
+        get() =
+            (widthDp != null && widthDp <= 64 && (heightDp == null || heightDp <= 64)) ||
+                (heightDp != null && heightDp <= 28 && widthDp == null)
 }
 
 private val HTML_PX_DIM_REGEX = Regex("""^(\d+(?:\.\d+)?)\s*(?:px)?$""", RegexOption.IGNORE_CASE)
-private val IMAGE_HINT_FRAGMENT_REGEX = Regex(
-    """#lh-(?:w=\d+(?:&lh-h=\d+)?|h=\d+)$""",
-)
+private val IMAGE_HINT_FRAGMENT_REGEX =
+    Regex(
+        """#lh-(?:w=\d+(?:&lh-h=\d+)?|h=\d+)$""",
+    )
 private val IMAGE_HINT_WIDTH_REGEX = Regex("""\blh-w=(\d+)\b""")
 private val IMAGE_HINT_HEIGHT_REGEX = Regex("""\blh-h=(\d+)\b""")
 
@@ -2153,15 +2311,19 @@ internal fun parseHtmlImageDimensionPx(raw: String?): Int? {
     return value.toInt().coerceAtLeast(1)
 }
 
-internal fun appendImageSizeHintFragment(url: String, attrs: String): String {
+internal fun appendImageSizeHintFragment(
+    url: String,
+    attrs: String,
+): String {
     if (url.isEmpty() || url.contains('#')) return url
     val w = parseHtmlImageDimensionPx(extractHtmlAttr(attrs, "width"))
     val h = parseHtmlImageDimensionPx(extractHtmlAttr(attrs, "height"))
     if (w == null && h == null) return url
-    val parts = buildList {
-        if (w != null) add("$IMAGE_SIZE_HINT_WIDTH_PARAM=$w")
-        if (h != null) add("$IMAGE_SIZE_HINT_HEIGHT_PARAM=$h")
-    }
+    val parts =
+        buildList {
+            if (w != null) add("$IMAGE_SIZE_HINT_WIDTH_PARAM=$w")
+            if (h != null) add("$IMAGE_SIZE_HINT_HEIGHT_PARAM=$h")
+        }
     return "$url#${parts.joinToString("&")}"
 }
 
@@ -2169,8 +2331,18 @@ internal fun extractImageSizeHint(rawUrl: String): Pair<String, MarkdownImageSiz
     val trimmed = rawUrl.trim()
     val match = IMAGE_HINT_FRAGMENT_REGEX.find(trimmed) ?: return trimmed to null
     val fragment = match.value
-    val w = IMAGE_HINT_WIDTH_REGEX.find(fragment)?.groupValues?.get(1)?.toIntOrNull()
-    val h = IMAGE_HINT_HEIGHT_REGEX.find(fragment)?.groupValues?.get(1)?.toIntOrNull()
+    val w =
+        IMAGE_HINT_WIDTH_REGEX
+            .find(fragment)
+            ?.groupValues
+            ?.get(1)
+            ?.toIntOrNull()
+    val h =
+        IMAGE_HINT_HEIGHT_REGEX
+            .find(fragment)
+            ?.groupValues
+            ?.get(1)
+            ?.toIntOrNull()
     val cleanUrl = trimmed.removeRange(match.range)
     if (w == null && h == null) return cleanUrl to null
     return cleanUrl to MarkdownImageSizeHint(widthDp = w, heightDp = h)
@@ -2184,7 +2356,10 @@ internal enum class TableCellImageKind {
     SCREENSHOT,
 }
 
-internal fun classifyTableCellImage(image: ParsedTableImage, cellHasText: Boolean): TableCellImageKind {
+internal fun classifyTableCellImage(
+    image: ParsedTableImage,
+    cellHasText: Boolean,
+): TableCellImageKind {
     val url = image.url.trim()
     val lower = url.lowercase()
     val path = lower.substringBefore('?').substringBefore('#')
@@ -2217,15 +2392,17 @@ internal fun classifyTableCellImage(image: ParsedTableImage, cellHasText: Boolea
     ) {
         return TableCellImageKind.ICON
     }
-    val isRasterOrVectorGraphic = path.endsWith(".png") ||
-        path.endsWith(".jpg") ||
-        path.endsWith(".jpeg") ||
-        path.endsWith(".webp") ||
-        path.endsWith(".gif") ||
-        path.endsWith(".avif") ||
-        path.endsWith(".svg")
-    val isGitHubAttachment = lower.contains("user-attachments/assets/") ||
-        lower.contains("githubusercontent.com/")
+    val isRasterOrVectorGraphic =
+        path.endsWith(".png") ||
+            path.endsWith(".jpg") ||
+            path.endsWith(".jpeg") ||
+            path.endsWith(".webp") ||
+            path.endsWith(".gif") ||
+            path.endsWith(".avif") ||
+            path.endsWith(".svg")
+    val isGitHubAttachment =
+        lower.contains("user-attachments/assets/") ||
+            lower.contains("githubusercontent.com/")
     return if (isRasterOrVectorGraphic || isGitHubAttachment) {
         TableCellImageKind.SCREENSHOT
     } else {
@@ -2249,10 +2426,14 @@ internal data class ParsedTableImage(
 
 internal sealed interface TableCellSegment {
     @Immutable
-    data class Text(val markdown: String) : TableCellSegment
+    data class Text(
+        val markdown: String,
+    ) : TableCellSegment
 
     @Immutable
-    data class Image(val image: ParsedTableImage) : TableCellSegment
+    data class Image(
+        val image: ParsedTableImage,
+    ) : TableCellSegment
 }
 
 @Immutable
@@ -2271,9 +2452,10 @@ internal data class ParsedMarkdownTable(
     val rows: List<List<ParsedTableCell>>,
 )
 
-private val TABLE_CELL_IMAGE_REGEX = Regex(
-    """\[!\[([^\]]*)]\(([^)\s]+)(?:\s+"[^"]*")?\)]\(([^)\s]+)(?:\s+"[^"]*")?\)|!\[([^\]]*)]\(([^)\s]+)(?:\s+"[^"]*")?\)""",
-)
+private val TABLE_CELL_IMAGE_REGEX =
+    Regex(
+        """\[!\[([^\]]*)]\(([^)\s]+)(?:\s+"[^"]*")?\)]\(([^)\s]+)(?:\s+"[^"]*")?\)|!\[([^\]]*)]\(([^)\s]+)(?:\s+"[^"]*")?\)""",
+    )
 
 internal fun parseTableCell(rawCell: String): ParsedTableCell {
     val unescaped = rawCell.replace("\\|", "|").trim()
@@ -2292,22 +2474,23 @@ internal fun parseTableCell(rawCell: String): ParsedTableCell {
                 textBuilder.append(collapsed)
             }
         }
-        val image = if (match.groupValues[2].isNotEmpty()) {
-            val (cleanUrl, sizeHint) = extractImageSizeHint(match.groupValues[2])
-            ParsedTableImage(
-                alt = match.groupValues[1].trim(),
-                url = cleanUrl,
-                linkUrl = match.groupValues[3].trim(),
-                sizeHint = sizeHint,
-            )
-        } else {
-            val (cleanUrl, sizeHint) = extractImageSizeHint(match.groupValues[5])
-            ParsedTableImage(
-                alt = match.groupValues[4].trim(),
-                url = cleanUrl,
-                sizeHint = sizeHint,
-            )
-        }
+        val image =
+            if (match.groupValues[2].isNotEmpty()) {
+                val (cleanUrl, sizeHint) = extractImageSizeHint(match.groupValues[2])
+                ParsedTableImage(
+                    alt = match.groupValues[1].trim(),
+                    url = cleanUrl,
+                    linkUrl = match.groupValues[3].trim(),
+                    sizeHint = sizeHint,
+                )
+            } else {
+                val (cleanUrl, sizeHint) = extractImageSizeHint(match.groupValues[5])
+                ParsedTableImage(
+                    alt = match.groupValues[4].trim(),
+                    url = cleanUrl,
+                    sizeHint = sizeHint,
+                )
+            }
         images += image
         segments += TableCellSegment.Image(image)
         cursor = match.range.last + 1
@@ -2333,15 +2516,16 @@ internal fun parseTableCell(rawCell: String): ParsedTableCell {
     )
 }
 
-private fun stripInlineMarkdownToPlain(markdown: String): String = markdown
-    .replace(MD_LINK_REGEX, "$1")
-    .replace(MD_BOLD_STAR_REGEX, "$1")
-    .replace(MD_BOLD_UNDERSCORE_REGEX, "$1")
-    .replace(MD_INLINE_CODE_STRIP_REGEX, "$1")
-    .replace(MD_STRIKE_STRIP_REGEX, "$1")
-    .replace(MD_ITALIC_STAR_REGEX, "$1")
-    .replace(WHITESPACE_COLLAPSE_REGEX, " ")
-    .trim()
+private fun stripInlineMarkdownToPlain(markdown: String): String =
+    markdown
+        .replace(MD_LINK_REGEX, "$1")
+        .replace(MD_BOLD_STAR_REGEX, "$1")
+        .replace(MD_BOLD_UNDERSCORE_REGEX, "$1")
+        .replace(MD_INLINE_CODE_STRIP_REGEX, "$1")
+        .replace(MD_STRIKE_STRIP_REGEX, "$1")
+        .replace(MD_ITALIC_STAR_REGEX, "$1")
+        .replace(WHITESPACE_COLLAPSE_REGEX, " ")
+        .trim()
 
 internal fun parseTableAlignments(separatorLine: String): List<MarkdownTableAlignment> {
     val trimmed = separatorLine.trim().removePrefix("|").removeSuffix("|")
@@ -2356,7 +2540,10 @@ internal fun parseTableAlignments(separatorLine: String): List<MarkdownTableAlig
     }
 }
 
-internal fun parseGfmTableNode(content: String, node: ASTNode): ParsedMarkdownTable {
+internal fun parseGfmTableNode(
+    content: String,
+    node: ASTNode,
+): ParsedMarkdownTable {
     var headers: List<ParsedTableCell> = emptyList()
     var alignments: List<MarkdownTableAlignment> = emptyList()
     val rows = mutableListOf<List<ParsedTableCell>>()
@@ -2364,9 +2551,10 @@ internal fun parseGfmTableNode(content: String, node: ASTNode): ParsedMarkdownTa
     for (child in node.children) {
         when (child.type) {
             GFMElementTypes.HEADER -> {
-                headers = child.children
-                    .filter { it.type == GFMTokenTypes.CELL }
-                    .map { parseTableCell(it.getTextInNode(content).toString()) }
+                headers =
+                    child.children
+                        .filter { it.type == GFMTokenTypes.CELL }
+                        .map { parseTableCell(it.getTextInNode(content).toString()) }
             }
 
             GFMTokenTypes.TABLE_SEPARATOR -> {
@@ -2374,9 +2562,10 @@ internal fun parseGfmTableNode(content: String, node: ASTNode): ParsedMarkdownTa
             }
 
             GFMElementTypes.ROW -> {
-                rows += child.children
-                    .filter { it.type == GFMTokenTypes.CELL }
-                    .map { parseTableCell(it.getTextInNode(content).toString()) }
+                rows +=
+                    child.children
+                        .filter { it.type == GFMTokenTypes.CELL }
+                        .map { parseTableCell(it.getTextInNode(content).toString()) }
             }
         }
     }
@@ -2386,17 +2575,20 @@ internal fun parseGfmTableNode(content: String, node: ASTNode): ParsedMarkdownTa
         return ParsedMarkdownTable(emptyList(), emptyList(), emptyList())
     }
     val emptyCell = ParsedTableCell("", "", "", emptyList())
-    val normalizedHeaders = if (headers.isEmpty()) {
-        emptyList()
-    } else {
-        headers + List((colCount - headers.size).coerceAtLeast(0)) { emptyCell }
-    }
-    val normalizedAlignments = List(colCount) { idx ->
-        alignments.getOrElse(idx) { MarkdownTableAlignment.START }
-    }
-    val normalizedRows = rows.map { row ->
-        if (row.size < colCount) row + List(colCount - row.size) { emptyCell } else row.take(colCount)
-    }
+    val normalizedHeaders =
+        if (headers.isEmpty()) {
+            emptyList()
+        } else {
+            headers + List((colCount - headers.size).coerceAtLeast(0)) { emptyCell }
+        }
+    val normalizedAlignments =
+        List(colCount) { idx ->
+            alignments.getOrElse(idx) { MarkdownTableAlignment.START }
+        }
+    val normalizedRows =
+        rows.map { row ->
+            if (row.size < colCount) row + List(colCount - row.size) { emptyCell } else row.take(colCount)
+        }
     return ParsedMarkdownTable(
         headers = normalizedHeaders,
         alignments = normalizedAlignments,
@@ -2426,126 +2618,147 @@ private fun LitHubMarkdownTable(
     var showAllRows by remember(table) { mutableStateOf(false) }
     val hasMoreRows = table.rows.size > TABLE_INITIAL_MAX_ROWS
     val visibleRowCount = if (hasMoreRows && !showAllRows) TABLE_INITIAL_MAX_ROWS else table.rows.size
-    val visibleRows = remember(table.rows, visibleRowCount) {
-        if (visibleRowCount == table.rows.size) table.rows else table.rows.take(visibleRowCount)
-    }
+    val visibleRows =
+        remember(table.rows, visibleRowCount) {
+            if (visibleRowCount == table.rows.size) table.rows else table.rows.take(visibleRowCount)
+        }
 
     val tableInlineCodeBg = Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f)
-    val headerAnnotated = remember(table.headers, linkColor, tableInlineCodeBg) {
-        table.headers.map { cell ->
-            buildCellSegmentAnnotatedMap(cell, linkColor, tableInlineCodeBg)
-        }
-    }
-    val visibleRowAnnotated = remember(visibleRows, linkColor, tableInlineCodeBg) {
-        visibleRows.map { row ->
-            row.map { cell ->
+    val headerAnnotated =
+        remember(table.headers, linkColor, tableInlineCodeBg) {
+            table.headers.map { cell ->
                 buildCellSegmentAnnotatedMap(cell, linkColor, tableInlineCodeBg)
             }
         }
-    }
-    val hasVisibleHeader = remember(table.headers) {
-        table.headers.any { it.textMarkdown.isNotEmpty() || it.images.isNotEmpty() }
-    }
-
-    val naturalWidths = remember(
-        table.headers,
-        visibleRows,
-        headerAnnotated,
-        visibleRowAnnotated,
-        hasVisibleHeader,
-        style,
-        headerStyle,
-        density,
-        edgeHorizontalPadding,
-    ) {
-        val sampleRowCount = minOf(visibleRows.size, TABLE_WIDTH_SAMPLE_ROWS)
-        List(colCount) { col ->
-            val startPad = if (col == 0) edgeHorizontalPadding else TABLE_CELL_H_PADDING
-            val endPad = if (col == colCount - 1) edgeHorizontalPadding else TABLE_CELL_H_PADDING
-            var maxCellWidth = MIN_TABLE_COLUMN_WIDTH
-            fun consider(cell: ParsedTableCell, segmentAnnotated: Map<String, AnnotatedString>, cellStyle: TextStyle) {
-                val hasText = segmentAnnotated.isNotEmpty()
-                val textWidth = segmentAnnotated.values.fold(0.dp) { acc, annotated ->
-                    acc + with(density) {
-                        textMeasurer.measure(
-                            text = annotated,
-                            style = cellStyle,
-                            maxLines = 1,
-                            softWrap = false,
-                        ).size.width.toDp()
-                    }
+    val visibleRowAnnotated =
+        remember(visibleRows, linkColor, tableInlineCodeBg) {
+            visibleRows.map { row ->
+                row.map { cell ->
+                    buildCellSegmentAnnotatedMap(cell, linkColor, tableInlineCodeBg)
                 }
-                val hasScreenshot = !hasText &&
-                    cell.images.any { img ->
-                        classifyTableCellImage(img, cellHasText = false) == TableCellImageKind.SCREENSHOT
-                    }
-                val imagesWidth = if (hasScreenshot) {
-                    TABLE_SCREENSHOT_WIDTH
-                } else {
-                    cell.images.fold(0.dp) { acc, img ->
-                        val hintW = img.sizeHint?.widthDp?.dp
-                        if (hintW != null) {
-                            acc + hintW.coerceAtMost(MAX_TABLE_COLUMN_WIDTH)
+            }
+        }
+    val hasVisibleHeader =
+        remember(table.headers) {
+            table.headers.any { it.textMarkdown.isNotEmpty() || it.images.isNotEmpty() }
+        }
+
+    val naturalWidths =
+        remember(
+            table.headers,
+            visibleRows,
+            headerAnnotated,
+            visibleRowAnnotated,
+            hasVisibleHeader,
+            style,
+            headerStyle,
+            density,
+            edgeHorizontalPadding,
+        ) {
+            val sampleRowCount = minOf(visibleRows.size, TABLE_WIDTH_SAMPLE_ROWS)
+            List(colCount) { col ->
+                val startPad = if (col == 0) edgeHorizontalPadding else TABLE_CELL_H_PADDING
+                val endPad = if (col == colCount - 1) edgeHorizontalPadding else TABLE_CELL_H_PADDING
+                var maxCellWidth = MIN_TABLE_COLUMN_WIDTH
+
+                fun consider(
+                    cell: ParsedTableCell,
+                    segmentAnnotated: Map<String, AnnotatedString>,
+                    cellStyle: TextStyle,
+                ) {
+                    val hasText = segmentAnnotated.isNotEmpty()
+                    val textWidth =
+                        segmentAnnotated.values.fold(0.dp) { acc, annotated ->
+                            acc +
+                                with(density) {
+                                    textMeasurer
+                                        .measure(
+                                            text = annotated,
+                                            style = cellStyle,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        ).size.width
+                                        .toDp()
+                                }
+                        }
+                    val hasScreenshot =
+                        !hasText &&
+                            cell.images.any { img ->
+                                classifyTableCellImage(img, cellHasText = false) == TableCellImageKind.SCREENSHOT
+                            }
+                    val imagesWidth =
+                        if (hasScreenshot) {
+                            TABLE_SCREENSHOT_WIDTH
                         } else {
-                            when (classifyTableCellImage(img, cellHasText = hasText)) {
-                                TableCellImageKind.BADGE -> acc + 96.dp
-                                TableCellImageKind.ICON -> acc + 22.dp
-                                TableCellImageKind.SCREENSHOT -> acc + TABLE_SCREENSHOT_WIDTH
+                            cell.images.fold(0.dp) { acc, img ->
+                                val hintW = img.sizeHint?.widthDp?.dp
+                                if (hintW != null) {
+                                    acc + hintW.coerceAtMost(MAX_TABLE_COLUMN_WIDTH)
+                                } else {
+                                    when (classifyTableCellImage(img, cellHasText = hasText)) {
+                                        TableCellImageKind.BADGE -> acc + 96.dp
+                                        TableCellImageKind.ICON -> acc + 22.dp
+                                        TableCellImageKind.SCREENSHOT -> acc + TABLE_SCREENSHOT_WIDTH
+                                    }
+                                }
                             }
                         }
+                    val elementCount = cell.segments.size
+                    val gap = if (elementCount > 1) 4.dp * (elementCount - 1) else 0.dp
+                    val cellWidth = textWidth + imagesWidth + gap + startPad + endPad + 6.dp
+                    if (cellWidth > maxCellWidth) {
+                        maxCellWidth = cellWidth
                     }
                 }
-                val elementCount = cell.segments.size
-                val gap = if (elementCount > 1) 4.dp * (elementCount - 1) else 0.dp
-                val cellWidth = textWidth + imagesWidth + gap + startPad + endPad + 6.dp
-                if (cellWidth > maxCellWidth) {
-                    maxCellWidth = cellWidth
+                if (hasVisibleHeader && col < table.headers.size) {
+                    consider(table.headers[col], headerAnnotated[col], headerStyle)
                 }
-            }
-            if (hasVisibleHeader && col < table.headers.size) {
-                consider(table.headers[col], headerAnnotated[col], headerStyle)
-            }
-            for (rowIdx in 0 until sampleRowCount) {
-                if (maxCellWidth >= MAX_TABLE_COLUMN_WIDTH) break
-                val row = visibleRows[rowIdx]
-                if (col < row.size) {
-                    consider(row[col], visibleRowAnnotated[rowIdx][col], style)
+                for (rowIdx in 0 until sampleRowCount) {
+                    if (maxCellWidth >= MAX_TABLE_COLUMN_WIDTH) break
+                    val row = visibleRows[rowIdx]
+                    if (col < row.size) {
+                        consider(row[col], visibleRowAnnotated[rowIdx][col], style)
+                    }
                 }
+                maxCellWidth.coerceIn(MIN_TABLE_COLUMN_WIDTH, MAX_TABLE_COLUMN_WIDTH)
             }
-            maxCellWidth.coerceIn(MIN_TABLE_COLUMN_WIDTH, MAX_TABLE_COLUMN_WIDTH)
         }
-    }
 
     BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .bleedHorizontal(bleedHorizontal)
-            .clip(RectangleShape)
-            .background(extended.cardSurface, RectangleShape),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .bleedHorizontal(bleedHorizontal)
+                .clip(RectangleShape)
+                .background(extended.cardSurface, RectangleShape),
     ) {
         val availableWidth = maxWidth
         val naturalTotal = naturalWidths.fold(0.dp) { acc, w -> acc + w }
-        val columnWidths = remember(naturalWidths, naturalTotal, availableWidth) {
-            if (naturalTotal < availableWidth && naturalTotal > 0.dp) {
-                val scale = availableWidth.value / naturalTotal.value
-                naturalWidths.map { (it.value * scale).dp }
-            } else {
-                naturalWidths
+        val columnWidths =
+            remember(naturalWidths, naturalTotal, availableWidth) {
+                if (naturalTotal < availableWidth && naturalTotal > 0.dp) {
+                    val scale = availableWidth.value / naturalTotal.value
+                    naturalWidths.map { (it.value * scale).dp }
+                } else {
+                    naturalWidths
+                }
             }
-        }
-        val totalWidth = remember(columnWidths) {
-            columnWidths.fold(0.dp) { acc, w -> acc + w }
-        }
-        val headerBg = MaterialTheme.colorScheme.surfaceContainerLow.copy(
-            alpha = if (extended.isDark) 0.5f else 0.7f,
-        )
+        val totalWidth =
+            remember(columnWidths) {
+                columnWidths.fold(0.dp) { acc, w -> acc + w }
+            }
+        val headerBg =
+            MaterialTheme.colorScheme.surfaceContainerLow.copy(
+                alpha = if (extended.isDark) 0.5f else 0.7f,
+            )
 
         Column(modifier = Modifier.fillMaxWidth()) {
             HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
             ) {
                 if (hasVisibleHeader) {
                     MarkdownTableRowView(
@@ -2591,17 +2804,19 @@ private fun LitHubMarkdownTable(
             if (hasMoreRows && !showAllRows) {
                 HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showAllRows = true }
-                        .padding(horizontal = edgeHorizontalPadding, vertical = 10.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { showAllRows = true }
+                            .padding(horizontal = edgeHorizontalPadding, vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = stringResource(
-                            com.lithub.android.core.designsystem.R.string.designsystem_markdown_show_all_rows,
-                            table.rows.size,
-                        ),
+                        text =
+                            stringResource(
+                                com.lithub.android.core.designsystem.R.string.designsystem_markdown_show_all_rows,
+                                table.rows.size,
+                            ),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -2627,56 +2842,61 @@ private fun MarkdownTableRowView(
     edgeHorizontalPadding: Dp = TABLE_CELL_H_PADDING,
 ) {
     Row(
-        modifier = Modifier
-            .width(totalWidth)
-            .background(backgroundColor)
-            .drawBehind {
-                val strokePx = 0.5.dp.toPx()
-                var xPx = 0f
-                for (i in 0 until columnWidths.lastIndex) {
-                    xPx += columnWidths[i].toPx()
-                    drawLine(
-                        color = dividerColor,
-                        start = Offset(xPx, 0f),
-                        end = Offset(xPx, size.height),
-                        strokeWidth = strokePx,
-                    )
-                }
-            },
+        modifier =
+            Modifier
+                .width(totalWidth)
+                .background(backgroundColor)
+                .drawBehind {
+                    val strokePx = 0.5.dp.toPx()
+                    var xPx = 0f
+                    for (i in 0 until columnWidths.lastIndex) {
+                        xPx += columnWidths[i].toPx()
+                        drawLine(
+                            color = dividerColor,
+                            start = Offset(xPx, 0f),
+                            end = Offset(xPx, size.height),
+                            strokeWidth = strokePx,
+                        )
+                    }
+                },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         cells.forEachIndexed { colIndex, cell ->
             val alignment = alignments.getOrElse(colIndex) { MarkdownTableAlignment.START }
-            val textAlign = when (alignment) {
-                MarkdownTableAlignment.START -> TextAlign.Start
-                MarkdownTableAlignment.CENTER -> TextAlign.Center
-                MarkdownTableAlignment.END -> TextAlign.End
-            }
+            val textAlign =
+                when (alignment) {
+                    MarkdownTableAlignment.START -> TextAlign.Start
+                    MarkdownTableAlignment.CENTER -> TextAlign.Center
+                    MarkdownTableAlignment.END -> TextAlign.End
+                }
             val startPad = if (colIndex == 0) edgeHorizontalPadding else TABLE_CELL_H_PADDING
             val endPad = if (colIndex == cells.lastIndex) edgeHorizontalPadding else TABLE_CELL_H_PADDING
             val segmentAnnotated = segmentAnnotatedCells.getOrNull(colIndex).orEmpty()
             val hasText = segmentAnnotated.isNotEmpty()
-            val cellPadding = Modifier
-                .width(columnWidths[colIndex])
-                .padding(
-                    start = startPad,
-                    end = endPad,
-                    top = TABLE_CELL_V_PADDING,
-                    bottom = TABLE_CELL_V_PADDING,
-                )
-            val orderedSegments = cell.segments.ifEmpty {
-                buildList {
-                    cell.images.forEach { add(TableCellSegment.Image(it)) }
-                    if (cell.textMarkdown.isNotEmpty()) {
-                        add(TableCellSegment.Text(cell.textMarkdown))
+            val cellPadding =
+                Modifier
+                    .width(columnWidths[colIndex])
+                    .padding(
+                        start = startPad,
+                        end = endPad,
+                        top = TABLE_CELL_V_PADDING,
+                        bottom = TABLE_CELL_V_PADDING,
+                    )
+            val orderedSegments =
+                cell.segments.ifEmpty {
+                    buildList {
+                        cell.images.forEach { add(TableCellSegment.Image(it)) }
+                        if (cell.textMarkdown.isNotEmpty()) {
+                            add(TableCellSegment.Text(cell.textMarkdown))
+                        }
                     }
                 }
-            }
-            val boxAlignment = when (alignment) {
-                MarkdownTableAlignment.START -> Alignment.CenterStart
-                MarkdownTableAlignment.CENTER -> Alignment.Center
-                MarkdownTableAlignment.END -> Alignment.CenterEnd
-            }
+            val boxAlignment =
+                when (alignment) {
+                    MarkdownTableAlignment.START -> Alignment.CenterStart
+                    MarkdownTableAlignment.CENTER -> Alignment.Center
+                    MarkdownTableAlignment.END -> Alignment.CenterEnd
+                }
             val singleSegment = if (orderedSegments.size == 1) orderedSegments[0] else null
             if (singleSegment is TableCellSegment.Text) {
                 val annotated = segmentAnnotated[singleSegment.markdown]
@@ -2710,18 +2930,21 @@ private fun MarkdownTableRowView(
             } else {
                 FlowRow(
                     modifier = cellPadding,
-                    horizontalArrangement = Arrangement.spacedBy(
-                        space = 4.dp,
-                        alignment = when (alignment) {
-                            MarkdownTableAlignment.START -> Alignment.Start
-                            MarkdownTableAlignment.CENTER -> Alignment.CenterHorizontally
-                            MarkdownTableAlignment.END -> Alignment.End
-                        },
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(
-                        space = if (!hasText && cell.images.size > 1) 6.dp else 4.dp,
-                        alignment = Alignment.CenterVertically,
-                    ),
+                    horizontalArrangement =
+                        Arrangement.spacedBy(
+                            space = 4.dp,
+                            alignment =
+                                when (alignment) {
+                                    MarkdownTableAlignment.START -> Alignment.Start
+                                    MarkdownTableAlignment.CENTER -> Alignment.CenterHorizontally
+                                    MarkdownTableAlignment.END -> Alignment.End
+                                },
+                        ),
+                    verticalArrangement =
+                        Arrangement.spacedBy(
+                            space = if (!hasText && cell.images.size > 1) 6.dp else 4.dp,
+                            alignment = Alignment.CenterVertically,
+                        ),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     orderedSegments.forEach { segment ->
@@ -2787,29 +3010,33 @@ private fun TableCellImage(
         mutableStateOf(cachedMeta?.badgeHeightDp?.dp)
     }
 
-    val safeLinkUrl = remember(image.linkUrl) {
-        image.linkUrl?.takeIf { isAllowedMarkdownUri(it) }
-    }
-    val fallbackClickModifier = if (safeLinkUrl != null) {
-        Modifier.clickable { uriHandler.openUri(safeLinkUrl) }
-    } else {
-        Modifier
-    }
-    val imageClickModifier = when {
-        resolvedKind != TableCellImageKind.SCREENSHOT && safeLinkUrl != null ->
-            Modifier.clickable { uriHandler.openUri(safeLinkUrl) }
-        imagePreviewer != null -> Modifier.clickable {
-            imagePreviewer(
-                MediaPreviewRequest(
-                    imageUrl = image.url,
-                    title = image.alt.ifBlank { extractMediaTitleFromUrl(image.url) },
-                    sourceUrl = safeLinkUrl,
-                ),
-            )
+    val safeLinkUrl =
+        remember(image.linkUrl) {
+            image.linkUrl?.takeIf { isAllowedMarkdownUri(it) }
         }
-        safeLinkUrl != null -> Modifier.clickable { uriHandler.openUri(safeLinkUrl) }
-        else -> Modifier
-    }
+    val fallbackClickModifier =
+        if (safeLinkUrl != null) {
+            Modifier.clickable { uriHandler.openUri(safeLinkUrl) }
+        } else {
+            Modifier
+        }
+    val imageClickModifier =
+        when {
+            resolvedKind != TableCellImageKind.SCREENSHOT && safeLinkUrl != null ->
+                Modifier.clickable { uriHandler.openUri(safeLinkUrl) }
+            imagePreviewer != null ->
+                Modifier.clickable {
+                    imagePreviewer(
+                        MediaPreviewRequest(
+                            imageUrl = image.url,
+                            title = image.alt.ifBlank { extractMediaTitleFromUrl(image.url) },
+                            sourceUrl = safeLinkUrl,
+                        ),
+                    )
+                }
+            safeLinkUrl != null -> Modifier.clickable { uriHandler.openUri(safeLinkUrl) }
+            else -> Modifier
+        }
 
     if (!isAllowedUrl || loadFailed) {
         if (image.alt.isNotBlank()) {
@@ -2824,62 +3051,66 @@ private fun TableCellImage(
     }
 
     val hint = image.sizeHint
-    val request = remember(image.url, context, iconPx, kind, isSvg, hint, isDark, svgAdaptationMode) {
-        ImageRequest.Builder(context)
-            .data(image.url)
-            .apply {
-                when {
-                    isSvg && hint != null -> size(CoilSize.ORIGINAL)
-                    kind == TableCellImageKind.ICON && !isSvg -> size(iconPx, iconPx)
-                    isSvg -> size(CoilSize.ORIGINAL)
-                    kind == TableCellImageKind.SCREENSHOT -> {
-                        size(MARKDOWN_RASTER_MAX_SIZE)
-                        precision(Precision.INEXACT)
+    val request =
+        remember(image.url, context, iconPx, kind, isSvg, hint, isDark, svgAdaptationMode) {
+            ImageRequest
+                .Builder(context)
+                .data(image.url)
+                .apply {
+                    when {
+                        isSvg && hint != null -> size(CoilSize.ORIGINAL)
+                        kind == TableCellImageKind.ICON && !isSvg -> size(iconPx, iconPx)
+                        isSvg -> size(CoilSize.ORIGINAL)
+                        kind == TableCellImageKind.SCREENSHOT -> {
+                            size(MARKDOWN_RASTER_MAX_SIZE)
+                            precision(Precision.INEXACT)
+                        }
                     }
-                }
-            }
-            .svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
-            .crossfade(false)
-            .build()
-    }
-    val defaultBadgeHeight = detectedBadgeHeightDp
-        ?: if (isLargeBadge) TABLE_LARGE_BADGE_HEIGHT else TABLE_BADGE_HEIGHT
-    val sizeModifier = when {
-        hint?.widthDp != null && hint.heightDp != null ->
-            Modifier
-                .size(
-                    width = hint.widthDp.dp.coerceAtMost(TABLE_SCREENSHOT_WIDTH),
-                    height = hint.heightDp.dp.coerceAtMost(TABLE_SCREENSHOT_MAX_HEIGHT),
-                )
+                }.svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
+                .crossfade(false)
+                .build()
+        }
+    val defaultBadgeHeight =
+        detectedBadgeHeightDp
+            ?: if (isLargeBadge) TABLE_LARGE_BADGE_HEIGHT else TABLE_BADGE_HEIGHT
+    val sizeModifier =
+        when {
+            hint?.widthDp != null && hint.heightDp != null ->
+                Modifier
+                    .size(
+                        width = hint.widthDp.dp.coerceAtMost(TABLE_SCREENSHOT_WIDTH),
+                        height = hint.heightDp.dp.coerceAtMost(TABLE_SCREENSHOT_MAX_HEIGHT),
+                    )
 
-        hint?.heightDp != null ->
-            Modifier
-                .height(hint.heightDp.dp.coerceAtMost(TABLE_SCREENSHOT_MAX_HEIGHT))
-                .widthIn(max = TABLE_SCREENSHOT_WIDTH)
+            hint?.heightDp != null ->
+                Modifier
+                    .height(hint.heightDp.dp.coerceAtMost(TABLE_SCREENSHOT_MAX_HEIGHT))
+                    .widthIn(max = TABLE_SCREENSHOT_WIDTH)
 
-        hint?.widthDp != null ->
-            Modifier
-                .widthIn(max = hint.widthDp.dp.coerceAtMost(TABLE_SCREENSHOT_WIDTH))
-                .heightIn(max = TABLE_SCREENSHOT_MAX_HEIGHT)
+            hint?.widthDp != null ->
+                Modifier
+                    .widthIn(max = hint.widthDp.dp.coerceAtMost(TABLE_SCREENSHOT_WIDTH))
+                    .heightIn(max = TABLE_SCREENSHOT_MAX_HEIGHT)
 
-        resolvedKind == TableCellImageKind.SCREENSHOT ->
-            Modifier
-                .widthIn(max = TABLE_SCREENSHOT_WIDTH)
-                .heightIn(max = TABLE_SCREENSHOT_MAX_HEIGHT)
+            resolvedKind == TableCellImageKind.SCREENSHOT ->
+                Modifier
+                    .widthIn(max = TABLE_SCREENSHOT_WIDTH)
+                    .heightIn(max = TABLE_SCREENSHOT_MAX_HEIGHT)
 
-        resolvedKind == TableCellImageKind.BADGE ->
-            Modifier
-                .height(defaultBadgeHeight)
-                .widthIn(min = defaultBadgeHeight, max = 200.dp)
+            resolvedKind == TableCellImageKind.BADGE ->
+                Modifier
+                    .height(defaultBadgeHeight)
+                    .widthIn(min = defaultBadgeHeight, max = 200.dp)
 
-        else -> Modifier.size(TABLE_ICON_HEIGHT)
-    }
+            else -> Modifier.size(TABLE_ICON_HEIGHT)
+        }
     val contentScale = ContentScale.Fit
-    val clipShape = if (resolvedKind == TableCellImageKind.SCREENSHOT) {
-        TableScreenshotShape
-    } else {
-        TableBadgeShape
-    }
+    val clipShape =
+        if (resolvedKind == TableCellImageKind.SCREENSHOT) {
+            TableScreenshotShape
+        } else {
+            TableBadgeShape
+        }
     AsyncImage(
         model = request,
         contentDescription = image.alt.ifBlank { null },
@@ -2932,9 +3163,10 @@ private fun TableCellImage(
                 )
             }
         },
-        modifier = sizeModifier
-            .clip(clipShape)
-            .then(imageClickModifier),
+        modifier =
+            sizeModifier
+                .clip(clipShape)
+                .then(imageClickModifier),
     )
 }
 
@@ -2954,7 +3186,10 @@ internal fun isAllowedMarkdownUri(uri: String): Boolean {
         trimmed.startsWith(USER_MENTION_SCHEME, ignoreCase = true)
 }
 
-internal fun resolveAnchorFallbackUrl(fragment: String, baseWebUrl: String?): String? {
+internal fun resolveAnchorFallbackUrl(
+    fragment: String,
+    baseWebUrl: String?,
+): String? {
     val trimmedFragment = fragment.trim()
     if (!trimmedFragment.startsWith("#") || trimmedFragment.length <= 1) return null
     val normalizedBase = baseWebUrl?.trim()?.substringBefore('#')?.takeIf { it.isNotEmpty() } ?: return null
@@ -2990,16 +3225,18 @@ internal fun computeMarkdownImagePlaceholderSize(
         return if (isLikelyBadge) Size(96f, 22f) else Size(180f, 180f)
     }
     val containerWDp = containerSize.width / density.density
-    val hasValidIntrinsic = intrinsicImageSize != Size.Unspecified &&
-        intrinsicImageSize.width > 0f &&
-        intrinsicImageSize.height > 0f &&
-        intrinsicImageSize.width.isFinite() &&
-        intrinsicImageSize.height.isFinite()
-    val aspectFromIntrinsic = if (hasValidIntrinsic) {
-        (intrinsicImageSize.width / intrinsicImageSize.height).coerceIn(0.1f, 20f)
-    } else {
-        null
-    }
+    val hasValidIntrinsic =
+        intrinsicImageSize != Size.Unspecified &&
+            intrinsicImageSize.width > 0f &&
+            intrinsicImageSize.height > 0f &&
+            intrinsicImageSize.width.isFinite() &&
+            intrinsicImageSize.height.isFinite()
+    val aspectFromIntrinsic =
+        if (hasValidIntrinsic) {
+            (intrinsicImageSize.width / intrinsicImageSize.height).coerceIn(0.1f, 20f)
+        } else {
+            null
+        }
 
     if (sizeHint != null) {
         val hintW = sizeHint.widthDp?.toFloat()
@@ -3073,11 +3310,12 @@ internal fun computeMarkdownImagePlaceholderSize(
             // Diagrams, charts, banners, screenshots, and larger logos: scale cleanly to fill
             // available width (or a readable minimum width for compact square/portrait logos)
             // while preserving exact aspect ratio and capping vertical height.
-            targetWDp = if (aspectRatio >= 1.3f || wDp >= MIN_LOGO_WIDTH_DP) {
-                containerWDp
-            } else {
-                minOf(containerWDp, maxOf(wDp, MIN_LOGO_WIDTH_DP))
-            }
+            targetWDp =
+                if (aspectRatio >= 1.3f || wDp >= MIN_LOGO_WIDTH_DP) {
+                    containerWDp
+                } else {
+                    minOf(containerWDp, maxOf(wDp, MIN_LOGO_WIDTH_DP))
+                }
             targetHDp = targetWDp / aspectRatio
             if (targetHDp > MAX_MARKDOWN_IMAGE_HEIGHT_DP) {
                 targetHDp = MAX_MARKDOWN_IMAGE_HEIGHT_DP
@@ -3110,32 +3348,41 @@ private fun isLikelyBadgeUrl(url: String): Boolean {
         path.endsWith("/badge")
 }
 
-private fun extractImageSpecFromNode(content: String, imageNode: ASTNode): MarkdownBlockImageSpec? {
-    val linkNode = imageNode.children.firstOrNull { it.type == MarkdownElementTypes.INLINE_LINK }
-        ?: return null
-    val rawDest = linkNode.children
-        .firstOrNull { it.type == MarkdownElementTypes.LINK_DESTINATION }
-        ?.getTextInNode(content)
-        ?.toString()
-        ?.trim()
-        ?.removePrefix("<")
-        ?.removeSuffix(">")
-        ?: return null
+private fun extractImageSpecFromNode(
+    content: String,
+    imageNode: ASTNode,
+): MarkdownBlockImageSpec? {
+    val linkNode =
+        imageNode.children.firstOrNull { it.type == MarkdownElementTypes.INLINE_LINK }
+            ?: return null
+    val rawDest =
+        linkNode.children
+            .firstOrNull { it.type == MarkdownElementTypes.LINK_DESTINATION }
+            ?.getTextInNode(content)
+            ?.toString()
+            ?.trim()
+            ?.removePrefix("<")
+            ?.removeSuffix(">")
+            ?: return null
     val (dest, sizeHint) = extractImageSizeHint(rawDest)
     if (!isAllowedRemoteImageUrl(dest)) return null
-    val alt = linkNode.children
-        .firstOrNull { it.type == MarkdownElementTypes.LINK_TEXT }
-        ?.getTextInNode(content)
-        ?.toString()
-        ?.trim()
-        ?.removePrefix("[")
-        ?.removeSuffix("]")
-        ?.trim()
-        .orEmpty()
+    val alt =
+        linkNode.children
+            .firstOrNull { it.type == MarkdownElementTypes.LINK_TEXT }
+            ?.getTextInNode(content)
+            ?.toString()
+            ?.trim()
+            ?.removePrefix("[")
+            ?.removeSuffix("]")
+            ?.trim()
+            .orEmpty()
     return MarkdownBlockImageSpec(imageUrl = dest, alt = alt, sizeHint = sizeHint)
 }
 
-private fun extractStandaloneBlockImages(content: String, paragraphNode: ASTNode): List<MarkdownBlockImageSpec>? {
+private fun extractStandaloneBlockImages(
+    content: String,
+    paragraphNode: ASTNode,
+): List<MarkdownBlockImageSpec>? {
     if (paragraphNode.type != MarkdownElementTypes.PARAGRAPH) return null
     val images = mutableListOf<MarkdownBlockImageSpec>()
     for (child in paragraphNode.children) {
@@ -3151,8 +3398,9 @@ private fun extractStandaloneBlockImages(content: String, paragraphNode: ASTNode
             }
 
             MarkdownElementTypes.INLINE_LINK -> {
-                val linkTextNode = child.children.firstOrNull { it.type == MarkdownElementTypes.LINK_TEXT }
-                    ?: return null
+                val linkTextNode =
+                    child.children.firstOrNull { it.type == MarkdownElementTypes.LINK_TEXT }
+                        ?: return null
                 var nestedImage: MarkdownBlockImageSpec? = null
                 for (textChild in linkTextNode.children) {
                     when (textChild.type) {
@@ -3171,14 +3419,15 @@ private fun extractStandaloneBlockImages(content: String, paragraphNode: ASTNode
                     }
                 }
                 val spec = nestedImage ?: return null
-                val linkUrl = child.children
-                    .firstOrNull { it.type == MarkdownElementTypes.LINK_DESTINATION }
-                    ?.getTextInNode(content)
-                    ?.toString()
-                    ?.trim()
-                    ?.removePrefix("<")
-                    ?.removeSuffix(">")
-                    ?.takeIf { isAllowedMarkdownUri(it) }
+                val linkUrl =
+                    child.children
+                        .firstOrNull { it.type == MarkdownElementTypes.LINK_DESTINATION }
+                        ?.getTextInNode(content)
+                        ?.toString()
+                        ?.trim()
+                        ?.removePrefix("<")
+                        ?.removeSuffix(">")
+                        ?.takeIf { isAllowedMarkdownUri(it) }
                 images += spec.copy(linkUrl = linkUrl)
             }
 
@@ -3263,26 +3512,29 @@ private fun MarkdownBlockImageItem(
     val effectiveIsBadge = isBadge || detectedBadgeHeightDp != null
     val isLargeBadge = remember(spec.imageUrl) { isLargeShieldsBadgeUrl(spec.imageUrl) }
 
-    val clickModifier = when {
-        effectiveIsBadge && spec.linkUrl != null -> Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
-        spec.sizeHint?.isCompactIcon == true && spec.linkUrl != null -> Modifier.clickable {
-            uriHandler.openUri(spec.linkUrl)
+    val clickModifier =
+        when {
+            effectiveIsBadge && spec.linkUrl != null -> Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
+            spec.sizeHint?.isCompactIcon == true && spec.linkUrl != null ->
+                Modifier.clickable {
+                    uriHandler.openUri(spec.linkUrl)
+                }
+            imagePreviewer != null ->
+                Modifier.clickable(
+                    interactionSource = remember(spec.imageUrl) { MutableInteractionSource() },
+                    indication = null,
+                ) {
+                    imagePreviewer(
+                        MediaPreviewRequest(
+                            imageUrl = spec.imageUrl,
+                            title = spec.alt.ifBlank { extractMediaTitleFromUrl(spec.imageUrl) },
+                            sourceUrl = spec.linkUrl,
+                        ),
+                    )
+                }
+            spec.linkUrl != null -> Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
+            else -> Modifier
         }
-        imagePreviewer != null -> Modifier.clickable(
-            interactionSource = remember(spec.imageUrl) { MutableInteractionSource() },
-            indication = null,
-        ) {
-            imagePreviewer(
-                MediaPreviewRequest(
-                    imageUrl = spec.imageUrl,
-                    title = spec.alt.ifBlank { extractMediaTitleFromUrl(spec.imageUrl) },
-                    sourceUrl = spec.linkUrl,
-                ),
-            )
-        }
-        spec.linkUrl != null -> Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
-        else -> Modifier
-    }
 
     if (loadFailed) {
         if (spec.alt.isNotBlank()) {
@@ -3290,72 +3542,77 @@ private fun MarkdownBlockImageItem(
                 text = spec.alt,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = if (spec.linkUrl != null) {
-                    Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
-                } else {
-                    Modifier
-                },
+                modifier =
+                    if (spec.linkUrl != null) {
+                        Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
+                    } else {
+                        Modifier
+                    },
             )
         }
         return
     }
 
     val isSvg = remember(spec.imageUrl) { isLikelySvgUrl(spec.imageUrl) }
-    val request = remember(spec.imageUrl, isSvg, context, isDark, svgAdaptationMode) {
-        ImageRequest.Builder(context)
-            .data(spec.imageUrl)
-            .apply {
-                if (isSvg) {
-                    size(CoilSize.ORIGINAL)
-                } else {
-                    size(MARKDOWN_RASTER_MAX_SIZE)
-                    precision(Precision.INEXACT)
-                }
-            }
-            .svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
-            .build()
-    }
+    val request =
+        remember(spec.imageUrl, isSvg, context, isDark, svgAdaptationMode) {
+            ImageRequest
+                .Builder(context)
+                .data(spec.imageUrl)
+                .apply {
+                    if (isSvg) {
+                        size(CoilSize.ORIGINAL)
+                    } else {
+                        size(MARKDOWN_RASTER_MAX_SIZE)
+                        precision(Precision.INEXACT)
+                    }
+                }.svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
+                .build()
+        }
 
     val hint = spec.sizeHint
-    val badgeHeightDp = detectedBadgeHeightDp
-        ?: hint?.heightDp?.dp?.coerceIn(18.dp, 40.dp)
-        ?: if (isLargeBadge) TABLE_LARGE_BADGE_HEIGHT else TABLE_BADGE_HEIGHT
-    val sizingModifier = when {
-        hint?.widthDp != null && hint.heightDp != null ->
-            Modifier
-                .widthIn(max = hint.widthDp.dp)
-                .heightIn(max = hint.heightDp.dp)
-                .clip(if (hint.isCompactBadge || hint.isCompactIcon) TableBadgeShape else BlockImageShape)
+    val badgeHeightDp =
+        detectedBadgeHeightDp
+            ?: hint?.heightDp?.dp?.coerceIn(18.dp, 40.dp)
+            ?: if (isLargeBadge) TABLE_LARGE_BADGE_HEIGHT else TABLE_BADGE_HEIGHT
+    val sizingModifier =
+        when {
+            hint?.widthDp != null && hint.heightDp != null ->
+                Modifier
+                    .widthIn(max = hint.widthDp.dp)
+                    .heightIn(max = hint.heightDp.dp)
+                    .clip(if (hint.isCompactBadge || hint.isCompactIcon) TableBadgeShape else BlockImageShape)
 
-        hint?.heightDp != null ->
-            Modifier
-                .height(hint.heightDp.dp.coerceAtMost(MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp))
-                .clip(if (hint.heightDp <= 44) TableBadgeShape else BlockImageShape)
+            hint?.heightDp != null ->
+                Modifier
+                    .height(hint.heightDp.dp.coerceAtMost(MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp))
+                    .clip(if (hint.heightDp <= 44) TableBadgeShape else BlockImageShape)
 
-        hint?.widthDp != null ->
-            Modifier
-                .widthIn(max = hint.widthDp.dp)
-                .heightIn(max = MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
-                .clip(BlockImageShape)
+            hint?.widthDp != null ->
+                Modifier
+                    .widthIn(max = hint.widthDp.dp)
+                    .heightIn(max = MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
+                    .clip(BlockImageShape)
 
-        effectiveIsBadge ->
-            Modifier
-                .height(badgeHeightDp)
-                .widthIn(min = badgeHeightDp, max = 380.dp)
-                .clip(TableBadgeShape)
+            effectiveIsBadge ->
+                Modifier
+                    .height(badgeHeightDp)
+                    .widthIn(min = badgeHeightDp, max = 380.dp)
+                    .clip(TableBadgeShape)
 
-        else -> {
-            val cappedWidth = smallRasterMaxWidthDp
-            val widthModifier = if (cappedWidth != null) {
-                Modifier.widthIn(max = cappedWidth)
-            } else {
-                Modifier.fillMaxWidth()
+            else -> {
+                val cappedWidth = smallRasterMaxWidthDp
+                val widthModifier =
+                    if (cappedWidth != null) {
+                        Modifier.widthIn(max = cappedWidth)
+                    } else {
+                        Modifier.fillMaxWidth()
+                    }
+                widthModifier
+                    .heightIn(max = MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
+                    .clip(BlockImageShape)
             }
-            widthModifier
-                .heightIn(max = MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
-                .clip(BlockImageShape)
         }
-    }
 
     AsyncImage(
         model = request,
@@ -3438,37 +3695,39 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
         val svgAdaptationMode = LocalSvgAdaptationMode.current
         val imagePreviewer = LocalImagePreviewer.current
         val isSvg = remember(cleanLink) { isLikelySvgUrl(cleanLink) }
-        val request = remember(cleanLink, isSvg, context, isDark, svgAdaptationMode) {
-            ImageRequest.Builder(context)
-                .data(cleanLink)
-                .apply {
-                    if (isSvg) {
-                        size(CoilSize.ORIGINAL)
-                    } else {
-                        size(MARKDOWN_RASTER_MAX_SIZE)
-                        precision(Precision.INEXACT)
+        val request =
+            remember(cleanLink, isSvg, context, isDark, svgAdaptationMode) {
+                ImageRequest
+                    .Builder(context)
+                    .data(cleanLink)
+                    .apply {
+                        if (isSvg) {
+                            size(CoilSize.ORIGINAL)
+                        } else {
+                            size(MARKDOWN_RASTER_MAX_SIZE)
+                            precision(Precision.INEXACT)
+                        }
+                    }.svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
+                    .build()
+            }
+        val imageModifier =
+            if (imagePreviewer != null) {
+                Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember(cleanLink) { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        imagePreviewer(
+                            MediaPreviewRequest(
+                                imageUrl = cleanLink,
+                                title = extractMediaTitleFromUrl(cleanLink),
+                            ),
+                        )
                     }
-                }
-                .svgDarkModeAdaptation(isDarkTheme = isDark, mode = svgAdaptationMode)
-                .build()
-        }
-        val imageModifier = if (imagePreviewer != null) {
-            Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember(cleanLink) { MutableInteractionSource() },
-                    indication = null,
-                ) {
-                    imagePreviewer(
-                        MediaPreviewRequest(
-                            imageUrl = cleanLink,
-                            title = extractMediaTitleFromUrl(cleanLink),
-                        ),
-                    )
-                }
-        } else {
-            Modifier.fillMaxSize()
-        }
+            } else {
+                Modifier.fillMaxSize()
+            }
         return ImageData(
             painter = rememberAsyncImagePainter(model = request),
             modifier = imageModifier,
@@ -3489,13 +3748,14 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
     ): PlaceholderConfig {
         val (cleanLink, sizeHint) = extractImageSizeHint(link)
         return PlaceholderConfig(
-            size = computeMarkdownImagePlaceholderSize(
-                density = density,
-                containerSize = containerSize,
-                intrinsicImageSize = imageSize,
-                isLikelyBadge = isLikelyBadgeUrl(cleanLink) || sizeHint?.isCompactBadge == true,
-                sizeHint = sizeHint,
-            ),
+            size =
+                computeMarkdownImagePlaceholderSize(
+                    density = density,
+                    containerSize = containerSize,
+                    intrinsicImageSize = imageSize,
+                    isLikelyBadge = isLikelyBadgeUrl(cleanLink) || sizeHint?.isCompactBadge == true,
+                    sizeHint = sizeHint,
+                ),
         )
     }
 }
@@ -3507,69 +3767,72 @@ internal fun createMarkdownUriHandler(
     onImagePreview: ((MediaPreviewRequest) -> Unit)? = null,
     onAnchorClick: ((String) -> Boolean)? = null,
     baseWebUrl: String? = null,
-): UriHandler = object : UriHandler {
-    override fun openUri(uri: String) {
-        val trimmed = uri.trim()
-        if (trimmed.startsWith("#")) {
-            val slug = trimmed.removePrefix("#").trim()
-            if (slug.isEmpty()) return
-            if (onAnchorClick?.invoke(slug) == true) return
-            val fallbackUrl = resolveAnchorFallbackUrl(trimmed, baseWebUrl) ?: return
-            onLinkClick?.invoke(fallbackUrl) ?: runCatching { fallbackUriHandler.openUri(fallbackUrl) }
-        } else if (trimmed.startsWith(USER_MENTION_SCHEME, ignoreCase = true)) {
-            val username = trimmed.substring(USER_MENTION_SCHEME.length)
-            if (!SAFE_GITHUB_USERNAME_REGEX.matches(username)) return
-            if (onUserClick != null) {
-                onUserClick(username)
-            } else {
-                val profileUrl = "https://github.com/$username"
-                onLinkClick?.invoke(profileUrl) ?: runCatching { fallbackUriHandler.openUri(profileUrl) }
-            }
-        } else if (isAllowedMarkdownUri(trimmed)) {
-            if (onImagePreview != null) {
-                val blobRawImageUrl = resolveGitHubBlobToRawImageUrl(trimmed)
-                if (blobRawImageUrl != null) {
-                    onImagePreview(
-                        MediaPreviewRequest(
-                            imageUrl = blobRawImageUrl,
-                            title = extractMediaTitleFromUrl(blobRawImageUrl),
-                            sourceUrl = trimmed,
-                        ),
-                    )
-                    return
+): UriHandler =
+    object : UriHandler {
+        override fun openUri(uri: String) {
+            val trimmed = uri.trim()
+            if (trimmed.startsWith("#")) {
+                val slug = trimmed.removePrefix("#").trim()
+                if (slug.isEmpty()) return
+                if (onAnchorClick?.invoke(slug) == true) return
+                val fallbackUrl = resolveAnchorFallbackUrl(trimmed, baseWebUrl) ?: return
+                onLinkClick?.invoke(fallbackUrl) ?: runCatching { fallbackUriHandler.openUri(fallbackUrl) }
+            } else if (trimmed.startsWith(USER_MENTION_SCHEME, ignoreCase = true)) {
+                val username = trimmed.substring(USER_MENTION_SCHEME.length)
+                if (!SAFE_GITHUB_USERNAME_REGEX.matches(username)) return
+                if (onUserClick != null) {
+                    onUserClick(username)
+                } else {
+                    val profileUrl = "https://github.com/$username"
+                    onLinkClick?.invoke(profileUrl) ?: runCatching { fallbackUriHandler.openUri(profileUrl) }
                 }
-                if (isLikelyImageUrl(trimmed)) {
-                    onImagePreview(
-                        MediaPreviewRequest(
-                            imageUrl = trimmed,
-                            title = extractMediaTitleFromUrl(trimmed),
-                            sourceUrl = trimmed,
-                        ),
-                    )
-                    return
+            } else if (isAllowedMarkdownUri(trimmed)) {
+                if (onImagePreview != null) {
+                    val blobRawImageUrl = resolveGitHubBlobToRawImageUrl(trimmed)
+                    if (blobRawImageUrl != null) {
+                        onImagePreview(
+                            MediaPreviewRequest(
+                                imageUrl = blobRawImageUrl,
+                                title = extractMediaTitleFromUrl(blobRawImageUrl),
+                                sourceUrl = trimmed,
+                            ),
+                        )
+                        return
+                    }
+                    if (isLikelyImageUrl(trimmed)) {
+                        onImagePreview(
+                            MediaPreviewRequest(
+                                imageUrl = trimmed,
+                                title = extractMediaTitleFromUrl(trimmed),
+                                sourceUrl = trimmed,
+                            ),
+                        )
+                        return
+                    }
                 }
+                onLinkClick?.invoke(trimmed) ?: runCatching { fallbackUriHandler.openUri(trimmed) }
             }
-            onLinkClick?.invoke(trimmed) ?: runCatching { fallbackUriHandler.openUri(trimmed) }
         }
     }
-}
 
-private val SUMMARY_INLINE_TOKEN_REGEX = Regex(
-    """\[([^\]]+)]\(([^)\s]+)\)|\*\*([^*]+)\*\*|__([^_]+)__|`([^`]+)`|~~([^~]+)~~|(?<!\w)\*([^*\n]+)\*(?!\w)""",
-)
+private val SUMMARY_INLINE_TOKEN_REGEX =
+    Regex(
+        """\[([^\]]+)]\(([^)\s]+)\)|\*\*([^*]+)\*\*|__([^_]+)__|`([^`]+)`|~~([^~]+)~~|(?<!\w)\*([^*\n]+)\*(?!\w)""",
+    )
 
 internal fun buildSummaryAnnotatedString(
     summaryMarkdown: String,
     linkColor: Color,
     codeBackground: Color,
-): AnnotatedString = buildAnnotatedString {
-    appendSummaryInline(
-        text = summaryMarkdown,
-        linkColor = linkColor,
-        codeBackground = codeBackground,
-        depth = 0,
-    )
-}
+): AnnotatedString =
+    buildAnnotatedString {
+        appendSummaryInline(
+            text = summaryMarkdown,
+            linkColor = linkColor,
+            codeBackground = codeBackground,
+            depth = 0,
+        )
+    }
 
 private fun AnnotatedString.Builder.appendSummaryInline(
     text: String,
@@ -3593,13 +3856,15 @@ private fun AnnotatedString.Builder.appendSummaryInline(
                 withLink(
                     LinkAnnotation.Url(
                         url = url,
-                        styles = TextLinkStyles(
-                            style = SpanStyle(
-                                color = linkColor,
-                                fontWeight = FontWeight.Medium,
-                                textDecoration = TextDecoration.Underline,
+                        styles =
+                            TextLinkStyles(
+                                style =
+                                    SpanStyle(
+                                        color = linkColor,
+                                        fontWeight = FontWeight.Medium,
+                                        textDecoration = TextDecoration.Underline,
+                                    ),
                             ),
-                        ),
                     ),
                 ) {
                     appendSummaryInline(
@@ -3661,10 +3926,11 @@ private val PREFERS_LIGHT_REGEX = Regex("prefers-color-scheme\\s*:\\s*light", Re
 private val IMG_TAG_REGEX = Regex("<img\\b([^>]*)/?>", RegexOption.IGNORE_CASE)
 private val DETAILS_TAG_REGEX = Regex("<(/?)details(\\b[^>]*)?>", RegexOption.IGNORE_CASE)
 private val DETAILS_OPEN_ATTR_REGEX = Regex("""(?:^|\s)open(?=\s*=|\s|$)""", RegexOption.IGNORE_CASE)
-private val LEADING_SUMMARY_REGEX = Regex(
-    "^\\s*(?:<(?:dl|dd|dt|div|p|h[1-6])(?:\\s[^>]*)?>\\s*)*<summary[^>]*>([\\s\\S]*?)</summary>",
-    RegexOption.IGNORE_CASE,
-)
+private val LEADING_SUMMARY_REGEX =
+    Regex(
+        "^\\s*(?:<(?:dl|dd|dt|div|p|h[1-6])(?:\\s[^>]*)?>\\s*)*<summary[^>]*>([\\s\\S]*?)</summary>",
+        RegexOption.IGNORE_CASE,
+    )
 private val MD_IMAGE_REGEX = Regex("!\\[([^\\]]*)\\]\\(([^)\\s]+)(?:\\s+\"[^\"]*\")?\\)")
 private val MD_LINKED_IMAGE_REGEX = Regex("\\[(!\\[[^\\]]*\\]\\([^)]+\\))\\]\\(([^)\\s]+)(?:\\s+\"[^\"]*\")?\\)")
 private val MD_LINK_REGEX = Regex("(?<!!)\\[([^\\]]+)\\]\\(([^)\\s]+)(?:\\s+\"[^\"]*\")?\\)")
@@ -3683,24 +3949,28 @@ private val ANCHOR_TAGS = setOf("a")
 private val HEADING_TAGS = setOf("h1", "h2", "h3", "h4", "h5", "h6")
 private val LI_TAGS = setOf("li")
 private val HTML_HR_REGEX = Regex("<hr\\b[^>]*/?>", RegexOption.IGNORE_CASE)
-private val HTML_INLINE_UNWRAP_REGEX = Regex(
-    "</?(?:sub|sup|span|small|font|u|ins|mark|center|abbr)\\b[^>]*>",
-    RegexOption.IGNORE_CASE,
-)
+private val HTML_INLINE_UNWRAP_REGEX =
+    Regex(
+        "</?(?:sub|sup|span|small|font|u|ins|mark|center|abbr)\\b[^>]*>",
+        RegexOption.IGNORE_CASE,
+    )
 private val HTML_PARAGRAPH_TAG_REGEX = Regex("</?p\\b[^>]*>", RegexOption.IGNORE_CASE)
-private val HTML_BLOCK_CONTAINER_TAG_REGEX = Regex(
-    "</?(?:div|section|header|article|main|aside|footer)\\b[^>]*>",
-    RegexOption.IGNORE_CASE,
-)
+private val HTML_BLOCK_CONTAINER_TAG_REGEX =
+    Regex(
+        "</?(?:div|section|header|article|main|aside|footer)\\b[^>]*>",
+        RegexOption.IGNORE_CASE,
+    )
 private val INLINE_BR_REGEX = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
-private val DETAILS_WRAPPER_TAG_REGEX = Regex(
-    "</?(?:blockquote|div|p|dl|dd|dt)(?:\\s[^>]*)?>",
-    RegexOption.IGNORE_CASE,
-)
-private val STANDALONE_WRAPPER_LINE_REGEX = Regex(
-    "(?m)^[ \\t]*</?(?:h[1-6]|dl|dd|dt|div|p)(?:\\s[^>]*)?>[ \\t]*$",
-    RegexOption.IGNORE_CASE,
-)
+private val DETAILS_WRAPPER_TAG_REGEX =
+    Regex(
+        "</?(?:blockquote|div|p|dl|dd|dt)(?:\\s[^>]*)?>",
+        RegexOption.IGNORE_CASE,
+    )
+private val STANDALONE_WRAPPER_LINE_REGEX =
+    Regex(
+        "(?m)^[ \\t]*</?(?:h[1-6]|dl|dd|dt|div|p)(?:\\s[^>]*)?>[ \\t]*$",
+        RegexOption.IGNORE_CASE,
+    )
 private val STANDALONE_BR_REGEX = Regex("(?m)^[ \\t]*<br\\s*/?>[ \\t]*$", RegexOption.IGNORE_CASE)
 private val LEADING_BR_REGEX = Regex("^(?:\\s*<br\\s*/?>)+", RegexOption.IGNORE_CASE)
 private val TRAILING_BR_REGEX = Regex("(?:<br\\s*/?>\\s*)+$", RegexOption.IGNORE_CASE)
@@ -3712,15 +3982,21 @@ private val MD_INLINE_CODE_STRIP_REGEX = Regex("`([^`]+)`")
 private val MD_STRIKE_STRIP_REGEX = Regex("~~([^~]+)~~")
 private val WHITESPACE_COLLAPSE_REGEX = Regex("\\s+")
 private val HTML_NUMERIC_ENTITY_REGEX = Regex("&#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}));")
-private val GITHUB_ALERT_HEADER_REGEX = Regex(
-    """^\s*>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)](?:\s+(.*))?\s*$""",
-    RegexOption.IGNORE_CASE,
-)
-private val LEADING_ALERT_EMOJI_REGEX = Regex(
-    """^(?:\u26A0\uFE0F?|\u2139\uFE0F?|\uD83D\uDCA1|\u2757|\uD83D\uDEA8)\s+""",
-)
+private val GITHUB_ALERT_HEADER_REGEX =
+    Regex(
+        """^\s*>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)](?:\s+(.*))?\s*$""",
+        RegexOption.IGNORE_CASE,
+    )
+private val LEADING_ALERT_EMOJI_REGEX =
+    Regex(
+        """^(?:\u26A0\uFE0F?|\u2139\uFE0F?|\uD83D\uDCA1|\u2757|\uD83D\uDEA8)\s+""",
+    )
 
-internal data class ParsedDetailsSummary(val text: String, val iconUrls: List<String>, val markdown: String = text)
+internal data class ParsedDetailsSummary(
+    val text: String,
+    val iconUrls: List<String>,
+    val markdown: String = text,
+)
 
 internal fun isMarkdownCheckboxChecked(tokenText: CharSequence): Boolean = tokenText.contains("[x]", ignoreCase = true)
 
@@ -3728,6 +4004,7 @@ private fun collectMarkdownCheckboxIndexMap(state: MarkdownParseState): Map<Int,
     val root = (state as? MarkdownParseState.Success)?.node ?: return emptyMap()
     val result = HashMap<Int, Int>()
     var nextIndex = 0
+
     fun visit(node: ASTNode) {
         if (node.type == GFMTokenTypes.CHECK_BOX) {
             result[node.startOffset] = nextIndex++
@@ -3752,12 +4029,17 @@ private const val TAB_STOP_WIDTH = 4
  * skipping fenced code blocks, indented code blocks, and inline code spans.
  * Returns [markdown] unchanged if [checkboxIndex] is out of range.
  */
-fun toggleMarkdownTaskCheckbox(markdown: String, checkboxIndex: Int, checked: Boolean): String {
-    val targetOffset = if (checkboxIndex >= 0 && markdown.isNotEmpty()) {
-        findMarkdownTaskCheckboxOffsets(markdown).getOrNull(checkboxIndex)
-    } else {
-        null
-    }
+fun toggleMarkdownTaskCheckbox(
+    markdown: String,
+    checkboxIndex: Int,
+    checked: Boolean,
+): String {
+    val targetOffset =
+        if (checkboxIndex >= 0 && markdown.isNotEmpty()) {
+            findMarkdownTaskCheckboxOffsets(markdown).getOrNull(checkboxIndex)
+        } else {
+            null
+        }
     val replacement = if (checked) 'x' else ' '
     return if (targetOffset == null || markdown[targetOffset] == replacement) {
         markdown
@@ -3777,7 +4059,11 @@ fun toggleMarkdownTaskCheckbox(markdown: String, checkboxIndex: Int, checked: Bo
 fun countMarkdownTaskCheckboxes(markdown: String): Int =
     if (markdown.isEmpty()) 0 else findMarkdownTaskCheckboxOffsets(markdown).size
 
-private data class ListMarkerMatch(val contentPos: Int, val contentColumn: Int, val trailingSpaceColumns: Int)
+private data class ListMarkerMatch(
+    val contentPos: Int,
+    val contentColumn: Int,
+    val trailingSpaceColumns: Int,
+)
 
 private class TaskCheckboxScanState {
     var inFence: Boolean = false
@@ -3789,7 +4075,11 @@ private class TaskCheckboxScanState {
     val offsets: MutableList<Int> = mutableListOf()
 }
 
-private fun stripBlockquotePrefix(markdown: String, lineStart: Int, lineEnd: Int): Pair<Int, Int> {
+private fun stripBlockquotePrefix(
+    markdown: String,
+    lineStart: Int,
+    lineEnd: Int,
+): Pair<Int, Int> {
     var pos = lineStart
     var quoteDepth = 0
     while (pos < lineEnd) {
@@ -3812,7 +4102,11 @@ private fun stripBlockquotePrefix(markdown: String, lineStart: Int, lineEnd: Int
     return pos to quoteDepth
 }
 
-private fun measureLeadingIndent(markdown: String, start: Int, lineEnd: Int): Pair<Int, Int> {
+private fun measureLeadingIndent(
+    markdown: String,
+    start: Int,
+    lineEnd: Int,
+): Pair<Int, Int> {
     var pos = start
     var indent = 0
     while (pos < lineEnd) {
@@ -3833,23 +4127,39 @@ private fun measureLeadingIndent(markdown: String, start: Int, lineEnd: Int): Pa
     return pos to indent
 }
 
-private fun matchFenceOpener(markdown: String, pos: Int, lineEnd: Int): Pair<Char, Int>? {
+private fun matchFenceOpener(
+    markdown: String,
+    pos: Int,
+    lineEnd: Int,
+): Pair<Char, Int>? {
     val ch = if (pos < lineEnd) markdown[pos] else '\u0000'
     val count = if (ch == '`' || ch == '~') countRepeatedChar(markdown, pos, lineEnd, ch) else 0
     val hasBacktickInInfo = ch == '`' && hasCharInRange(markdown, pos + count, lineEnd, '`')
     return if (count >= MIN_FENCE_LENGTH && !hasBacktickInInfo) ch to count else null
 }
 
-private fun isFenceCloser(markdown: String, pos: Int, lineEnd: Int, fenceChar: Char, fenceLen: Int): Boolean {
-    val count = if (pos < lineEnd && markdown[pos] == fenceChar) {
-        countRepeatedChar(markdown, pos, lineEnd, fenceChar)
-    } else {
-        0
-    }
+private fun isFenceCloser(
+    markdown: String,
+    pos: Int,
+    lineEnd: Int,
+    fenceChar: Char,
+    fenceLen: Int,
+): Boolean {
+    val count =
+        if (pos < lineEnd && markdown[pos] == fenceChar) {
+            countRepeatedChar(markdown, pos, lineEnd, fenceChar)
+        } else {
+            0
+        }
     return count >= fenceLen && isOnlySpacesOrTabs(markdown, pos + count, lineEnd)
 }
 
-private fun countRepeatedChar(text: String, start: Int, end: Int, target: Char): Int {
+private fun countRepeatedChar(
+    text: String,
+    start: Int,
+    end: Int,
+    target: Char,
+): Int {
     var count = 0
     while (start + count < end && text[start + count] == target) {
         count++
@@ -3857,21 +4167,34 @@ private fun countRepeatedChar(text: String, start: Int, end: Int, target: Char):
     return count
 }
 
-private fun hasCharInRange(text: String, start: Int, end: Int, target: Char): Boolean {
+private fun hasCharInRange(
+    text: String,
+    start: Int,
+    end: Int,
+    target: Char,
+): Boolean {
     for (i in start until end) {
         if (text[i] == target) return true
     }
     return false
 }
 
-private fun isOnlySpacesOrTabs(text: String, start: Int, end: Int): Boolean {
+private fun isOnlySpacesOrTabs(
+    text: String,
+    start: Int,
+    end: Int,
+): Boolean {
     for (i in start until end) {
         if (text[i] != ' ' && text[i] != '\t') return false
     }
     return true
 }
 
-private fun findListMarkerEnd(markdown: String, pos: Int, lineEnd: Int): Int {
+private fun findListMarkerEnd(
+    markdown: String,
+    pos: Int,
+    lineEnd: Int,
+): Int {
     if (pos >= lineEnd) return -1
     val ch = markdown[pos]
     return when {
@@ -3888,10 +4211,16 @@ private fun findListMarkerEnd(markdown: String, pos: Int, lineEnd: Int): Int {
     }
 }
 
-private fun matchTaskListMarker(markdown: String, pos: Int, lineEnd: Int, indent: Int): ListMarkerMatch? {
+private fun matchTaskListMarker(
+    markdown: String,
+    pos: Int,
+    lineEnd: Int,
+    indent: Int,
+): ListMarkerMatch? {
     val markerEnd = findListMarkerEnd(markdown, pos, lineEnd)
-    val hasTrailingSpace = markerEnd in (pos + 1) until lineEnd &&
-        (markdown[markerEnd] == ' ' || markdown[markerEnd] == '\t')
+    val hasTrailingSpace =
+        markerEnd in (pos + 1) until lineEnd &&
+            (markdown[markerEnd] == ' ' || markdown[markerEnd] == '\t')
     if (!hasTrailingSpace) return null
 
     val markerWidth = markerEnd - pos
@@ -3904,11 +4233,12 @@ private fun matchTaskListMarker(markdown: String, pos: Int, lineEnd: Int, indent
         col += step
         contentPos++
     }
-    val contentColumn = if (wsCols > MAX_TASK_MARKER_SPACES) {
-        indent + markerWidth + 1
-    } else {
-        indent + markerWidth + wsCols
-    }
+    val contentColumn =
+        if (wsCols > MAX_TASK_MARKER_SPACES) {
+            indent + markerWidth + 1
+        } else {
+            indent + markerWidth + wsCols
+        }
     return ListMarkerMatch(
         contentPos = contentPos,
         contentColumn = contentColumn,
@@ -3916,7 +4246,11 @@ private fun matchTaskListMarker(markdown: String, pos: Int, lineEnd: Int, indent
     )
 }
 
-private fun isTaskCheckboxAt(markdown: String, cp: Int, lineEnd: Int): Boolean {
+private fun isTaskCheckboxAt(
+    markdown: String,
+    cp: Int,
+    lineEnd: Int,
+): Boolean {
     if (cp + 3 >= lineEnd) return false
     val stateChar = markdown[cp + 1]
     val isValidState = stateChar == ' ' || stateChar == 'x' || stateChar == 'X'
@@ -3924,7 +4258,12 @@ private fun isTaskCheckboxAt(markdown: String, cp: Int, lineEnd: Int): Boolean {
     return markdown[cp] == '[' && isValidState && markdown[cp + 2] == ']' && hasTrailingWs
 }
 
-private fun processTaskCheckboxLine(markdown: String, lineStart: Int, lineEnd: Int, state: TaskCheckboxScanState) {
+private fun processTaskCheckboxLine(
+    markdown: String,
+    lineStart: Int,
+    lineEnd: Int,
+    state: TaskCheckboxScanState,
+) {
     val (afterQuotes, quoteDepth) = stripBlockquotePrefix(markdown, lineStart, lineEnd)
     if (quoteDepth != state.prevQuoteDepth) {
         if (state.inFence && quoteDepth < state.fenceQuoteDepth) {
@@ -3976,11 +4315,12 @@ internal fun findMarkdownTaskCheckboxOffsets(markdown: String): List<Int> {
     while (lineStart < len) {
         val nlIndex = markdown.indexOf('\n', lineStart)
         val rawLineEnd = if (nlIndex == -1) len else nlIndex
-        val lineEnd = if (rawLineEnd > lineStart && markdown[rawLineEnd - 1] == '\r') {
-            rawLineEnd - 1
-        } else {
-            rawLineEnd
-        }
+        val lineEnd =
+            if (rawLineEnd > lineStart && markdown[rawLineEnd - 1] == '\r') {
+                rawLineEnd - 1
+            } else {
+                rawLineEnd
+            }
         processTaskCheckboxLine(markdown, lineStart, lineEnd, state)
         lineStart = if (nlIndex == -1) len else nlIndex + 1
     }
@@ -4008,14 +4348,16 @@ private fun assignSectionCheckboxOffsets(
 
             is MarkdownSection.Details -> {
                 if (section.bodySections.isNotEmpty()) {
-                    val (nestedSections, nextOffset) = assignSectionCheckboxOffsets(
-                        sections = section.bodySections,
-                        startOffset = offset,
-                    )
-                    updated += section.copy(
-                        bodySections = nestedSections,
-                        checkboxStartIndex = offset,
-                    )
+                    val (nestedSections, nextOffset) =
+                        assignSectionCheckboxOffsets(
+                            sections = section.bodySections,
+                            startOffset = offset,
+                        )
+                    updated +=
+                        section.copy(
+                            bodySections = nestedSections,
+                            checkboxStartIndex = offset,
+                        )
                     offset = nextOffset
                 } else {
                     updated += section.copy(checkboxStartIndex = offset)
@@ -4029,41 +4371,43 @@ private fun assignSectionCheckboxOffsets(
 
 internal fun decodeHtmlEntities(input: String): String {
     if (!input.contains('&')) return input
-    var out = input
-        .replace("&nbsp;", " ")
-        .replace("&mdash;", "\u2014")
-        .replace("&ndash;", "\u2013")
-        .replace("&hellip;", "\u2026")
-        .replace("&lsquo;", "\u2018")
-        .replace("&rsquo;", "\u2019")
-        .replace("&ldquo;", "\u201C")
-        .replace("&rdquo;", "\u201D")
-        .replace("&bull;", "\u2022")
-        .replace("&middot;", "\u00B7")
-        .replace("&copy;", "\u00A9")
-        .replace("&reg;", "\u00AE")
-        .replace("&trade;", "\u2122")
-        .replace("&times;", "\u00D7")
-        .replace("&rarr;", "\u2192")
-        .replace("&larr;", "\u2190")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&#39;", "'")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&")
+    var out =
+        input
+            .replace("&nbsp;", " ")
+            .replace("&mdash;", "\u2014")
+            .replace("&ndash;", "\u2013")
+            .replace("&hellip;", "\u2026")
+            .replace("&lsquo;", "\u2018")
+            .replace("&rsquo;", "\u2019")
+            .replace("&ldquo;", "\u201C")
+            .replace("&rdquo;", "\u201D")
+            .replace("&bull;", "\u2022")
+            .replace("&middot;", "\u00B7")
+            .replace("&copy;", "\u00A9")
+            .replace("&reg;", "\u00AE")
+            .replace("&trade;", "\u2122")
+            .replace("&times;", "\u00D7")
+            .replace("&rarr;", "\u2192")
+            .replace("&larr;", "\u2190")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&#39;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&")
 
     if (out.contains("&#")) {
-        out = HTML_NUMERIC_ENTITY_REGEX.replace(out) { match ->
-            val hex = match.groupValues[1]
-            val dec = match.groupValues[2]
-            val codePoint = if (hex.isNotEmpty()) hex.toIntOrNull(16) else dec.toIntOrNull(10)
-            if (codePoint != null && Character.isValidCodePoint(codePoint) && codePoint > 0) {
-                String(Character.toChars(codePoint))
-            } else {
-                match.value
+        out =
+            HTML_NUMERIC_ENTITY_REGEX.replace(out) { match ->
+                val hex = match.groupValues[1]
+                val dec = match.groupValues[2]
+                val codePoint = if (hex.isNotEmpty()) hex.toIntOrNull(16) else dec.toIntOrNull(10)
+                if (codePoint != null && Character.isValidCodePoint(codePoint) && codePoint > 0) {
+                    String(Character.toChars(codePoint))
+                } else {
+                    match.value
+                }
             }
-        }
     }
     return out
 }
@@ -4079,61 +4423,68 @@ internal fun parseDetailsSummary(
     val iconUrls = mutableListOf<String>()
     var working = stripHtmlComments(rawSummary, " ")
 
-    working = IMG_TAG_REGEX.replace(working) { match ->
-        val src = extractHtmlAttr(match.groupValues[1], "src")
-        val resolved = src?.let { filterThemeUrl(it, isDark) }
-            ?.let { resolveRelativeUrl(it, baseRawImageUrl, repoRootRawImageUrl) }
-            ?.let { extractImageSizeHint(it).first }
-            ?.takeIf { isAllowedRemoteImageUrl(it) }
-        if (resolved != null) {
-            iconUrls += resolved
+    working =
+        IMG_TAG_REGEX.replace(working) { match ->
+            val src = extractHtmlAttr(match.groupValues[1], "src")
+            val resolved =
+                src
+                    ?.let { filterThemeUrl(it, isDark) }
+                    ?.let { resolveRelativeUrl(it, baseRawImageUrl, repoRootRawImageUrl) }
+                    ?.let { extractImageSizeHint(it).first }
+                    ?.takeIf { isAllowedRemoteImageUrl(it) }
+            if (resolved != null) {
+                iconUrls += resolved
+            }
+            " "
         }
-        " "
-    }
 
-    working = MD_IMAGE_REGEX.replace(working) { match ->
-        val url = match.groupValues[2]
-        val resolved = filterThemeUrl(url, isDark)
-            ?.let { resolveRelativeUrl(it, baseRawImageUrl, repoRootRawImageUrl) }
-            ?.let { extractImageSizeHint(it).first }
-            ?.takeIf { isAllowedRemoteImageUrl(it) }
-        if (resolved != null) {
-            iconUrls += resolved
+    working =
+        MD_IMAGE_REGEX.replace(working) { match ->
+            val url = match.groupValues[2]
+            val resolved =
+                filterThemeUrl(url, isDark)
+                    ?.let { resolveRelativeUrl(it, baseRawImageUrl, repoRootRawImageUrl) }
+                    ?.let { extractImageSizeHint(it).first }
+                    ?.takeIf { isAllowedRemoteImageUrl(it) }
+            if (resolved != null) {
+                iconUrls += resolved
+            }
+            " "
         }
-        " "
-    }
 
     // Preserve inline formatting in summaryMarkdown before stripping remaining tags.
     var formatted = convertInlineHtmlTags(working)
-    formatted = replacePairedHtmlTags(formatted, ANCHOR_TAGS) { _, attrs, rawInner, _ ->
-        val href = extractHtmlAttr(attrs, "href")
-        val inner = rawInner.replace(HTML_TAG_STRIP_REGEX, "").trim()
-        if (inner.isEmpty()) {
-            ""
-        } else if (href.isNullOrBlank()) {
-            inner
-        } else {
-            val resolvedHref = resolveRelativeUrl(href, baseWebUrl, repoRootWebUrl)
-            if (resolvedHref.isEmpty()) inner else "[$inner]($resolvedHref)"
+    formatted =
+        replacePairedHtmlTags(formatted, ANCHOR_TAGS) { _, attrs, rawInner, _ ->
+            val href = extractHtmlAttr(attrs, "href")
+            val inner = rawInner.replace(HTML_TAG_STRIP_REGEX, "").trim()
+            if (inner.isEmpty()) {
+                ""
+            } else if (href.isNullOrBlank()) {
+                inner
+            } else {
+                val resolvedHref = resolveRelativeUrl(href, baseWebUrl, repoRootWebUrl)
+                if (resolvedHref.isEmpty()) inner else "[$inner]($resolvedHref)"
+            }
         }
-    }
-    formatted = decodeHtmlEntities(formatted.replace(HTML_TAG_STRIP_REGEX, ""))
-        .replace(WHITESPACE_COLLAPSE_REGEX, " ")
-        .replace(MD_BOLD_STAR_REGEX) { match ->
-            val inner = match.groupValues[1].trim()
-            if (inner.isEmpty()) "" else "**$inner**"
-        }
-        .trim()
+    formatted =
+        decodeHtmlEntities(formatted.replace(HTML_TAG_STRIP_REGEX, ""))
+            .replace(WHITESPACE_COLLAPSE_REGEX, " ")
+            .replace(MD_BOLD_STAR_REGEX) { match ->
+                val inner = match.groupValues[1].trim()
+                if (inner.isEmpty()) "" else "**$inner**"
+            }.trim()
 
-    val plain = formatted
-        .replace(MD_LINK_REGEX, "$1")
-        .replace(MD_BOLD_STAR_REGEX, "$1")
-        .replace(MD_BOLD_UNDERSCORE_REGEX, "$1")
-        .replace(MD_STRIKE_STRIP_REGEX, "$1")
-        .replace(MD_INLINE_CODE_STRIP_REGEX, "$1")
-        .replace(MD_ITALIC_STAR_REGEX, "$1")
-        .replace(WHITESPACE_COLLAPSE_REGEX, " ")
-        .trim()
+    val plain =
+        formatted
+            .replace(MD_LINK_REGEX, "$1")
+            .replace(MD_BOLD_STAR_REGEX, "$1")
+            .replace(MD_BOLD_UNDERSCORE_REGEX, "$1")
+            .replace(MD_STRIKE_STRIP_REGEX, "$1")
+            .replace(MD_INLINE_CODE_STRIP_REGEX, "$1")
+            .replace(MD_ITALIC_STAR_REGEX, "$1")
+            .replace(WHITESPACE_COLLAPSE_REGEX, " ")
+            .trim()
 
     return ParsedDetailsSummary(
         text = plain.ifEmpty { "Details" },
@@ -4144,13 +4495,14 @@ internal fun parseDetailsSummary(
 
 internal fun cleanDetailsBody(rawBody: String): String {
     val normalized = rawBody.replace("\r\n", "\n")
-    val cleaned = transformOutsideFences(normalized) { chunk ->
-        stripHtmlComments(chunk, "")
-            .replace(DETAILS_WRAPPER_TAG_REGEX, "\n")
-            .replace(STANDALONE_WRAPPER_LINE_REGEX, "")
-            .replace(STANDALONE_BR_REGEX, "")
-            .replace(EXCESS_BLANK_LINES_REGEX, "\n\n")
-    }
+    val cleaned =
+        transformOutsideFences(normalized) { chunk ->
+            stripHtmlComments(chunk, "")
+                .replace(DETAILS_WRAPPER_TAG_REGEX, "\n")
+                .replace(STANDALONE_WRAPPER_LINE_REGEX, "")
+                .replace(STANDALONE_BR_REGEX, "")
+                .replace(EXCESS_BLANK_LINES_REGEX, "\n\n")
+        }
     return cleaned
         .replace(LEADING_BR_REGEX, "")
         .replace(TRAILING_BR_REGEX, "")
@@ -4183,7 +4535,11 @@ private fun inferRepositoryRootBase(normalizedBase: String): String =
         ?: GENERIC_ORIGIN_REGEX.matchEntire(normalizedBase)?.groupValues?.get(1)
         ?: normalizedBase
 
-internal fun resolveRelativeUrl(url: String, baseUrl: String?, rootBaseUrl: String? = null): String {
+internal fun resolveRelativeUrl(
+    url: String,
+    baseUrl: String?,
+    rootBaseUrl: String? = null,
+): String {
     val trimmed = url.trim()
     if (trimmed.isEmpty() ||
         trimmed.startsWith("#") ||
@@ -4206,16 +4562,18 @@ internal fun resolveRelativeUrl(url: String, baseUrl: String?, rootBaseUrl: Stri
 
     val explicitRoot = rootBaseUrl?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
     val rootPrefix = explicitRoot ?: inferRepositoryRootBase(normalizedBase)
-    val baseSubpath = when {
-        normalizedBase.startsWith("$rootPrefix/") -> normalizedBase.removePrefix("$rootPrefix/")
-        normalizedBase == rootPrefix -> ""
-        else -> ""
-    }
-    val effectiveRoot = if (normalizedBase == rootPrefix || normalizedBase.startsWith("$rootPrefix/")) {
-        rootPrefix
-    } else {
-        normalizedBase
-    }
+    val baseSubpath =
+        when {
+            normalizedBase.startsWith("$rootPrefix/") -> normalizedBase.removePrefix("$rootPrefix/")
+            normalizedBase == rootPrefix -> ""
+            else -> ""
+        }
+    val effectiveRoot =
+        if (normalizedBase == rootPrefix || normalizedBase.startsWith("$rootPrefix/")) {
+            rootPrefix
+        } else {
+            normalizedBase
+        }
 
     val isRootRelative = pathPart.startsWith("/")
     val stack = mutableListOf<String>()
@@ -4261,33 +4619,42 @@ internal fun preprocessGitHubMarkdownSections(
 
     val effectiveWebUrl = baseWebUrl ?: deriveBaseWebUrl(baseRawImageUrl)
     val effectiveRootWebUrl = repoRootWebUrl ?: deriveBaseWebUrl(repoRootRawImageUrl)
-    val preprocessed = transformOutsideFences(normalized) { chunk ->
-        preprocessProseChunk(
-            chunk = chunk,
-            baseRawImageUrl = baseRawImageUrl,
-            baseWebUrl = effectiveWebUrl,
-            repoRootRawImageUrl = repoRootRawImageUrl,
-            repoRootWebUrl = effectiveRootWebUrl,
-            isDark = isDark,
-        )
-    }
+    val preprocessed =
+        transformOutsideFences(normalized) { chunk ->
+            preprocessProseChunk(
+                chunk = chunk,
+                baseRawImageUrl = baseRawImageUrl,
+                baseWebUrl = effectiveWebUrl,
+                repoRootRawImageUrl = repoRootRawImageUrl,
+                repoRootWebUrl = effectiveRootWebUrl,
+                isDark = isDark,
+            )
+        }
 
-    val parsedSections = assignSectionCheckboxOffsets(
-        parseSectionsFromPreprocessed(
-            preprocessed = preprocessed,
-            baseRawImageUrl = baseRawImageUrl,
-            baseWebUrl = effectiveWebUrl,
-            repoRootRawImageUrl = repoRootRawImageUrl,
-            repoRootWebUrl = effectiveRootWebUrl,
-            isDark = isDark,
-        ),
-    ).first
+    val parsedSections =
+        assignSectionCheckboxOffsets(
+            parseSectionsFromPreprocessed(
+                preprocessed = preprocessed,
+                baseRawImageUrl = baseRawImageUrl,
+                baseWebUrl = effectiveWebUrl,
+                repoRootRawImageUrl = repoRootRawImageUrl,
+                repoRootWebUrl = effectiveRootWebUrl,
+                isDark = isDark,
+            ),
+        ).first
     return assignSectionAnchors(parsedSections)
 }
 
-private data class DetailsBlockMatch(val range: IntRange, val attrs: String, val innerContent: String)
+private data class DetailsBlockMatch(
+    val range: IntRange,
+    val attrs: String,
+    val innerContent: String,
+)
 
-private fun findTopLevelDetailsBlocks(text: String, fenceRanges: List<IntRange>): List<DetailsBlockMatch> {
+private fun findTopLevelDetailsBlocks(
+    text: String,
+    fenceRanges: List<IntRange>,
+): List<DetailsBlockMatch> {
     val blocks = mutableListOf<DetailsBlockMatch>()
     var depth = 0
     var openStart = -1
@@ -4307,11 +4674,12 @@ private fun findTopLevelDetailsBlocks(text: String, fenceRanges: List<IntRange>)
         } else if (depth > 0) {
             depth--
             if (depth == 0 && openStart >= 0) {
-                blocks += DetailsBlockMatch(
-                    range = openStart..match.range.last,
-                    attrs = openAttrs,
-                    innerContent = text.substring(openEnd, match.range.first),
-                )
+                blocks +=
+                    DetailsBlockMatch(
+                        range = openStart..match.range.last,
+                        attrs = openAttrs,
+                        innerContent = text.substring(openEnd, match.range.first),
+                    )
                 openStart = -1
             }
         }
@@ -4340,42 +4708,46 @@ private fun parseSectionsFromPreprocessed(
         val detailsExplicitAnchors = extractExplicitAnchorsFromAttrs(block.attrs)
         val summaryMatch = LEADING_SUMMARY_REGEX.find(block.innerContent)
         val rawSummary = summaryMatch?.groupValues?.get(1).orEmpty()
-        val rawBody = if (summaryMatch != null) {
-            block.innerContent.substring(summaryMatch.range.last + 1)
-        } else {
-            block.innerContent
-        }
-        val parsedSummary = parseDetailsSummary(
-            rawSummary = rawSummary,
-            baseRawImageUrl = baseRawImageUrl,
-            baseWebUrl = baseWebUrl,
-            repoRootRawImageUrl = repoRootRawImageUrl,
-            repoRootWebUrl = repoRootWebUrl,
-            isDark = isDark,
-        )
-        val body = cleanDetailsBody(rawBody)
-        val bodySections = if (body.isNotEmpty()) {
-            parseSectionsFromPreprocessed(
-                preprocessed = body,
+        val rawBody =
+            if (summaryMatch != null) {
+                block.innerContent.substring(summaryMatch.range.last + 1)
+            } else {
+                block.innerContent
+            }
+        val parsedSummary =
+            parseDetailsSummary(
+                rawSummary = rawSummary,
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
                 repoRootRawImageUrl = repoRootRawImageUrl,
                 repoRootWebUrl = repoRootWebUrl,
                 isDark = isDark,
             )
-        } else {
-            emptyList()
-        }
+        val body = cleanDetailsBody(rawBody)
+        val bodySections =
+            if (body.isNotEmpty()) {
+                parseSectionsFromPreprocessed(
+                    preprocessed = body,
+                    baseRawImageUrl = baseRawImageUrl,
+                    baseWebUrl = baseWebUrl,
+                    repoRootRawImageUrl = repoRootRawImageUrl,
+                    repoRootWebUrl = repoRootWebUrl,
+                    isDark = isDark,
+                )
+            } else {
+                emptyList()
+            }
         if (body.isNotEmpty() || bodySections.isNotEmpty()) {
-            sections += MarkdownSection.Details(
-                summary = parsedSummary.text,
-                body = body,
-                initiallyOpen = initiallyOpen,
-                summaryIcons = parsedSummary.iconUrls,
-                bodySections = bodySections,
-                summaryMarkdown = parsedSummary.markdown,
-                anchorIds = detailsExplicitAnchors,
-            )
+            sections +=
+                MarkdownSection.Details(
+                    summary = parsedSummary.text,
+                    body = body,
+                    initiallyOpen = initiallyOpen,
+                    summaryIcons = parsedSummary.iconUrls,
+                    bodySections = bodySections,
+                    summaryMarkdown = parsedSummary.markdown,
+                    anchorIds = detailsExplicitAnchors,
+                )
         }
         cursor = block.range.last + 1
     }
@@ -4385,13 +4757,17 @@ private fun parseSectionsFromPreprocessed(
     return sections
 }
 
-private fun appendSplitSections(text: String, out: MutableList<MarkdownSection>) {
-    val trimmed = transformOutsideFences(text) { chunk ->
-        chunk
-            .replace(STANDALONE_WRAPPER_LINE_REGEX, "")
-            .replace(STANDALONE_BR_REGEX, "")
-            .replace(EXCESS_BLANK_LINES_REGEX, "\n\n")
-    }.trim()
+private fun appendSplitSections(
+    text: String,
+    out: MutableList<MarkdownSection>,
+) {
+    val trimmed =
+        transformOutsideFences(text) { chunk ->
+            chunk
+                .replace(STANDALONE_WRAPPER_LINE_REGEX, "")
+                .replace(STANDALONE_BR_REGEX, "")
+                .replace(EXCESS_BLANK_LINES_REGEX, "\n\n")
+        }.trim()
     if (trimmed.isEmpty()) return
 
     // Split on GitHub Alert callouts (> [!NOTE] .. > [!CAUTION]), top-level H2 headings,
@@ -4411,9 +4787,10 @@ private fun appendSplitSections(text: String, out: MutableList<MarkdownSection>)
         if (!inFence) {
             val alertMatch = GITHUB_ALERT_HEADER_REGEX.matchEntire(line)
             if (alertMatch != null) {
-                val alertType = runCatching {
-                    GitHubAlertType.valueOf(alertMatch.groupValues[1].uppercase())
-                }.getOrNull()
+                val alertType =
+                    runCatching {
+                        GitHubAlertType.valueOf(alertMatch.groupValues[1].uppercase())
+                    }.getOrNull()
                 if (alertType != null) {
                     val flush = current.toString().trim()
                     if (flush.isNotEmpty()) {
@@ -4436,15 +4813,17 @@ private fun appendSplitSections(text: String, out: MutableList<MarkdownSection>)
                             break
                         }
                     }
-                    val cleanedBody = alertLines
-                        .joinToString("\n")
-                        .trim()
-                        .replaceFirst(LEADING_ALERT_EMOJI_REGEX, "")
-                        .trim()
-                    out += MarkdownSection.Alert(
-                        type = alertType,
-                        body = cleanedBody,
-                    )
+                    val cleanedBody =
+                        alertLines
+                            .joinToString("\n")
+                            .trim()
+                            .replaceFirst(LEADING_ALERT_EMOJI_REGEX, "")
+                            .trim()
+                    out +=
+                        MarkdownSection.Alert(
+                            type = alertType,
+                            body = cleanedBody,
+                        )
                     continue
                 }
             }
@@ -4454,28 +4833,32 @@ private fun appendSplitSections(text: String, out: MutableList<MarkdownSection>)
                 val nextStripped = lines.getOrNull(i + 1)?.trimStart().orEmpty()
                 val currentIsOnlyAnchors = isOnlyAnchorSentinelContent(current)
                 val shouldSplitHeading = !currentIsOnlyAnchors && ATX_HEADING_LINE_REGEX.containsMatchIn(stripped)
-                val shouldSplitStandaloneAnchor = !currentIsOnlyAnchors &&
-                    stripped.isNotEmpty() &&
-                    isOnlyAnchorSentinelContent(stripped)
-                val shouldSplitBlankLine = !currentIsOnlyAnchors &&
-                    curLen >= BLANK_LINE_SECTION_SPLIT_THRESHOLD &&
-                    stripped.isEmpty() &&
-                    !nextStripped.startsWith("|") &&
-                    !nextStripped.startsWith(">") &&
-                    !ORDERED_LIST_ITEM_REGEX.containsMatchIn(nextStripped)
-                val shouldSplitTopBullet = !currentIsOnlyAnchors &&
-                    curLen >= BULLET_SECTION_SPLIT_THRESHOLD &&
-                    (line.startsWith("- ") || line.startsWith("* "))
-                val shouldSplitFallback = !currentIsOnlyAnchors &&
-                    curLen >= FALLBACK_SECTION_SPLIT_THRESHOLD &&
-                    !stripped.startsWith("|") &&
-                    !ORDERED_LIST_ITEM_REGEX.containsMatchIn(stripped) &&
-                    !ORDERED_LIST_ITEM_REGEX.containsMatchIn(nextStripped) &&
-                    (
-                        stripped.isEmpty() ||
-                            stripped.startsWith(">") ||
-                            stripped.startsWith("- ") ||
-                            stripped.startsWith("* ")
+                val shouldSplitStandaloneAnchor =
+                    !currentIsOnlyAnchors &&
+                        stripped.isNotEmpty() &&
+                        isOnlyAnchorSentinelContent(stripped)
+                val shouldSplitBlankLine =
+                    !currentIsOnlyAnchors &&
+                        curLen >= BLANK_LINE_SECTION_SPLIT_THRESHOLD &&
+                        stripped.isEmpty() &&
+                        !nextStripped.startsWith("|") &&
+                        !nextStripped.startsWith(">") &&
+                        !ORDERED_LIST_ITEM_REGEX.containsMatchIn(nextStripped)
+                val shouldSplitTopBullet =
+                    !currentIsOnlyAnchors &&
+                        curLen >= BULLET_SECTION_SPLIT_THRESHOLD &&
+                        (line.startsWith("- ") || line.startsWith("* "))
+                val shouldSplitFallback =
+                    !currentIsOnlyAnchors &&
+                        curLen >= FALLBACK_SECTION_SPLIT_THRESHOLD &&
+                        !stripped.startsWith("|") &&
+                        !ORDERED_LIST_ITEM_REGEX.containsMatchIn(stripped) &&
+                        !ORDERED_LIST_ITEM_REGEX.containsMatchIn(nextStripped) &&
+                        (
+                            stripped.isEmpty() ||
+                                stripped.startsWith(">") ||
+                                stripped.startsWith("- ") ||
+                                stripped.startsWith("* ")
                         )
                 if (
                     shouldSplitHeading ||
@@ -4562,7 +4945,10 @@ private fun findFencedCodeRanges(input: String): List<IntRange> {
     return ranges
 }
 
-private fun transformOutsideFences(input: String, transform: (String) -> String): String {
+private fun transformOutsideFences(
+    input: String,
+    transform: (String) -> String,
+): String {
     val fenceRanges = findFencedCodeRanges(input)
     if (fenceRanges.isEmpty()) return transform(input)
     val result = StringBuilder(input.length)
@@ -4582,7 +4968,10 @@ private fun transformOutsideFences(input: String, transform: (String) -> String)
 
 private fun isHtmlTagWordChar(c: Char): Boolean = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_'
 
-private fun stripHtmlComments(input: String, replacement: String): String {
+private fun stripHtmlComments(
+    input: String,
+    replacement: String,
+): String {
     var searchStart = input.indexOf("<!--")
     if (searchStart == -1) return input
     val result = StringBuilder(input.length)
@@ -4699,7 +5088,10 @@ private fun forEachPairedHtmlTag(
     }
 }
 
-private fun transformOutsideInlineCode(input: String, transform: (String) -> String): String {
+private fun transformOutsideInlineCode(
+    input: String,
+    transform: (String) -> String,
+): String {
     if (!input.contains('`')) return transform(input)
 
     // Collect all maximal backtick runs with their line index in a single O(N) pass.
@@ -4770,7 +5162,9 @@ private fun transformOutsideInlineCode(input: String, transform: (String) -> Str
     return result.toString()
 }
 
-private class IntArrayList(initialCapacity: Int = 16) {
+private class IntArrayList(
+    initialCapacity: Int = 16,
+) {
     private var data = IntArray(initialCapacity)
     var size: Int = 0
         private set
@@ -4787,38 +5181,46 @@ private class IntArrayList(initialCapacity: Int = 16) {
 
 private fun convertInlineHtmlTags(input: String): String {
     var out = input
-    out = replacePairedHtmlTags(out, KBD_OR_CODE_TAGS) { _, _, inner, fullMatch ->
-        if (inner.contains("<details", ignoreCase = true) || inner.contains("<summary", ignoreCase = true)) {
-            fullMatch
-        } else {
-            "`${inner.trim()}`"
+    out =
+        replacePairedHtmlTags(out, KBD_OR_CODE_TAGS) { _, _, inner, fullMatch ->
+            if (inner.contains("<details", ignoreCase = true) || inner.contains("<summary", ignoreCase = true)) {
+                fullMatch
+            } else {
+                "`${inner.trim()}`"
+            }
         }
-    }
-    out = replacePairedHtmlTags(out, STRIKE_TAGS) { _, _, inner, fullMatch ->
-        if (inner.contains("<details", ignoreCase = true) || inner.contains("<summary", ignoreCase = true)) {
-            fullMatch
-        } else {
-            "~~$inner~~"
+    out =
+        replacePairedHtmlTags(out, STRIKE_TAGS) { _, _, inner, fullMatch ->
+            if (inner.contains("<details", ignoreCase = true) || inner.contains("<summary", ignoreCase = true)) {
+                fullMatch
+            } else {
+                "~~$inner~~"
+            }
         }
-    }
-    out = replacePairedHtmlTags(out, STRONG_TAGS) { _, _, inner, fullMatch ->
-        if (inner.contains("<details", ignoreCase = true) || inner.contains("<summary", ignoreCase = true)) {
-            fullMatch
-        } else {
-            "**$inner**"
+    out =
+        replacePairedHtmlTags(out, STRONG_TAGS) { _, _, inner, fullMatch ->
+            if (inner.contains("<details", ignoreCase = true) || inner.contains("<summary", ignoreCase = true)) {
+                fullMatch
+            } else {
+                "**$inner**"
+            }
         }
-    }
-    out = replacePairedHtmlTags(out, EM_TAGS) { _, _, inner, fullMatch ->
-        if (inner.contains("<details", ignoreCase = true) || inner.contains("<summary", ignoreCase = true)) {
-            fullMatch
-        } else {
-            "*$inner*"
+    out =
+        replacePairedHtmlTags(out, EM_TAGS) { _, _, inner, fullMatch ->
+            if (inner.contains("<details", ignoreCase = true) || inner.contains("<summary", ignoreCase = true)) {
+                fullMatch
+            } else {
+                "*$inner*"
+            }
         }
-    }
     return out
 }
 
-private fun convertSimpleHtmlTablesToGfm(input: String, baseWebUrl: String?, repoRootWebUrl: String? = null): String {
+private fun convertSimpleHtmlTablesToGfm(
+    input: String,
+    baseWebUrl: String?,
+    repoRootWebUrl: String? = null,
+): String {
     if (!input.contains("<table", ignoreCase = true)) return input
     return replacePairedHtmlTags(input, TABLE_TAGS) { _, _, inner, fullMatch ->
         if (inner.contains("<table", ignoreCase = true) || inner.contains("<details", ignoreCase = true)) {
@@ -4832,15 +5234,16 @@ private fun convertSimpleHtmlTablesToGfm(input: String, baseWebUrl: String?, rep
                 if (cellTag.equals("th", ignoreCase = true)) hasHeaderTag = true
                 var cell = convertInlineHtmlTags(cellInner)
                 cell = convertHtmlAnchors(cell, baseWebUrl, repoRootWebUrl)
-                cell = cell
-                    .replace(INLINE_BR_REGEX, " ")
-                    .replace(HTML_INLINE_UNWRAP_REGEX, "")
-                    .replace(HTML_PARAGRAPH_TAG_REGEX, " ")
-                    .replace(HTML_BLOCK_CONTAINER_TAG_REGEX, " ")
-                    .replace(HTML_TAG_STRIP_REGEX, "")
-                    .replace("|", "\\|")
-                    .replace(WHITESPACE_COLLAPSE_REGEX, " ")
-                    .trim()
+                cell =
+                    cell
+                        .replace(INLINE_BR_REGEX, " ")
+                        .replace(HTML_INLINE_UNWRAP_REGEX, "")
+                        .replace(HTML_PARAGRAPH_TAG_REGEX, " ")
+                        .replace(HTML_BLOCK_CONTAINER_TAG_REGEX, " ")
+                        .replace(HTML_TAG_STRIP_REGEX, "")
+                        .replace("|", "\\|")
+                        .replace(WHITESPACE_COLLAPSE_REGEX, " ")
+                        .trim()
                 cells += cell
             }
             if (cells.isNotEmpty()) {
@@ -4849,9 +5252,10 @@ private fun convertSimpleHtmlTablesToGfm(input: String, baseWebUrl: String?, rep
         }
         if (rows.isEmpty()) return@replacePairedHtmlTags ""
         val colCount = rows.maxOf { it.size }
-        val normalizedRows = rows.map { row ->
-            if (row.size < colCount) row + List(colCount - row.size) { "" } else row
-        }
+        val normalizedRows =
+            rows.map { row ->
+                if (row.size < colCount) row + List(colCount - row.size) { "" } else row
+            }
         val isSingleHeaderlessRow = !hasHeaderTag && normalizedRows.size == 1
         val header = if (isSingleHeaderlessRow) List(colCount) { "" } else normalizedRows.first()
         val separator = List(colCount) { "---" }
@@ -4868,7 +5272,11 @@ private fun convertSimpleHtmlTablesToGfm(input: String, baseWebUrl: String?, rep
     }
 }
 
-private fun convertHtmlAnchors(input: String, baseWebUrl: String?, repoRootWebUrl: String? = null): String {
+private fun convertHtmlAnchors(
+    input: String,
+    baseWebUrl: String?,
+    repoRootWebUrl: String? = null,
+): String {
     if (!input.contains("<a", ignoreCase = true)) return input
     return replacePairedHtmlTags(input, ANCHOR_TAGS) { _, attrs, rawInner, fullMatch ->
         if (rawInner.contains("<details", ignoreCase = true) || rawInner.contains("<summary", ignoreCase = true)) {
@@ -4876,9 +5284,10 @@ private fun convertHtmlAnchors(input: String, baseWebUrl: String?, repoRootWebUr
         }
         val anchorPrefix = encodeAnchorSentinels(extractExplicitAnchorsFromAttrs(attrs))
         val href = extractHtmlAttr(attrs, "href")
-        val cleanedInner = rawInner
-            .replace(NEWLINE_WHITESPACE_REGEX, " ")
-            .trim()
+        val cleanedInner =
+            rawInner
+                .replace(NEWLINE_WHITESPACE_REGEX, " ")
+                .trim()
         if (cleanedInner.isEmpty()) return@replacePairedHtmlTags anchorPrefix
         if (href.isNullOrBlank()) return@replacePairedHtmlTags "$anchorPrefix$cleanedInner"
         val resolvedHref = resolveRelativeUrl(href, baseWebUrl, repoRootWebUrl)
@@ -4894,147 +5303,163 @@ private fun preprocessProseChunk(
     repoRootRawImageUrl: String?,
     repoRootWebUrl: String?,
     isDark: Boolean,
-): String = transformOutsideInlineCode(chunk) { segment ->
-    var out = stripHtmlComments(segment, "")
+): String =
+    transformOutsideInlineCode(chunk) { segment ->
+        var out = stripHtmlComments(segment, "")
 
-    // Resolve <picture> prefers-color-scheme sources into a single markdown image.
-    out = replacePairedHtmlTags(out, PICTURE_TAGS) { _, _, inner, _ ->
-        var darkSrc: String? = null
-        var lightSrc: String? = null
-        for (srcMatch in SOURCE_TAG_REGEX.findAll(inner)) {
-            val attrs = srcMatch.groupValues[1]
-            val media = extractHtmlAttr(attrs, "media").orEmpty()
-            val srcset = extractHtmlAttr(attrs, "srcset")?.substringBefore(',')?.trim()?.substringBefore(' ')
-            if (srcset.isNullOrEmpty()) continue
-            when {
-                PREFERS_DARK_REGEX.containsMatchIn(media) -> darkSrc = srcset
-                PREFERS_LIGHT_REGEX.containsMatchIn(media) -> lightSrc = srcset
+        // Resolve <picture> prefers-color-scheme sources into a single markdown image.
+        out =
+            replacePairedHtmlTags(out, PICTURE_TAGS) { _, _, inner, _ ->
+                var darkSrc: String? = null
+                var lightSrc: String? = null
+                for (srcMatch in SOURCE_TAG_REGEX.findAll(inner)) {
+                    val attrs = srcMatch.groupValues[1]
+                    val media = extractHtmlAttr(attrs, "media").orEmpty()
+                    val srcset = extractHtmlAttr(attrs, "srcset")?.substringBefore(',')?.trim()?.substringBefore(' ')
+                    if (srcset.isNullOrEmpty()) continue
+                    when {
+                        PREFERS_DARK_REGEX.containsMatchIn(media) -> darkSrc = srcset
+                        PREFERS_LIGHT_REGEX.containsMatchIn(media) -> lightSrc = srcset
+                    }
+                }
+                val imgAttrs =
+                    IMG_TAG_REGEX
+                        .find(inner)
+                        ?.groupValues
+                        ?.get(1)
+                        .orEmpty()
+                val fallbackSrc = extractHtmlAttr(imgAttrs, "src")
+                val alt = extractHtmlAttr(imgAttrs, "alt").orEmpty()
+                val chosen = (if (isDark) darkSrc else lightSrc) ?: fallbackSrc ?: return@replacePairedHtmlTags ""
+                val resolved = resolveRelativeUrl(chosen, baseRawImageUrl, repoRootRawImageUrl)
+                if (resolved.isEmpty()) "" else "![$alt](${appendImageSizeHintFragment(resolved, imgAttrs)})"
             }
-        }
-        val imgAttrs = IMG_TAG_REGEX.find(inner)?.groupValues?.get(1).orEmpty()
-        val fallbackSrc = extractHtmlAttr(imgAttrs, "src")
-        val alt = extractHtmlAttr(imgAttrs, "alt").orEmpty()
-        val chosen = (if (isDark) darkSrc else lightSrc) ?: fallbackSrc ?: return@replacePairedHtmlTags ""
-        val resolved = resolveRelativeUrl(chosen, baseRawImageUrl, repoRootRawImageUrl)
-        if (resolved.isEmpty()) "" else "![$alt](${appendImageSizeHintFragment(resolved, imgAttrs)})"
-    }
 
-    // Resolve standalone HTML <img> tags (including #gh-dark/light-mode-only) into markdown images.
-    out = IMG_TAG_REGEX.replace(out) { match ->
-        val attrs = match.groupValues[1]
-        val src = extractHtmlAttr(attrs, "src") ?: return@replace ""
-        val alt = extractHtmlAttr(attrs, "alt").orEmpty()
-        val filtered = filterThemeUrl(src, isDark) ?: return@replace ""
-        val resolved = resolveRelativeUrl(filtered, baseRawImageUrl, repoRootRawImageUrl)
-        if (resolved.isEmpty()) "" else "![$alt](${appendImageSizeHintFragment(resolved, attrs)})"
-    }
-
-    // Resolve markdown images + #gh-dark/light-mode-only fragments.
-    out = MD_IMAGE_REGEX.replace(out) { match ->
-        val alt = match.groupValues[1]
-        val url = match.groupValues[2]
-        val filtered = filterThemeUrl(url, isDark) ?: return@replace ""
-        val resolved = resolveRelativeUrl(filtered, baseRawImageUrl, repoRootRawImageUrl)
-        if (resolved.isEmpty()) "" else "![$alt]($resolved)"
-    }
-
-    // Convert simple HTML <table> blocks into GFM pipe tables before general tag unwrapping.
-    out = convertSimpleHtmlTablesToGfm(out, baseWebUrl, repoRootWebUrl)
-
-    // Convert common inline HTML tags (<kbd>, <code>, <del>, <s>, <strong>, <b>, <em>, <i>).
-    out = convertInlineHtmlTags(out)
-
-    // Convert HTML <a> tags (including clickable shields.io badges <a href="..."><img ...></a>).
-    out = convertHtmlAnchors(out, baseWebUrl, repoRootWebUrl)
-
-    // Convert HTML thematic breaks <hr> into GFM horizontal rules.
-    out = HTML_HR_REGEX.replace(out, "\n\n---\n\n")
-
-    // Convert inline HTML headings <h1>..<h6> (skipping wrappers around <details>).
-    out = replacePairedHtmlTags(out, HEADING_TAGS) { tagName, attrs, inner, fullMatch ->
-        if (inner.contains("<details", ignoreCase = true) || inner.contains("<summary", ignoreCase = true)) {
-            fullMatch
-        } else {
-            val level = tagName.drop(1).toIntOrNull()?.coerceIn(1, 6) ?: 2
-            val headingText = inner.replace(NEWLINE_WHITESPACE_REGEX, " ").trim()
-            val anchorSuffix = encodeAnchorSentinels(extractExplicitAnchorsFromAttrs(attrs))
-            if (headingText.isEmpty()) {
-                anchorSuffix
-            } else {
-                "\n\n${"#".repeat(level)} $headingText$anchorSuffix\n\n"
+        // Resolve standalone HTML <img> tags (including #gh-dark/light-mode-only) into markdown images.
+        out =
+            IMG_TAG_REGEX.replace(out) { match ->
+                val attrs = match.groupValues[1]
+                val src = extractHtmlAttr(attrs, "src") ?: return@replace ""
+                val alt = extractHtmlAttr(attrs, "alt").orEmpty()
+                val filtered = filterThemeUrl(src, isDark) ?: return@replace ""
+                val resolved = resolveRelativeUrl(filtered, baseRawImageUrl, repoRootRawImageUrl)
+                if (resolved.isEmpty()) "" else "![$alt](${appendImageSizeHintFragment(resolved, attrs)})"
             }
-        }
-    }
 
-    // Convert simple HTML lists <ul>/<ol>/<li> into Markdown bullet items.
-    out = replacePairedHtmlTags(out, LI_TAGS) { _, _, inner, fullMatch ->
-        if (inner.contains("<details", ignoreCase = true)) {
-            fullMatch
-        } else {
-            "\n- ${inner.trim()}"
-        }
-    }
-    out = HTML_LIST_WRAPPER_REGEX.replace(out, "\n")
-
-    // Unwrap residual inline/block HTML layout wrappers (<p align=...>, <div align=...>, <sub>, <sup>, etc.).
-    out = HTML_INLINE_UNWRAP_REGEX.replace(out, "")
-    out = HTML_PARAGRAPH_TAG_REGEX.replace(out, "\n\n")
-    out = HTML_BLOCK_CONTAINER_TAG_REGEX.replace(out, "\n")
-
-    // Strip standalone <br> lines, then turn inline <br> into spaces in tables or GFM line breaks in prose.
-    out = STANDALONE_BR_REGEX.replace(out, "")
-    if (out.contains("<br", ignoreCase = true)) {
-        out = out.lines().joinToString("\n") { line ->
-            if (!line.contains("<br", ignoreCase = true)) {
-                line
-            } else if (line.trimStart().startsWith("|")) {
-                INLINE_BR_REGEX.replace(line, " ")
-            } else {
-                INLINE_BR_REGEX.replace(line, "  \n")
+        // Resolve markdown images + #gh-dark/light-mode-only fragments.
+        out =
+            MD_IMAGE_REGEX.replace(out) { match ->
+                val alt = match.groupValues[1]
+                val url = match.groupValues[2]
+                val filtered = filterThemeUrl(url, isDark) ?: return@replace ""
+                val resolved = resolveRelativeUrl(filtered, baseRawImageUrl, repoRootRawImageUrl)
+                if (resolved.isEmpty()) "" else "![$alt]($resolved)"
             }
+
+        // Convert simple HTML <table> blocks into GFM pipe tables before general tag unwrapping.
+        out = convertSimpleHtmlTablesToGfm(out, baseWebUrl, repoRootWebUrl)
+
+        // Convert common inline HTML tags (<kbd>, <code>, <del>, <s>, <strong>, <b>, <em>, <i>).
+        out = convertInlineHtmlTags(out)
+
+        // Convert HTML <a> tags (including clickable shields.io badges <a href="..."><img ...></a>).
+        out = convertHtmlAnchors(out, baseWebUrl, repoRootWebUrl)
+
+        // Convert HTML thematic breaks <hr> into GFM horizontal rules.
+        out = HTML_HR_REGEX.replace(out, "\n\n---\n\n")
+
+        // Convert inline HTML headings <h1>..<h6> (skipping wrappers around <details>).
+        out =
+            replacePairedHtmlTags(out, HEADING_TAGS) { tagName, attrs, inner, fullMatch ->
+                if (inner.contains("<details", ignoreCase = true) || inner.contains("<summary", ignoreCase = true)) {
+                    fullMatch
+                } else {
+                    val level = tagName.drop(1).toIntOrNull()?.coerceIn(1, 6) ?: 2
+                    val headingText = inner.replace(NEWLINE_WHITESPACE_REGEX, " ").trim()
+                    val anchorSuffix = encodeAnchorSentinels(extractExplicitAnchorsFromAttrs(attrs))
+                    if (headingText.isEmpty()) {
+                        anchorSuffix
+                    } else {
+                        "\n\n${"#".repeat(level)} $headingText$anchorSuffix\n\n"
+                    }
+                }
+            }
+
+        // Convert simple HTML lists <ul>/<ol>/<li> into Markdown bullet items.
+        out =
+            replacePairedHtmlTags(out, LI_TAGS) { _, _, inner, fullMatch ->
+                if (inner.contains("<details", ignoreCase = true)) {
+                    fullMatch
+                } else {
+                    "\n- ${inner.trim()}"
+                }
+            }
+        out = HTML_LIST_WRAPPER_REGEX.replace(out, "\n")
+
+        // Unwrap residual inline/block HTML layout wrappers (<p align=...>, <div align=...>, <sub>, <sup>, etc.).
+        out = HTML_INLINE_UNWRAP_REGEX.replace(out, "")
+        out = HTML_PARAGRAPH_TAG_REGEX.replace(out, "\n\n")
+        out = HTML_BLOCK_CONTAINER_TAG_REGEX.replace(out, "\n")
+
+        // Strip standalone <br> lines, then turn inline <br> into spaces in tables or GFM line breaks in prose.
+        out = STANDALONE_BR_REGEX.replace(out, "")
+        if (out.contains("<br", ignoreCase = true)) {
+            out =
+                out.lines().joinToString("\n") { line ->
+                    if (!line.contains("<br", ignoreCase = true)) {
+                        line
+                    } else if (line.trimStart().startsWith("|")) {
+                        INLINE_BR_REGEX.replace(line, " ")
+                    } else {
+                        INLINE_BR_REGEX.replace(line, "  \n")
+                    }
+                }
         }
+
+        // Resolve relative markdown linked images [![alt](img)](url) and markdown links [text](url).
+        out =
+            MD_LINKED_IMAGE_REGEX.replace(out) { match ->
+                val imgMd = match.groupValues[1]
+                val url = match.groupValues[2]
+                val resolved = resolveRelativeUrl(url, baseWebUrl, repoRootWebUrl)
+                if (resolved.isEmpty()) imgMd else "[$imgMd]($resolved)"
+            }
+        out =
+            MD_LINK_REGEX.replace(out) { match ->
+                val text = match.groupValues[1]
+                val url = match.groupValues[2]
+                val resolved = resolveRelativeUrl(url, baseWebUrl, repoRootWebUrl)
+                if (resolved.isEmpty()) text else "[$text]($resolved)"
+            }
+
+        // Convert @mentions into clickable user links (outside inline code).
+        out =
+            MENTION_REGEX.replace(out) { match ->
+                val username = match.groupValues[1]
+                "[@$username]($USER_MENTION_SCHEME$username)"
+            }
+
+        // Repo-aware issue/PR reference autolinking (owner/repo#123, #123, GH-123) outside links/URLs/code.
+        val repoContext = extractGitHubRepoContext(baseWebUrl, repoRootWebUrl, baseRawImageUrl, repoRootRawImageUrl)
+        out = autolinkGitHubIssueReferences(out, repoContext)
+
+        // Decode HTML entities AFTER HTML tag processing so escaped tags (e.g. &lt;div&gt;) stay visible.
+        out = decodeHtmlEntities(out)
+
+        // Convert GitHub emoji shortcodes (e.g. :dizzy: -> 💫) outside code fences and inline code.
+        out = GitHubEmoji.replaceShortcodes(out)
+
+        // Ensure standalone non-badge image lines (e.g. `Text\n![screenshot](url)` in issues/PRs/READMEs)
+        // become their own paragraph so MarkdownBlockImages renders them natively without inline clipping.
+        out = isolateStandaloneBlockImageLines(out)
+
+        out.replace(EXCESS_BLANK_LINES_REGEX, "\n\n")
     }
 
-    // Resolve relative markdown linked images [![alt](img)](url) and markdown links [text](url).
-    out = MD_LINKED_IMAGE_REGEX.replace(out) { match ->
-        val imgMd = match.groupValues[1]
-        val url = match.groupValues[2]
-        val resolved = resolveRelativeUrl(url, baseWebUrl, repoRootWebUrl)
-        if (resolved.isEmpty()) imgMd else "[$imgMd]($resolved)"
-    }
-    out = MD_LINK_REGEX.replace(out) { match ->
-        val text = match.groupValues[1]
-        val url = match.groupValues[2]
-        val resolved = resolveRelativeUrl(url, baseWebUrl, repoRootWebUrl)
-        if (resolved.isEmpty()) text else "[$text]($resolved)"
-    }
-
-    // Convert @mentions into clickable user links (outside inline code).
-    out = MENTION_REGEX.replace(out) { match ->
-        val username = match.groupValues[1]
-        "[@$username]($USER_MENTION_SCHEME$username)"
-    }
-
-    // Repo-aware issue/PR reference autolinking (owner/repo#123, #123, GH-123) outside links/URLs/code.
-    val repoContext = extractGitHubRepoContext(baseWebUrl, repoRootWebUrl, baseRawImageUrl, repoRootRawImageUrl)
-    out = autolinkGitHubIssueReferences(out, repoContext)
-
-    // Decode HTML entities AFTER HTML tag processing so escaped tags (e.g. &lt;div&gt;) stay visible.
-    out = decodeHtmlEntities(out)
-
-    // Convert GitHub emoji shortcodes (e.g. :dizzy: -> 💫) outside code fences and inline code.
-    out = GitHubEmoji.replaceShortcodes(out)
-
-    // Ensure standalone non-badge image lines (e.g. `Text\n![screenshot](url)` in issues/PRs/READMEs)
-    // become their own paragraph so MarkdownBlockImages renders them natively without inline clipping.
-    out = isolateStandaloneBlockImageLines(out)
-
-    out.replace(EXCESS_BLANK_LINES_REGEX, "\n\n")
-}
-
-private val STANDALONE_MD_IMAGE_LINE_REGEX = Regex(
-    """^\s*(?:!\[[^\]]*]\(([^)\s]+)\)|\[!\[[^\]]*]\(([^)\s]+)\)]\([^)\s]+\))(?:\s+(?:!\[[^\]]*]\(([^)\s]+)\)|\[!\[[^\]]*]\(([^)\s]+)\)]\([^)\s]+\)))*\s*$""",
-)
+private val STANDALONE_MD_IMAGE_LINE_REGEX =
+    Regex(
+        """^\s*(?:!\[[^\]]*]\(([^)\s]+)\)|\[!\[[^\]]*]\(([^)\s]+)\)]\([^)\s]+\))(?:\s+(?:!\[[^\]]*]\(([^)\s]+)\)|\[!\[[^\]]*]\(([^)\s]+)\)]\([^)\s]+\)))*\s*$""",
+    )
 private val MD_IMAGE_URL_EXTRACT_REGEX = Regex("""!\[[^\]]*]\(([^)\s]+)\)""")
 
 private fun isolateStandaloneBlockImageLines(text: String): String {
@@ -5045,15 +5470,16 @@ private fun isolateStandaloneBlockImageLines(text: String): String {
     for (i in lines.indices) {
         val line = lines[i]
         val trimmed = line.trim()
-        val shouldIsolate = trimmed.isNotEmpty() &&
-            !trimmed.startsWith("|") &&
-            !trimmed.startsWith(">") &&
-            !trimmed.startsWith("#") &&
-            STANDALONE_MD_IMAGE_LINE_REGEX.matches(trimmed) &&
-            MD_IMAGE_URL_EXTRACT_REGEX.findAll(trimmed).any { match ->
-                val url = match.groupValues[1]
-                isAllowedRemoteImageUrl(url) && !isLikelyBadgeUrl(url)
-            }
+        val shouldIsolate =
+            trimmed.isNotEmpty() &&
+                !trimmed.startsWith("|") &&
+                !trimmed.startsWith(">") &&
+                !trimmed.startsWith("#") &&
+                STANDALONE_MD_IMAGE_LINE_REGEX.matches(trimmed) &&
+                MD_IMAGE_URL_EXTRACT_REGEX.findAll(trimmed).any { match ->
+                    val url = match.groupValues[1]
+                    isAllowedRemoteImageUrl(url) && !isLikelyBadgeUrl(url)
+                }
         if (shouldIsolate) {
             val prevBlank = i == 0 || lines[i - 1].isBlank()
             val nextBlank = i == lines.lastIndex || lines[i + 1].isBlank()
@@ -5080,24 +5506,32 @@ private fun isolateStandaloneBlockImageLines(text: String): String {
 private const val GH_DARK_MODE_ONLY_FRAGMENT = "#gh-dark-mode-only"
 private const val GH_LIGHT_MODE_ONLY_FRAGMENT = "#gh-light-mode-only"
 
-private fun filterThemeUrl(url: String, isDark: Boolean): String? = when {
-    url.endsWith(GH_DARK_MODE_ONLY_FRAGMENT, ignoreCase = true) ->
-        if (isDark) url.dropLast(GH_DARK_MODE_ONLY_FRAGMENT.length) else null
+private fun filterThemeUrl(
+    url: String,
+    isDark: Boolean,
+): String? =
+    when {
+        url.endsWith(GH_DARK_MODE_ONLY_FRAGMENT, ignoreCase = true) ->
+            if (isDark) url.dropLast(GH_DARK_MODE_ONLY_FRAGMENT.length) else null
 
-    url.endsWith(GH_LIGHT_MODE_ONLY_FRAGMENT, ignoreCase = true) ->
-        if (!isDark) url.dropLast(GH_LIGHT_MODE_ONLY_FRAGMENT.length) else null
+        url.endsWith(GH_LIGHT_MODE_ONLY_FRAGMENT, ignoreCase = true) ->
+            if (!isDark) url.dropLast(GH_LIGHT_MODE_ONLY_FRAGMENT.length) else null
 
-    else -> url
-}
+        else -> url
+    }
 
 private val NEWLINE_WHITESPACE_REGEX = Regex("\\s*\\n\\s*")
 private val HTML_ATTR_REGEX_CACHE = ConcurrentHashMap<String, Regex>()
 
-private fun extractHtmlAttr(attrs: String, name: String): String? {
+private fun extractHtmlAttr(
+    attrs: String,
+    name: String,
+): String? {
     val key = name.lowercase()
-    val pattern = HTML_ATTR_REGEX_CACHE.computeIfAbsent(key) { attrName ->
-        Regex("""\b${Regex.escape(attrName)}\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", RegexOption.IGNORE_CASE)
-    }
+    val pattern =
+        HTML_ATTR_REGEX_CACHE.computeIfAbsent(key) { attrName ->
+            Regex("""\b${Regex.escape(attrName)}\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", RegexOption.IGNORE_CASE)
+        }
     val match = pattern.find(attrs) ?: return null
     return match.groupValues[1].ifEmpty { match.groupValues[2].ifEmpty { match.groupValues[3] } }
 }
@@ -5133,11 +5567,12 @@ private fun isOnlyAnchorSentinelContent(text: CharSequence): Boolean {
 private fun extractAndStripAnchorSentinels(text: String): Pair<String, List<String>> {
     if (!text.contains(ANCHOR_SENTINEL_START)) return text to emptyList()
     val anchors = mutableListOf<String>()
-    val cleaned = ANCHOR_SENTINEL_REGEX.replace(text) { match ->
-        val normalized = normalizeAnchorSlug(match.groupValues[1])
-        if (normalized.isNotEmpty()) anchors += normalized
-        ""
-    }
+    val cleaned =
+        ANCHOR_SENTINEL_REGEX.replace(text) { match ->
+            val normalized = normalizeAnchorSlug(match.groupValues[1])
+            if (normalized.isNotEmpty()) anchors += normalized
+            ""
+        }
     return cleaned.trim() to anchors
 }
 
@@ -5147,17 +5582,18 @@ private fun extractAndStripAnchorSentinels(text: String): Pair<String, List<Stri
  * letters/digits, hyphens, and underscores, and replaces spaces with `-`.
  */
 internal fun generateGitHubHeadingSlug(rawHeadingText: String): String {
-    val plain = rawHeadingText
-        .replace(ANCHOR_SENTINEL_REGEX, "")
-        .replace(HEADING_MD_IMAGE_REGEX, "$1")
-        .replace(MD_LINK_REGEX, "$1")
-        .replace(HEADING_INLINE_CODE_REGEX, "$1")
-        .replace(HEADING_EMPHASIS_STAR_REGEX) { it.groupValues[1].ifEmpty { it.groupValues[2] } }
-        .replace(HEADING_EMPHASIS_UNDER_REGEX) { it.groupValues[1].ifEmpty { it.groupValues[2] } }
-        .replace(HEADING_STRIKE_REGEX, "$1")
-        .replace(HTML_TAG_STRIP_REGEX, "")
-        .trim()
-        .lowercase(Locale.ROOT)
+    val plain =
+        rawHeadingText
+            .replace(ANCHOR_SENTINEL_REGEX, "")
+            .replace(HEADING_MD_IMAGE_REGEX, "$1")
+            .replace(MD_LINK_REGEX, "$1")
+            .replace(HEADING_INLINE_CODE_REGEX, "$1")
+            .replace(HEADING_EMPHASIS_STAR_REGEX) { it.groupValues[1].ifEmpty { it.groupValues[2] } }
+            .replace(HEADING_EMPHASIS_UNDER_REGEX) { it.groupValues[1].ifEmpty { it.groupValues[2] } }
+            .replace(HEADING_STRIKE_REGEX, "$1")
+            .replace(HTML_TAG_STRIP_REGEX, "")
+            .trim()
+            .lowercase(Locale.ROOT)
     if (plain.isEmpty()) return ""
 
     val sb = StringBuilder(plain.length)
@@ -5218,66 +5654,76 @@ private fun assignSectionAnchors(sections: List<MarkdownSection>): List<Markdown
     val slugCounts = HashMap<String, Int>()
     val usedSlugs = HashSet<String>()
 
-    fun indexList(items: List<MarkdownSection>): List<MarkdownSection> = items.map { section ->
-        when (section) {
-            is MarkdownSection.Content -> {
-                val (cleanedMarkdown, sentinelAnchors) = extractAndStripAnchorSentinels(section.markdown)
-                val headingSlugs = extractHeadingSlugsFromMarkdown(cleanedMarkdown, slugCounts, usedSlugs)
-                val combined = LinkedHashSet<String>(section.anchorIds.size + sentinelAnchors.size + headingSlugs.size)
-                section.anchorIds.forEach { combined += it }
-                sentinelAnchors.forEach { combined += it }
-                headingSlugs.forEach { combined += it }
-                section.copy(
-                    markdown = cleanedMarkdown,
-                    anchorIds = combined.toList(),
-                )
-            }
-
-            is MarkdownSection.Alert -> {
-                val (cleanedBody, sentinelAnchors) = extractAndStripAnchorSentinels(section.body)
-                val headingSlugs = extractHeadingSlugsFromMarkdown(cleanedBody, slugCounts, usedSlugs)
-                val combined = LinkedHashSet<String>(section.anchorIds.size + sentinelAnchors.size + headingSlugs.size)
-                section.anchorIds.forEach { combined += it }
-                sentinelAnchors.forEach { combined += it }
-                headingSlugs.forEach { combined += it }
-                section.copy(
-                    body = cleanedBody,
-                    anchorIds = combined.toList(),
-                )
-            }
-
-            is MarkdownSection.Details -> {
-                val (cleanedSummary, summarySentinels) = extractAndStripAnchorSentinels(section.summary)
-                val (cleanedSummaryMd, summaryMdSentinels) = extractAndStripAnchorSentinels(section.summaryMarkdown)
-                val (cleanedBody, bodySentinels) = extractAndStripAnchorSentinels(section.body)
-                val indexedChildren = indexList(section.bodySections)
-                val combined = LinkedHashSet<String>(
-                    section.anchorIds.size + summarySentinels.size + summaryMdSentinels.size + bodySentinels.size,
-                )
-                section.anchorIds.forEach { combined += it }
-                summarySentinels.forEach { combined += it }
-                summaryMdSentinels.forEach { combined += it }
-                if (indexedChildren.isEmpty()) {
-                    bodySentinels.forEach { combined += it }
+    fun indexList(items: List<MarkdownSection>): List<MarkdownSection> =
+        items.map { section ->
+            when (section) {
+                is MarkdownSection.Content -> {
+                    val (cleanedMarkdown, sentinelAnchors) = extractAndStripAnchorSentinels(section.markdown)
+                    val headingSlugs = extractHeadingSlugsFromMarkdown(cleanedMarkdown, slugCounts, usedSlugs)
+                    val combined =
+                        LinkedHashSet<String>(
+                            section.anchorIds.size + sentinelAnchors.size + headingSlugs.size,
+                        )
+                    section.anchorIds.forEach { combined += it }
+                    sentinelAnchors.forEach { combined += it }
+                    headingSlugs.forEach { combined += it }
+                    section.copy(
+                        markdown = cleanedMarkdown,
+                        anchorIds = combined.toList(),
+                    )
                 }
-                section.copy(
-                    summary = cleanedSummary.ifEmpty { "Details" },
-                    summaryMarkdown = cleanedSummaryMd.ifEmpty { "Details" },
-                    body = cleanedBody,
-                    bodySections = indexedChildren,
-                    anchorIds = combined.toList(),
-                )
+
+                is MarkdownSection.Alert -> {
+                    val (cleanedBody, sentinelAnchors) = extractAndStripAnchorSentinels(section.body)
+                    val headingSlugs = extractHeadingSlugsFromMarkdown(cleanedBody, slugCounts, usedSlugs)
+                    val combined =
+                        LinkedHashSet<String>(
+                            section.anchorIds.size + sentinelAnchors.size + headingSlugs.size,
+                        )
+                    section.anchorIds.forEach { combined += it }
+                    sentinelAnchors.forEach { combined += it }
+                    headingSlugs.forEach { combined += it }
+                    section.copy(
+                        body = cleanedBody,
+                        anchorIds = combined.toList(),
+                    )
+                }
+
+                is MarkdownSection.Details -> {
+                    val (cleanedSummary, summarySentinels) = extractAndStripAnchorSentinels(section.summary)
+                    val (cleanedSummaryMd, summaryMdSentinels) = extractAndStripAnchorSentinels(section.summaryMarkdown)
+                    val (cleanedBody, bodySentinels) = extractAndStripAnchorSentinels(section.body)
+                    val indexedChildren = indexList(section.bodySections)
+                    val combined =
+                        LinkedHashSet<String>(
+                            section.anchorIds.size + summarySentinels.size + summaryMdSentinels.size +
+                                bodySentinels.size,
+                        )
+                    section.anchorIds.forEach { combined += it }
+                    summarySentinels.forEach { combined += it }
+                    summaryMdSentinels.forEach { combined += it }
+                    if (indexedChildren.isEmpty()) {
+                        bodySentinels.forEach { combined += it }
+                    }
+                    section.copy(
+                        summary = cleanedSummary.ifEmpty { "Details" },
+                        summaryMarkdown = cleanedSummaryMd.ifEmpty { "Details" },
+                        body = cleanedBody,
+                        bodySections = indexedChildren,
+                        anchorIds = combined.toList(),
+                    )
+                }
             }
         }
-    }
 
     return indexList(sections)
 }
 
-private val GITHUB_REPO_CONTEXT_REGEX = Regex(
-    """^https?://(?:(?:www\.)?github\.com|raw\.githubusercontent\.com)/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)/([A-Za-z0-9._-]+)(?:/|$)""",
-    RegexOption.IGNORE_CASE,
-)
+private val GITHUB_REPO_CONTEXT_REGEX =
+    Regex(
+        """^https?://(?:(?:www\.)?github\.com|raw\.githubusercontent\.com)/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)/([A-Za-z0-9._-]+)(?:/|$)""",
+        RegexOption.IGNORE_CASE,
+    )
 
 internal fun extractGitHubRepoContext(vararg urls: String?): Pair<String, String>? {
     for (url in urls) {
@@ -5292,16 +5738,20 @@ internal fun extractGitHubRepoContext(vararg urls: String?): Pair<String, String
     return null
 }
 
-private val ISSUE_AUTOLINK_TOKEN_REGEX = Regex(
-    """(?<![A-Za-z0-9_./:@-])([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)/([A-Za-z0-9._-]{1,100})#([1-9]\d{0,8})(?![A-Za-z0-9_])|(?<![A-Za-z0-9_/-])([Gg][Hh]-([1-9]\d{0,8}))(?![A-Za-z0-9_])|(?<![A-Za-z0-9_/#&])#([1-9]\d{0,8})(?![A-Za-z0-9_])""",
-)
+private val ISSUE_AUTOLINK_TOKEN_REGEX =
+    Regex(
+        """(?<![A-Za-z0-9_./:@-])([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)/([A-Za-z0-9._-]{1,100})#([1-9]\d{0,8})(?![A-Za-z0-9_])|(?<![A-Za-z0-9_/-])([Gg][Hh]-([1-9]\d{0,8}))(?![A-Za-z0-9_])|(?<![A-Za-z0-9_/#&])#([1-9]\d{0,8})(?![A-Za-z0-9_])""",
+    )
 
 /**
  * Rewrites GitHub issue/PR references (`owner/repo#123`, `GH-123`, and repo-local `#123`) into
  * Markdown links pointing to `https://github.com/<owner>/<repo>/issues/<number>`, while skipping
  * existing Markdown links/images, bare URLs, HTML/autolink angle-bracket tags, and hex color literals.
  */
-internal fun autolinkGitHubIssueReferences(input: String, repoContext: Pair<String, String>?): String {
+internal fun autolinkGitHubIssueReferences(
+    input: String,
+    repoContext: Pair<String, String>?,
+): String {
     if (!input.contains('#') && !input.contains("gh-", ignoreCase = true)) return input
     val protectedRanges = findProtectedAutolinkRanges(input)
     if (protectedRanges.isEmpty()) {
@@ -5322,7 +5772,10 @@ internal fun autolinkGitHubIssueReferences(input: String, repoContext: Pair<Stri
     return sb.toString()
 }
 
-private fun replaceIssueReferencesInSegment(segment: String, repoContext: Pair<String, String>?): String {
+private fun replaceIssueReferencesInSegment(
+    segment: String,
+    repoContext: Pair<String, String>?,
+): String {
     if (!segment.contains('#') && !segment.contains("gh-", ignoreCase = true)) return segment
     return ISSUE_AUTOLINK_TOKEN_REGEX.replace(segment) { match ->
         val crossOwner = match.groupValues[1]
@@ -5410,7 +5863,7 @@ private fun findProtectedAutolinkRanges(input: String): List<IntRange> {
             (
                 input.regionMatches(i, "https://", 0, 8, ignoreCase = true) ||
                     input.regionMatches(i, "http://", 0, 7, ignoreCase = true)
-                )
+            )
         ) {
             val start = i
             var k = i

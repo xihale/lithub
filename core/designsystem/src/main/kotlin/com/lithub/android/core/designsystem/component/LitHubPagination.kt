@@ -77,8 +77,7 @@ fun LitHubPaginationEffect(
             val totalItems = layoutInfo.totalItemsCount
             val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             totalItems > 0 && lastVisible >= (totalItems - prefetchDistance).coerceAtLeast(0)
-        }
-            .distinctUntilChanged()
+        }.distinctUntilChanged()
             .collect { nearBottom ->
                 if (nearBottom) {
                     currentOnLoadMore()
@@ -113,14 +112,15 @@ fun LitHubPaginationFooter(
         state.loadMoreError != null -> {
             val errorVerticalPadding = (verticalPadding - 6.dp).coerceAtLeast(4.dp)
             Row(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = 16.dp,
-                        end = 8.dp,
-                        top = errorVerticalPadding,
-                        bottom = errorVerticalPadding,
-                    ),
+                modifier =
+                    modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 16.dp,
+                            end = 8.dp,
+                            top = errorVerticalPadding,
+                            bottom = errorVerticalPadding,
+                        ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             ) {
@@ -136,10 +136,11 @@ fun LitHubPaginationFooter(
                     onClick = onRetry,
                     shape = LitHubControlShape,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    colors = ButtonDefaults.textButtonColors(
-                        containerColor = Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                    ),
+                    colors =
+                        ButtonDefaults.textButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                        ),
                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
                     Text(
@@ -152,9 +153,10 @@ fun LitHubPaginationFooter(
         }
         showEndOfList -> {
             Box(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = verticalPadding),
+                modifier =
+                    modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = verticalPadding),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

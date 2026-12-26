@@ -18,15 +18,15 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 
 class RepositoryMemoryCacheTest {
-
     @Test
     fun `TtlLruCache respects TTL, stale fallback, LRU eviction, and predicate invalidation`() {
         var now = 1_000L
-        val cache = TtlLruCache<String, String>(
-            maxSize = 2,
-            ttlMs = 5_000L,
-            clock = { now },
-        )
+        val cache =
+            TtlLruCache<String, String>(
+                maxSize = 2,
+                ttlMs = 5_000L,
+                clock = { now },
+            )
 
         cache.put("square/okhttp", "v1")
         cache.put("square/retrofit", "v2")
@@ -52,13 +52,14 @@ class RepositoryMemoryCacheTest {
     @Test
     fun `TtlLruCache preserves expired entries on getFresh and purges them during trim`() {
         var now = 0L
-        val cache = TtlLruCache<String, String>(
-            maxSize = 10,
-            ttlMs = 100L,
-            clock = { now },
-            maxWeightBytes = 10L,
-            weightOf = { it.length.toLong() },
-        )
+        val cache =
+            TtlLruCache<String, String>(
+                maxSize = 10,
+                ttlMs = 100L,
+                clock = { now },
+                maxWeightBytes = 10L,
+                weightOf = { it.length.toLong() },
+            )
         cache.put("a", "12345")
         cache.put("b", "67890")
         assertEquals(2, cache.size())
@@ -78,23 +79,26 @@ class RepositoryMemoryCacheTest {
     }
 
     @Test
-    fun `SingleFlight coalesces concurrent calls for the same key`() = runBlocking {
-        val singleFlight = SingleFlight<String>()
-        val invocations = AtomicInteger(0)
+    fun `SingleFlight coalesces concurrent calls for the same key`() =
+        runBlocking {
+            val singleFlight = SingleFlight<String>()
+            val invocations = AtomicInteger(0)
 
-        val results = (1..8).map {
-            async {
-                singleFlight.run("same-key") {
-                    invocations.incrementAndGet()
-                    delay(40)
-                    "shared-result"
-                }
-            }
-        }.awaitAll()
+            val results =
+                (1..8)
+                    .map {
+                        async {
+                            singleFlight.run("same-key") {
+                                invocations.incrementAndGet()
+                                delay(40)
+                                "shared-result"
+                            }
+                        }
+                    }.awaitAll()
 
-        assertEquals(1, invocations.get())
-        assertTrue(results.all { it == "shared-result" })
-    }
+            assertEquals(1, invocations.get())
+            assertTrue(results.all { it == "shared-result" })
+        }
 
     @Test
     fun `getOrFetchResult serves fresh cache, falls back to stale on passive failure, surfaces forceRefresh error`() =
@@ -103,119 +107,128 @@ class RepositoryMemoryCacheTest {
             val memoryCache = RepositoryMemoryCache(clock = { now })
             val fetchCount = AtomicInteger(0)
 
-            val first = memoryCache.getOrFetchResult(
-                namespace = "test",
-                cache = memoryCache.repoBranches,
-                key = "square/okhttp",
-                forceRefresh = false,
-            ) {
-                fetchCount.incrementAndGet()
-                emptyList()
-            }
+            val first =
+                memoryCache.getOrFetchResult(
+                    namespace = "test",
+                    cache = memoryCache.repoBranches,
+                    key = "square/okhttp",
+                    forceRefresh = false,
+                ) {
+                    fetchCount.incrementAndGet()
+                    emptyList()
+                }
             assertTrue(first.isSuccess)
             assertEquals(1, fetchCount.get())
 
             // Second call within TTL hits memory cache without calling fetcher
-            val second = memoryCache.getOrFetchResult(
-                namespace = "test",
-                cache = memoryCache.repoBranches,
-                key = "square/okhttp",
-                forceRefresh = false,
-            ) {
-                fetchCount.incrementAndGet()
-                emptyList()
-            }
+            val second =
+                memoryCache.getOrFetchResult(
+                    namespace = "test",
+                    cache = memoryCache.repoBranches,
+                    key = "square/okhttp",
+                    forceRefresh = false,
+                ) {
+                    fetchCount.incrementAndGet()
+                    emptyList()
+                }
             assertTrue(second.isSuccess)
             assertEquals(1, fetchCount.get())
 
             // Expire TTL, simulate offline error on passive fetch -> falls back to stale cache
             now += 10 * 60_000L
-            val staleFallback = memoryCache.getOrFetchResult(
-                namespace = "test",
-                cache = memoryCache.repoBranches,
-                key = "square/okhttp",
-                forceRefresh = false,
-            ) {
-                fetchCount.incrementAndGet()
-                throw IOException("Offline")
-            }
+            val staleFallback =
+                memoryCache.getOrFetchResult(
+                    namespace = "test",
+                    cache = memoryCache.repoBranches,
+                    key = "square/okhttp",
+                    forceRefresh = false,
+                ) {
+                    fetchCount.incrementAndGet()
+                    throw IOException("Offline")
+                }
             assertTrue(staleFallback.isSuccess)
             assertEquals(2, fetchCount.get())
 
             // Explicit forceRefresh failure must surface error rather than silently returning stale data
-            val forceFailure = memoryCache.getOrFetchResult(
-                namespace = "test",
-                cache = memoryCache.repoBranches,
-                key = "square/okhttp",
-                forceRefresh = true,
-            ) {
-                fetchCount.incrementAndGet()
-                throw IOException("Rate limited")
-            }
+            val forceFailure =
+                memoryCache.getOrFetchResult(
+                    namespace = "test",
+                    cache = memoryCache.repoBranches,
+                    key = "square/okhttp",
+                    forceRefresh = true,
+                ) {
+                    fetchCount.incrementAndGet()
+                    throw IOException("Rate limited")
+                }
             assertTrue(forceFailure.isFailure)
             assertEquals(3, fetchCount.get())
         }
 
     @Test
-    fun `SingleFlight leader cancellation does not cancel active follower`() = runBlocking {
-        val singleFlight = SingleFlight<String>()
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
-        val invocations = AtomicInteger(0)
+    fun `SingleFlight leader cancellation does not cancel active follower`() =
+        runBlocking {
+            val singleFlight = SingleFlight<String>()
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val invocations = AtomicInteger(0)
 
-        val leader = launch {
-            singleFlight.run<String>("shared-key") {
-                invocations.incrementAndGet()
-                started.complete(Unit)
-                release.await()
-                "payload-from-shared-flight"
-            }
+            val leader =
+                launch {
+                    singleFlight.run<String>("shared-key") {
+                        invocations.incrementAndGet()
+                        started.complete(Unit)
+                        release.await()
+                        "payload-from-shared-flight"
+                    }
+                }
+            started.await()
+
+            val follower =
+                async {
+                    singleFlight.run("shared-key") {
+                        invocations.incrementAndGet()
+                        "should-not-run"
+                    }
+                }
+            // Give follower a moment to attach to the in-flight entry
+            delay(25)
+            leader.cancelAndJoin()
+            release.complete(Unit)
+
+            assertEquals("payload-from-shared-flight", follower.await())
+            assertEquals(1, invocations.get())
         }
-        started.await()
-
-        val follower = async {
-            singleFlight.run("shared-key") {
-                invocations.incrementAndGet()
-                "should-not-run"
-            }
-        }
-        // Give follower a moment to attach to the in-flight entry
-        delay(25)
-        leader.cancelAndJoin()
-        release.complete(Unit)
-
-        assertEquals("payload-from-shared-flight", follower.await())
-        assertEquals(1, invocations.get())
-    }
 
     @Test
-    fun `generation guard prevents stale in-flight fetch from poisoning cache after clearAll`() = runBlocking {
-        val memoryCache = RepositoryMemoryCache(clock = { 1_000L })
-        val fetchStarted = CompletableDeferred<Unit>()
-        val allowFinish = CompletableDeferred<Unit>()
+    fun `generation guard prevents stale in-flight fetch from poisoning cache after clearAll`() =
+        runBlocking {
+            val memoryCache = RepositoryMemoryCache(clock = { 1_000L })
+            val fetchStarted = CompletableDeferred<Unit>()
+            val allowFinish = CompletableDeferred<Unit>()
 
-        val staleJob = launch {
-            runCatching {
-                memoryCache.getOrFetchResult(
-                    namespace = "user",
-                    cache = memoryCache.repoBranches,
-                    key = "accountA/repo",
-                ) {
-                    fetchStarted.complete(Unit)
-                    allowFinish.await()
-                    emptyList()
+            val staleJob =
+                launch {
+                    runCatching {
+                        memoryCache.getOrFetchResult(
+                            namespace = "user",
+                            cache = memoryCache.repoBranches,
+                            key = "accountA/repo",
+                        ) {
+                            fetchStarted.complete(Unit)
+                            allowFinish.await()
+                            emptyList()
+                        }
+                    }
                 }
-            }
+
+            fetchStarted.await()
+            // Simulate account switch clearing the cache while Account A's fetch is still in flight
+            memoryCache.clearAll()
+            allowFinish.complete(Unit)
+            staleJob.join()
+
+            assertNull(memoryCache.repoBranches.getStale("accountA/repo"))
         }
-
-        fetchStarted.await()
-        // Simulate account switch clearing the cache while Account A's fetch is still in flight
-        memoryCache.clearAll()
-        allowFinish.complete(Unit)
-        staleJob.join()
-
-        assertNull(memoryCache.repoBranches.getStale("accountA/repo"))
-    }
 
     @Test
     fun `byte weight budgeting bounds repoFiles and trimMemory evicts entries`() {
@@ -247,15 +260,16 @@ class RepositoryMemoryCacheTest {
     fun `repoMetadata respects TTL and is evicted by invalidateRepo`() {
         var now = 1_000L
         val memoryCache = RepositoryMemoryCache(clock = { now })
-        val dto = GitHubRepoDto(
-            id = 1L,
-            name = "lithub",
-            fullName = "xihale/lithub",
-            owner = GitHubOwnerDto(login = "xihale"),
-            allowMergeCommit = true,
-            allowSquashMerge = true,
-            allowRebaseMerge = false,
-        )
+        val dto =
+            GitHubRepoDto(
+                id = 1L,
+                name = "lithub",
+                fullName = "xihale/lithub",
+                owner = GitHubOwnerDto(login = "xihale"),
+                allowMergeCommit = true,
+                allowSquashMerge = true,
+                allowRebaseMerge = false,
+            )
 
         memoryCache.repoMetadata.put("xihale/lithub", dto)
         assertEquals(dto, memoryCache.repoMetadata.getFresh("xihale/lithub"))

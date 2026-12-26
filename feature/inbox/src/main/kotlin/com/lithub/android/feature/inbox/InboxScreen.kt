@@ -208,10 +208,11 @@ fun InboxScreen(
     var filterEditorDraft by remember { mutableStateOf<InboxFilterEditorDraft?>(null) }
     var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
     val showSearchBar = !uiState.isSelectionMode && (isSearchExpanded || uiState.hasSearchQuery)
-    val isFocusPartitionActive = zenMode.isFocusFilteringActive &&
-        uiState.selectedFilter == InboxFilter.ALL &&
-        uiState.selectedReason == null &&
-        !uiState.hasSearchQuery
+    val isFocusPartitionActive =
+        zenMode.isFocusFilteringActive &&
+            uiState.selectedFilter == InboxFilter.ALL &&
+            uiState.selectedReason == null &&
+            !uiState.hasSearchQuery
     val snackbarHostState = remember { SnackbarHostState() }
     val haptics = rememberLitHubHaptics()
     val hapticFeedbackEnabled = LitHubTheme.hapticFeedbackEnabled
@@ -226,34 +227,37 @@ fun InboxScreen(
     }
     var hasRequestedNotificationOnce by rememberSaveable { mutableStateOf(false) }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        hasNotificationPermission = areInboxNotificationsEnabled(context)
-        if (granted) {
-            if (hapticFeedbackEnabled) haptics.confirm()
-            if (!hasNotificationPermission) {
-                openInboxNotificationSettings(context)
+    val notificationPermissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            hasNotificationPermission = areInboxNotificationsEnabled(context)
+            if (granted) {
+                if (hapticFeedbackEnabled) haptics.confirm()
+                if (!hasNotificationPermission) {
+                    openInboxNotificationSettings(context)
+                }
+            } else {
+                if (hapticFeedbackEnabled) haptics.reject()
             }
-        } else {
-            if (hapticFeedbackEnabled) haptics.reject()
         }
-    }
 
     val onEnableNotifications: () -> Unit = {
         if (hapticFeedbackEnabled) haptics.confirm()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val hasRuntime = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
+            val hasRuntime =
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
             if (!hasRuntime) {
                 val activity = context.findActivity()
-                val shouldShowRationale = activity != null &&
-                    ActivityCompat.shouldShowRequestPermissionRationale(
-                        activity,
-                        Manifest.permission.POST_NOTIFICATIONS,
-                    )
+                val shouldShowRationale =
+                    activity != null &&
+                        ActivityCompat.shouldShowRequestPermissionRationale(
+                            activity,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        )
                 if (hasRequestedNotificationOnce && !shouldShowRationale) {
                     openInboxNotificationSettings(context)
                 } else {
@@ -271,20 +275,21 @@ fun InboxScreen(
     DisposableEffect(viewModel, context, lifecycleOwner) {
         viewModel.onScreenResumed()
         hasNotificationPermission = areInboxNotificationsEnabled(context)
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> {
-                    viewModel.onScreenResumed()
-                    hasNotificationPermission = areInboxNotificationsEnabled(context)
-                }
-                Lifecycle.Event.ON_STOP -> {
-                    if (context.findActivity()?.isChangingConfigurations != true) {
-                        viewModel.onScreenDisposed()
+        val observer =
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> {
+                        viewModel.onScreenResumed()
+                        hasNotificationPermission = areInboxNotificationsEnabled(context)
                     }
+                    Lifecycle.Event.ON_STOP -> {
+                        if (context.findActivity()?.isChangingConfigurations != true) {
+                            viewModel.onScreenDisposed()
+                        }
+                    }
+                    else -> Unit
                 }
-                else -> Unit
             }
-        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
@@ -315,10 +320,11 @@ fun InboxScreen(
         val message = uiState.snackbarError?.resolve(context) ?: uiState.snackbarMessage ?: return@LaunchedEffect
         val actionLabel = uiState.snackbarActionLabel
         try {
-            val result = snackbarHostState.showSnackbar(
-                message = message,
-                actionLabel = actionLabel,
-            )
+            val result =
+                snackbarHostState.showSnackbar(
+                    message = message,
+                    actionLabel = actionLabel,
+                )
             if (result == SnackbarResult.ActionPerformed && actionLabel != null) {
                 viewModel.onSnackbarAction()
             }
@@ -387,56 +393,70 @@ fun InboxScreen(
     }
 
     val listBottomPadding by animateDpAsState(
-        targetValue = when {
-            uiState.isSelectionMode -> 96.dp
-            uiState.pendingBatch != null || uiState.snackbarMessage != null || uiState.snackbarError != null -> 84.dp
-            else -> 24.dp
-        },
+        targetValue =
+            when {
+                uiState.isSelectionMode -> 96.dp
+                uiState.pendingBatch != null || uiState.snackbarMessage != null || uiState.snackbarError != null ->
+                    84
+                        .dp
+                else -> 24.dp
+            },
         animationSpec = LitHubMotion.specOrSnap(spring(stiffness = Spring.StiffnessMediumLow)),
         label = "inboxListBottomPadding",
     )
 
-    val baseHeaderSubtitle = when (uiState.selectedFilter) {
-        InboxFilter.SAVED -> if (zenMode.isHideSocialMetricsActive) {
-            stringResource(R.string.inbox_subtitle_saved_device)
-        } else {
-            pluralStringResource(R.plurals.inbox_subtitle_saved_count_device, uiState.savedCount, uiState.savedCount)
+    val baseHeaderSubtitle =
+        when (uiState.selectedFilter) {
+            InboxFilter.SAVED ->
+                if (zenMode.isHideSocialMetricsActive) {
+                    stringResource(R.string.inbox_subtitle_saved_device)
+                } else {
+                    pluralStringResource(
+                        R.plurals.inbox_subtitle_saved_count_device,
+                        uiState.savedCount,
+                        uiState.savedCount,
+                    )
+                }
+            InboxFilter.DONE ->
+                if (zenMode.isHideSocialMetricsActive) {
+                    stringResource(R.string.inbox_subtitle_done)
+                } else {
+                    pluralStringResource(R.plurals.inbox_subtitle_done_count, uiState.doneCount, uiState.doneCount)
+                }
+            else ->
+                when {
+                    uiState.unreadCount > 0 && zenMode.isHideSocialMetricsActive ->
+                        stringResource(R.string.inbox_subtitle_new_items)
+                    uiState.unreadCount > 0 ->
+                        pluralStringResource(
+                            R.plurals.inbox_subtitle_unread_count,
+                            uiState.unreadCount,
+                            uiState.unreadCount,
+                        )
+                    else -> stringResource(R.string.inbox_subtitle_all_caught_up)
+                }
         }
-        InboxFilter.DONE -> if (zenMode.isHideSocialMetricsActive) {
-            stringResource(R.string.inbox_subtitle_done)
-        } else {
-            pluralStringResource(R.plurals.inbox_subtitle_done_count, uiState.doneCount, uiState.doneCount)
-        }
-        else -> when {
-            uiState.unreadCount > 0 && zenMode.isHideSocialMetricsActive ->
-                stringResource(R.string.inbox_subtitle_new_items)
-            uiState.unreadCount > 0 -> pluralStringResource(
-                R.plurals.inbox_subtitle_unread_count,
-                uiState.unreadCount,
-                uiState.unreadCount,
-            )
-            else -> stringResource(R.string.inbox_subtitle_all_caught_up)
-        }
-    }
-    val headerSubtitle = if (isFocusPartitionActive) {
-        stringResource(R.string.inbox_subtitle_focus_suffix, baseHeaderSubtitle)
-    } else {
-        baseHeaderSubtitle
-    }
-
-    val focusPartition = remember(
-        isFocusPartitionActive,
-        uiState.newNotifications,
-        uiState.earlierNotifications,
-    ) {
+    val headerSubtitle =
         if (isFocusPartitionActive) {
-            val allVisible = uiState.newNotifications + uiState.earlierNotifications
-            val (directItems, otherItems) = partitionFocusNotifications(allVisible)
-            directItems.toImmutableList() to otherItems.toImmutableList()
+            stringResource(R.string.inbox_subtitle_focus_suffix, baseHeaderSubtitle)
         } else {
-            null
+            baseHeaderSubtitle
         }
-    }
+
+    val focusPartition =
+        remember(
+            isFocusPartitionActive,
+            uiState.newNotifications,
+            uiState.earlierNotifications,
+        ) {
+            if (isFocusPartitionActive) {
+                val allVisible = uiState.newNotifications + uiState.earlierNotifications
+                val (directItems, otherItems) = partitionFocusNotifications(allVisible)
+                directItems.toImmutableList() to otherItems.toImmutableList()
+            } else {
+                null
+            }
+        }
 
     val listState = rememberLazyListState()
     val zenChromeState = rememberZenScrollChromeState(enabled = zenMode.isMinimalistUiActive)
@@ -453,20 +473,23 @@ fun InboxScreen(
     )
 
     val showFilterToggleInBar = zenMode.isMinimalistUiActive
-    val showSecondaryFilterRow = !zenMode.isMinimalistUiActive ||
-        uiState.hasSecondaryFilters ||
-        uiState.hasActiveFilters ||
-        showSecondaryFilters
+    val showSecondaryFilterRow =
+        !zenMode.isMinimalistUiActive ||
+            uiState.hasSecondaryFilters ||
+            uiState.hasActiveFilters ||
+            showSecondaryFilters
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(zenChromeState.nestedScrollConnection),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .nestedScroll(zenChromeState.nestedScrollConnection),
         ) {
             ZenAutoHideHeader(
                 state = zenChromeState,
@@ -502,14 +525,15 @@ fun InboxScreen(
                                         ) {
                                             Icon(
                                                 imageVector =
-                                                if (showSearchBar) LitHubIcons.Close else LitHubIcons.Search,
+                                                    if (showSearchBar) LitHubIcons.Close else LitHubIcons.Search,
                                                 contentDescription =
-                                                if (showSearchBar) "Close search" else "Search notifications",
-                                                tint = if (showSearchBar || uiState.hasSearchQuery) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
+                                                    if (showSearchBar) "Close search" else "Search notifications",
+                                                tint =
+                                                    if (showSearchBar || uiState.hasSearchQuery) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
                                                 modifier = Modifier.size(20.dp),
                                             )
                                         }
@@ -552,9 +576,10 @@ fun InboxScreen(
                             query = uiState.searchQuery,
                             onQueryChange = viewModel::updateSearchQuery,
                             onClear = viewModel::clearSearchQuery,
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .padding(top = 6.dp, bottom = 2.dp),
+                            modifier =
+                                Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = 6.dp, bottom = 2.dp),
                         )
                     }
 
@@ -580,14 +605,15 @@ fun InboxScreen(
                             viewModel.selectSavedFilter(preset)
                         },
                         onLongPressPreset = { preset ->
-                            filterEditorDraft = InboxFilterEditorDraft(
-                                editingId = preset.id,
-                                initialName = preset.name,
-                                baseFilter = InboxFilter.fromStorageKey(preset.baseFilterKey),
-                                repoFullName = preset.repoFullName,
-                                reason = preset.reason,
-                                searchQuery = preset.searchQuery,
-                            )
+                            filterEditorDraft =
+                                InboxFilterEditorDraft(
+                                    editingId = preset.id,
+                                    initialName = preset.name,
+                                    baseFilter = InboxFilter.fromStorageKey(preset.baseFilterKey),
+                                    repoFullName = preset.repoFullName,
+                                    reason = preset.reason,
+                                    searchQuery = preset.searchQuery,
+                                )
                         },
                         showFilterToggle = showFilterToggleInBar,
                         isFilterExpanded = showSecondaryFilterRow,
@@ -607,14 +633,15 @@ fun InboxScreen(
                             onSelectRepo = viewModel::selectRepoFilter,
                             onSelectReason = viewModel::selectReasonFilter,
                             onSaveFilter = {
-                                filterEditorDraft = InboxFilterEditorDraft(
-                                    editingId = 0L,
-                                    initialName = viewModel.suggestPresetName(),
-                                    baseFilter = uiState.selectedFilter,
-                                    repoFullName = uiState.selectedRepo,
-                                    reason = uiState.selectedReason,
-                                    searchQuery = uiState.searchQuery,
-                                )
+                                filterEditorDraft =
+                                    InboxFilterEditorDraft(
+                                        editingId = 0L,
+                                        initialName = viewModel.suggestPresetName(),
+                                        baseFilter = uiState.selectedFilter,
+                                        repoFullName = uiState.selectedRepo,
+                                        reason = uiState.selectedReason,
+                                        searchQuery = uiState.searchQuery,
+                                    )
                             },
                             onManageFilters = { showManageFiltersSheet = true },
                             onClearAllFilters = {
@@ -630,9 +657,10 @@ fun InboxScreen(
                             pendingCount = uiState.pendingOfflineCount,
                             failedCount = uiState.failedOfflineCount,
                             onOpenSyncSettings = onOpenSyncSettings,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
                         )
                     }
                 }
@@ -641,31 +669,35 @@ fun InboxScreen(
             LitHubPullToRefreshBox(
                 isRefreshing = uiState.isRefreshing,
                 onRefresh = viewModel::refresh,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
             ) {
                 val directSectionTitle = stringResource(R.string.inbox_section_direct)
                 val otherUpdatesSectionTitle = stringResource(R.string.inbox_section_other_updates)
-                val newSectionTitle = stringResource(
-                    if (uiState.selectedFilter == InboxFilter.SAVED) {
-                        R.string.inbox_section_saved_unread
-                    } else {
-                        R.string.inbox_section_new
-                    },
-                )
-                val earlierSectionTitle = when (uiState.selectedFilter) {
-                    InboxFilter.DONE -> stringResource(R.string.inbox_section_done)
-                    InboxFilter.SAVED -> stringResource(R.string.inbox_section_saved_device)
-                    else -> stringResource(R.string.inbox_section_earlier)
-                }
+                val newSectionTitle =
+                    stringResource(
+                        if (uiState.selectedFilter == InboxFilter.SAVED) {
+                            R.string.inbox_section_saved_unread
+                        } else {
+                            R.string.inbox_section_new
+                        },
+                    )
+                val earlierSectionTitle =
+                    when (uiState.selectedFilter) {
+                        InboxFilter.DONE -> stringResource(R.string.inbox_section_done)
+                        InboxFilter.SAVED -> stringResource(R.string.inbox_section_saved_device)
+                        else -> stringResource(R.string.inbox_section_earlier)
+                    }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        top = 4.dp,
-                        bottom = listBottomPadding,
-                    ),
+                    contentPadding =
+                        PaddingValues(
+                            top = 4.dp,
+                            bottom = listBottomPadding,
+                        ),
                 ) {
                     if (!hasNotificationPermission &&
                         !uiState.notificationPromptDismissed &&
@@ -678,11 +710,12 @@ fun InboxScreen(
                                     if (hapticFeedbackEnabled) haptics.toggleOff()
                                     viewModel.dismissNotificationPrompt()
                                 },
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
+                                modifier =
+                                    Modifier.animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
                             )
                         }
                     }
@@ -690,35 +723,39 @@ fun InboxScreen(
                     if (uiState.selectedFilter == InboxFilter.SAVED) {
                         item(key = "inbox-local-saved-notice", contentType = "notice") {
                             LocalSavedNoticeBanner(
-                                modifier = Modifier
-                                    .padding(horizontal = 16.dp)
-                                    .padding(top = 8.dp),
+                                modifier =
+                                    Modifier
+                                        .padding(horizontal = 16.dp)
+                                        .padding(top = 8.dp),
                             )
                         }
                     }
 
-                    val inboxSectionState = when (uiState.loadState) {
-                        is LoadState.Loading -> LitHubLoadableSectionState.LOADING
-                        is LoadState.Error -> LitHubLoadableSectionState.ERROR_EMPTY
-                        LoadState.Empty -> LitHubLoadableSectionState.EMPTY
-                        is LoadState.StaleContent -> LitHubLoadableSectionState.CONTENT_WITH_ERROR
-                        is LoadState.Content -> LitHubLoadableSectionState.CONTENT
-                    }
+                    val inboxSectionState =
+                        when (uiState.loadState) {
+                            is LoadState.Loading -> LitHubLoadableSectionState.LOADING
+                            is LoadState.Error -> LitHubLoadableSectionState.ERROR_EMPTY
+                            LoadState.Empty -> LitHubLoadableSectionState.EMPTY
+                            is LoadState.StaleContent -> LitHubLoadableSectionState.CONTENT_WITH_ERROR
+                            is LoadState.Content -> LitHubLoadableSectionState.CONTENT
+                        }
                     val inboxFullError = uiState.loadState as? LoadState.Error
 
                     if (uiState.error != null && inboxFullError == null) {
                         item(key = "inbox-error-banner", contentType = "banner") {
-                            val localizedError = uiState.loadState.githubErrorOrNull?.asString()
-                                ?: uiState.error?.asString()
-                                ?: uiState.loadState.errorMessageOrNull.orEmpty()
+                            val localizedError =
+                                uiState.loadState.githubErrorOrNull?.asString()
+                                    ?: uiState.error?.asString()
+                                    ?: uiState.loadState.errorMessageOrNull.orEmpty()
                             LitHubInlineStatusPill(
                                 message = "Could not refresh inbox · $localizedError",
                                 onRetry = viewModel::refresh,
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                ),
+                                modifier =
+                                    Modifier.animateItem(
+                                        fadeInSpec = null,
+                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                    ),
                             )
                         }
                     }
@@ -728,13 +765,14 @@ fun InboxScreen(
                             item(key = "inbox-loading-state", contentType = "loading") {
                                 LitHubListSkeleton(
                                     itemCount = 5,
-                                    modifier = Modifier
-                                        .padding(top = 12.dp)
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                    modifier =
+                                        Modifier
+                                            .padding(top = 12.dp)
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                            ),
                                 )
                             }
                         }
@@ -742,19 +780,21 @@ fun InboxScreen(
                             item(key = "inbox-error-state", contentType = "error") {
                                 LitHubErrorState(
                                     title = "Could not load inbox",
-                                    message = inboxFullError?.let {
-                                        it.githubErrorOrNull?.asString() ?: it.message
-                                    } ?: uiState.error?.asString().orEmpty(),
+                                    message =
+                                        inboxFullError?.let {
+                                            it.githubErrorOrNull?.asString() ?: it.message
+                                        } ?: uiState.error?.asString().orEmpty(),
                                     retryLabel = stringResource(R.string.inbox_action_retry),
                                     onRetry = viewModel::refresh,
-                                    modifier = Modifier
-                                        .padding(horizontal = 16.dp)
-                                        .padding(top = 16.dp)
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                    modifier =
+                                        Modifier
+                                            .padding(horizontal = 16.dp)
+                                            .padding(top = 16.dp)
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                            ),
                                 )
                             }
                         }
@@ -774,14 +814,15 @@ fun InboxScreen(
                                         isSearchExpanded = false
                                     },
                                     onLoadMore = viewModel::loadMoreNotifications,
-                                    modifier = Modifier
-                                        .padding(horizontal = 16.dp)
-                                        .padding(top = 16.dp)
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                    modifier =
+                                        Modifier
+                                            .padding(horizontal = 16.dp)
+                                            .padding(top = 16.dp)
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                            ),
                                 )
                             }
                         }
@@ -825,13 +866,14 @@ fun InboxScreen(
                                 } else if (otherImmutable.isNotEmpty()) {
                                     item(key = "inbox-direct-all-clear", contentType = "focus-all-clear") {
                                         LitHubGroupedCard(
-                                            modifier = Modifier
-                                                .padding(top = 14.dp)
-                                                .animateItem(
-                                                    fadeInSpec = null,
-                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                ),
+                                            modifier =
+                                                Modifier
+                                                    .padding(top = 14.dp)
+                                                    .animateItem(
+                                                        fadeInSpec = null,
+                                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                    ),
                                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                                         ) {
                                             Text(
@@ -850,13 +892,14 @@ fun InboxScreen(
                                             expanded = otherUpdatesExpanded,
                                             onToggle = { otherUpdatesExpanded = !otherUpdatesExpanded },
                                             countText = "${otherImmutable.size}",
-                                            modifier = Modifier
-                                                .padding(top = 8.dp)
-                                                .animateItem(
-                                                    fadeInSpec = null,
-                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                ),
+                                            modifier =
+                                                Modifier
+                                                    .padding(top = 8.dp)
+                                                    .animateItem(
+                                                        fadeInSpec = null,
+                                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                                    ),
                                         )
                                     }
                                     if (otherUpdatesExpanded) {
@@ -977,9 +1020,10 @@ fun InboxScreen(
             visible = uiState.isSelectionMode,
             enter = LitHubMotion.bottomBarEnter(),
             exit = LitHubMotion.bottomBarExit(),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
         ) {
             InboxBatchActionBar(
                 selectedCount = uiState.selectedCount,
@@ -997,13 +1041,14 @@ fun InboxScreen(
             visible = uiState.pendingBatch != null,
             enter = LitHubMotion.bottomBarEnter(),
             exit = LitHubMotion.bottomBarExit(),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    bottom = if (uiState.isSelectionMode) 88.dp else 14.dp,
-                ),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        bottom = if (uiState.isSelectionMode) 88.dp else 14.dp,
+                    ),
         ) {
             displayedPendingBatch?.let { batch ->
                 key(batch.batchId) {
@@ -1073,25 +1118,27 @@ fun InboxScreen(
                 },
                 onCreateNew = {
                     showManageFiltersSheet = false
-                    filterEditorDraft = InboxFilterEditorDraft(
-                        editingId = 0L,
-                        initialName = viewModel.suggestPresetName(),
-                        baseFilter = uiState.selectedFilter,
-                        repoFullName = uiState.selectedRepo,
-                        reason = uiState.selectedReason,
-                        searchQuery = uiState.searchQuery,
-                    )
+                    filterEditorDraft =
+                        InboxFilterEditorDraft(
+                            editingId = 0L,
+                            initialName = viewModel.suggestPresetName(),
+                            baseFilter = uiState.selectedFilter,
+                            repoFullName = uiState.selectedRepo,
+                            reason = uiState.selectedReason,
+                            searchQuery = uiState.searchQuery,
+                        )
                 },
                 onEditPreset = { preset ->
                     showManageFiltersSheet = false
-                    filterEditorDraft = InboxFilterEditorDraft(
-                        editingId = preset.id,
-                        initialName = preset.name,
-                        baseFilter = InboxFilter.fromStorageKey(preset.baseFilterKey),
-                        repoFullName = preset.repoFullName,
-                        reason = preset.reason,
-                        searchQuery = preset.searchQuery,
-                    )
+                    filterEditorDraft =
+                        InboxFilterEditorDraft(
+                            editingId = preset.id,
+                            initialName = preset.name,
+                            baseFilter = InboxFilter.fromStorageKey(preset.baseFilterKey),
+                            repoFullName = preset.repoFullName,
+                            reason = preset.reason,
+                            searchQuery = preset.searchQuery,
+                        )
                 },
                 onMovePreset = viewModel::moveSavedFilter,
                 onDeletePreset = viewModel::deleteSavedFilter,
@@ -1135,23 +1182,27 @@ private fun InboxUndoBar(
     val contentColor = colorScheme.onSurface
     val undoAccentColor = colorScheme.primary
 
-    val (icon, accentColor, message) = when (batch.type) {
-        PendingInboxActionType.DONE -> Triple(
-            LitHubIcons.Check,
-            extended.emerald,
-            pluralStringResource(R.plurals.inbox_undo_marked_done, batch.count, batch.count),
-        )
-        PendingInboxActionType.MUTE -> Triple(
-            LitHubIcons.NotificationsOff,
-            extended.amber,
-            pluralStringResource(R.plurals.inbox_undo_muted, batch.count, batch.count),
-        )
-        PendingInboxActionType.UNSUBSCRIBE -> Triple(
-            LitHubIcons.VisibilityOff,
-            extended.coral,
-            pluralStringResource(R.plurals.inbox_undo_unsubscribed, batch.count, batch.count),
-        )
-    }
+    val (icon, accentColor, message) =
+        when (batch.type) {
+            PendingInboxActionType.DONE ->
+                Triple(
+                    LitHubIcons.Check,
+                    extended.emerald,
+                    pluralStringResource(R.plurals.inbox_undo_marked_done, batch.count, batch.count),
+                )
+            PendingInboxActionType.MUTE ->
+                Triple(
+                    LitHubIcons.NotificationsOff,
+                    extended.amber,
+                    pluralStringResource(R.plurals.inbox_undo_muted, batch.count, batch.count),
+                )
+            PendingInboxActionType.UNSUBSCRIBE ->
+                Triple(
+                    LitHubIcons.VisibilityOff,
+                    extended.coral,
+                    pluralStringResource(R.plurals.inbox_undo_unsubscribed, batch.count, batch.count),
+                )
+        }
 
     val progress = remember(batch.batchId) { Animatable(1f) }
     LaunchedEffect(batch.batchId, batch.deadlineMs) {
@@ -1162,17 +1213,19 @@ private fun InboxUndoBar(
         if (remainingMs > 0L) {
             progress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(
-                    durationMillis = remainingMs.toInt(),
-                    easing = LinearEasing,
-                ),
+                animationSpec =
+                    tween(
+                        durationMillis = remainingMs.toInt(),
+                        easing = LinearEasing,
+                    ),
             )
         }
     }
 
-    val dismissState = rememberSwipeToDismissBoxState(
-        positionalThreshold = { totalDistance -> totalDistance * 0.3f },
-    )
+    val dismissState =
+        rememberSwipeToDismissBoxState(
+            positionalThreshold = { totalDistance -> totalDistance * 0.3f },
+        )
 
     SwipeToDismissBox(
         state = dismissState,
@@ -1193,9 +1246,10 @@ private fun InboxUndoBar(
             shadowElevation = if (extended.isDark) 0.dp else 4.dp,
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -1253,9 +1307,10 @@ private fun InboxUndoBar(
                 ) { text ->
                     Text(
                         text = text,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Medium,
-                        ),
+                        style =
+                            MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.Medium,
+                            ),
                         color = contentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1270,9 +1325,10 @@ private fun InboxUndoBar(
                 ) {
                     Text(
                         text = stringResource(R.string.inbox_action_undo),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
+                        style =
+                            MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                         color = undoAccentColor,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     )
@@ -1282,11 +1338,12 @@ private fun InboxUndoBar(
     }
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
+private tailrec fun Context.findActivity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }
 
 @Composable
 private fun InboxSelectionHeader(
@@ -1301,9 +1358,10 @@ private fun InboxSelectionHeader(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -1317,11 +1375,12 @@ private fun InboxSelectionHeader(
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = if (selectedCount == 0) {
-                        stringResource(R.string.inbox_select_notifications)
-                    } else {
-                        pluralStringResource(R.plurals.inbox_selected_count, selectedCount, selectedCount)
-                    },
+                    text =
+                        if (selectedCount == 0) {
+                            stringResource(R.string.inbox_select_notifications)
+                        } else {
+                            pluralStringResource(R.plurals.inbox_selected_count, selectedCount, selectedCount)
+                        },
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -1331,13 +1390,14 @@ private fun InboxSelectionHeader(
                     onClick = if (allSelected) onClearSelection else onSelectAll,
                 ) {
                     Text(
-                        text = stringResource(
-                            if (allSelected) {
-                                R.string.inbox_action_clear
-                            } else {
-                                R.string.inbox_action_select_all
-                            },
-                        ),
+                        text =
+                            stringResource(
+                                if (allSelected) {
+                                    R.string.inbox_action_clear
+                                } else {
+                                    R.string.inbox_action_select_all
+                                },
+                            ),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -1364,16 +1424,18 @@ private fun InboxFilterSegmentedBar(
     val primaryColor = MaterialTheme.colorScheme.primary
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(42.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(42.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 InboxFilter.entries.forEach { filter ->
@@ -1399,25 +1461,26 @@ private fun InboxFilterSegmentedBar(
             if (showFilterToggle) {
                 val active = isFilterExpanded || hasActiveSecondaryFilters
                 Box(
-                    modifier = Modifier
-                        .padding(end = 10.dp)
-                        .clip(RoundedCornerShape(0.dp))
-                        .background(
-                            if (active) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                            } else {
-                                Color.Transparent
-                            },
-                        )
-                        .clickable(onClick = onToggleFilter)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier =
+                        Modifier
+                            .padding(end = 10.dp)
+                            .clip(RoundedCornerShape(0.dp))
+                            .background(
+                                if (active) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                } else {
+                                    Color.Transparent
+                                },
+                            ).clickable(onClick = onToggleFilter)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = stringResource(R.string.inbox_filter_label),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
+                        style =
+                            MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
                         color = if (active) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                     )
@@ -1436,11 +1499,12 @@ private fun InboxFilterBarTab(
     onLongClick: (() -> Unit)? = null,
 ) {
     val textColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onSurface
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
+        targetValue =
+            if (selected) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
         animationSpec = LitHubMotion.ColorSpec,
         label = "filterTextColor",
     )
@@ -1449,39 +1513,43 @@ private fun InboxFilterBarTab(
         animationSpec = LitHubMotion.ColorSpec,
         label = "filterIndicatorColor",
     )
-    val clickModifier = if (onLongClick != null) {
-        Modifier.combinedClickable(
-            onClick = onClick,
-            onLongClick = onLongClick,
-        )
-    } else {
-        Modifier.clickable(onClick = onClick)
-    }
+    val clickModifier =
+        if (onLongClick != null) {
+            Modifier.combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+        } else {
+            Modifier.clickable(onClick = onClick)
+        }
 
     Box(
-        modifier = Modifier
-            .fillMaxHeight()
-            .width(IntrinsicSize.Max)
-            .then(clickModifier)
-            .padding(horizontal = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxHeight()
+                .width(IntrinsicSize.Max)
+                .then(clickModifier)
+                .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            ),
+            style =
+                MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                ),
             color = textColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 180.dp),
         )
         Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(2.dp)
-                .background(indicatorColor, RoundedCornerShape(0.dp)),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(indicatorColor, RoundedCornerShape(0.dp)),
         )
     }
 }
@@ -1505,10 +1573,11 @@ private fun InboxSecondaryFilterRow(
     var reasonMenuExpanded by remember { mutableStateOf(false) }
 
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1519,8 +1588,9 @@ private fun InboxSecondaryFilterRow(
                     onClick = { repoMenuExpanded = true },
                     label = {
                         Text(
-                            text = selectedRepo?.substringAfter('/')
-                                ?: stringResource(R.string.inbox_filter_repository),
+                            text =
+                                selectedRepo?.substringAfter('/')
+                                    ?: stringResource(R.string.inbox_filter_repository),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = 160.dp),
@@ -1551,26 +1621,8 @@ private fun InboxSecondaryFilterRow(
                             repoMenuExpanded = false
                             onSelectRepo(null)
                         },
-                        trailingIcon = if (selectedRepo == null) {
-                            {
-                                Icon(
-                                    imageVector = LitHubIcons.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                    )
-                    availableRepos.forEach { repo ->
-                        LitHubDropdownMenuItem(
-                            text = repo,
-                            onClick = {
-                                repoMenuExpanded = false
-                                onSelectRepo(repo)
-                            },
-                            trailingIcon = if (selectedRepo == repo) {
+                        trailingIcon =
+                            if (selectedRepo == null) {
                                 {
                                     Icon(
                                         imageVector = LitHubIcons.Check,
@@ -1581,6 +1633,26 @@ private fun InboxSecondaryFilterRow(
                             } else {
                                 null
                             },
+                    )
+                    availableRepos.forEach { repo ->
+                        LitHubDropdownMenuItem(
+                            text = repo,
+                            onClick = {
+                                repoMenuExpanded = false
+                                onSelectRepo(repo)
+                            },
+                            trailingIcon =
+                                if (selectedRepo == repo) {
+                                    {
+                                        Icon(
+                                            imageVector = LitHubIcons.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
                         )
                     }
                 }
@@ -1615,26 +1687,8 @@ private fun InboxSecondaryFilterRow(
                         reasonMenuExpanded = false
                         onSelectReason(null)
                     },
-                    trailingIcon = if (selectedReason == null) {
-                        {
-                            Icon(
-                                imageVector = LitHubIcons.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                )
-                NotificationReason.entries.forEach { reason ->
-                    LitHubDropdownMenuItem(
-                        text = reason.localizedFilterLabel(),
-                        onClick = {
-                            reasonMenuExpanded = false
-                            onSelectReason(reason)
-                        },
-                        trailingIcon = if (selectedReason == reason) {
+                    trailingIcon =
+                        if (selectedReason == null) {
                             {
                                 Icon(
                                     imageVector = LitHubIcons.Check,
@@ -1645,6 +1699,26 @@ private fun InboxSecondaryFilterRow(
                         } else {
                             null
                         },
+                )
+                NotificationReason.entries.forEach { reason ->
+                    LitHubDropdownMenuItem(
+                        text = reason.localizedFilterLabel(),
+                        onClick = {
+                            reasonMenuExpanded = false
+                            onSelectReason(reason)
+                        },
+                        trailingIcon =
+                            if (selectedReason == reason) {
+                                {
+                                    Icon(
+                                        imageVector = LitHubIcons.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                     )
                 }
             }
@@ -1721,9 +1795,10 @@ private fun InboxSearchBar(
         border = BorderStroke(0.5.dp, extended.hairline),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = 4.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -1734,9 +1809,10 @@ private fun InboxSearchBar(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(vertical = 10.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .padding(vertical = 10.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (query.isEmpty()) {
@@ -1752,17 +1828,20 @@ private fun InboxSearchBar(
                     value = query,
                     onValueChange = onQueryChange,
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
+                    textStyle =
+                        MaterialTheme.typography.bodyMedium.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(
-                        onSearch = { keyboardController?.hide() },
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester),
+                    keyboardActions =
+                        KeyboardActions(
+                            onSearch = { keyboardController?.hide() },
+                        ),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester),
                 )
             }
             if (query.isNotEmpty()) {
@@ -1794,12 +1873,13 @@ private fun InboxAutoPaginateEffect(
     LitHubPaginationEffect(
         listState = listState,
         itemCount = visibleCount,
-        state = LitHubPaginationState(
-            hasMore = hasMorePages,
-            isLoading = isRefreshing,
-            isLoadingMore = isLoadingMore,
-            loadMoreError = loadMoreError,
-        ),
+        state =
+            LitHubPaginationState(
+                hasMore = hasMorePages,
+                isLoading = isRefreshing,
+                isLoadingMore = isLoadingMore,
+                loadMoreError = loadMoreError,
+            ),
         onLoadMore = onLoadMore,
     )
 }
@@ -1813,12 +1893,13 @@ private fun LazyListScope.inboxPaginationFooter(
     onRetry: () -> Unit,
 ) {
     litHubPaginationFooter(
-        state = LitHubPaginationState(
-            hasMore = hasMorePages,
-            isLoadingMore = isLoadingMore,
-            loadMoreError = loadMoreError,
-            hasLoadedAdditionalPage = hasLoadedAdditionalPage && hasVisibleItems,
-        ),
+        state =
+            LitHubPaginationState(
+                hasMore = hasMorePages,
+                isLoadingMore = isLoadingMore,
+                loadMoreError = loadMoreError,
+                hasLoadedAdditionalPage = hasLoadedAdditionalPage && hasVisibleItems,
+            ),
         onRetry = onRetry,
         key = "inbox-pagination-footer",
         contentType = "pagination-footer",
@@ -1878,28 +1959,31 @@ private fun LazyListScope.notificationGroupSection(
     item(key = "$sectionKey-header", contentType = "section-header") {
         LitHubSectionHeader(
             title = title,
-            modifier = Modifier
-                .padding(top = 14.dp, bottom = 2.dp)
-                .animateItem(
-                    fadeInSpec = null,
-                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                ),
-            trailing = if (sectionUnread > 0 && !hideUnreadCount) {
-                {
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.inbox_subtitle_unread_count,
-                            sectionUnread,
-                            sectionUnread,
-                        ),
-                        style = LitHubMetaTextStyle,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            } else {
-                null
-            },
+            modifier =
+                Modifier
+                    .padding(top = 14.dp, bottom = 2.dp)
+                    .animateItem(
+                        fadeInSpec = null,
+                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                    ),
+            trailing =
+                if (sectionUnread > 0 && !hideUnreadCount) {
+                    {
+                        Text(
+                            text =
+                                pluralStringResource(
+                                    R.plurals.inbox_subtitle_unread_count,
+                                    sectionUnread,
+                                    sectionUnread,
+                                ),
+                            style = LitHubMetaTextStyle,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                } else {
+                    null
+                },
         )
     }
 
@@ -1919,13 +2003,14 @@ private fun LazyListScope.notificationGroupSection(
         val onItemToggleSaved = remember(item, onToggleSaved) { { onToggleSaved(item) } }
         val onItemEnterSelection = remember(item, onEnterSelection) { { onEnterSelection(item) } }
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateItem(
-                    fadeInSpec = null,
-                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .animateItem(
+                        fadeInSpec = null,
+                        placementSpec = LitHubMotion.ListItemPlacementSpec,
+                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                    ),
         ) {
             SwipeableNotificationRow(
                 item = item,
@@ -1973,9 +2058,10 @@ private fun SwipeableNotificationRow(
     val hapticFeedbackEnabled = LitHubTheme.hapticFeedbackEnabled
     val swipeEnabled = !isSelectionMode && !item.isDone
     var hasTriggeredDismiss by remember(item.id) { mutableStateOf(false) }
-    val dismissState = rememberSwipeToDismissBoxState(
-        positionalThreshold = { totalDistance -> totalDistance * 0.35f },
-    )
+    val dismissState =
+        rememberSwipeToDismissBoxState(
+            positionalThreshold = { totalDistance -> totalDistance * 0.35f },
+        )
 
     LaunchedEffect(item.id) {
         hasTriggeredDismiss = false
@@ -2036,10 +2122,11 @@ private fun SwipeableNotificationRow(
             when (dismissState.dismissDirection) {
                 SwipeToDismissBoxValue.StartToEnd -> {
                     Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(muteBg)
-                            .padding(horizontal = 20.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .background(muteBg)
+                                .padding(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.Start,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -2047,20 +2134,21 @@ private fun SwipeableNotificationRow(
                             imageVector = LitHubIcons.NotificationsOff,
                             contentDescription = stringResource(R.string.inbox_mute_thread_cd),
                             tint = extended.amber,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .graphicsLayer {
-                                    scaleX = actionScale
-                                    scaleY = actionScale
-                                }
-                                .alpha(actionAlpha),
+                            modifier =
+                                Modifier
+                                    .size(18.dp)
+                                    .graphicsLayer {
+                                        scaleX = actionScale
+                                        scaleY = actionScale
+                                    }.alpha(actionAlpha),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.inbox_action_mute),
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
+                            style =
+                                MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
                             color = extended.amber,
                             modifier = Modifier.alpha(actionAlpha),
                         )
@@ -2068,18 +2156,20 @@ private fun SwipeableNotificationRow(
                 }
                 SwipeToDismissBoxValue.EndToStart -> {
                     Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(doneBg)
-                            .padding(horizontal = 20.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .background(doneBg)
+                                .padding(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = stringResource(R.string.inbox_action_done),
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
+                            style =
+                                MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
                             color = extended.emerald,
                             modifier = Modifier.alpha(actionAlpha),
                         )
@@ -2088,13 +2178,13 @@ private fun SwipeableNotificationRow(
                             imageVector = LitHubIcons.Check,
                             contentDescription = stringResource(R.string.inbox_mark_done_cd),
                             tint = extended.emerald,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .graphicsLayer {
-                                    scaleX = actionScale
-                                    scaleY = actionScale
-                                }
-                                .alpha(actionAlpha),
+                            modifier =
+                                Modifier
+                                    .size(18.dp)
+                                    .graphicsLayer {
+                                        scaleX = actionScale
+                                        scaleY = actionScale
+                                    }.alpha(actionAlpha),
                         )
                     }
                 }
@@ -2145,103 +2235,113 @@ internal fun NotificationRowContent(
     val isDiscussion = item.subjectType.equals("Discussion", ignoreCase = true)
     var menuExpanded by remember { mutableStateOf(false) }
 
-    val (statusIcon, iconTint) = when {
-        item.subjectType.equals("PullRequest", ignoreCase = true) &&
-            item.reason == NotificationReason.STATE_CHANGE ->
-            LitHubIcons.GitMerge to extended.purple
-        item.subjectType.equals("PullRequest", ignoreCase = true) &&
-            item.reason == NotificationReason.REVIEW_REQUESTED ->
-            LitHubIcons.GitPullRequest to MaterialTheme.colorScheme.primary
-        item.subjectType.equals("PullRequest", ignoreCase = true) ->
-            LitHubIcons.GitPullRequest to extended.emerald
-        item.subjectType.equals("Issue", ignoreCase = true) ->
-            LitHubIcons.IssueOpened to extended.emerald
-        isRelease ->
-            LitHubIcons.LocalOffer to MaterialTheme.colorScheme.primary
-        isDiscussion ->
-            LitHubIcons.ChatBubbleOutline to extended.purple
-        item.subjectType.equals("CheckSuite", ignoreCase = true) ->
-            LitHubIcons.CheckCircleOutline to extended.emerald
-        else ->
-            LitHubIcons.NotificationsNone to MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val (statusIcon, iconTint) =
+        when {
+            item.subjectType.equals("PullRequest", ignoreCase = true) &&
+                item.reason == NotificationReason.STATE_CHANGE ->
+                LitHubIcons.GitMerge to extended.purple
+            item.subjectType.equals("PullRequest", ignoreCase = true) &&
+                item.reason == NotificationReason.REVIEW_REQUESTED ->
+                LitHubIcons.GitPullRequest to MaterialTheme.colorScheme.primary
+            item.subjectType.equals("PullRequest", ignoreCase = true) ->
+                LitHubIcons.GitPullRequest to extended.emerald
+            item.subjectType.equals("Issue", ignoreCase = true) ->
+                LitHubIcons.IssueOpened to extended.emerald
+            isRelease ->
+                LitHubIcons.LocalOffer to MaterialTheme.colorScheme.primary
+            isDiscussion ->
+                LitHubIcons.ChatBubbleOutline to extended.purple
+            item.subjectType.equals("CheckSuite", ignoreCase = true) ->
+                LitHubIcons.CheckCircleOutline to extended.emerald
+            else ->
+                LitHubIcons.NotificationsNone to MaterialTheme.colorScheme.onSurfaceVariant
+        }
 
-    val compactTime = rememberFormattedRelativeTime(
-        raw = item.updatedAtRelative,
-        style = RelativeTimeStyle.COMPACT,
-    )
+    val compactTime =
+        rememberFormattedRelativeTime(
+            raw = item.updatedAtRelative,
+            style = RelativeTimeStyle.COMPACT,
+        )
 
     val reasonLabel = reasonDisplayLabel(item.reason, item.subjectType)
-    val subtitle = remember(item.repoFullName, item.subjectType, item.subjectNumber, reasonLabel, isMinimalistUi) {
-        val numberPart =
-            if (!isMinimalistUi && !isRelease && item.subjectNumber != null) "#${item.subjectNumber}" else null
-        listOfNotNull(
-            item.repoFullName.takeIf { it.isNotBlank() },
-            numberPart,
-            reasonLabel,
-        ).joinToString(" · ")
-    }
+    val subtitle =
+        remember(item.repoFullName, item.subjectType, item.subjectNumber, reasonLabel, isMinimalistUi) {
+            val numberPart =
+                if (!isMinimalistUi && !isRelease && item.subjectNumber != null) "#${item.subjectNumber}" else null
+            listOfNotNull(
+                item.repoFullName.takeIf { it.isNotBlank() },
+                numberPart,
+                reasonLabel,
+            ).joinToString(" · ")
+        }
 
-    val rowBackground = if (isSelected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
-    } else {
-        extended.cardSurface
-    }
+    val rowBackground =
+        if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+        } else {
+            extended.cardSurface
+        }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(rowBackground)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-            )
-            .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(rowBackground)
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                ).padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.Top,
     ) {
         if (isSelectionMode) {
             Icon(
                 imageVector = if (isSelected) LitHubIcons.CheckBox else LitHubIcons.CheckBoxOutlineBlank,
                 contentDescription =
-                stringResource(if (isSelected) R.string.inbox_selected_cd else R.string.inbox_not_selected_cd),
-                tint = if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(20.dp),
+                    stringResource(if (isSelected) R.string.inbox_selected_cd else R.string.inbox_not_selected_cd),
+                tint =
+                    if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                modifier =
+                    Modifier
+                        .padding(top = 2.dp)
+                        .size(20.dp),
             )
         } else {
             Icon(
                 imageVector = statusIcon,
                 contentDescription = item.subjectType,
                 tint = if (item.isUnread) iconTint else iconTint.copy(alpha = 0.65f),
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(20.dp),
+                modifier =
+                    Modifier
+                        .padding(top = 2.dp)
+                        .size(20.dp),
             )
         }
 
         Spacer(modifier = Modifier.width(14.dp))
 
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 6.dp),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .padding(end = 6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text = item.title,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = if (item.isUnread) FontWeight.SemiBold else FontWeight.Normal,
-                ),
-                color = if (item.isUnread) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                style =
+                    MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = if (item.isUnread) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
+                color =
+                    if (item.isUnread) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -2249,11 +2349,12 @@ internal fun NotificationRowContent(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (item.isUnread) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    extended.textTertiary
-                },
+                color =
+                    if (item.isUnread) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        extended.textTertiary
+                    },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -2273,11 +2374,12 @@ internal fun NotificationRowContent(
                     Text(
                         text = compactTime,
                         style = LitHubMetaTextStyle,
-                        color = if (item.isUnread) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            extended.textTertiary
-                        },
+                        color =
+                            if (item.isUnread) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                extended.textTertiary
+                            },
                         maxLines = 1,
                     )
                 }
@@ -2288,10 +2390,11 @@ internal fun NotificationRowContent(
                     exit = LitHubMotion.scaleFadeExit(),
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                        modifier =
+                            Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
                     )
                 }
             }
@@ -2303,18 +2406,20 @@ internal fun NotificationRowContent(
                 ) {
                     LitHubIconActionButton(
                         imageVector = if (item.isSaved) InboxBookmarkFilledIcon else InboxBookmarkOutlineIcon,
-                        contentDescription = if (item.isSaved) {
-                            stringResource(R.string.inbox_remove_local_save_cd)
-                        } else {
-                            stringResource(R.string.inbox_save_device_cd)
-                        },
+                        contentDescription =
+                            if (item.isSaved) {
+                                stringResource(R.string.inbox_remove_local_save_cd)
+                            } else {
+                                stringResource(R.string.inbox_save_device_cd)
+                            },
                         onClick = onToggleSaved,
                         iconSize = 18.dp,
-                        tint = if (item.isSaved) {
-                            extended.amber
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        },
+                        tint =
+                            if (item.isSaved) {
+                                extended.amber
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            },
                     )
 
                     Box {
@@ -2368,18 +2473,20 @@ internal fun NotificationRowContent(
                                 )
                             }
                             LitHubDropdownMenuItem(
-                                text = stringResource(
+                                text =
+                                    stringResource(
+                                        if (item.isSaved) {
+                                            R.string.inbox_menu_remove_save
+                                        } else {
+                                            R.string.inbox_menu_save
+                                        },
+                                    ),
+                                leadingIcon =
                                     if (item.isSaved) {
-                                        R.string.inbox_menu_remove_save
+                                        InboxBookmarkFilledIcon
                                     } else {
-                                        R.string.inbox_menu_save
+                                        InboxBookmarkOutlineIcon
                                     },
-                                ),
-                                leadingIcon = if (item.isSaved) {
-                                    InboxBookmarkFilledIcon
-                                } else {
-                                    InboxBookmarkOutlineIcon
-                                },
                                 onClick = {
                                     menuExpanded = false
                                     onToggleSaved()
@@ -2444,24 +2551,26 @@ private fun InboxBatchActionBar(
         Column(modifier = Modifier.fillMaxWidth()) {
             if (isBusy) {
                 LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 )
             }
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BatchActionItem(
                     icon = if (allSelectedRead) LitHubIcons.NotificationsNone else LitHubIcons.DoneAll,
                     label =
-                    stringResource(if (allSelectedRead) R.string.inbox_batch_unread else R.string.inbox_batch_read),
+                        stringResource(if (allSelectedRead) R.string.inbox_batch_unread else R.string.inbox_batch_read),
                     enabled = actionsEnabled,
                     onClick = if (allSelectedRead) onMarkUnread else onMarkRead,
                 )
@@ -2489,17 +2598,24 @@ private fun InboxBatchActionBar(
 }
 
 @Composable
-private fun BatchActionItem(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
-    val contentColor = if (enabled) {
-        MaterialTheme.colorScheme.onSurface
-    } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-    }
+private fun BatchActionItem(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val contentColor =
+        if (enabled) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        }
     Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(0.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(0.dp))
+                .clickable(enabled = enabled, onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -2534,47 +2650,59 @@ private fun InboxAllClearState(
     val extended = LitHubTheme.extendedColors
     val trimmedQuery = searchQuery.trim()
     val hasSearch = trimmedQuery.isNotEmpty()
-    val (headline, subtitle) = when {
-        hasSearch -> stringResource(R.string.inbox_empty_matching_title) to
-            "No loaded notifications match \"$trimmedQuery\"."
-        hasSecondaryFilters -> stringResource(R.string.inbox_empty_matching_title) to
-            stringResource(R.string.inbox_empty_matching_subtitle)
-        selectedFilter == InboxFilter.ALL -> stringResource(R.string.inbox_empty_all_clear_title) to
-            stringResource(R.string.inbox_empty_all_subtitle)
-        selectedFilter == InboxFilter.UNREAD ->
-            "All caught up" to
-                "No unread notifications right now."
-        selectedFilter == InboxFilter.REVIEW -> stringResource(R.string.inbox_empty_all_clear_title) to
-            stringResource(R.string.inbox_empty_review_subtitle)
-        selectedFilter == InboxFilter.MENTIONS -> stringResource(R.string.inbox_empty_all_clear_title) to
-            stringResource(R.string.inbox_empty_mentions_subtitle)
-        selectedFilter == InboxFilter.ASSIGNED -> stringResource(R.string.inbox_empty_all_clear_title) to
-            stringResource(R.string.inbox_empty_assigned_subtitle)
-        selectedFilter == InboxFilter.SAVED -> stringResource(R.string.inbox_empty_saved_title) to
-            stringResource(R.string.inbox_empty_saved_subtitle)
-        else -> stringResource(R.string.inbox_empty_done_title) to
-            stringResource(R.string.inbox_empty_done_subtitle)
-    }
+    val (headline, subtitle) =
+        when {
+            hasSearch ->
+                stringResource(R.string.inbox_empty_matching_title) to
+                    "No loaded notifications match \"$trimmedQuery\"."
+            hasSecondaryFilters ->
+                stringResource(R.string.inbox_empty_matching_title) to
+                    stringResource(R.string.inbox_empty_matching_subtitle)
+            selectedFilter == InboxFilter.ALL ->
+                stringResource(R.string.inbox_empty_all_clear_title) to
+                    stringResource(R.string.inbox_empty_all_subtitle)
+            selectedFilter == InboxFilter.UNREAD ->
+                "All caught up" to
+                    "No unread notifications right now."
+            selectedFilter == InboxFilter.REVIEW ->
+                stringResource(R.string.inbox_empty_all_clear_title) to
+                    stringResource(R.string.inbox_empty_review_subtitle)
+            selectedFilter == InboxFilter.MENTIONS ->
+                stringResource(R.string.inbox_empty_all_clear_title) to
+                    stringResource(R.string.inbox_empty_mentions_subtitle)
+            selectedFilter == InboxFilter.ASSIGNED ->
+                stringResource(R.string.inbox_empty_all_clear_title) to
+                    stringResource(R.string.inbox_empty_assigned_subtitle)
+            selectedFilter == InboxFilter.SAVED ->
+                stringResource(R.string.inbox_empty_saved_title) to
+                    stringResource(R.string.inbox_empty_saved_subtitle)
+            else ->
+                stringResource(R.string.inbox_empty_done_title) to
+                    stringResource(R.string.inbox_empty_done_subtitle)
+        }
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 56.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(
-            imageVector = when {
-                hasSearch -> LitHubIcons.Search
-                selectedFilter == InboxFilter.SAVED -> InboxBookmarkOutlineIcon
-                else -> LitHubIcons.DoneAll
-            },
+            imageVector =
+                when {
+                    hasSearch -> LitHubIcons.Search
+                    selectedFilter == InboxFilter.SAVED -> InboxBookmarkOutlineIcon
+                    else -> LitHubIcons.DoneAll
+                },
             contentDescription = null,
-            tint = when {
-                hasSearch -> MaterialTheme.colorScheme.onSurfaceVariant
-                selectedFilter == InboxFilter.SAVED -> extended.amber.copy(alpha = 0.85f)
-                else -> extended.emerald.copy(alpha = 0.85f)
-            },
+            tint =
+                when {
+                    hasSearch -> MaterialTheme.colorScheme.onSurfaceVariant
+                    selectedFilter == InboxFilter.SAVED -> extended.amber.copy(alpha = 0.85f)
+                    else -> extended.emerald.copy(alpha = 0.85f)
+                },
             modifier = Modifier.size(28.dp),
         )
 
@@ -2598,11 +2726,12 @@ private fun InboxAllClearState(
             Spacer(modifier = Modifier.height(6.dp))
             TextButton(onClick = onClearAllFilters) {
                 Text(
-                    text = if (hasSearch) {
-                        "Clear search & filters"
-                    } else {
-                        stringResource(R.string.inbox_action_clear_filters)
-                    },
+                    text =
+                        if (hasSearch) {
+                            "Clear search & filters"
+                        } else {
+                            stringResource(R.string.inbox_action_clear_filters)
+                        },
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -2635,98 +2764,112 @@ private fun InboxAllClearState(
 }
 
 @Composable
-internal fun InboxFilter.localizedLabel(): String = when (this) {
-    InboxFilter.ALL -> stringResource(R.string.inbox_filter_all)
-    InboxFilter.UNREAD -> label
-    InboxFilter.REVIEW -> stringResource(R.string.inbox_filter_review)
-    InboxFilter.MENTIONS -> stringResource(R.string.inbox_filter_mentions)
-    InboxFilter.ASSIGNED -> stringResource(R.string.inbox_filter_assigned)
-    InboxFilter.SAVED -> stringResource(R.string.inbox_filter_saved)
-    InboxFilter.DONE -> stringResource(R.string.inbox_filter_done)
-}
+internal fun InboxFilter.localizedLabel(): String =
+    when (this) {
+        InboxFilter.ALL -> stringResource(R.string.inbox_filter_all)
+        InboxFilter.UNREAD -> label
+        InboxFilter.REVIEW -> stringResource(R.string.inbox_filter_review)
+        InboxFilter.MENTIONS -> stringResource(R.string.inbox_filter_mentions)
+        InboxFilter.ASSIGNED -> stringResource(R.string.inbox_filter_assigned)
+        InboxFilter.SAVED -> stringResource(R.string.inbox_filter_saved)
+        InboxFilter.DONE -> stringResource(R.string.inbox_filter_done)
+    }
 
 @Composable
-private fun reasonDisplayLabel(reason: NotificationReason, subjectType: String): String = when {
-    subjectType.equals("Release", ignoreCase = true) -> stringResource(R.string.inbox_reason_new_release)
-    else -> reason.localizedFilterLabel()
-}
+private fun reasonDisplayLabel(
+    reason: NotificationReason,
+    subjectType: String,
+): String =
+    when {
+        subjectType.equals("Release", ignoreCase = true) -> stringResource(R.string.inbox_reason_new_release)
+        else -> reason.localizedFilterLabel()
+    }
 
 @Composable
-internal fun NotificationReason.localizedFilterLabel(): String = when (this) {
-    NotificationReason.REVIEW_REQUESTED -> stringResource(R.string.inbox_reason_review_requested)
-    NotificationReason.MENTION -> stringResource(R.string.inbox_reason_mentioned)
-    NotificationReason.TEAM_MENTION -> "Team mentioned"
-    NotificationReason.ASSIGN -> stringResource(R.string.inbox_reason_assigned)
-    NotificationReason.APPROVAL_REQUESTED -> "Approval requested"
-    NotificationReason.SECURITY_ALERT -> "Security alert"
-    NotificationReason.COMMENT -> stringResource(R.string.inbox_reason_commented)
-    NotificationReason.AUTHOR -> "Authored"
-    NotificationReason.SUBSCRIBED -> "Subscribed"
-    NotificationReason.CI_ACTIVITY -> stringResource(R.string.inbox_reason_ci_activity)
-    NotificationReason.STATE_CHANGE -> stringResource(R.string.inbox_reason_state_updated)
-    NotificationReason.MANUAL -> "Manual"
-    NotificationReason.INVITATION -> "Invitation"
-    NotificationReason.OTHER -> "Other"
-}
+internal fun NotificationReason.localizedFilterLabel(): String =
+    when (this) {
+        NotificationReason.REVIEW_REQUESTED -> stringResource(R.string.inbox_reason_review_requested)
+        NotificationReason.MENTION -> stringResource(R.string.inbox_reason_mentioned)
+        NotificationReason.TEAM_MENTION -> "Team mentioned"
+        NotificationReason.ASSIGN -> stringResource(R.string.inbox_reason_assigned)
+        NotificationReason.APPROVAL_REQUESTED -> "Approval requested"
+        NotificationReason.SECURITY_ALERT -> "Security alert"
+        NotificationReason.COMMENT -> stringResource(R.string.inbox_reason_commented)
+        NotificationReason.AUTHOR -> "Authored"
+        NotificationReason.SUBSCRIBED -> "Subscribed"
+        NotificationReason.CI_ACTIVITY -> stringResource(R.string.inbox_reason_ci_activity)
+        NotificationReason.STATE_CHANGE -> stringResource(R.string.inbox_reason_state_updated)
+        NotificationReason.MANUAL -> "Manual"
+        NotificationReason.INVITATION -> "Invitation"
+        NotificationReason.OTHER -> "Other"
+    }
 
 private val InboxBookmarkFilledIcon: ImageVector by lazy {
-    ImageVector.Builder(
-        name = "Inbox.BookmarkFilled",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).path(fill = SolidColor(Color.Black)) {
-        moveTo(17f, 3f)
-        horizontalLineTo(7f)
-        curveToRelative(-1.1f, 0f, -2f, 0.9f, -2f, 2f)
-        verticalLineToRelative(16f)
-        lineToRelative(7f, -3f)
-        lineToRelative(7f, 3f)
-        verticalLineTo(5f)
-        curveToRelative(0f, -1.1f, -0.9f, -2f, -2f, -2f)
-        close()
-    }.build()
+    ImageVector
+        .Builder(
+            name = "Inbox.BookmarkFilled",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).path(fill = SolidColor(Color.Black)) {
+            moveTo(17f, 3f)
+            horizontalLineTo(7f)
+            curveToRelative(-1.1f, 0f, -2f, 0.9f, -2f, 2f)
+            verticalLineToRelative(16f)
+            lineToRelative(7f, -3f)
+            lineToRelative(7f, 3f)
+            verticalLineTo(5f)
+            curveToRelative(0f, -1.1f, -0.9f, -2f, -2f, -2f)
+            close()
+        }.build()
 }
 
 private val InboxBookmarkOutlineIcon: ImageVector by lazy {
-    ImageVector.Builder(
-        name = "Inbox.BookmarkOutline",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).path(fill = SolidColor(Color.Black)) {
-        moveTo(17f, 3f)
-        horizontalLineTo(7f)
-        curveToRelative(-1.1f, 0f, -2f, 0.9f, -2f, 2f)
-        verticalLineToRelative(16f)
-        lineToRelative(7f, -3f)
-        lineToRelative(7f, 3f)
-        verticalLineTo(5f)
-        curveToRelative(0f, -1.1f, -0.9f, -2f, -2f, -2f)
-        close()
-        moveTo(17f, 18f)
-        lineToRelative(-5f, -2.18f)
-        lineTo(7f, 18f)
-        verticalLineTo(5f)
-        horizontalLineToRelative(10f)
-        verticalLineToRelative(13f)
-        close()
-    }.build()
+    ImageVector
+        .Builder(
+            name = "Inbox.BookmarkOutline",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).path(fill = SolidColor(Color.Black)) {
+            moveTo(17f, 3f)
+            horizontalLineTo(7f)
+            curveToRelative(-1.1f, 0f, -2f, 0.9f, -2f, 2f)
+            verticalLineToRelative(16f)
+            lineToRelative(7f, -3f)
+            lineToRelative(7f, 3f)
+            verticalLineTo(5f)
+            curveToRelative(0f, -1.1f, -0.9f, -2f, -2f, -2f)
+            close()
+            moveTo(17f, 18f)
+            lineToRelative(-5f, -2.18f)
+            lineTo(7f, 18f)
+            verticalLineTo(5f)
+            horizontalLineToRelative(10f)
+            verticalLineToRelative(13f)
+            close()
+        }.build()
 }
 
 @Composable
-private fun InboxNotificationPromptBanner(onEnable: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+private fun InboxNotificationPromptBanner(
+    onEnable: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Top,
         ) {
@@ -2734,9 +2877,10 @@ private fun InboxNotificationPromptBanner(onEnable: () -> Unit, onDismiss: () ->
                 imageVector = LitHubIcons.NotificationsNone,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(20.dp),
+                modifier =
+                    Modifier
+                        .padding(top = 2.dp)
+                        .size(20.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -2791,41 +2935,50 @@ private fun InboxNotificationPromptBanner(onEnable: () -> Unit, onDismiss: () ->
 
 private fun areInboxNotificationsEnabled(context: Context): Boolean {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val granted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.POST_NOTIFICATIONS,
-        ) == PackageManager.PERMISSION_GRANTED
+        val granted =
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
         if (!granted) return false
     }
-    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        ?: return false
+    val nm =
+        context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return false
     return nm.areNotificationsEnabled()
 }
 
 private fun openInboxNotificationSettings(context: Context): Boolean {
-    val appNotificationIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-    }
+    val appNotificationIntent =
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        }
     if (launchInboxSettingsIntent(context, appNotificationIntent)) return true
-    val detailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-        data = Uri.fromParts("package", context.packageName, null)
-    }
+    val detailsIntent =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", context.packageName, null)
+        }
     return launchInboxSettingsIntent(context, detailsIntent)
 }
 
-private fun launchInboxSettingsIntent(context: Context, intent: Intent): Boolean = try {
-    val targetIntent = if (context is Activity) {
-        intent
-    } else {
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+private fun launchInboxSettingsIntent(
+    context: Context,
+    intent: Intent,
+): Boolean =
+    try {
+        val targetIntent =
+            if (context is Activity) {
+                intent
+            } else {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        context.startActivity(targetIntent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
     }
-    context.startActivity(targetIntent)
-    true
-} catch (_: ActivityNotFoundException) {
-    false
-} catch (_: SecurityException) {
-    false
-}
 
 @Composable
 private fun InboxOfflineQueueBanner(
@@ -2837,14 +2990,15 @@ private fun InboxOfflineQueueBanner(
     val extended = LitHubTheme.extendedColors
     val hasFailed = failedCount > 0
     val accent = if (hasFailed) extended.coral else extended.amber
-    val message = when {
-        pendingCount > 0 && failedCount > 0 ->
-            "$pendingCount queued for sync · $failedCount failed"
-        failedCount > 0 ->
-            "$failedCount offline action${if (failedCount == 1) "" else "s"} failed to sync"
-        else ->
-            "$pendingCount offline change${if (pendingCount == 1) "" else "s"} waiting to sync"
-    }
+    val message =
+        when {
+            pendingCount > 0 && failedCount > 0 ->
+                "$pendingCount queued for sync · $failedCount failed"
+            failedCount > 0 ->
+                "$failedCount offline action${if (failedCount == 1) "" else "s"} failed to sync"
+            else ->
+                "$pendingCount offline change${if (pendingCount == 1) "" else "s"} waiting to sync"
+        }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(10.dp),
@@ -2852,9 +3006,10 @@ private fun InboxOfflineQueueBanner(
         border = BorderStroke(0.5.dp, accent.copy(alpha = 0.3f)),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {

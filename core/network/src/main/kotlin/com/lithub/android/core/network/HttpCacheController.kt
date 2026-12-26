@@ -16,7 +16,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * Coordinates OkHttp disk cache lifecycle, explicit force-refresh scopes,
  * and targeted URL eviction after write mutations.
  */
-class HttpCacheController(private val cacheProvider: () -> Cache?) {
+class HttpCacheController(
+    private val cacheProvider: () -> Cache?,
+) {
     constructor(httpCache: Cache? = null) : this(cacheProvider = { httpCache })
 
     private val forceRefreshDepth = AtomicInteger(0)
@@ -77,7 +79,9 @@ class HttpCacheController(private val cacheProvider: () -> Cache?) {
  *    so OkHttp revalidates with GitHub via conditional `ETag`/`If-None-Match` (304 is free).
  * 2. Falls back to stale HTTP disk cache (up to 7 days) when offline or a network IOException occurs.
  */
-class HttpCachePolicyInterceptor(private val controller: HttpCacheController) : Interceptor {
+class HttpCachePolicyInterceptor(
+    private val controller: HttpCacheController,
+) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
         if (!original.method.equals("GET", ignoreCase = true)) {
@@ -121,7 +125,10 @@ class HttpCachePolicyInterceptor(private val controller: HttpCacheController) : 
         return rewriteImmutableAssetCacheControl(original, response)
     }
 
-    private fun rewriteImmutableAssetCacheControl(request: okhttp3.Request, response: Response): Response {
+    private fun rewriteImmutableAssetCacheControl(
+        request: okhttp3.Request,
+        response: Response,
+    ): Response {
         if (!request.method.equals("GET", ignoreCase = true)) return response
         if (response.code != HTTP_OK) return response
         if (response.header("Cache-Control") == IMMUTABLE_CACHE_CONTROL) return response
@@ -168,8 +175,9 @@ class HttpCachePolicyInterceptor(private val controller: HttpCacheController) : 
         }
     }
 
-    private fun isFullCommitSha(segment: String): Boolean = (segment.length == 40 || segment.length == 64) &&
-        segment.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+    private fun isFullCommitSha(segment: String): Boolean =
+        (segment.length == 40 || segment.length == 64) &&
+            segment.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
 
     private companion object {
         private const val HTTP_OK = 200

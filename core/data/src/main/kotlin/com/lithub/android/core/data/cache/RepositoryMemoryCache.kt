@@ -33,14 +33,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Unified, partitioned in-memory cache for LitHubRepository.
- *
- * Each domain partition has its own bounded LRU capacity and TTL so heavy browsing
- * (e.g. code files) never evicts user profiles or repo overviews. Concurrent identical
- * requests are deduplicated via [SingleFlight], and failed network calls gracefully fall
- * back to stale cached entries when available.
- */
-/**
  * Cached snapshot of a viewer's custom star list with its known repository node IDs.
  * Allows opening the star-lists picker for any repository without re-fetching all lists
  * and items from GitHub GraphQL on every tap.
@@ -53,18 +45,29 @@ data class CachedUserStarList(
     val itemsCount: Int,
     val repoNodeIds: Set<String>,
 ) {
-    fun toUserStarList(repoNodeId: String): UserStarList = UserStarList(
-        id = id,
-        name = name,
-        description = description,
-        isPrivate = isPrivate,
-        itemsCount = itemsCount,
-        containsRepo = repoNodeId.isNotBlank() && repoNodeId in repoNodeIds,
-    )
+    fun toUserStarList(repoNodeId: String): UserStarList =
+        UserStarList(
+            id = id,
+            name = name,
+            description = description,
+            isPrivate = isPrivate,
+            itemsCount = itemsCount,
+            containsRepo = repoNodeId.isNotBlank() && repoNodeId in repoNodeIds,
+        )
 }
 
+/**
+ * Unified, partitioned in-memory cache for LitHubRepository.
+ *
+ * Each domain partition has its own bounded LRU capacity and TTL so heavy browsing
+ * (e.g. code files) never evicts user profiles or repo overviews. Concurrent identical
+ * requests are deduplicated via [SingleFlight], and failed network calls gracefully fall
+ * back to stale cached entries when available.
+ */
 @Singleton
-class RepositoryMemoryCache internal constructor(private val clock: () -> Long) {
+class RepositoryMemoryCache internal constructor(
+    private val clock: () -> Long,
+) {
     @Inject
     constructor() : this(System::currentTimeMillis)
 
@@ -75,23 +78,25 @@ class RepositoryMemoryCache internal constructor(private val clock: () -> Long) 
     val repoMetadata = TtlLruCache<String, GitHubRepoDto>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
     val repoDirectories =
         TtlLruCache<String, List<RepoContentItem>>(maxSize = 120, ttlMs = 3 * MINUTE_MS, clock = clock)
-    val repoFiles = TtlLruCache<String, CodeFile>(
-        maxSize = 80,
-        ttlMs = 5 * MINUTE_MS,
-        clock = clock,
-        maxWeightBytes = MAX_CODE_FILES_BYTES,
-        weightOf = ::estimateCodeFileBytes,
-    )
+    val repoFiles =
+        TtlLruCache<String, CodeFile>(
+            maxSize = 80,
+            ttlMs = 5 * MINUTE_MS,
+            clock = clock,
+            maxWeightBytes = MAX_CODE_FILES_BYTES,
+            weightOf = ::estimateCodeFileBytes,
+        )
     val repoBranches = TtlLruCache<String, List<RepoBranchItem>>(maxSize = 40, ttlMs = 3 * MINUTE_MS, clock = clock)
     val repoTags = TtlLruCache<String, List<RepoBranchItem>>(maxSize = 40, ttlMs = 5 * MINUTE_MS, clock = clock)
     val repoCommits = TtlLruCache<String, List<CommitSummary>>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
-    val commitDetails = TtlLruCache<String, CommitDetail>(
-        maxSize = 40,
-        ttlMs = 10 * MINUTE_MS,
-        clock = clock,
-        maxWeightBytes = MAX_COMMIT_DETAILS_BYTES,
-        weightOf = ::estimateCommitDetailBytes,
-    )
+    val commitDetails =
+        TtlLruCache<String, CommitDetail>(
+            maxSize = 40,
+            ttlMs = 10 * MINUTE_MS,
+            clock = clock,
+            maxWeightBytes = MAX_COMMIT_DETAILS_BYTES,
+            weightOf = ::estimateCommitDetailBytes,
+        )
     val repoReleases = TtlLruCache<String, List<ReleaseItem>>(maxSize = 30, ttlMs = 5 * MINUTE_MS, clock = clock)
     val repoWorkflowRuns =
         TtlLruCache<String, List<WorkflowRunItem>>(maxSize = 30, ttlMs = 45 * SECOND_MS, clock = clock)
@@ -134,50 +139,51 @@ class RepositoryMemoryCache internal constructor(private val clock: () -> Long) 
     val maintainedRepos = TtlLruCache<String, List<RepoSummary>>(maxSize = 4, ttlMs = 10 * MINUTE_MS, clock = clock)
     val trackedItems = TtlLruCache<String, List<TrackedItemSummary>>(maxSize = 24, ttlMs = 2 * MINUTE_MS, clock = clock)
 
-    private val allCaches: List<TtlLruCache<*, *>> = listOf(
-        repoOverviews,
-        repoMetadata,
-        repoDirectories,
-        repoFiles,
-        repoBranches,
-        repoTags,
-        repoCommits,
-        commitDetails,
-        repoReleases,
-        repoWorkflowRuns,
-        repoContributors,
-        repoStargazers,
-        repoWatchers,
-        repoForks,
-        repoIssues,
-        issueDetails,
-        userProfiles,
-        userRepos,
-        userStarred,
-        userSocial,
-        userEvents,
-        receivedEvents,
-        userGists,
-        gistDetails,
-        contributionCalendars,
-        userPinnedRepos,
-        searchCode,
-        searchRepos,
-        searchUsers,
-        viewerStarLists,
-        repoNodeIds,
-        repoFileTrees,
-        repoDiscussionCategories,
-        repoDiscussions,
-        discussionDetails,
-        repoLabels,
-        repoAssignees,
-        repoMilestones,
-        orgTeams,
-        repoContributorStats,
-        maintainedRepos,
-        trackedItems,
-    )
+    private val allCaches: List<TtlLruCache<*, *>> =
+        listOf(
+            repoOverviews,
+            repoMetadata,
+            repoDirectories,
+            repoFiles,
+            repoBranches,
+            repoTags,
+            repoCommits,
+            commitDetails,
+            repoReleases,
+            repoWorkflowRuns,
+            repoContributors,
+            repoStargazers,
+            repoWatchers,
+            repoForks,
+            repoIssues,
+            issueDetails,
+            userProfiles,
+            userRepos,
+            userStarred,
+            userSocial,
+            userEvents,
+            receivedEvents,
+            userGists,
+            gistDetails,
+            contributionCalendars,
+            userPinnedRepos,
+            searchCode,
+            searchRepos,
+            searchUsers,
+            viewerStarLists,
+            repoNodeIds,
+            repoFileTrees,
+            repoDiscussionCategories,
+            repoDiscussions,
+            discussionDetails,
+            repoLabels,
+            repoAssignees,
+            repoMilestones,
+            orgTeams,
+            repoContributorStats,
+            maintainedRepos,
+            trackedItems,
+        )
 
     /**
      * Fetches a [Result]-wrapped resource with TTL memory cache, SingleFlight deduplication,
@@ -196,25 +202,27 @@ class RepositoryMemoryCache internal constructor(private val clock: () -> Long) 
         }
         val startGen = generation.get()
         return try {
-            val value = singleFlight.run("$startGen:$namespace:$key") {
-                if (!forceRefresh && generation.get() == startGen) {
-                    cache.getFresh(key)?.let { return@run it }
-                }
-                fetcher().also { fetched ->
-                    if (generation.get() == startGen) {
-                        cache.put(key, fetched)
+            val value =
+                singleFlight.run("$startGen:$namespace:$key") {
+                    if (!forceRefresh && generation.get() == startGen) {
+                        cache.getFresh(key)?.let { return@run it }
+                    }
+                    fetcher().also { fetched ->
+                        if (generation.get() == startGen) {
+                            cache.put(key, fetched)
+                        }
                     }
                 }
-            }
             Result.success(value)
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            val stale = if (!forceRefresh && generation.get() == startGen) {
-                cache.getStale(key) ?: staleFallback
-            } else {
-                null
-            }
+            val stale =
+                if (!forceRefresh && generation.get() == startGen) {
+                    cache.getStale(key) ?: staleFallback
+                } else {
+                    null
+                }
             if (stale != null) {
                 Result.success(stale)
             } else {
@@ -240,16 +248,17 @@ class RepositoryMemoryCache internal constructor(private val clock: () -> Long) 
         }
         val startGen = generation.get()
         return try {
-            val value = singleFlight.run("$startGen:$namespace:$key") {
-                if (!forceRefresh && generation.get() == startGen) {
-                    cache.getFresh(key)?.let { return@run it }
-                }
-                fetcher()?.also { fetched ->
-                    if (generation.get() == startGen) {
-                        cache.put(key, fetched)
+            val value =
+                singleFlight.run("$startGen:$namespace:$key") {
+                    if (!forceRefresh && generation.get() == startGen) {
+                        cache.getFresh(key)?.let { return@run it }
+                    }
+                    fetcher()?.also { fetched ->
+                        if (generation.get() == startGen) {
+                            cache.put(key, fetched)
+                        }
                     }
                 }
-            }
             value ?: if (!forceRefresh && generation.get() == startGen) {
                 cache.getStale(key) ?: staleFallback
             } else {
@@ -262,7 +271,10 @@ class RepositoryMemoryCache internal constructor(private val clock: () -> Long) 
         }
     }
 
-    fun invalidateRepo(owner: String, name: String) {
+    fun invalidateRepo(
+        owner: String,
+        name: String,
+    ) {
         val prefix = "${owner.lowercase()}/${name.lowercase()}"
         val matcher: (String) -> Boolean = { it == prefix || it.startsWith("$prefix:") || it.startsWith("$prefix#") }
         repoOverviews.invalidateIf(matcher)
@@ -349,8 +361,9 @@ class RepositoryMemoryCache internal constructor(private val clock: () -> Long) 
         }
 
         internal fun estimateCommitDetailBytes(detail: CommitDetail): Long {
-            var bytes = 512L +
-                (detail.summary.messageHeadline.length + detail.summary.messageBody.length).toLong() * 2L
+            var bytes =
+                512L +
+                    (detail.summary.messageHeadline.length + detail.summary.messageBody.length).toLong() * 2L
             for (file in detail.files) {
                 bytes += file.path.length.toLong() * 2L + 96L
                 for (hunk in file.hunks) {

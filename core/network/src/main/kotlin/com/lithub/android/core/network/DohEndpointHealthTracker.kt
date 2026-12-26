@@ -6,11 +6,17 @@ internal class DohEndpointHealthTracker(
     private val failureThreshold: Int = DohGitHubDns.ENDPOINT_FAILURE_THRESHOLD,
     private val cooldownMs: Long = DohGitHubDns.ENDPOINT_COOLDOWN_MS,
 ) {
-    private data class EndpointHealthState(val consecutiveFailures: Int = 0, val cooldownUntilMs: Long = 0L)
+    private data class EndpointHealthState(
+        val consecutiveFailures: Int = 0,
+        val cooldownUntilMs: Long = 0L,
+    )
 
     private val states = ConcurrentHashMap<String, EndpointHealthState>()
 
-    fun selectActiveEndpoints(configuredEndpoints: List<String>, nowMs: Long): List<String> {
+    fun selectActiveEndpoints(
+        configuredEndpoints: List<String>,
+        nowMs: Long,
+    ): List<String> {
         if (configuredEndpoints.isEmpty()) return emptyList()
         val active = configuredEndpoints.filterNot { isInCooldown(it, nowMs) }
         return active.ifEmpty { configuredEndpoints }
@@ -20,7 +26,10 @@ internal class DohEndpointHealthTracker(
         states.remove(endpoint)
     }
 
-    fun recordFailure(endpoint: String, nowMs: Long) {
+    fun recordFailure(
+        endpoint: String,
+        nowMs: Long,
+    ) {
         states.compute(endpoint) { _, existing ->
             val newFailures = (existing?.consecutiveFailures ?: 0) + 1
             if (newFailures >= failureThreshold) {
@@ -41,7 +50,10 @@ internal class DohEndpointHealthTracker(
         states.clear()
     }
 
-    private fun isInCooldown(endpoint: String, nowMs: Long): Boolean {
+    private fun isInCooldown(
+        endpoint: String,
+        nowMs: Long,
+    ): Boolean {
         val state = states[endpoint] ?: return false
         return state.cooldownUntilMs > 0L && nowMs < state.cooldownUntilMs
     }

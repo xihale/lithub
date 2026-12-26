@@ -56,7 +56,10 @@ data class LitHubTransitionOrigin(
     /**
      * Resolves the starting rectangle in root/container coordinates.
      */
-    fun resolveStartRect(containerSize: Size, density: Density): Rect {
+    fun resolveStartRect(
+        containerSize: Size,
+        density: Density,
+    ): Rect {
         if (containerSize.width <= 0f || containerSize.height <= 0f) {
             return Rect.Zero
         }
@@ -104,7 +107,11 @@ class LitHubTransitionOriginTracker {
     /**
      * Associates the latest touch position with [key] right before navigation pushes [key].
      */
-    fun captureFor(key: Any, bounds: Rect? = null, cornerRadius: Dp = LitHubMotion.ContainerTransformCornerRadius) {
+    fun captureFor(
+        key: Any,
+        bounds: Rect? = null,
+        cornerRadius: Dp = LitHubMotion.ContainerTransformCornerRadius,
+    ) {
         val origin =
             LitHubTransitionOrigin(
                 touchPoint = lastTouchPoint,
@@ -127,9 +134,10 @@ class LitHubTransitionOriginTracker {
 }
 
 @Composable
-fun rememberLitHubTransitionOriginTracker(): LitHubTransitionOriginTracker = remember {
-    LitHubTransitionOriginTracker()
-}
+fun rememberLitHubTransitionOriginTracker(): LitHubTransitionOriginTracker =
+    remember {
+        LitHubTransitionOriginTracker()
+    }
 
 val LocalLitHubTransitionOriginTracker =
     staticCompositionLocalOf<LitHubTransitionOriginTracker?> {
@@ -140,30 +148,38 @@ val LocalLitHubTransitionOriginTracker =
  * Non-intrusively records the latest touch position inside the root container during the
  * [PointerEventPass.Initial] pass without consuming any events.
  */
-fun Modifier.trackLitHubTransitionOrigin(tracker: LitHubTransitionOriginTracker): Modifier = pointerInput(tracker) {
-    awaitEachGesture {
-        val down =
-            awaitFirstDown(
-                requireUnconsumed = false,
-                pass = PointerEventPass.Initial,
-            )
-        tracker.recordTouch(down.position)
-        do {
-            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-            val change = event.changes.firstOrNull { it.id == down.id }
-            if (change != null && !change.pressed) {
-                tracker.recordTouch(change.position)
-                break
-            }
-        } while (event.changes.any { it.pressed })
+fun Modifier.trackLitHubTransitionOrigin(tracker: LitHubTransitionOriginTracker): Modifier =
+    pointerInput(tracker) {
+        awaitEachGesture {
+            val down =
+                awaitFirstDown(
+                    requireUnconsumed = false,
+                    pass = PointerEventPass.Initial,
+                )
+            tracker.recordTouch(down.position)
+            do {
+                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id }
+                if (change != null && !change.pressed) {
+                    tracker.recordTouch(change.position)
+                    break
+                }
+            } while (event.changes.any { it.pressed })
+        }
     }
-}
 
 /**
  * Clips content to a rounded rectangle interpolated between [rect] and full size.
  */
-private class ContainerRevealShape(private val rect: Rect, private val cornerRadiusPx: Float) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+private class ContainerRevealShape(
+    private val rect: Rect,
+    private val cornerRadiusPx: Float,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline =
         Outline.Rounded(
             RoundRect(
                 rect = rect,
@@ -191,62 +207,63 @@ fun Modifier.litHubContainerTransformLayer(
     shadowElevationPx: Float,
     minScale: Float = LitHubMotion.ContainerTransformMinScale,
     reducedMotion: Boolean = false,
-): Modifier = graphicsLayer {
-    val p = progress().coerceIn(0f, 1f)
-    if (p >= 0.999f) {
-        scaleX = 1f
-        scaleY = 1f
-        translationX = 0f
-        translationY = 0f
-        alpha = 1f
-        clip = false
-        shadowElevation = 0f
-        return@graphicsLayer
+): Modifier =
+    graphicsLayer {
+        val p = progress().coerceIn(0f, 1f)
+        if (p >= 0.999f) {
+            scaleX = 1f
+            scaleY = 1f
+            translationX = 0f
+            translationY = 0f
+            alpha = 1f
+            clip = false
+            shadowElevation = 0f
+            return@graphicsLayer
+        }
+
+        if (reducedMotion) {
+            scaleX = 1f
+            scaleY = 1f
+            translationX = 0f
+            translationY = 0f
+            alpha = p
+            clip = false
+            shadowElevation = 0f
+            return@graphicsLayer
+        }
+
+        val fullSize = size
+        val fullRect = Rect(0f, 0f, fullSize.width, fullSize.height)
+        val startRect = origin().resolveStartRect(fullSize, density)
+        val currentRect =
+            Rect(
+                left = lerp(startRect.left, fullRect.left, p),
+                top = lerp(startRect.top, fullRect.top, p),
+                right = lerp(startRect.right, fullRect.right, p),
+                bottom = lerp(startRect.bottom, fullRect.bottom, p),
+            )
+
+        val scale = lerp(minScale, 1f, p)
+        val pivot = origin().toTransformOrigin(fullSize)
+        transformOrigin = pivot
+        scaleX = scale
+        scaleY = scale
+
+        // Slight vertical follow so the card rises out of the source row smoothly.
+        val centerDeltaY = startRect.center.y - fullRect.center.y
+        translationY = if (abs(centerDeltaY) > 1f) centerDeltaY * (1f - p) * 0.14f else 0f
+
+        shape =
+            ContainerRevealShape(
+                rect = currentRect,
+                cornerRadiusPx = (1f - p) * cornerRadiusPx,
+            )
+        clip = true
+
+        // Elevation peaks around the middle of the morph and settles cleanly to 0 when landed.
+        val midArc = 1f - abs(p * 2f - 1f)
+        shadowElevation = midArc * shadowElevationPx
+
+        // Fade in early on expand, fade out softly near the end on collapse.
+        alpha = (p * 1.65f).coerceIn(0f, 1f)
     }
-
-    if (reducedMotion) {
-        scaleX = 1f
-        scaleY = 1f
-        translationX = 0f
-        translationY = 0f
-        alpha = p
-        clip = false
-        shadowElevation = 0f
-        return@graphicsLayer
-    }
-
-    val fullSize = size
-    val fullRect = Rect(0f, 0f, fullSize.width, fullSize.height)
-    val startRect = origin().resolveStartRect(fullSize, density)
-    val currentRect =
-        Rect(
-            left = lerp(startRect.left, fullRect.left, p),
-            top = lerp(startRect.top, fullRect.top, p),
-            right = lerp(startRect.right, fullRect.right, p),
-            bottom = lerp(startRect.bottom, fullRect.bottom, p),
-        )
-
-    val scale = lerp(minScale, 1f, p)
-    val pivot = origin().toTransformOrigin(fullSize)
-    transformOrigin = pivot
-    scaleX = scale
-    scaleY = scale
-
-    // Slight vertical follow so the card rises out of the source row smoothly.
-    val centerDeltaY = startRect.center.y - fullRect.center.y
-    translationY = if (abs(centerDeltaY) > 1f) centerDeltaY * (1f - p) * 0.14f else 0f
-
-    shape =
-        ContainerRevealShape(
-            rect = currentRect,
-            cornerRadiusPx = (1f - p) * cornerRadiusPx,
-        )
-    clip = true
-
-    // Elevation peaks around the middle of the morph and settles cleanly to 0 when landed.
-    val midArc = 1f - abs(p * 2f - 1f)
-    shadowElevation = midArc * shadowElevationPx
-
-    // Fade in early on expand, fade out softly near the end on collapse.
-    alpha = (p * 1.65f).coerceIn(0f, 1f)
-}

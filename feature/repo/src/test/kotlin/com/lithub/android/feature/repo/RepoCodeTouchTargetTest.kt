@@ -46,12 +46,16 @@ class RepoCodeTouchTargetTest {
 
         assertFalse(
             "Root breadcrumb and first directory segment must not overlap",
-            rootNode.fetchSemanticsNode().touchBoundsInRoot
+            rootNode
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
                 .overlaps(featureNode.fetchSemanticsNode().touchBoundsInRoot),
         )
         assertFalse(
             "Adjacent directory breadcrumb segments must not overlap",
-            featureNode.fetchSemanticsNode().touchBoundsInRoot
+            featureNode
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
                 .overlaps(repoNode.fetchSemanticsNode().touchBoundsInRoot),
         )
 

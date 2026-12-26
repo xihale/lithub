@@ -26,29 +26,30 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class IssueDetailTrackedItemsJobTest {
-
     @Test
     fun rebindToDifferentIssue_cancelsPreviousTrackedCollectorAndPreventsStaleOverwrite() {
         val trackedFlow = MutableSharedFlow<List<TrackedItemKey>>(extraBufferCapacity = 1)
         val issue1 = sampleIssue(number = 1)
         val issue2 = sampleIssue(number = 2)
-        val repo = FakeTrackedItemsRepository(
-            trackedFlow = trackedFlow,
-            issueProvider = { _, _, number ->
-                when (number) {
-                    1 -> Result.success(issue1)
-                    2 -> Result.success(issue2)
-                    else -> Result.failure(IllegalArgumentException("Unexpected issue #$number"))
-                }
-            },
-        )
+        val repo =
+            FakeTrackedItemsRepository(
+                trackedFlow = trackedFlow,
+                issueProvider = { _, _, number ->
+                    when (number) {
+                        1 -> Result.success(issue1)
+                        2 -> Result.success(issue2)
+                        else -> Result.failure(IllegalArgumentException("Unexpected issue #$number"))
+                    }
+                },
+            )
         val auth = FakeAuthRepository(signedInLogin = "octocat")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm = IssueDetailViewModel.createForTest(
-            repository = repo,
-            authRepository = auth,
-            scope = scope,
-        )
+        val vm =
+            IssueDetailViewModel.createForTest(
+                repository = repo,
+                authRepository = auth,
+                scope = scope,
+            )
 
         try {
             val issue1Key = TrackedItemKey("square", "okhttp", 1, isPullRequest = false)
@@ -86,23 +87,25 @@ class IssueDetailTrackedItemsJobTest {
     fun retryBindAfterInitialLoadFailure_replacesTrackedCollectorWithoutLeakingSubscriptions() {
         val trackedFlow = MutableStateFlow<List<TrackedItemKey>>(emptyList())
         var shouldFail = true
-        val repo = FakeTrackedItemsRepository(
-            trackedFlow = trackedFlow,
-            issueProvider = { _, _, number ->
-                if (shouldFail) {
-                    Result.failure(IllegalStateException("Network failure"))
-                } else {
-                    Result.success(sampleIssue(number = number))
-                }
-            },
-        )
+        val repo =
+            FakeTrackedItemsRepository(
+                trackedFlow = trackedFlow,
+                issueProvider = { _, _, number ->
+                    if (shouldFail) {
+                        Result.failure(IllegalStateException("Network failure"))
+                    } else {
+                        Result.success(sampleIssue(number = number))
+                    }
+                },
+            )
         val auth = FakeAuthRepository(signedInLogin = "octocat")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm = IssueDetailViewModel.createForTest(
-            repository = repo,
-            authRepository = auth,
-            scope = scope,
-        )
+        val vm =
+            IssueDetailViewModel.createForTest(
+                repository = repo,
+                authRepository = auth,
+                scope = scope,
+            )
 
         try {
             val issueKey = TrackedItemKey("square", "okhttp", 42, isPullRequest = false)
@@ -131,33 +134,46 @@ class IssueDetailTrackedItemsJobTest {
         }
     }
 
-    private fun sampleIssue(number: Int): IssueDetail = IssueDetail(
-        owner = "square",
-        repo = "okhttp",
-        number = number,
-        title = "Issue #$number",
-        body = "Body for issue #$number",
-        state = "OPEN",
-        author = "octocat",
-    )
-
-    private class FakeAuthRepository(signedInLogin: String?) : AuthRepository {
-        override val authState: StateFlow<AuthState> = MutableStateFlow(
-            if (signedInLogin != null) {
-                AuthState.SignedIn(GitHubUser(login = signedInLogin, name = signedInLogin, avatarUrl = ""))
-            } else {
-                AuthState.SignedOut
-            },
+    private fun sampleIssue(number: Int): IssueDetail =
+        IssueDetail(
+            owner = "square",
+            repo = "okhttp",
+            number = number,
+            title = "Issue #$number",
+            body = "Body for issue #$number",
+            state = "OPEN",
+            author = "octocat",
         )
+
+    private class FakeAuthRepository(
+        signedInLogin: String?,
+    ) : AuthRepository {
+        override val authState: StateFlow<AuthState> =
+            MutableStateFlow(
+                if (signedInLogin != null) {
+                    AuthState.SignedIn(GitHubUser(login = signedInLogin, name = signedInLogin, avatarUrl = ""))
+                } else {
+                    AuthState.SignedOut
+                },
+            )
         override val configuredClientId: Flow<String> = flowOf("")
+
         override suspend fun startDeviceFlow(clientIdOverride: String?): Result<Unit> = Result.success(Unit)
+
         override fun cancelDeviceFlow() = Unit
+
         override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? = null
-        override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> =
-            Result.failure(UnsupportedOperationException("unused"))
+
+        override suspend fun completePkceCallback(
+            code: String,
+            state: String,
+        ): Result<AuthSession> = Result.failure(UnsupportedOperationException("unused"))
+
         override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> =
             Result.failure(UnsupportedOperationException("unused"))
+
         override suspend fun saveCustomClientId(clientId: String) = Unit
+
         override suspend fun signOut() = Unit
     }
 
@@ -165,23 +181,26 @@ class IssueDetailTrackedItemsJobTest {
         private val trackedFlow: Flow<List<TrackedItemKey>>,
         private val issueProvider: (String, String, Int) -> Result<IssueDetail>,
     ) : LitHubRepository by unimplementedRepo {
-
-        override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> =
-            issueProvider(owner, repo, number)
+        override suspend fun getIssueDetail(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<IssueDetail> = issueProvider(owner, repo, number)
 
         override suspend fun getIssueTimelinePaged(
             owner: String,
             repo: String,
             number: Int,
             page: Int,
-        ): Result<PagedResult<PrTimelineEvent>> = Result.success(
-            PagedResult(
-                items = emptyList(),
-                page = page,
-                hasNextPage = false,
-                lastPage = 1,
-            ),
-        )
+        ): Result<PagedResult<PrTimelineEvent>> =
+            Result.success(
+                PagedResult(
+                    items = emptyList(),
+                    page = page,
+                    hasNextPage = false,
+                    lastPage = 1,
+                ),
+            )
 
         override suspend fun getIssueTimeline(
             owner: String,
@@ -199,12 +218,13 @@ class IssueDetailTrackedItemsJobTest {
         override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = trackedFlow
 
         companion object {
-            private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
-            } as LitHubRepository
+            private val unimplementedRepo: LitHubRepository =
+                Proxy.newProxyInstance(
+                    LitHubRepository::class.java.classLoader,
+                    arrayOf(LitHubRepository::class.java),
+                ) { _, method, _ ->
+                    throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
+                } as LitHubRepository
         }
     }
 }

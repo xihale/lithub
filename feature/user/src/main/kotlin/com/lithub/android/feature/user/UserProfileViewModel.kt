@@ -30,7 +30,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class UserProfileTab(val label: String) {
+enum class UserProfileTab(
+    val label: String,
+) {
     OVERVIEW("Overview"),
     REPOSITORIES("Repos"),
     STARRED("Starred"),
@@ -40,13 +42,18 @@ enum class UserProfileTab(val label: String) {
     TEAMS("Teams"),
 }
 
-enum class UserRepoSort(val apiValue: String, val label: String) {
+enum class UserRepoSort(
+    val apiValue: String,
+    val label: String,
+) {
     UPDATED("updated", "Updated"),
     STARS("stars", "Stars"),
     NAME("full_name", "Name"),
 }
 
-enum class UserSocialSegment(val label: String) {
+enum class UserSocialSegment(
+    val label: String,
+) {
     FOLLOWERS("Followers"),
     FOLLOWING("Following"),
 }
@@ -61,7 +68,6 @@ data class UserProfileUiState(
     val isFollowPending: Boolean = false,
     val selectedTab: UserProfileTab = UserProfileTab.OVERVIEW,
     val returnTabAfterSocial: UserProfileTab? = null,
-
     // Overview & Repositories
     val repos: ImmutableList<RepoSummary> = persistentListOf(),
     val repoSort: UserRepoSort = UserRepoSort.UPDATED,
@@ -72,13 +78,11 @@ data class UserProfileUiState(
     val hasMoreRepos: Boolean = false,
     val isLoadingMoreRepos: Boolean = false,
     val reposLoadMoreError: GitHubError? = null,
-
     val events: ImmutableList<GitHubEventItem> = persistentListOf(),
     val contributionCalendar: ContributionCalendar = ContributionCalendar(),
     val isLoadingEvents: Boolean = false,
     val eventsLoaded: Boolean = false,
     val eventsError: GitHubError? = null,
-
     // Starred
     val starredRepos: ImmutableList<RepoSummary> = persistentListOf(),
     val isLoadingStarred: Boolean = false,
@@ -88,7 +92,6 @@ data class UserProfileUiState(
     val hasMoreStarred: Boolean = false,
     val isLoadingMoreStarred: Boolean = false,
     val starredLoadMoreError: GitHubError? = null,
-
     // Social
     val socialSegment: UserSocialSegment = UserSocialSegment.FOLLOWERS,
     val followers: ImmutableList<UserSummary> = persistentListOf(),
@@ -107,7 +110,6 @@ data class UserProfileUiState(
     val hasMoreFollowing: Boolean = false,
     val isLoadingMoreFollowing: Boolean = false,
     val followingLoadMoreError: GitHubError? = null,
-
     // Gists & Gist detail sheet (B5)
     val gists: ImmutableList<GistSummary> = persistentListOf(),
     val isLoadingGists: Boolean = false,
@@ -129,7 +131,6 @@ data class UserProfileUiState(
     val updateGistError: GitHubError? = null,
     val deletingGist: GistSummary? = null,
     val isDeletingGist: Boolean = false,
-
     // Organization members & teams (B8)
     val orgMembers: ImmutableList<UserSummary> = persistentListOf(),
     val isLoadingOrgMembers: Boolean = false,
@@ -144,7 +145,6 @@ data class UserProfileUiState(
     val orgTeamsLoaded: Boolean = false,
     val orgTeamsError: GitHubError? = null,
     val orgTeamsScopeMissing: Boolean = false,
-
     val snackbarMessage: String? = null,
     val snackbarError: GitHubError? = null,
     val pinnedRepos: ImmutableList<RepoSummary> = persistentListOf(),
@@ -152,12 +152,16 @@ data class UserProfileUiState(
     val sortedRepos: ImmutableList<RepoSummary> = persistentListOf(),
 )
 
-private fun computePopularRepos(repos: ImmutableList<RepoSummary>): ImmutableList<RepoSummary> = repos
-    .sortedByDescending { it.starsCount }
-    .take(4)
-    .toImmutableList()
+private fun computePopularRepos(repos: ImmutableList<RepoSummary>): ImmutableList<RepoSummary> =
+    repos
+        .sortedByDescending { it.starsCount }
+        .take(4)
+        .toImmutableList()
 
-private fun computeSortedRepos(repos: ImmutableList<RepoSummary>, repoSort: UserRepoSort): ImmutableList<RepoSummary> =
+private fun computeSortedRepos(
+    repos: ImmutableList<RepoSummary>,
+    repoSort: UserRepoSort,
+): ImmutableList<RepoSummary> =
     when (repoSort) {
         UserRepoSort.UPDATED -> repos
         UserRepoSort.STARS -> repos.sortedByDescending { it.starsCount }.toImmutableList()
@@ -166,7 +170,6 @@ private fun computeSortedRepos(repos: ImmutableList<RepoSummary>, repoSort: User
 
 @HiltViewModel
 class UserProfileViewModel : ViewModel {
-
     private val repository: LitHubRepository
 
     @Inject
@@ -220,63 +223,65 @@ class UserProfileViewModel : ViewModel {
 
         cancelAllJobs()
         activeUsername = clean
-        _uiState.value = UserProfileUiState(
-            username = clean,
-            isLoadingProfile = true,
-            selectedTab = initialTab,
-            socialSegment = initialSocialSegment,
-            isLoadingRepos = initialTab == UserProfileTab.OVERVIEW || initialTab == UserProfileTab.REPOSITORIES,
-            isLoadingEvents = initialTab == UserProfileTab.OVERVIEW,
-            isLoadingStarred = initialTab == UserProfileTab.STARRED,
-            isLoadingFollowers =
-            initialTab == UserProfileTab.SOCIAL && initialSocialSegment == UserSocialSegment.FOLLOWERS,
-            isLoadingFollowing =
-            initialTab == UserProfileTab.SOCIAL && initialSocialSegment == UserSocialSegment.FOLLOWING,
-            isLoadingGists = initialTab == UserProfileTab.GISTS,
-            isLoadingOrgMembers = initialTab == UserProfileTab.MEMBERS,
-            isLoadingOrgTeams = initialTab == UserProfileTab.TEAMS,
-        )
+        _uiState.value =
+            UserProfileUiState(
+                username = clean,
+                isLoadingProfile = true,
+                selectedTab = initialTab,
+                socialSegment = initialSocialSegment,
+                isLoadingRepos = initialTab == UserProfileTab.OVERVIEW || initialTab == UserProfileTab.REPOSITORIES,
+                isLoadingEvents = initialTab == UserProfileTab.OVERVIEW,
+                isLoadingStarred = initialTab == UserProfileTab.STARRED,
+                isLoadingFollowers =
+                    initialTab == UserProfileTab.SOCIAL && initialSocialSegment == UserSocialSegment.FOLLOWERS,
+                isLoadingFollowing =
+                    initialTab == UserProfileTab.SOCIAL && initialSocialSegment == UserSocialSegment.FOLLOWING,
+                isLoadingGists = initialTab == UserProfileTab.GISTS,
+                isLoadingOrgMembers = initialTab == UserProfileTab.MEMBERS,
+                isLoadingOrgTeams = initialTab == UserProfileTab.TEAMS,
+            )
 
-        initialLoadJob = viewModelScope.launch {
-            coroutineScope {
-                val profileDeferred = async { fetchProfile(clean) }
-                when (initialTab) {
-                    UserProfileTab.OVERVIEW -> {
-                        launch { fetchRepos(clean, sort = UserRepoSort.UPDATED, force = true) }
-                        launch { fetchPinnedRepos(clean) }
-                        launch {
-                            val profile = profileDeferred.await()
-                            val isOrg = profile?.type.equals("Organization", ignoreCase = true)
-                            if (!isOrg) {
-                                launch { fetchContributionCalendar(clean) }
+        initialLoadJob =
+            viewModelScope.launch {
+                coroutineScope {
+                    val profileDeferred = async { fetchProfile(clean) }
+                    when (initialTab) {
+                        UserProfileTab.OVERVIEW -> {
+                            launch { fetchRepos(clean, sort = UserRepoSort.UPDATED, force = true) }
+                            launch { fetchPinnedRepos(clean) }
+                            launch {
+                                val profile = profileDeferred.await()
+                                val isOrg = profile?.type.equals("Organization", ignoreCase = true)
+                                if (!isOrg) {
+                                    launch { fetchContributionCalendar(clean) }
+                                }
+                                fetchEvents(clean, force = true, isOrganization = isOrg)
                             }
-                            fetchEvents(clean, force = true, isOrganization = isOrg)
                         }
-                    }
-                    UserProfileTab.REPOSITORIES -> {
-                        launch { fetchRepos(clean, sort = UserRepoSort.UPDATED, force = true) }
-                    }
-                    UserProfileTab.STARRED -> {
-                        launch { fetchStarredRepos(clean, force = true) }
-                    }
-                    UserProfileTab.SOCIAL -> {
-                        when (initialSocialSegment) {
-                            UserSocialSegment.FOLLOWERS -> launch { fetchFollowers(clean, force = true) }
-                            UserSocialSegment.FOLLOWING -> launch { fetchFollowing(clean, force = true) }
+                        UserProfileTab.REPOSITORIES -> {
+                            launch { fetchRepos(clean, sort = UserRepoSort.UPDATED, force = true) }
                         }
-                    }
-                    UserProfileTab.GISTS -> {
-                        launch { fetchGists(clean, force = true) }
-                    }
-                    UserProfileTab.MEMBERS -> {
-                        launch { fetchOrgMembers(clean, force = true) }
-                    }
-                    UserProfileTab.TEAMS -> {
-                        launch { fetchOrgTeams(clean, force = true) }
+                        UserProfileTab.STARRED -> {
+                            launch { fetchStarredRepos(clean, force = true) }
+                        }
+                        UserProfileTab.SOCIAL -> {
+                            when (initialSocialSegment) {
+                                UserSocialSegment.FOLLOWERS -> launch { fetchFollowers(clean, force = true) }
+                                UserSocialSegment.FOLLOWING -> launch { fetchFollowing(clean, force = true) }
+                            }
+                        }
+                        UserProfileTab.GISTS -> {
+                            launch { fetchGists(clean, force = true) }
+                        }
+                        UserProfileTab.MEMBERS -> {
+                            launch { fetchOrgMembers(clean, force = true) }
+                        }
+                        UserProfileTab.TEAMS -> {
+                            launch { fetchOrgTeams(clean, force = true) }
+                        }
                     }
                 }
             }
-        }
     }
 
     fun refresh() {
@@ -284,67 +289,76 @@ class UserProfileViewModel : ViewModel {
         if (username.isEmpty() || _uiState.value.isRefreshing) return
 
         refreshJob?.cancel()
-        refreshJob = viewModelScope.launch {
-            _uiState.update { it.copy(isRefreshing = true) }
-            try {
-                repository.withForceRefresh {
-                    coroutineScope {
-                        val profileDeferred = async { fetchProfile(username) }
-                        val tabDeferred = async {
-                            when (_uiState.value.selectedTab) {
-                                UserProfileTab.OVERVIEW -> {
-                                    launch { fetchRepos(username, sort = _uiState.value.repoSort, force = true) }
-                                    launch { fetchPinnedRepos(username) }
-                                    launch {
-                                        val profile = profileDeferred.await() ?: _uiState.value.profile
-                                        val isOrg = profile?.type.equals("Organization", ignoreCase = true)
-                                        if (!isOrg) {
-                                            launch { fetchContributionCalendar(username) }
+        refreshJob =
+            viewModelScope.launch {
+                _uiState.update { it.copy(isRefreshing = true) }
+                try {
+                    repository.withForceRefresh {
+                        coroutineScope {
+                            val profileDeferred = async { fetchProfile(username) }
+                            val tabDeferred =
+                                async {
+                                    when (_uiState.value.selectedTab) {
+                                        UserProfileTab.OVERVIEW -> {
+                                            launch {
+                                                fetchRepos(
+                                                    username,
+                                                    sort = _uiState.value.repoSort,
+                                                    force = true,
+                                                )
+                                            }
+                                            launch { fetchPinnedRepos(username) }
+                                            launch {
+                                                val profile = profileDeferred.await() ?: _uiState.value.profile
+                                                val isOrg = profile?.type.equals("Organization", ignoreCase = true)
+                                                if (!isOrg) {
+                                                    launch { fetchContributionCalendar(username) }
+                                                }
+                                                fetchEvents(username, force = true, isOrganization = isOrg)
+                                            }
                                         }
-                                        fetchEvents(username, force = true, isOrganization = isOrg)
+                                        UserProfileTab.REPOSITORIES -> {
+                                            fetchRepos(username, sort = _uiState.value.repoSort, force = true)
+                                        }
+                                        UserProfileTab.STARRED -> {
+                                            fetchStarredRepos(username, force = true)
+                                        }
+                                        UserProfileTab.SOCIAL -> {
+                                            when (_uiState.value.socialSegment) {
+                                                UserSocialSegment.FOLLOWERS -> fetchFollowers(username, force = true)
+                                                UserSocialSegment.FOLLOWING -> fetchFollowing(username, force = true)
+                                            }
+                                        }
+                                        UserProfileTab.GISTS -> {
+                                            fetchGists(username, force = true)
+                                        }
+                                        UserProfileTab.MEMBERS -> {
+                                            fetchOrgMembers(username, force = true)
+                                        }
+                                        UserProfileTab.TEAMS -> {
+                                            fetchOrgTeams(username, force = true)
+                                        }
                                     }
                                 }
-                                UserProfileTab.REPOSITORIES -> {
-                                    fetchRepos(username, sort = _uiState.value.repoSort, force = true)
-                                }
-                                UserProfileTab.STARRED -> {
-                                    fetchStarredRepos(username, force = true)
-                                }
-                                UserProfileTab.SOCIAL -> {
-                                    when (_uiState.value.socialSegment) {
-                                        UserSocialSegment.FOLLOWERS -> fetchFollowers(username, force = true)
-                                        UserSocialSegment.FOLLOWING -> fetchFollowing(username, force = true)
-                                    }
-                                }
-                                UserProfileTab.GISTS -> {
-                                    fetchGists(username, force = true)
-                                }
-                                UserProfileTab.MEMBERS -> {
-                                    fetchOrgMembers(username, force = true)
-                                }
-                                UserProfileTab.TEAMS -> {
-                                    fetchOrgTeams(username, force = true)
-                                }
-                            }
+                            profileDeferred.await()
+                            tabDeferred.await()
                         }
-                        profileDeferred.await()
-                        tabDeferred.await()
+                    }
+                } finally {
+                    if (activeUsername.equals(username, ignoreCase = true)) {
+                        _uiState.update { it.copy(isRefreshing = false) }
                     }
                 }
-            } finally {
-                if (activeUsername.equals(username, ignoreCase = true)) {
-                    _uiState.update { it.copy(isRefreshing = false) }
-                }
             }
-        }
     }
 
     fun selectTab(tab: UserProfileTab) {
-        val resolvedTab = if (isOrgProfile() && !isOrgSupportedTab(tab)) {
-            UserProfileTab.OVERVIEW
-        } else {
-            tab
-        }
+        val resolvedTab =
+            if (isOrgProfile() && !isOrgSupportedTab(tab)) {
+                UserProfileTab.OVERVIEW
+            } else {
+                tab
+            }
         _uiState.update {
             it.copy(
                 selectedTab = resolvedTab,
@@ -358,11 +372,12 @@ class UserProfileViewModel : ViewModel {
         if (isOrgProfile()) return
         _uiState.update {
             it.copy(
-                returnTabAfterSocial = if (it.selectedTab != UserProfileTab.SOCIAL) {
-                    it.selectedTab
-                } else {
-                    it.returnTabAfterSocial
-                },
+                returnTabAfterSocial =
+                    if (it.selectedTab != UserProfileTab.SOCIAL) {
+                        it.selectedTab
+                    } else {
+                        it.returnTabAfterSocial
+                    },
                 selectedTab = UserProfileTab.SOCIAL,
                 socialSegment = segment,
             )
@@ -372,11 +387,12 @@ class UserProfileViewModel : ViewModel {
 
     fun closeSocialSubview() {
         val rawTarget = _uiState.value.returnTabAfterSocial ?: UserProfileTab.OVERVIEW
-        val targetTab = if (isOrgProfile() && !isOrgSupportedTab(rawTarget)) {
-            UserProfileTab.OVERVIEW
-        } else {
-            rawTarget
-        }
+        val targetTab =
+            if (isOrgProfile() && !isOrgSupportedTab(rawTarget)) {
+                UserProfileTab.OVERVIEW
+            } else {
+                rawTarget
+            }
         _uiState.update {
             it.copy(
                 selectedTab = targetTab,
@@ -386,26 +402,31 @@ class UserProfileViewModel : ViewModel {
         ensureTabLoaded(targetTab, _uiState.value.socialSegment)
     }
 
-    fun selectStatTarget(tab: UserProfileTab, socialSegment: UserSocialSegment? = null) {
-        val resolvedTab = if (isOrgProfile() && !isOrgSupportedTab(tab)) {
-            UserProfileTab.OVERVIEW
-        } else {
-            tab
-        }
+    fun selectStatTarget(
+        tab: UserProfileTab,
+        socialSegment: UserSocialSegment? = null,
+    ) {
+        val resolvedTab =
+            if (isOrgProfile() && !isOrgSupportedTab(tab)) {
+                UserProfileTab.OVERVIEW
+            } else {
+                tab
+            }
         val targetSegment = socialSegment ?: _uiState.value.socialSegment
         _uiState.update {
             it.copy(
                 selectedTab = resolvedTab,
                 socialSegment = targetSegment,
-                returnTabAfterSocial = if (resolvedTab == UserProfileTab.SOCIAL &&
-                    it.selectedTab != UserProfileTab.SOCIAL
-                ) {
-                    it.selectedTab
-                } else if (resolvedTab != UserProfileTab.SOCIAL) {
-                    null
-                } else {
-                    it.returnTabAfterSocial
-                },
+                returnTabAfterSocial =
+                    if (resolvedTab == UserProfileTab.SOCIAL &&
+                        it.selectedTab != UserProfileTab.SOCIAL
+                    ) {
+                        it.selectedTab
+                    } else if (resolvedTab != UserProfileTab.SOCIAL) {
+                        null
+                    } else {
+                        it.returnTabAfterSocial
+                    },
             )
         }
         ensureTabLoaded(resolvedTab, targetSegment)
@@ -461,9 +482,10 @@ class UserProfileViewModel : ViewModel {
         }
         if (username.isNotEmpty()) {
             reposJob?.cancel()
-            reposJob = viewModelScope.launch {
-                fetchRepos(username, sort = sort, force = true)
-            }
+            reposJob =
+                viewModelScope.launch {
+                    fetchRepos(username, sort = sort, force = true)
+                }
         }
     }
 
@@ -473,10 +495,11 @@ class UserProfileViewModel : ViewModel {
 
         val willFollow = !currentProfile.isFollowing
         val optimisticFollowers = (currentProfile.followers + if (willFollow) 1 else -1).coerceAtLeast(0)
-        val optimisticProfile = currentProfile.copy(
-            isFollowing = willFollow,
-            followers = optimisticFollowers,
-        )
+        val optimisticProfile =
+            currentProfile.copy(
+                isFollowing = willFollow,
+                followers = optimisticFollowers,
+            )
 
         _uiState.update {
             it.copy(
@@ -486,22 +509,24 @@ class UserProfileViewModel : ViewModel {
         }
 
         viewModelScope.launch {
-            val result = if (willFollow) {
-                repository.followUser(currentProfile.login)
-            } else {
-                repository.unfollowUser(currentProfile.login)
-            }
+            val result =
+                if (willFollow) {
+                    repository.followUser(currentProfile.login)
+                } else {
+                    repository.unfollowUser(currentProfile.login)
+                }
             result.fold(
                 onSuccess = {
                     if (!activeUsername.equals(currentProfile.login, ignoreCase = true)) return@fold
                     _uiState.update {
                         it.copy(
                             isFollowPending = false,
-                            snackbarMessage = if (willFollow) {
-                                "Following @${currentProfile.login}"
-                            } else {
-                                "Unfollowed @${currentProfile.login}"
-                            },
+                            snackbarMessage =
+                                if (willFollow) {
+                                    "Following @${currentProfile.login}"
+                                } else {
+                                    "Unfollowed @${currentProfile.login}"
+                                },
                         )
                     }
                 },
@@ -538,39 +563,41 @@ class UserProfileViewModel : ViewModel {
                 isPostingGistComment = false,
             )
         }
-        gistDetailJob = viewModelScope.launch {
-            repository.getGistDetail(gist.id).fold(
-                onSuccess = { detail ->
-                    _uiState.update {
-                        if (it.selectedGist?.id == gist.id) {
-                            it.copy(
-                                selectedGist = detail,
-                                isLoadingGistDetail = false,
-                                gistDetailError = null,
-                            )
-                        } else {
-                            it
+        gistDetailJob =
+            viewModelScope.launch {
+                repository.getGistDetail(gist.id).fold(
+                    onSuccess = { detail ->
+                        _uiState.update {
+                            if (it.selectedGist?.id == gist.id) {
+                                it.copy(
+                                    selectedGist = detail,
+                                    isLoadingGistDetail = false,
+                                    gistDetailError = null,
+                                )
+                            } else {
+                                it
+                            }
                         }
-                    }
-                },
-                onFailure = { error ->
-                    if (error is CancellationException) throw error
-                    _uiState.update {
-                        if (it.selectedGist?.id == gist.id) {
-                            it.copy(
-                                isLoadingGistDetail = false,
-                                gistDetailError = GitHubErrorFormatter.classify(error),
-                            )
-                        } else {
-                            it
+                    },
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
+                        _uiState.update {
+                            if (it.selectedGist?.id == gist.id) {
+                                it.copy(
+                                    isLoadingGistDetail = false,
+                                    gistDetailError = GitHubErrorFormatter.classify(error),
+                                )
+                            } else {
+                                it
+                            }
                         }
-                    }
-                },
-            )
-        }
-        gistCommentsJob = viewModelScope.launch {
-            fetchGistComments(gist.id)
-        }
+                    },
+                )
+            }
+        gistCommentsJob =
+            viewModelScope.launch {
+                fetchGistComments(gist.id)
+            }
     }
 
     fun refreshGistDetail() {
@@ -589,53 +616,54 @@ class UserProfileViewModel : ViewModel {
                 it
             }
         }
-        gistDetailJob = viewModelScope.launch {
-            try {
-                repository.withForceRefresh {
-                    coroutineScope {
-                        val detailDeferred = async { repository.getGistDetail(current.id) }
-                        val commentsDeferred = async { fetchGistComments(current.id) }
-                        detailDeferred.await().fold(
-                            onSuccess = { detail ->
-                                _uiState.update {
-                                    if (it.selectedGist?.id == current.id) {
-                                        it.copy(
-                                            selectedGist = detail,
-                                            isLoadingGistDetail = false,
-                                            gistDetailError = null,
-                                        )
-                                    } else {
-                                        it
+        gistDetailJob =
+            viewModelScope.launch {
+                try {
+                    repository.withForceRefresh {
+                        coroutineScope {
+                            val detailDeferred = async { repository.getGistDetail(current.id) }
+                            val commentsDeferred = async { fetchGistComments(current.id) }
+                            detailDeferred.await().fold(
+                                onSuccess = { detail ->
+                                    _uiState.update {
+                                        if (it.selectedGist?.id == current.id) {
+                                            it.copy(
+                                                selectedGist = detail,
+                                                isLoadingGistDetail = false,
+                                                gistDetailError = null,
+                                            )
+                                        } else {
+                                            it
+                                        }
                                     }
-                                }
-                            },
-                            onFailure = { error ->
-                                if (error is CancellationException) throw error
-                                _uiState.update {
-                                    if (it.selectedGist?.id == current.id) {
-                                        it.copy(
-                                            isLoadingGistDetail = false,
-                                            gistDetailError = GitHubErrorFormatter.classify(error),
-                                        )
-                                    } else {
-                                        it
+                                },
+                                onFailure = { error ->
+                                    if (error is CancellationException) throw error
+                                    _uiState.update {
+                                        if (it.selectedGist?.id == current.id) {
+                                            it.copy(
+                                                isLoadingGistDetail = false,
+                                                gistDetailError = GitHubErrorFormatter.classify(error),
+                                            )
+                                        } else {
+                                            it
+                                        }
                                     }
-                                }
-                            },
-                        )
-                        commentsDeferred.await()
+                                },
+                            )
+                            commentsDeferred.await()
+                        }
                     }
-                }
-            } finally {
-                _uiState.update {
-                    if (it.selectedGist?.id == current.id) {
-                        it.copy(isRefreshingGistDetail = false)
-                    } else {
-                        it
+                } finally {
+                    _uiState.update {
+                        if (it.selectedGist?.id == current.id) {
+                            it.copy(isRefreshingGistDetail = false)
+                        } else {
+                            it
+                        }
                     }
                 }
             }
-        }
     }
 
     fun retryGistDetail() {
@@ -650,12 +678,16 @@ class UserProfileViewModel : ViewModel {
     fun retryGistComments() {
         val gistId = _uiState.value.selectedGist?.id ?: return
         gistCommentsJob?.cancel()
-        gistCommentsJob = viewModelScope.launch {
-            fetchGistComments(gistId)
-        }
+        gistCommentsJob =
+            viewModelScope.launch {
+                fetchGistComments(gistId)
+            }
     }
 
-    fun postGistComment(body: String, onSuccess: () -> Unit = {}) {
+    fun postGistComment(
+        body: String,
+        onSuccess: () -> Unit = {},
+    ) {
         val gist = _uiState.value.selectedGist ?: return
         val trimmed = body.trim()
         if (trimmed.isEmpty() || _uiState.value.isPostingGistComment) return
@@ -672,16 +704,19 @@ class UserProfileViewModel : ViewModel {
                             current.copy(isPostingGistComment = false)
                         } else {
                             appended = true
-                            val updatedSelected = current.selectedGist.copy(
-                                commentsCount = current.selectedGist.commentsCount + 1,
-                            )
-                            val updatedGists = current.gists.map { item ->
-                                if (item.id == gist.id) {
-                                    item.copy(commentsCount = item.commentsCount + 1)
-                                } else {
-                                    item
-                                }
-                            }.toImmutableList()
+                            val updatedSelected =
+                                current.selectedGist.copy(
+                                    commentsCount = current.selectedGist.commentsCount + 1,
+                                )
+                            val updatedGists =
+                                current.gists
+                                    .map { item ->
+                                        if (item.id == gist.id) {
+                                            item.copy(commentsCount = item.commentsCount + 1)
+                                        } else {
+                                            item
+                                        }
+                                    }.toImmutableList()
                             current.copy(
                                 selectedGist = updatedSelected,
                                 gists = updatedGists,
@@ -730,7 +765,12 @@ class UserProfileViewModel : ViewModel {
         }
     }
 
-    fun createGist(description: String, filename: String, content: String, isPublic: Boolean) {
+    fun createGist(
+        description: String,
+        filename: String,
+        content: String,
+        isPublic: Boolean,
+    ) {
         if (_uiState.value.isCreatingGist) return
         val cleanFilename = filename.trim()
         if (cleanFilename.isEmpty()) {
@@ -745,37 +785,39 @@ class UserProfileViewModel : ViewModel {
         val username = activeUsername
         _uiState.update { it.copy(isCreatingGist = true, createGistError = null) }
         viewModelScope.launch {
-            repository.createGist(
-                description = description.trim(),
-                files = mapOf(cleanFilename to content),
-                isPublic = isPublic,
-            ).fold(
-                onSuccess = { created ->
-                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
-                    _uiState.update { current ->
-                        val updatedList = (listOf(created) + current.gists.filterNot { it.id == created.id })
-                            .toImmutableList()
-                        current.copy(
-                            gists = updatedList,
-                            gistsLoaded = true,
-                            isCreateGistDialogVisible = false,
-                            isCreatingGist = false,
-                            createGistError = null,
-                            snackbarMessage = "Gist created",
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    if (error is CancellationException) throw error
-                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
-                    _uiState.update {
-                        it.copy(
-                            isCreatingGist = false,
-                            createGistError = GitHubErrorFormatter.classify(error),
-                        )
-                    }
-                },
-            )
+            repository
+                .createGist(
+                    description = description.trim(),
+                    files = mapOf(cleanFilename to content),
+                    isPublic = isPublic,
+                ).fold(
+                    onSuccess = { created ->
+                        if (!activeUsername.equals(username, ignoreCase = true)) return@fold
+                        _uiState.update { current ->
+                            val updatedList =
+                                (listOf(created) + current.gists.filterNot { it.id == created.id })
+                                    .toImmutableList()
+                            current.copy(
+                                gists = updatedList,
+                                gistsLoaded = true,
+                                isCreateGistDialogVisible = false,
+                                isCreatingGist = false,
+                                createGistError = null,
+                                snackbarMessage = "Gist created",
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
+                        if (!activeUsername.equals(username, ignoreCase = true)) return@fold
+                        _uiState.update {
+                            it.copy(
+                                isCreatingGist = false,
+                                createGistError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
+                    },
+                )
         }
     }
 
@@ -799,7 +841,13 @@ class UserProfileViewModel : ViewModel {
         }
     }
 
-    fun updateGist(gistId: String, description: String, originalFilename: String?, filename: String, content: String) {
+    fun updateGist(
+        gistId: String,
+        description: String,
+        originalFilename: String?,
+        filename: String,
+        content: String,
+    ) {
         if (_uiState.value.isUpdatingGist) return
         val cleanFilename = filename.trim()
         if (cleanFilename.isEmpty()) {
@@ -811,54 +859,59 @@ class UserProfileViewModel : ViewModel {
             return
         }
 
-        val filesPayload = buildMap<String, String?> {
-            if (!originalFilename.isNullOrBlank() && originalFilename != cleanFilename) {
-                put(originalFilename, null)
+        val filesPayload =
+            buildMap<String, String?> {
+                if (!originalFilename.isNullOrBlank() && originalFilename != cleanFilename) {
+                    put(originalFilename, null)
+                }
+                put(cleanFilename, content)
             }
-            put(cleanFilename, content)
-        }
 
         val username = activeUsername
         _uiState.update { it.copy(isUpdatingGist = true, updateGistError = null) }
         viewModelScope.launch {
-            repository.updateGist(
-                gistId = gistId,
-                description = description.trim(),
-                files = filesPayload,
-            ).fold(
-                onSuccess = { updated ->
-                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
-                    _uiState.update { current ->
-                        val updatedList = current.gists.map { item ->
-                            if (item.id == updated.id) updated else item
-                        }.toImmutableList()
-                        current.copy(
-                            gists = updatedList,
-                            selectedGist = if (current.selectedGist?.id ==
-                                updated.id
-                            ) {
-                                updated
-                            } else {
-                                current.selectedGist
-                            },
-                            editingGist = null,
-                            isUpdatingGist = false,
-                            updateGistError = null,
-                            snackbarMessage = "Gist updated",
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    if (error is CancellationException) throw error
-                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
-                    _uiState.update {
-                        it.copy(
-                            isUpdatingGist = false,
-                            updateGistError = GitHubErrorFormatter.classify(error),
-                        )
-                    }
-                },
-            )
+            repository
+                .updateGist(
+                    gistId = gistId,
+                    description = description.trim(),
+                    files = filesPayload,
+                ).fold(
+                    onSuccess = { updated ->
+                        if (!activeUsername.equals(username, ignoreCase = true)) return@fold
+                        _uiState.update { current ->
+                            val updatedList =
+                                current.gists
+                                    .map { item ->
+                                        if (item.id == updated.id) updated else item
+                                    }.toImmutableList()
+                            current.copy(
+                                gists = updatedList,
+                                selectedGist =
+                                    if (current.selectedGist?.id ==
+                                        updated.id
+                                    ) {
+                                        updated
+                                    } else {
+                                        current.selectedGist
+                                    },
+                                editingGist = null,
+                                isUpdatingGist = false,
+                                updateGistError = null,
+                                snackbarMessage = "Gist updated",
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
+                        if (!activeUsername.equals(username, ignoreCase = true)) return@fold
+                        _uiState.update {
+                            it.copy(
+                                isUpdatingGist = false,
+                                updateGistError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
+                    },
+                )
         }
     }
 
@@ -887,13 +940,14 @@ class UserProfileViewModel : ViewModel {
                         current.copy(
                             gists = current.gists.filterNot { it.id == target.id }.toImmutableList(),
                             selectedGist = if (current.selectedGist?.id == target.id) null else current.selectedGist,
-                            gistComments = if (current.selectedGist?.id ==
-                                target.id
-                            ) {
-                                persistentListOf()
-                            } else {
-                                current.gistComments
-                            },
+                            gistComments =
+                                if (current.selectedGist?.id ==
+                                    target.id
+                                ) {
+                                    persistentListOf()
+                                } else {
+                                    current.gistComments
+                                },
                             deletingGist = null,
                             isDeletingGist = false,
                             snackbarMessage = "Gist deleted",
@@ -937,37 +991,41 @@ class UserProfileViewModel : ViewModel {
         val username = activeUsername
         if (username.isEmpty()) return
         profileJob?.cancel()
-        profileJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingProfile = true, profileError = null) }
-            fetchProfile(username)
-        }
+        profileJob =
+            viewModelScope.launch {
+                _uiState.update { it.copy(isLoadingProfile = true, profileError = null) }
+                fetchProfile(username)
+            }
     }
 
     fun retryRepos() {
         val username = activeUsername
         if (username.isEmpty()) return
         reposJob?.cancel()
-        reposJob = viewModelScope.launch {
-            fetchRepos(username, sort = _uiState.value.repoSort, force = true)
-        }
+        reposJob =
+            viewModelScope.launch {
+                fetchRepos(username, sort = _uiState.value.repoSort, force = true)
+            }
     }
 
     fun retryEvents() {
         val username = activeUsername
         if (username.isEmpty()) return
         eventsJob?.cancel()
-        eventsJob = viewModelScope.launch {
-            fetchEvents(username, force = true)
-        }
+        eventsJob =
+            viewModelScope.launch {
+                fetchEvents(username, force = true)
+            }
     }
 
     fun retryStarred() {
         val username = activeUsername
         if (username.isEmpty()) return
         starredJob?.cancel()
-        starredJob = viewModelScope.launch {
-            fetchStarredRepos(username, force = true)
-        }
+        starredJob =
+            viewModelScope.launch {
+                fetchStarredRepos(username, force = true)
+            }
     }
 
     fun retrySocial() {
@@ -989,27 +1047,30 @@ class UserProfileViewModel : ViewModel {
         val username = activeUsername
         if (username.isEmpty()) return
         gistsJob?.cancel()
-        gistsJob = viewModelScope.launch {
-            fetchGists(username, force = true)
-        }
+        gistsJob =
+            viewModelScope.launch {
+                fetchGists(username, force = true)
+            }
     }
 
     fun retryOrgMembers() {
         val username = activeUsername
         if (username.isEmpty()) return
         orgMembersJob?.cancel()
-        orgMembersJob = viewModelScope.launch {
-            fetchOrgMembers(username, force = true)
-        }
+        orgMembersJob =
+            viewModelScope.launch {
+                fetchOrgMembers(username, force = true)
+            }
     }
 
     fun retryOrgTeams() {
         val username = activeUsername
         if (username.isEmpty()) return
         orgTeamsJob?.cancel()
-        orgTeamsJob = viewModelScope.launch {
-            fetchOrgTeams(username, force = true)
-        }
+        orgTeamsJob =
+            viewModelScope.launch {
+                fetchOrgTeams(username, force = true)
+            }
     }
 
     fun loadMoreOrgMembers() {
@@ -1065,48 +1126,49 @@ class UserProfileViewModel : ViewModel {
         val apiSort = if (expectedSort == UserRepoSort.NAME) "full_name" else "updated"
         _uiState.update { it.copy(isLoadingMoreRepos = true, reposLoadMoreError = null) }
         loadMoreReposJob?.cancel()
-        loadMoreReposJob = viewModelScope.launch {
-            repository.getUserReposPaged(username, sort = apiSort, page = nextPage).fold(
-                onSuccess = { paged ->
-                    if (!activeUsername.equals(username, ignoreCase = true) ||
-                        _uiState.value.repoSort != expectedSort
-                    ) {
-                        return@fold
-                    }
-                    _uiState.update { current ->
-                        val existingIds = current.repos.mapTo(HashSet()) { it.id }
-                        val appended = paged.items.filterNot { it.id in existingIds }
-                        val updatedRepos = (current.repos + appended).toImmutableList()
-                        current.copy(
-                            repos = updatedRepos,
-                            popularRepos = computePopularRepos(updatedRepos),
-                            sortedRepos = computeSortedRepos(updatedRepos, current.repoSort),
-                            reposPage = paged.page,
-                            hasMoreRepos = paged.hasNextPage,
-                            isLoadingMoreRepos = false,
-                            reposLoadMoreError = null,
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    if (error is CancellationException) throw error
-                    if (!activeUsername.equals(username, ignoreCase = true) ||
-                        _uiState.value.repoSort != expectedSort
-                    ) {
-                        return@fold
-                    }
-                    val classified = GitHubErrorFormatter.classify(error)
-                    _uiState.update {
-                        it.copy(
-                            isLoadingMoreRepos = false,
-                            reposLoadMoreError = classified,
-                            snackbarError = classified,
-                            snackbarMessage = null,
-                        )
-                    }
-                },
-            )
-        }
+        loadMoreReposJob =
+            viewModelScope.launch {
+                repository.getUserReposPaged(username, sort = apiSort, page = nextPage).fold(
+                    onSuccess = { paged ->
+                        if (!activeUsername.equals(username, ignoreCase = true) ||
+                            _uiState.value.repoSort != expectedSort
+                        ) {
+                            return@fold
+                        }
+                        _uiState.update { current ->
+                            val existingIds = current.repos.mapTo(HashSet()) { it.id }
+                            val appended = paged.items.filterNot { it.id in existingIds }
+                            val updatedRepos = (current.repos + appended).toImmutableList()
+                            current.copy(
+                                repos = updatedRepos,
+                                popularRepos = computePopularRepos(updatedRepos),
+                                sortedRepos = computeSortedRepos(updatedRepos, current.repoSort),
+                                reposPage = paged.page,
+                                hasMoreRepos = paged.hasNextPage,
+                                isLoadingMoreRepos = false,
+                                reposLoadMoreError = null,
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
+                        if (!activeUsername.equals(username, ignoreCase = true) ||
+                            _uiState.value.repoSort != expectedSort
+                        ) {
+                            return@fold
+                        }
+                        val classified = GitHubErrorFormatter.classify(error)
+                        _uiState.update {
+                            it.copy(
+                                isLoadingMoreRepos = false,
+                                reposLoadMoreError = classified,
+                                snackbarError = classified,
+                                snackbarMessage = null,
+                            )
+                        }
+                    },
+                )
+            }
     }
 
     fun loadMoreStarred() {
@@ -1117,11 +1179,12 @@ class UserProfileViewModel : ViewModel {
         val useAuthenticated = state.profile?.isCurrentUser == true
         _uiState.update { it.copy(isLoadingMoreStarred = true, starredLoadMoreError = null) }
         viewModelScope.launch {
-            val result = if (useAuthenticated) {
-                repository.getAuthenticatedUserStarredReposPaged(page = nextPage)
-            } else {
-                repository.getUserStarredReposPaged(username, page = nextPage)
-            }
+            val result =
+                if (useAuthenticated) {
+                    repository.getAuthenticatedUserStarredReposPaged(page = nextPage)
+                } else {
+                    repository.getUserStarredReposPaged(username, page = nextPage)
+                }
             result.fold(
                 onSuccess = { paged ->
                     if (!activeUsername.equals(username, ignoreCase = true)) return@fold
@@ -1255,7 +1318,10 @@ class UserProfileViewModel : ViewModel {
         _uiState.update { it.copy(snackbarMessage = null, snackbarError = null) }
     }
 
-    private fun ensureTabLoaded(tab: UserProfileTab, socialSegment: UserSocialSegment) {
+    private fun ensureTabLoaded(
+        tab: UserProfileTab,
+        socialSegment: UserSocialSegment,
+    ) {
         val username = activeUsername
         if (username.isEmpty()) return
         val state = _uiState.value
@@ -1318,14 +1384,15 @@ class UserProfileViewModel : ViewModel {
                 val isOrg = isOrgProfile(detail)
                 var resetToOverview = false
                 _uiState.update { current ->
-                    val mergedDetail = if (current.isFollowPending && current.profile != null && !isOrg) {
-                        detail.copy(
-                            isFollowing = current.profile.isFollowing,
-                            followers = current.profile.followers,
-                        )
-                    } else {
-                        detail
-                    }
+                    val mergedDetail =
+                        if (current.isFollowPending && current.profile != null && !isOrg) {
+                            detail.copy(
+                                isFollowing = current.profile.isFollowing,
+                                followers = current.profile.followers,
+                            )
+                        } else {
+                            detail
+                        }
                     val needsTabReset = isOrg && !isOrgSupportedTab(current.selectedTab)
                     if (needsTabReset) resetToOverview = true
                     current.copy(
@@ -1363,7 +1430,11 @@ class UserProfileViewModel : ViewModel {
         )
     }
 
-    private suspend fun fetchRepos(username: String, sort: UserRepoSort, force: Boolean) {
+    private suspend fun fetchRepos(
+        username: String,
+        sort: UserRepoSort,
+        force: Boolean,
+    ) {
         if (!force && _uiState.value.reposLoaded) return
         _uiState.update {
             it.copy(
@@ -1410,7 +1481,8 @@ class UserProfileViewModel : ViewModel {
     }
 
     private suspend fun fetchContributionCalendar(username: String) {
-        repository.getUserContributionCalendar(username)
+        repository
+            .getUserContributionCalendar(username)
             .onSuccess { calendar ->
                 if (activeUsername.equals(username, ignoreCase = true)) {
                     _uiState.update { it.copy(contributionCalendar = calendar) }
@@ -1419,7 +1491,8 @@ class UserProfileViewModel : ViewModel {
     }
 
     private suspend fun fetchPinnedRepos(username: String) {
-        repository.getUserPinnedRepos(username)
+        repository
+            .getUserPinnedRepos(username)
             .onSuccess { pinned ->
                 if (activeUsername.equals(username, ignoreCase = true)) {
                     _uiState.update { it.copy(pinnedRepos = pinned.toImmutableList()) }
@@ -1430,7 +1503,10 @@ class UserProfileViewModel : ViewModel {
     private suspend fun fetchEvents(
         username: String,
         force: Boolean,
-        isOrganization: Boolean = _uiState.value.profile?.type.equals("Organization", ignoreCase = true) == true,
+        isOrganization: Boolean =
+            _uiState.value.profile
+                ?.type
+                .equals("Organization", ignoreCase = true) == true,
     ) {
         if (!force && _uiState.value.eventsLoaded) return
         _uiState.update { it.copy(isLoadingEvents = true, eventsError = null) }
@@ -1459,7 +1535,10 @@ class UserProfileViewModel : ViewModel {
         )
     }
 
-    private suspend fun fetchStarredRepos(username: String, force: Boolean) {
+    private suspend fun fetchStarredRepos(
+        username: String,
+        force: Boolean,
+    ) {
         if (!force && _uiState.value.starredLoaded) return
         _uiState.update {
             it.copy(
@@ -1470,11 +1549,12 @@ class UserProfileViewModel : ViewModel {
             )
         }
         val useAuthenticated = _uiState.value.profile?.isCurrentUser == true
-        val result = if (useAuthenticated) {
-            repository.getAuthenticatedUserStarredReposPaged(page = 1)
-        } else {
-            repository.getUserStarredReposPaged(username, page = 1)
-        }
+        val result =
+            if (useAuthenticated) {
+                repository.getAuthenticatedUserStarredReposPaged(page = 1)
+            } else {
+                repository.getUserStarredReposPaged(username, page = 1)
+            }
         result.fold(
             onSuccess = { paged ->
                 if (!activeUsername.equals(username, ignoreCase = true)) return
@@ -1507,7 +1587,10 @@ class UserProfileViewModel : ViewModel {
         )
     }
 
-    private suspend fun fetchFollowers(username: String, force: Boolean) {
+    private suspend fun fetchFollowers(
+        username: String,
+        force: Boolean,
+    ) {
         if (!force && _uiState.value.followersLoaded) return
         _uiState.update {
             it.copy(
@@ -1549,7 +1632,10 @@ class UserProfileViewModel : ViewModel {
         )
     }
 
-    private suspend fun fetchFollowing(username: String, force: Boolean) {
+    private suspend fun fetchFollowing(
+        username: String,
+        force: Boolean,
+    ) {
         if (!force && _uiState.value.followingLoaded) return
         _uiState.update {
             it.copy(
@@ -1591,7 +1677,10 @@ class UserProfileViewModel : ViewModel {
         )
     }
 
-    private suspend fun fetchGists(username: String, force: Boolean) {
+    private suspend fun fetchGists(
+        username: String,
+        force: Boolean,
+    ) {
         if (!force && _uiState.value.gistsLoaded) return
         _uiState.update { it.copy(isLoadingGists = true, gistsError = null) }
         repository.getUserGists(username).fold(
@@ -1657,7 +1746,10 @@ class UserProfileViewModel : ViewModel {
         )
     }
 
-    private suspend fun fetchOrgMembers(org: String, force: Boolean) {
+    private suspend fun fetchOrgMembers(
+        org: String,
+        force: Boolean,
+    ) {
         if (!force && _uiState.value.orgMembersLoaded) return
         _uiState.update {
             it.copy(
@@ -1699,7 +1791,10 @@ class UserProfileViewModel : ViewModel {
         )
     }
 
-    private suspend fun fetchOrgTeams(org: String, force: Boolean) {
+    private suspend fun fetchOrgTeams(
+        org: String,
+        force: Boolean,
+    ) {
         if (!force && _uiState.value.orgTeamsLoaded) return
         _uiState.update {
             it.copy(
@@ -1726,25 +1821,27 @@ class UserProfileViewModel : ViewModel {
                 if (!activeUsername.equals(org, ignoreCase = true)) return
                 val rawMessage = error.message.orEmpty()
                 val classified = GitHubErrorFormatter.classify(error)
-                val isScopeOrForbidden = classified is GitHubError.Forbidden ||
-                    classified is GitHubError.SessionExpired ||
-                    classified is GitHubError.OAuthOrgRestricted ||
-                    rawMessage.contains("403", ignoreCase = true) ||
-                    rawMessage.contains("401", ignoreCase = true) ||
-                    rawMessage.contains("forbidden", ignoreCase = true) ||
-                    rawMessage.contains("read:org", ignoreCase = true)
+                val isScopeOrForbidden =
+                    classified is GitHubError.Forbidden ||
+                        classified is GitHubError.SessionExpired ||
+                        classified is GitHubError.OAuthOrgRestricted ||
+                        rawMessage.contains("403", ignoreCase = true) ||
+                        rawMessage.contains("401", ignoreCase = true) ||
+                        rawMessage.contains("forbidden", ignoreCase = true) ||
+                        rawMessage.contains("read:org", ignoreCase = true)
                 _uiState.update {
                     it.copy(
                         isLoadingOrgTeams = false,
-                        orgTeamsError = if (isScopeOrForbidden) {
-                            GitHubError.CustomMessage(
-                                "You need to be a member of this organization to view its teams. " +
-                                    "If you are already a member, sign out and sign back in to refresh your " +
-                                    "organization permissions.",
-                            )
-                        } else {
-                            classified
-                        },
+                        orgTeamsError =
+                            if (isScopeOrForbidden) {
+                                GitHubError.CustomMessage(
+                                    "You need to be a member of this organization to view its teams. " +
+                                        "If you are already a member, sign out and sign back in to refresh your " +
+                                        "organization permissions.",
+                                )
+                            } else {
+                                classified
+                            },
                         orgTeamsScopeMissing = isScopeOrForbidden,
                     )
                 }
@@ -1755,10 +1852,11 @@ class UserProfileViewModel : ViewModel {
     private fun isOrgProfile(profile: UserProfileDetail? = _uiState.value.profile): Boolean =
         profile?.type.equals("Organization", ignoreCase = true)
 
-    private fun isOrgSupportedTab(tab: UserProfileTab): Boolean = tab == UserProfileTab.OVERVIEW ||
-        tab == UserProfileTab.REPOSITORIES ||
-        tab == UserProfileTab.MEMBERS ||
-        tab == UserProfileTab.TEAMS
+    private fun isOrgSupportedTab(tab: UserProfileTab): Boolean =
+        tab == UserProfileTab.OVERVIEW ||
+            tab == UserProfileTab.REPOSITORIES ||
+            tab == UserProfileTab.MEMBERS ||
+            tab == UserProfileTab.TEAMS
 
     private fun cancelAllJobs() {
         initialLoadJob?.cancel()

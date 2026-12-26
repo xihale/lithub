@@ -31,7 +31,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 class GitHubTokenAuthenticatorTest {
-    private class FakeTokenProvider(initialToken: String?) : TokenProvider {
+    private class FakeTokenProvider(
+        initialToken: String?,
+    ) : TokenProvider {
         val tokenRef = AtomicReference(initialToken)
 
         override suspend fun getAccessToken(): String? = tokenRef.get()
@@ -41,15 +43,19 @@ class GitHubTokenAuthenticatorTest {
         override fun isTokenCacheReady(): Boolean = true
     }
 
-    private fun build401Response(request: Request, priorResponse: Response? = null): Response = Response
-        .Builder()
-        .request(request)
-        .protocol(Protocol.HTTP_1_1)
-        .code(401)
-        .message("Unauthorized")
-        .priorResponse(priorResponse)
-        .body("{}".toResponseBody("application/json".toMediaType()))
-        .build()
+    private fun build401Response(
+        request: Request,
+        priorResponse: Response? = null,
+    ): Response =
+        Response
+            .Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(401)
+            .message("Unauthorized")
+            .priorResponse(priorResponse)
+            .body("{}".toResponseBody("application/json".toMediaType()))
+            .build()
 
     @Test
     fun `emits unauthorized event on 401 when Authorization header is present and no TokenRefresher is bound`() =
@@ -80,94 +86,97 @@ class GitHubTokenAuthenticatorTest {
         }
 
     @Test
-    fun `does not emit unauthorized event on 401 without Authorization header`() = runBlocking {
-        val eventBus = UnauthorizedEventBus(debounceWindowMs = 2_000L, clockMs = { 10_000L })
-        val authenticator =
-            GitHubTokenAuthenticator(
-                tokenProvider = FakeTokenProvider(null),
-                unauthorizedEventBus = eventBus,
-                tokenRefresher = null,
-            )
+    fun `does not emit unauthorized event on 401 without Authorization header`() =
+        runBlocking {
+            val eventBus = UnauthorizedEventBus(debounceWindowMs = 2_000L, clockMs = { 10_000L })
+            val authenticator =
+                GitHubTokenAuthenticator(
+                    tokenProvider = FakeTokenProvider(null),
+                    unauthorizedEventBus = eventBus,
+                    tokenRefresher = null,
+                )
 
-        val collected =
-            async(start = CoroutineStart.UNDISPATCHED) {
-                withTimeoutOrNull(150L) { eventBus.events.first() }
-            }
-        val request =
-            Request
-                .Builder()
-                .url("https://api.github.com/user")
-                .build()
-
-        val retry = authenticator.authenticate(route = null, response = build401Response(request))
-
-        assertNull(retry)
-        assertNull(collected.await())
-    }
-
-    @Test
-    fun `does not emit unauthorized event when 401 comes from cross-host redirect or non-HTTPS target`() = runBlocking {
-        val eventBus = UnauthorizedEventBus(debounceWindowMs = 2_000L, clockMs = { 10_000L })
-        val authenticator =
-            GitHubTokenAuthenticator(
-                tokenProvider = FakeTokenProvider("gho_valid_token"),
-                unauthorizedEventBus = eventBus,
-                tokenRefresher = null,
-            )
-
-        val blockedUrls =
-            listOf(
-                "https://pipelinesghubeus1.actions.githubusercontent.com/logs/123?sig=expired",
-                "http://api.github.com/user",
-                "https://evil.example.com/user",
-            )
-        for (url in blockedUrls) {
             val collected =
                 async(start = CoroutineStart.UNDISPATCHED) {
-                    withTimeoutOrNull(100L) { eventBus.events.first() }
+                    withTimeoutOrNull(150L) { eventBus.events.first() }
                 }
             val request =
                 Request
                     .Builder()
-                    .url(url)
-                    .header("Authorization", "Bearer gho_valid_token")
+                    .url("https://api.github.com/user")
                     .build()
+
             val retry = authenticator.authenticate(route = null, response = build401Response(request))
-            assertNull("Must not retry for disallowed target $url", retry)
-            assertNull("Must not emit unauthorized event for disallowed target $url", collected.await())
+
+            assertNull(retry)
+            assertNull(collected.await())
         }
-    }
 
     @Test
-    fun `bypasses 401 refresh and unauthorized event for credential probe requests`() = runBlocking {
-        val eventBus = UnauthorizedEventBus(debounceWindowMs = 2_000L, clockMs = { 10_000L })
-        val refreshCalls = AtomicInteger(0)
-        val refresher =
-            object : TokenRefresher {
-                override suspend fun refreshOnUnauthorized(failedToken: String?): TokenRefreshResult {
-                    refreshCalls.incrementAndGet()
-                    return TokenRefreshResult.Refreshed
-                }
+    fun `does not emit unauthorized event when 401 comes from cross-host redirect or non-HTTPS target`() =
+        runBlocking {
+            val eventBus = UnauthorizedEventBus(debounceWindowMs = 2_000L, clockMs = { 10_000L })
+            val authenticator =
+                GitHubTokenAuthenticator(
+                    tokenProvider = FakeTokenProvider("gho_valid_token"),
+                    unauthorizedEventBus = eventBus,
+                    tokenRefresher = null,
+                )
 
-                override suspend fun refreshIfExpiringSoon(): TokenRefreshResult = TokenRefreshResult.Refreshed
+            val blockedUrls =
+                listOf(
+                    "https://pipelinesghubeus1.actions.githubusercontent.com/logs/123?sig=expired",
+                    "http://api.github.com/user",
+                    "https://evil.example.com/user",
+                )
+            for (url in blockedUrls) {
+                val collected =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        withTimeoutOrNull(100L) { eventBus.events.first() }
+                    }
+                val request =
+                    Request
+                        .Builder()
+                        .url(url)
+                        .header("Authorization", "Bearer gho_valid_token")
+                        .build()
+                val retry = authenticator.authenticate(route = null, response = build401Response(request))
+                assertNull("Must not retry for disallowed target $url", retry)
+                assertNull("Must not emit unauthorized event for disallowed target $url", collected.await())
             }
-        val authenticator =
-            GitHubTokenAuthenticator(
-                tokenProvider = FakeTokenProvider("ghu_active"),
-                unauthorizedEventBus = eventBus,
-                tokenRefresher = refresher,
-            )
+        }
 
-        val taggedProbeRequest =
-            Request
-                .Builder()
-                .url("https://api.github.com/user")
-                .header("Authorization", "Bearer ghp_bad_candidate")
-                .tag(CredentialProbeTag::class.java, CredentialProbeTag)
-                .build()
-        assertNull(authenticator.authenticate(route = null, response = build401Response(taggedProbeRequest)))
-        assertEquals(0, refreshCalls.get())
-    }
+    @Test
+    fun `bypasses 401 refresh and unauthorized event for credential probe requests`() =
+        runBlocking {
+            val eventBus = UnauthorizedEventBus(debounceWindowMs = 2_000L, clockMs = { 10_000L })
+            val refreshCalls = AtomicInteger(0)
+            val refresher =
+                object : TokenRefresher {
+                    override suspend fun refreshOnUnauthorized(failedToken: String?): TokenRefreshResult {
+                        refreshCalls.incrementAndGet()
+                        return TokenRefreshResult.Refreshed
+                    }
+
+                    override suspend fun refreshIfExpiringSoon(): TokenRefreshResult = TokenRefreshResult.Refreshed
+                }
+            val authenticator =
+                GitHubTokenAuthenticator(
+                    tokenProvider = FakeTokenProvider("ghu_active"),
+                    unauthorizedEventBus = eventBus,
+                    tokenRefresher = refresher,
+                )
+
+            val taggedProbeRequest =
+                Request
+                    .Builder()
+                    .url("https://api.github.com/user")
+                    .header("Authorization", "Bearer ghp_bad_candidate")
+                    .tag(CredentialProbeTag::class.java, CredentialProbeTag)
+                    .build()
+            assertNull(authenticator.authenticate(route = null, response = build401Response(taggedProbeRequest)))
+            assertEquals(0, refreshCalls.get())
+        }
 
     @Test
     fun `retries once with refreshed token and stops after one retry on repeated 401`() {

@@ -255,7 +255,10 @@ class LitHubColorContrastTest {
         )
     }
 
-    private fun contrastRatio(foreground: Color, background: Color): Double {
+    private fun contrastRatio(
+        foreground: Color,
+        background: Color,
+    ): Double {
         val l1 = relativeLuminance(foreground)
         val l2 = relativeLuminance(background)
         val lighter = max(l1, l2)
@@ -270,11 +273,12 @@ class LitHubColorContrastTest {
         return RED_COEFFICIENT * r + GREEN_COEFFICIENT * g + BLUE_COEFFICIENT * b
     }
 
-    private fun linearizeChannel(channel: Double): Double = if (channel <= SRGB_LINEAR_THRESHOLD) {
-        channel / SRGB_LINEAR_DIVISOR
-    } else {
-        ((channel + SRGB_OFFSET) / SRGB_DIVISOR).pow(SRGB_GAMMA)
-    }
+    private fun linearizeChannel(channel: Double): Double =
+        if (channel <= SRGB_LINEAR_THRESHOLD) {
+            channel / SRGB_LINEAR_DIVISOR
+        } else {
+            ((channel + SRGB_OFFSET) / SRGB_DIVISOR).pow(SRGB_GAMMA)
+        }
 
     private companion object {
         const val WCAG_AA_NORMAL_TEXT = 4.5

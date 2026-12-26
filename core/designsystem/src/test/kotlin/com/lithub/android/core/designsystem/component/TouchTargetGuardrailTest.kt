@@ -52,7 +52,11 @@ class TouchTargetGuardrailTest {
         }
     }
 
-    private fun extractCallHeader(lines: List<String>, startIndex: Int, callToken: String): String {
+    private fun extractCallHeader(
+        lines: List<String>,
+        startIndex: Int,
+        callToken: String,
+    ): String {
         val sb = StringBuilder()
         var depth = 0
         var started = false

@@ -16,9 +16,10 @@ class AccountConfirmationCopyTest {
         get() = ApplicationProvider.getApplicationContext()
 
     private fun chineseContext(): Context {
-        val config = Configuration(context.resources.configuration).apply {
-            setLocale(Locale.SIMPLIFIED_CHINESE)
-        }
+        val config =
+            Configuration(context.resources.configuration).apply {
+                setLocale(Locale.SIMPLIFIED_CHINESE)
+            }
         return context.createConfigurationContext(config)
     }
 

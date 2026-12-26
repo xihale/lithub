@@ -46,7 +46,10 @@ class StatefulRoleGuardrailTest {
         }
     }
 
-    private fun extractClickableArgs(lines: List<String>, startIndex: Int): String {
+    private fun extractClickableArgs(
+        lines: List<String>,
+        startIndex: Int,
+    ): String {
         val firstLine = lines[startIndex]
         val tokenOffset = firstLine.indexOf(".clickable(")
         if (tokenOffset < 0) return ""

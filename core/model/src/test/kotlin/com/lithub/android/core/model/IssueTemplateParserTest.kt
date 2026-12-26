@@ -8,7 +8,8 @@ import org.junit.Test
 class IssueTemplateParserTest {
     @Test
     fun `parseConfigYml parses blank_issues_enabled and contact_links`() {
-        val raw = """
+        val raw =
+            """
             blank_issues_enabled: false
             contact_links:
               - name: GitHub Discussions
@@ -17,7 +18,7 @@ class IssueTemplateParserTest {
               - name: Security Policy
                 url: https://github.com/xihale/lithub/security
                 about: Report vulnerabilities privately
-        """.trimIndent()
+            """.trimIndent()
 
         val config = IssueTemplateParser.parseConfigYml(raw)
 
@@ -36,7 +37,8 @@ class IssueTemplateParserTest {
 
     @Test
     fun `parseMarkdownTemplate extracts frontmatter with list and csv labels and assignees`() {
-        val raw = """
+        val raw =
+            """
             ---
             name: Bug report
             about: Report a reproducible crash or defect
@@ -49,13 +51,14 @@ class IssueTemplateParserTest {
 
             ### Describe the bug
             Steps to reproduce...
-        """.trimIndent()
+            """.trimIndent()
 
-        val parsed = IssueTemplateParser.parseMarkdownTemplate(
-            fileName = "bug_report.md",
-            path = ".github/ISSUE_TEMPLATE/bug_report.md",
-            raw = raw,
-        )
+        val parsed =
+            IssueTemplateParser.parseMarkdownTemplate(
+                fileName = "bug_report.md",
+                path = ".github/ISSUE_TEMPLATE/bug_report.md",
+                raw = raw,
+            )
 
         assertEquals("Bug report", parsed.name)
         assertEquals("Report a reproducible crash or defect", parsed.about)
@@ -68,11 +71,12 @@ class IssueTemplateParserTest {
     @Test
     fun `parseMarkdownTemplate falls back to beautified filename when frontmatter is absent`() {
         val raw = "## Feature Request\nDescribe your idea."
-        val parsed = IssueTemplateParser.parseMarkdownTemplate(
-            fileName = "feature_request.md",
-            path = ".github/ISSUE_TEMPLATE/feature_request.md",
-            raw = raw,
-        )
+        val parsed =
+            IssueTemplateParser.parseMarkdownTemplate(
+                fileName = "feature_request.md",
+                path = ".github/ISSUE_TEMPLATE/feature_request.md",
+                raw = raw,
+            )
 
         assertEquals("Feature request", parsed.name)
         assertEquals("", parsed.title)
@@ -82,7 +86,8 @@ class IssueTemplateParserTest {
 
     @Test
     fun `parseYamlFormTemplate parses all five GitHub form element types`() {
-        val raw = """
+        val raw =
+            """
             name: Bug Report
             description: File a bug report
             title: "[Bug]: "
@@ -128,13 +133,14 @@ class IssueTemplateParserTest {
                       required: true
                     - label: I searched existing issues
                       required: false
-        """.trimIndent()
+            """.trimIndent()
 
-        val result = IssueTemplateParser.parseYamlFormTemplate(
-            fileName = "bug_report.yml",
-            path = ".github/ISSUE_TEMPLATE/bug_report.yml",
-            raw = raw,
-        )
+        val result =
+            IssueTemplateParser.parseYamlFormTemplate(
+                fileName = "bug_report.yml",
+                path = ".github/ISSUE_TEMPLATE/bug_report.yml",
+                raw = raw,
+            )
 
         assertTrue(result is IssueTemplate.YamlForm)
         val form = result as IssueTemplate.YamlForm
@@ -159,26 +165,28 @@ class IssueTemplateParserTest {
 
     @Test
     fun `validateYamlForm and serializeYamlFormToMarkdown enforce required fields and format output`() {
-        val elements = listOf(
-            IssueFormElement.MarkdownText(fieldKey = "intro", value = "Welcome"),
-            IssueFormElement.Input(fieldKey = "version", label = "Version", required = true),
-            IssueFormElement.Textarea(fieldKey = "logs", label = "Logs", render = "shell", required = false),
-            IssueFormElement.Dropdown(
-                fieldKey = "os",
-                label = "OS",
-                options = listOf("Android 15", "Android 16"),
-                defaultIndex = 1,
-                required = true,
-            ),
-            IssueFormElement.Checkboxes(
-                fieldKey = "terms",
-                label = "Checklist",
-                options = listOf(
-                    IssueFormCheckboxOption(label = "Agree", required = true),
-                    IssueFormCheckboxOption(label = "Optional", required = false),
+        val elements =
+            listOf(
+                IssueFormElement.MarkdownText(fieldKey = "intro", value = "Welcome"),
+                IssueFormElement.Input(fieldKey = "version", label = "Version", required = true),
+                IssueFormElement.Textarea(fieldKey = "logs", label = "Logs", render = "shell", required = false),
+                IssueFormElement.Dropdown(
+                    fieldKey = "os",
+                    label = "OS",
+                    options = listOf("Android 15", "Android 16"),
+                    defaultIndex = 1,
+                    required = true,
                 ),
-            ),
-        )
+                IssueFormElement.Checkboxes(
+                    fieldKey = "terms",
+                    label = "Checklist",
+                    options =
+                        listOf(
+                            IssueFormCheckboxOption(label = "Agree", required = true),
+                            IssueFormCheckboxOption(label = "Optional", required = false),
+                        ),
+                ),
+            )
 
         val initial = IssueTemplateParser.initialFormValues(elements)
         assertEquals(listOf("Android 16"), initial.dropdownSelections["os"])
@@ -186,17 +194,21 @@ class IssueTemplateParserTest {
         val initialErrors = IssueTemplateParser.validateYamlForm(elements, initial)
         assertEquals(setOf("version", "terms"), initialErrors)
 
-        val filled = initial.copy(
-            textValues = initial.textValues + mapOf(
-                "version" to "1.2.3",
-                "logs" to "E/App: crash",
-            ),
-            checkboxSelections = mapOf("terms" to setOf(0)),
-        )
+        val filled =
+            initial.copy(
+                textValues =
+                    initial.textValues +
+                        mapOf(
+                            "version" to "1.2.3",
+                            "logs" to "E/App: crash",
+                        ),
+                checkboxSelections = mapOf("terms" to setOf(0)),
+            )
         assertTrue(IssueTemplateParser.validateYamlForm(elements, filled).isEmpty())
 
         val markdown = IssueTemplateParser.serializeYamlFormToMarkdown(elements, filled)
-        val expected = """
+        val expected =
+            """
             ### Version
 
             1.2.3
@@ -215,18 +227,19 @@ class IssueTemplateParserTest {
 
             - [x] Agree
             - [ ] Optional
-        """.trimIndent()
+            """.trimIndent()
         assertEquals(expected, markdown)
     }
 
     @Test
     fun `parseYamlFormTemplate returns Malformed for broken YAML`() {
         val broken = "name: [unterminated\nbody:\n  - type: input"
-        val result = IssueTemplateParser.parseYamlFormTemplate(
-            fileName = "broken.yml",
-            path = ".github/ISSUE_TEMPLATE/broken.yml",
-            raw = broken,
-        )
+        val result =
+            IssueTemplateParser.parseYamlFormTemplate(
+                fileName = "broken.yml",
+                path = ".github/ISSUE_TEMPLATE/broken.yml",
+                raw = broken,
+            )
 
         assertTrue(result is IssueTemplate.Malformed)
         val malformed = result as IssueTemplate.Malformed

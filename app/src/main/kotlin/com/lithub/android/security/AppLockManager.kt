@@ -107,7 +107,10 @@ class AppLockManager private constructor(
     }
 
     @Synchronized
-    internal fun onConfigChanged(enabled: Boolean, timeoutSeconds: Int) {
+    internal fun onConfigChanged(
+        enabled: Boolean,
+        timeoutSeconds: Int,
+    ) {
         val isInitialLoad = !hasLoadedInitialConfig
         hasLoadedInitialConfig = true
         biometricLockEnabled = enabled

@@ -36,11 +36,12 @@ class LitHubComposerGuardTest {
 
         composeRule.setContent {
             LitHubTheme {
-                val guardState = rememberLitHubUnsavedChangesGuardState(
-                    hasUnsavedChanges = false,
-                    isSubmitting = false,
-                    onDiscard = { discardCount++ },
-                )
+                val guardState =
+                    rememberLitHubUnsavedChangesGuardState(
+                        hasUnsavedChanges = false,
+                        isSubmitting = false,
+                        onDiscard = { discardCount++ },
+                    )
                 LitHubGuardedPredictiveBackContainer(state = guardState) {
                     Button(onClick = guardState::requestDismiss) {
                         Text("Close")
@@ -63,11 +64,12 @@ class LitHubComposerGuardTest {
             LitHubTheme {
                 val backOwner = LocalOnBackPressedDispatcherOwner.current
                 triggerBack = { backOwner?.onBackPressedDispatcher?.onBackPressed() }
-                val guardState = rememberLitHubUnsavedChangesGuardState(
-                    hasUnsavedChanges = true,
-                    isSubmitting = false,
-                    onDiscard = { discardCount++ },
-                )
+                val guardState =
+                    rememberLitHubUnsavedChangesGuardState(
+                        hasUnsavedChanges = true,
+                        isSubmitting = false,
+                        onDiscard = { discardCount++ },
+                    )
                 LitHubGuardedPredictiveBackContainer(state = guardState) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Button(onClick = guardState::requestDismiss) {
@@ -101,11 +103,12 @@ class LitHubComposerGuardTest {
 
         composeRule.setContent {
             LitHubTheme {
-                val guardState = rememberLitHubUnsavedChangesGuardState(
-                    hasUnsavedChanges = true,
-                    isSubmitting = isSubmitting,
-                    onDiscard = { discardCount++ },
-                )
+                val guardState =
+                    rememberLitHubUnsavedChangesGuardState(
+                        hasUnsavedChanges = true,
+                        isSubmitting = isSubmitting,
+                        onDiscard = { discardCount++ },
+                    )
                 LitHubGuardedPredictiveBackContainer(state = guardState) {
                     Button(onClick = guardState::requestDismiss) {
                         Text("Close")
@@ -129,11 +132,12 @@ class LitHubComposerGuardTest {
             LitHubTheme {
                 val backOwner = LocalOnBackPressedDispatcherOwner.current
                 triggerBack = { backOwner?.onBackPressedDispatcher?.onBackPressed() }
-                val guardState = rememberLitHubUnsavedChangesGuardState(
-                    hasUnsavedChanges = true,
-                    isSubmitting = false,
-                    onDiscard = { discardCount++ },
-                )
+                val guardState =
+                    rememberLitHubUnsavedChangesGuardState(
+                        hasUnsavedChanges = true,
+                        isSubmitting = false,
+                        onDiscard = { discardCount++ },
+                    )
                 LitHubUnsavedChangesBackGuard(
                     state = guardState,
                     enabled = !immersiveActive,
@@ -164,11 +168,12 @@ class LitHubComposerGuardTest {
 
         restorationTester.setContent {
             LitHubTheme {
-                val guardState = rememberLitHubUnsavedChangesGuardState(
-                    hasUnsavedChanges = true,
-                    isSubmitting = false,
-                    onDiscard = {},
-                )
+                val guardState =
+                    rememberLitHubUnsavedChangesGuardState(
+                        hasUnsavedChanges = true,
+                        isSubmitting = false,
+                        onDiscard = {},
+                    )
                 LitHubGuardedPredictiveBackContainer(state = guardState) {
                     Button(onClick = guardState::requestDismiss) {
                         Text("Close")

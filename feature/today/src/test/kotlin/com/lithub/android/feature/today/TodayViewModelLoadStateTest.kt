@@ -38,61 +38,65 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 class TodayViewModelLoadStateTest {
+    private fun sampleTrackedItem(number: Int) =
+        TrackedItemSummary(
+            owner = "xihale",
+            repo = "lithub",
+            number = number,
+            title = "Tracked #$number",
+            isPullRequest = true,
+            state = "open",
+            author = "alice",
+            updatedAt = "2026-12-20T00:00:00Z",
+        )
 
-    private fun sampleTrackedItem(number: Int) = TrackedItemSummary(
-        owner = "xihale",
-        repo = "lithub",
-        number = number,
-        title = "Tracked #$number",
-        isPullRequest = true,
-        state = "open",
-        author = "alice",
-        updatedAt = "2026-12-20T00:00:00Z",
-    )
+    private fun samplePr(number: Int) =
+        PullRequestDetail(
+            id = "pr-$number",
+            repoFullName = "xihale/lithub",
+            number = number,
+            title = "PR #$number",
+            body = "",
+            authorLogin = "alice",
+            state = PrState.OPEN,
+            sourceBranch = "feat/load-state",
+            targetBranch = "main",
+            createdAtRelative = "1h ago",
+            additions = 10,
+            deletions = 2,
+            changedFilesCount = 2,
+            checks =
+                PrCheckSummary(
+                    passed = 1,
+                    total = 1,
+                    status = CheckStatus.PASSING,
+                ),
+        )
 
-    private fun samplePr(number: Int) = PullRequestDetail(
-        id = "pr-$number",
-        repoFullName = "xihale/lithub",
-        number = number,
-        title = "PR #$number",
-        body = "",
-        authorLogin = "alice",
-        state = PrState.OPEN,
-        sourceBranch = "feat/load-state",
-        targetBranch = "main",
-        createdAtRelative = "1h ago",
-        additions = 10,
-        deletions = 2,
-        changedFilesCount = 2,
-        checks = PrCheckSummary(
-            passed = 1,
-            total = 1,
-            status = CheckStatus.PASSING,
-        ),
-    )
+    private fun sampleEvent(id: String) =
+        GitHubEventItem(
+            id = id,
+            type = "PushEvent",
+            actorLogin = "octocat",
+            actorAvatarUrl = "https://example.com/octocat.png",
+            repoFullName = "xihale/lithub",
+            summary = "Pushed commits",
+            createdAt = "2026-12-20T00:00:00Z",
+        )
 
-    private fun sampleEvent(id: String) = GitHubEventItem(
-        id = id,
-        type = "PushEvent",
-        actorLogin = "octocat",
-        actorAvatarUrl = "https://example.com/octocat.png",
-        repoFullName = "xihale/lithub",
-        summary = "Pushed commits",
-        createdAt = "2026-12-20T00:00:00Z",
-    )
-
-    private fun sampleRepo(name: String = "lithub") = RepoSummary(
-        id = "repo-$name",
-        owner = "xihale",
-        name = name,
-        description = "LitHub repo",
-        primaryLanguage = "Kotlin",
-        languageColorHex = 0xFF7F52FF,
-        starsCount = 10,
-        forksCount = 2,
-        openIssuesCount = 1,
-        openPrsCount = 1,
-    )
+    private fun sampleRepo(name: String = "lithub") =
+        RepoSummary(
+            id = "repo-$name",
+            owner = "xihale",
+            name = name,
+            description = "LitHub repo",
+            primaryLanguage = "Kotlin",
+            languageColorHex = 0xFF7F52FF,
+            starsCount = 10,
+            forksCount = 2,
+            openIssuesCount = 1,
+            openPrsCount = 1,
+        )
 
     private fun createHarness(
         initialPrs: List<PullRequestDetail> = emptyList(),
@@ -102,32 +106,35 @@ class TodayViewModelLoadStateTest {
         receivedEventsResult: Result<List<GitHubEventItem>> = Result.success(emptyList()),
         refreshAllResult: Result<Unit> = Result.success(Unit),
     ): TestHarness {
-        val repo = FakeTodayRepository(
-            initialPrs = initialPrs,
-            initialRepos = initialRepos,
-            initialTrackedSnapshot = initialTrackedSnapshot,
-            trackedFetchResult = trackedFetchResult,
-            receivedEventsResult = receivedEventsResult,
-            refreshAllResult = refreshAllResult,
-        )
+        val repo =
+            FakeTodayRepository(
+                initialPrs = initialPrs,
+                initialRepos = initialRepos,
+                initialTrackedSnapshot = initialTrackedSnapshot,
+                trackedFetchResult = trackedFetchResult,
+                receivedEventsResult = receivedEventsResult,
+                refreshAllResult = refreshAllResult,
+            )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm = TodayViewModel(
-            repository = repo,
-            customScope = scope,
-            ioDispatcher = Dispatchers.Unconfined,
-            computeDispatcher = Dispatchers.Unconfined,
-            initialTrackedDelayMs = 0L,
-            initialFollowingDelayMs = 0L,
-        )
+        val vm =
+            TodayViewModel(
+                repository = repo,
+                customScope = scope,
+                ioDispatcher = Dispatchers.Unconfined,
+                computeDispatcher = Dispatchers.Unconfined,
+                initialTrackedDelayMs = 0L,
+                initialFollowingDelayMs = 0L,
+            )
         val collector = scope.launch { vm.uiState.collect {} }
         return TestHarness(repo, vm, scope, collector)
     }
 
     @Test
     fun trackedFailure_withoutCache_setsErrorLoadState_andRetryRecovers() {
-        val harness = createHarness(
-            trackedFetchResult = Result.failure(SocketTimeoutException("timeout")),
-        )
+        val harness =
+            createHarness(
+                trackedFetchResult = Result.failure(SocketTimeoutException("timeout")),
+            )
         try {
             val failed = harness.viewModel.uiState.value
             assertEquals(GitHubError.Timeout, failed.trackedError)
@@ -150,14 +157,16 @@ class TodayViewModelLoadStateTest {
     @Test
     fun trackedFailure_withCachedItems_setsStaleContentAndPreservesItems() {
         val cached = listOf(sampleTrackedItem(10))
-        val harness = createHarness(
-            initialTrackedSnapshot = TrackedItemsCacheSnapshot(
-                items = cached,
-                updatedAtEpochMs = 1L,
-                isFresh = false,
-            ),
-            trackedFetchResult = Result.failure(UnknownHostException("api.github.com")),
-        )
+        val harness =
+            createHarness(
+                initialTrackedSnapshot =
+                    TrackedItemsCacheSnapshot(
+                        items = cached,
+                        updatedAtEpochMs = 1L,
+                        isFresh = false,
+                    ),
+                trackedFetchResult = Result.failure(UnknownHostException("api.github.com")),
+            )
         try {
             val state = harness.viewModel.uiState.value
             assertEquals(GitHubError.NoInternet, state.trackedError)
@@ -174,10 +183,11 @@ class TodayViewModelLoadStateTest {
 
     @Test
     fun manualRefreshFailure_withCachedPrs_setsStaleFeedAndEmitsNoDuplicateSnackbar() {
-        val harness = createHarness(
-            initialPrs = listOf(samplePr(412)),
-            refreshAllResult = Result.failure(UnknownHostException("api.github.com")),
-        )
+        val harness =
+            createHarness(
+                initialPrs = listOf(samplePr(412)),
+                refreshAllResult = Result.failure(UnknownHostException("api.github.com")),
+            )
         try {
             harness.viewModel.refresh()
 
@@ -202,10 +212,11 @@ class TodayViewModelLoadStateTest {
 
     @Test
     fun manualRefreshFailure_withoutCachedContent_setsErrorFeedAndEmitsNoDuplicateSnackbar() {
-        val harness = createHarness(
-            initialPrs = emptyList(),
-            refreshAllResult = Result.failure(SocketTimeoutException("timeout")),
-        )
+        val harness =
+            createHarness(
+                initialPrs = emptyList(),
+                refreshAllResult = Result.failure(SocketTimeoutException("timeout")),
+            )
         try {
             harness.viewModel.refresh()
 
@@ -221,10 +232,11 @@ class TodayViewModelLoadStateTest {
 
     @Test
     fun coldStartFollowingEventsFailure_withoutOtherContent_setsErrorLoadState() {
-        val harness = createHarness(
-            initialPrs = emptyList(),
-            receivedEventsResult = Result.failure(UnknownHostException("api.github.com")),
-        )
+        val harness =
+            createHarness(
+                initialPrs = emptyList(),
+                receivedEventsResult = Result.failure(UnknownHostException("api.github.com")),
+            )
         try {
             val state = harness.viewModel.uiState.value
             assertEquals(GitHubError.NoInternet, state.error)
@@ -292,9 +304,10 @@ class TodayViewModelLoadStateTest {
 
     @Test
     fun deferredFollowingEventsFailure_setsFollowingEventsError_andRetryRecovers() {
-        val harness = createHarness(
-            receivedEventsResult = Result.failure(SocketTimeoutException("timeout")),
-        )
+        val harness =
+            createHarness(
+                receivedEventsResult = Result.failure(SocketTimeoutException("timeout")),
+            )
         try {
             val failed = harness.viewModel.uiState.value
             assertEquals(GitHubError.Timeout, failed.followingEventsError)
@@ -309,7 +322,12 @@ class TodayViewModelLoadStateTest {
             assertNull(recovered.followingEventsError)
             assertEquals(1, recovered.rawFollowingEventCount)
             assertEquals(1, recovered.followingEvents.size)
-            assertEquals("evt-1", recovered.followingEvents.first().event.id)
+            assertEquals(
+                "evt-1",
+                recovered.followingEvents
+                    .first()
+                    .event.id,
+            )
         } finally {
             harness.close()
         }
@@ -318,10 +336,11 @@ class TodayViewModelLoadStateTest {
     @Test
     fun partialRefreshFailure_preservesCachedFollowingEvents_andSetsStaleError() {
         val initialEvents = listOf(sampleEvent("evt-cached"))
-        val harness = createHarness(
-            receivedEventsResult = Result.success(initialEvents),
-            refreshAllResult = Result.success(Unit),
-        )
+        val harness =
+            createHarness(
+                receivedEventsResult = Result.success(initialEvents),
+                refreshAllResult = Result.success(Unit),
+            )
         try {
             val loaded = harness.viewModel.uiState.value
             assertNull(loaded.followingEventsError)
@@ -334,7 +353,12 @@ class TodayViewModelLoadStateTest {
             assertNull(stale.error)
             assertEquals(GitHubError.NoInternet, stale.followingEventsError)
             assertEquals(1, stale.rawFollowingEventCount)
-            assertEquals("evt-cached", stale.followingEvents.first().event.id)
+            assertEquals(
+                "evt-cached",
+                stale.followingEvents
+                    .first()
+                    .event.id,
+            )
 
             val refreshedEvents = listOf(sampleEvent("evt-fresh"))
             harness.repo.receivedEventsResult = Result.success(refreshedEvents)
@@ -342,7 +366,12 @@ class TodayViewModelLoadStateTest {
 
             val recovered = harness.viewModel.uiState.value
             assertNull(recovered.followingEventsError)
-            assertEquals("evt-fresh", recovered.followingEvents.first().event.id)
+            assertEquals(
+                "evt-fresh",
+                recovered.followingEvents
+                    .first()
+                    .event.id,
+            )
         } finally {
             harness.close()
         }
@@ -350,9 +379,10 @@ class TodayViewModelLoadStateTest {
 
     @Test
     fun newIssueSheetError_setsInlineErrorWithoutDuplicateSnackbar_andClearsOnEditDismissAndRetry() {
-        val harness = createHarness(
-            initialRepos = listOf(sampleRepo("lithub"), sampleRepo("other")),
-        )
+        val harness =
+            createHarness(
+                initialRepos = listOf(sampleRepo("lithub"), sampleRepo("other")),
+            )
         harness.repo.createIssueResult = Result.failure(SocketTimeoutException("timeout"))
         try {
             val vm = harness.viewModel
@@ -392,9 +422,10 @@ class TodayViewModelLoadStateTest {
 
             // Reopen and retry succeeds
             vm.onNewIssueSelected()
-            harness.repo.createIssueResult = Result.success(
-                CreatedIssue(number = 99, title = "Fix snackbar layering v2"),
-            )
+            harness.repo.createIssueResult =
+                Result.success(
+                    CreatedIssue(number = 99, title = "Fix snackbar layering v2"),
+                )
             vm.submitNewIssue()
             assertFalse(vm.sheetState.value.isNewIssueSheetOpen)
             assertNull(vm.sheetState.value.issueSubmitError)
@@ -448,9 +479,10 @@ class TodayViewModelLoadStateTest {
 
             // Reopen and retry succeeds
             vm.onCreateRepoSelected()
-            harness.repo.createRepositoryResult = Result.success(
-                CreatedRepo(name = "awesome-app-2", fullName = "xihale/awesome-app-2", owner = "xihale"),
-            )
+            harness.repo.createRepositoryResult =
+                Result.success(
+                    CreatedRepo(name = "awesome-app-2", fullName = "xihale/awesome-app-2", owner = "xihale"),
+                )
             var createdOwner: String? = null
             var createdName: String? = null
             vm.submitCreateRepo { owner, name ->
@@ -488,9 +520,10 @@ class TodayViewModelLoadStateTest {
         var refreshAllResult: Result<Unit>,
     ) : LitHubRepository by unimplementedRepo {
         var createIssueResult: Result<CreatedIssue> = Result.success(CreatedIssue(number = 1, title = "Issue"))
-        var createRepositoryResult: Result<CreatedRepo> = Result.success(
-            CreatedRepo(name = "new-repo", fullName = "xihale/new-repo", owner = "xihale"),
-        )
+        var createRepositoryResult: Result<CreatedRepo> =
+            Result.success(
+                CreatedRepo(name = "new-repo", fullName = "xihale/new-repo", owner = "xihale"),
+            )
         var pagedReceivedEventsHandler: (Int) -> Result<PagedResult<GitHubEventItem>> = { page ->
             Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
         }
@@ -505,13 +538,21 @@ class TodayViewModelLoadStateTest {
         private val trackedSnapshotFlow = MutableStateFlow(initialTrackedSnapshot)
 
         override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> = prsFlow
+
         override fun observePinnedRepoIds(): Flow<List<String>> = flowOf(emptyList())
+
         override fun observeAllRepos(): Flow<List<RepoSummary>> = allReposFlow
+
         override fun observeActivityEvents(): Flow<List<ActivityEvent>> = activityFlow
+
         override fun observeFollowingEvents(): Flow<List<GitHubEventItem>> = followingFlow
+
         override fun observeFollowingFeedPreferences(): Flow<FollowingFeedPreferences> = followingPrefsFlow
+
         override fun observeTrackedFilter(): Flow<TrackedFilter> = trackedFilterFlow
+
         override fun observeTrackedKind(): Flow<TrackedItemKind> = trackedKindFlow
+
         override fun observeTrackedWatchedRepos(): Flow<List<String>> = watchedReposFlow
 
         override fun observeCachedTrackedItemsSnapshot(
@@ -563,11 +604,12 @@ class TodayViewModelLoadStateTest {
     }
 
     companion object {
-        private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-            LitHubRepository::class.java.classLoader,
-            arrayOf(LitHubRepository::class.java),
-        ) { _, method, _ ->
-            error("Unexpected call to LitHubRepository.${method.name}")
-        } as LitHubRepository
+        private val unimplementedRepo: LitHubRepository =
+            Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, method, _ ->
+                error("Unexpected call to LitHubRepository.${method.name}")
+            } as LitHubRepository
     }
 }

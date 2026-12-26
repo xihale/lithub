@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WidgetConfigSaveResolutionTest {
-
     @Test
     fun resolveSpotlightRepoInputState_normalizesTrimmedOwnerRepo() {
         val state = resolveSpotlightRepoInputState("  octocat/hello-world  ")

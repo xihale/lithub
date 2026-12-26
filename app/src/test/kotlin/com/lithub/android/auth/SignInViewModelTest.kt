@@ -49,13 +49,17 @@ class SignInViewModelTest {
             return pkceUriResult
         }
 
-        override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> =
-            Result.failure(UnsupportedOperationException())
+        override suspend fun completePkceCallback(
+            code: String,
+            state: String,
+        ): Result<AuthSession> = Result.failure(UnsupportedOperationException())
 
         override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> = patSignInResult
 
-        override suspend fun signInWithEnterprisePat(host: String, token: String): Result<AuthSession> =
-            enterprisePatSignInResult
+        override suspend fun signInWithEnterprisePat(
+            host: String,
+            token: String,
+        ): Result<AuthSession> = enterprisePatSignInResult
 
         override suspend fun saveCustomClientId(clientId: String) = Unit
 

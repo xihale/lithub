@@ -86,15 +86,20 @@ import java.time.DayOfWeek
 import java.time.Instant
 
 @Composable
-fun ZenModeSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
+fun ZenModeSettingsScreen(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    onBack: () -> Unit,
+) {
     val haptics = rememberLitHubHaptics()
     val config = state.zenMode
-    val selectedPreset = when (config) {
-        ZenModeConfig.Default -> ZenModeConfig.Default
-        ZenModeConfig.Reader -> ZenModeConfig.Reader
-        ZenModeConfig.Off -> ZenModeConfig.Off
-        else -> null
-    }
+    val selectedPreset =
+        when (config) {
+            ZenModeConfig.Default -> ZenModeConfig.Default
+            ZenModeConfig.Reader -> ZenModeConfig.Reader
+            ZenModeConfig.Off -> ZenModeConfig.Off
+            else -> null
+        }
 
     SettingsSubScreenScaffold(
         title = stringResource(SettingsCategory.ZEN.titleRes),
@@ -177,17 +182,19 @@ fun ZenModeSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallba
             SettingsGroupLabel(title = stringResource(R.string.settings_section_presets))
             SettingsGroupCard {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     SettingsSegmentedRow<ZenModeConfig?>(
-                        options = listOf(
-                            ZenModeConfig.Default to "Full Zen",
-                            ZenModeConfig.Reader to "Reader",
-                            ZenModeConfig.Off to "Standard",
-                        ),
+                        options =
+                            listOf(
+                                ZenModeConfig.Default to "Full Zen",
+                                ZenModeConfig.Reader to "Reader",
+                                ZenModeConfig.Off to "Standard",
+                            ),
                         selected = selectedPreset,
                         onSelect = { preset ->
                             if (preset != null) {
@@ -209,9 +216,10 @@ fun ZenModeSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallba
                             ) {
                                 Text(
                                     text = "Restore default (Full Zen)",
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.Medium,
-                                    ),
+                                    style =
+                                        MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.Medium,
+                                        ),
                                 )
                             }
                         }
@@ -223,7 +231,11 @@ fun ZenModeSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallba
 }
 
 @Composable
-fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
+fun AppearanceAndReadingSettingsScreen(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    onBack: () -> Unit,
+) {
     val haptics = rememberLitHubHaptics()
     val extended = LitHubTheme.extendedColors
 
@@ -235,9 +247,10 @@ fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: S
             SettingsGroupLabel(title = stringResource(R.string.settings_section_theme_display))
             SettingsGroupCard {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
@@ -246,11 +259,12 @@ fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: S
                         color = extended.textTertiary,
                     )
                     SettingsSegmentedRow(
-                        options = listOf(
-                            ThemeMode.SYSTEM to stringResource(R.string.settings_theme_system),
-                            ThemeMode.LIGHT to stringResource(R.string.settings_theme_light),
-                            ThemeMode.DARK to stringResource(R.string.settings_theme_dark),
-                        ),
+                        options =
+                            listOf(
+                                ThemeMode.SYSTEM to stringResource(R.string.settings_theme_system),
+                                ThemeMode.LIGHT to stringResource(R.string.settings_theme_light),
+                                ThemeMode.DARK to stringResource(R.string.settings_theme_dark),
+                            ),
                         selected = state.themeMode,
                         onSelect = { mode ->
                             haptics.segmentTick()
@@ -259,11 +273,12 @@ fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: S
                     )
                 }
 
-                val pureBlackSubtitle = if (state.themeMode == ThemeMode.LIGHT) {
-                    "Uses true black surfaces when dark mode is active"
-                } else {
-                    "True black background with stepped dark surfaces"
-                }
+                val pureBlackSubtitle =
+                    if (state.themeMode == ThemeMode.LIGHT) {
+                        "Uses true black surfaces when dark mode is active"
+                    } else {
+                        "True black background with stepped dark surfaces"
+                    }
                 SettingsToggleRow(
                     icon = LitHubIcons.WbSunny,
                     title = stringResource(R.string.settings_pure_black_title),
@@ -324,9 +339,10 @@ fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: S
 
                 val clampedFontSize = state.codeFontSizeSp.coerceIn(11, 18)
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
@@ -386,14 +402,15 @@ fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: S
         item(key = "reading-diagram-adaptation") {
             SettingsGroupLabel(title = stringResource(R.string.settings_section_svg_adaptation))
             SettingsGroupCard {
-                val normalizedSvgMode = state.svgDarkModeAdaptation.uppercase().let {
-                    when (it) {
-                        UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT,
-                        UserPreferencesDataStore.SVG_ADAPTATION_OFF,
-                        -> it
-                        else -> UserPreferencesDataStore.SVG_ADAPTATION_AUTO
+                val normalizedSvgMode =
+                    state.svgDarkModeAdaptation.uppercase().let {
+                        when (it) {
+                            UserPreferencesDataStore.SVG_ADAPTATION_SMART_INVERT,
+                            UserPreferencesDataStore.SVG_ADAPTATION_OFF,
+                            -> it
+                            else -> UserPreferencesDataStore.SVG_ADAPTATION_AUTO
+                        }
                     }
-                }
                 SettingsChoiceRow(
                     title = stringResource(R.string.settings_svg_auto_recommended),
                     subtitle = stringResource(R.string.settings_svg_auto_desc),
@@ -431,9 +448,10 @@ fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: S
             SettingsGroupLabel(title = stringResource(R.string.settings_section_language_navigation))
             SettingsGroupCard {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(
@@ -453,16 +471,18 @@ fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: S
                         )
                     }
                     SettingsSegmentedRow(
-                        options = listOf(
-                            "" to stringResource(R.string.settings_language_system),
-                            "en" to "English",
-                            "zh" to "中文",
-                        ),
-                        selected = when {
-                            state.appLanguageTag.startsWith("zh", ignoreCase = true) -> "zh"
-                            state.appLanguageTag.startsWith("en", ignoreCase = true) -> "en"
-                            else -> ""
-                        },
+                        options =
+                            listOf(
+                                "" to stringResource(R.string.settings_language_system),
+                                "en" to "English",
+                                "zh" to "中文",
+                            ),
+                        selected =
+                            when {
+                                state.appLanguageTag.startsWith("zh", ignoreCase = true) -> "zh"
+                                state.appLanguageTag.startsWith("en", ignoreCase = true) -> "en"
+                                else -> ""
+                            },
                         onSelect = { tag ->
                             haptics.segmentTick()
                             callbacks.onSelectAppLanguage(tag)
@@ -471,9 +491,10 @@ fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: S
                 }
 
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(
@@ -493,21 +514,23 @@ fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: S
                         )
                     }
                     SettingsSegmentedRow(
-                        options = listOf(
-                            UserPreferencesDataStore.START_TAB_TODAY to stringResource(R.string.nav_today),
-                            UserPreferencesDataStore.START_TAB_INBOX to stringResource(R.string.nav_inbox),
-                            UserPreferencesDataStore.START_TAB_EXPLORE to stringResource(R.string.nav_explore),
-                            UserPreferencesDataStore.START_TAB_PROFILE to stringResource(R.string.nav_profile),
-                        ),
-                        selected = state.defaultStartTab.uppercase().let {
-                            when (it) {
-                                UserPreferencesDataStore.START_TAB_INBOX,
-                                UserPreferencesDataStore.START_TAB_EXPLORE,
-                                UserPreferencesDataStore.START_TAB_PROFILE,
-                                -> it
-                                else -> UserPreferencesDataStore.START_TAB_TODAY
-                            }
-                        },
+                        options =
+                            listOf(
+                                UserPreferencesDataStore.START_TAB_TODAY to stringResource(R.string.nav_today),
+                                UserPreferencesDataStore.START_TAB_INBOX to stringResource(R.string.nav_inbox),
+                                UserPreferencesDataStore.START_TAB_EXPLORE to stringResource(R.string.nav_explore),
+                                UserPreferencesDataStore.START_TAB_PROFILE to stringResource(R.string.nav_profile),
+                            ),
+                        selected =
+                            state.defaultStartTab.uppercase().let {
+                                when (it) {
+                                    UserPreferencesDataStore.START_TAB_INBOX,
+                                    UserPreferencesDataStore.START_TAB_EXPLORE,
+                                    UserPreferencesDataStore.START_TAB_PROFILE,
+                                    -> it
+                                    else -> UserPreferencesDataStore.START_TAB_TODAY
+                                }
+                            },
                         onSelect = { tab ->
                             haptics.segmentTick()
                             callbacks.onSelectDefaultStartTab(tab)
@@ -532,9 +555,10 @@ fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: S
             SettingsGroupLabel(title = stringResource(R.string.settings_section_contrast_interaction))
             SettingsGroupCard {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
@@ -543,19 +567,21 @@ fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: S
                         color = extended.textTertiary,
                     )
                     SettingsSegmentedRow(
-                        options = listOf(
-                            UserPreferencesDataStore.CONTRAST_STANDARD to "Standard",
-                            UserPreferencesDataStore.CONTRAST_MEDIUM to "Medium",
-                            UserPreferencesDataStore.CONTRAST_HIGH to "High",
-                        ),
-                        selected = state.themeContrast.uppercase().let {
-                            when (it) {
-                                UserPreferencesDataStore.CONTRAST_MEDIUM,
-                                UserPreferencesDataStore.CONTRAST_HIGH,
-                                -> it
-                                else -> UserPreferencesDataStore.CONTRAST_STANDARD
-                            }
-                        },
+                        options =
+                            listOf(
+                                UserPreferencesDataStore.CONTRAST_STANDARD to "Standard",
+                                UserPreferencesDataStore.CONTRAST_MEDIUM to "Medium",
+                                UserPreferencesDataStore.CONTRAST_HIGH to "High",
+                            ),
+                        selected =
+                            state.themeContrast.uppercase().let {
+                                when (it) {
+                                    UserPreferencesDataStore.CONTRAST_MEDIUM,
+                                    UserPreferencesDataStore.CONTRAST_HIGH,
+                                    -> it
+                                    else -> UserPreferencesDataStore.CONTRAST_STANDARD
+                                }
+                            },
                         onSelect = { contrast ->
                             haptics.segmentTick()
                             callbacks.onSelectThemeContrast(contrast)
@@ -590,7 +616,11 @@ fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: S
 }
 
 @Composable
-fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
+fun SyncAndStorageSettingsScreen(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    onBack: () -> Unit,
+) {
     val haptics = rememberLitHubHaptics()
     val extended = LitHubTheme.extendedColors
     var showClearDialog by rememberSaveable { mutableStateOf(false) }
@@ -599,9 +629,10 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
     if (showClearDialog) {
         LitHubDestructiveConfirmDialog(
             title = stringResource(R.string.settings_clear_cache_dialog_title),
-            message = "This removes saved web responses, images, and offline repository snapshots " +
-                "(${SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes)}). " +
-                "Your signed-in accounts and preferences will be kept.",
+            message =
+                "This removes saved web responses, images, and offline repository snapshots " +
+                    "(${SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes)}). " +
+                    "Your signed-in accounts and preferences will be kept.",
             confirmLabel = "Clear",
             onConfirm = {
                 showClearDialog = false
@@ -618,27 +649,29 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
     }
     var hasRequestedNotificationOnce by rememberSaveable { mutableStateOf(false) }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        permissionStatus = OnboardingPermissionHelper.queryStatus(context)
-        if (granted) {
-            haptics.confirm()
-            if (!permissionStatus.notificationsGranted) {
-                OnboardingPermissionHelper.openNotificationSettings(context)
+    val notificationPermissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            permissionStatus = OnboardingPermissionHelper.queryStatus(context)
+            if (granted) {
+                haptics.confirm()
+                if (!permissionStatus.notificationsGranted) {
+                    OnboardingPermissionHelper.openNotificationSettings(context)
+                }
+            } else {
+                haptics.reject()
             }
-        } else {
-            haptics.reject()
         }
-    }
 
     DisposableEffect(lifecycleOwner, context) {
         permissionStatus = OnboardingPermissionHelper.queryStatus(context)
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                permissionStatus = OnboardingPermissionHelper.queryStatus(context)
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    permissionStatus = OnboardingPermissionHelper.queryStatus(context)
+                }
             }
-        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
@@ -652,11 +685,12 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
                 val hasRuntime = OnboardingPermissionHelper.hasRuntimeNotificationPermission(context)
                 if (!hasRuntime) {
                     val activity = OnboardingPermissionHelper.findActivity(context)
-                    val shouldShowRationale = activity != null &&
-                        ActivityCompat.shouldShowRequestPermissionRationale(
-                            activity,
-                            Manifest.permission.POST_NOTIFICATIONS,
-                        )
+                    val shouldShowRationale =
+                        activity != null &&
+                            ActivityCompat.shouldShowRequestPermissionRationale(
+                                activity,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            )
                     if (hasRequestedNotificationOnce && !shouldShowRationale) {
                         OnboardingPermissionHelper.openNotificationSettings(context)
                     } else {
@@ -684,11 +718,12 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
             SettingsGroupLabel(title = "Notifications")
             SettingsGroupCard {
                 SettingsActionRow(
-                    icon = if (permissionStatus.notificationsGranted) {
-                        LitHubIcons.NotificationsNone
-                    } else {
-                        LitHubIcons.NotificationsOff
-                    },
+                    icon =
+                        if (permissionStatus.notificationsGranted) {
+                            LitHubIcons.NotificationsNone
+                        } else {
+                            LitHubIcons.NotificationsOff
+                        },
                     iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                     title = "Notifications",
                     subtitle = "Alerts for mentions, PR reviews, and downloads",
@@ -701,8 +736,9 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
                     },
                 )
                 AnimatedVisibility(
-                    visible = permissionStatus.supportsPromotedNotifications &&
-                        permissionStatus.notificationsGranted,
+                    visible =
+                        permissionStatus.supportsPromotedNotifications &&
+                            permissionStatus.notificationsGranted,
                     enter = LitHubMotion.expandEnter(),
                     exit = LitHubMotion.collapseExit(),
                 ) {
@@ -724,8 +760,9 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
                     )
                 }
                 AnimatedVisibility(
-                    visible = permissionStatus.promotedNotificationsUnavailableOnRom &&
-                        permissionStatus.notificationsGranted,
+                    visible =
+                        permissionStatus.promotedNotificationsUnavailableOnRom &&
+                            permissionStatus.notificationsGranted,
                     enter = LitHubMotion.expandEnter(),
                     exit = LitHubMotion.collapseExit(),
                 ) {
@@ -758,9 +795,10 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
                     exit = LitHubMotion.collapseExit(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        val committedIndex = remember(state.backgroundSyncIntervalMinutes) {
-                            nearestSyncIntervalIndex(state.backgroundSyncIntervalMinutes)
-                        }
+                        val committedIndex =
+                            remember(state.backgroundSyncIntervalMinutes) {
+                                nearestSyncIntervalIndex(state.backgroundSyncIntervalMinutes)
+                            }
                         SettingsMagneticDurationSliderRow(
                             title = stringResource(R.string.settings_sync_interval_title),
                             stops = SYNC_INTERVAL_STOPS,
@@ -785,11 +823,12 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
                             },
                             trailing = {
                                 SystemPermissionStatusTrailing(
-                                    statusText = if (permissionStatus.ignoringBatteryOptimizations) {
-                                        "Unrestricted"
-                                    } else {
-                                        "Optimized"
-                                    },
+                                    statusText =
+                                        if (permissionStatus.ignoringBatteryOptimizations) {
+                                            "Unrestricted"
+                                        } else {
+                                            "Optimized"
+                                        },
                                     isEnabled = permissionStatus.ignoringBatteryOptimizations,
                                 )
                             },
@@ -803,15 +842,16 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
             val workingHours = state.workingHours
             val startText = WorkingHoursConfig.formatMinuteOfDay(workingHours.startMinuteOfDay)
             val endText = WorkingHoursConfig.formatMinuteOfDay(workingHours.endMinuteOfDay)
-            val workingHoursSubtitle = if (workingHours.enabled) {
-                if (workingHours.activeDays.isEmpty()) {
-                    stringResource(R.string.settings_working_hours_days_empty)
+            val workingHoursSubtitle =
+                if (workingHours.enabled) {
+                    if (workingHours.activeDays.isEmpty()) {
+                        stringResource(R.string.settings_working_hours_days_empty)
+                    } else {
+                        "${formatActiveDaysSummary(workingHours.activeDays)} · $startText–$endText"
+                    }
                 } else {
-                    "${formatActiveDaysSummary(workingHours.activeDays)} · $startText–$endText"
+                    stringResource(R.string.settings_working_hours_desc)
                 }
-            } else {
-                stringResource(R.string.settings_working_hours_desc)
-            }
 
             SettingsGroupLabel(title = stringResource(R.string.settings_section_working_hours))
             SettingsGroupCard {
@@ -832,9 +872,10 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
@@ -957,60 +998,12 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
                     icon = LitHubIcons.Sync,
                     iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                     title =
-                    stringResource(if (state.isSyncing) R.string.settings_syncing else R.string.settings_sync_now),
+                        stringResource(if (state.isSyncing) R.string.settings_syncing else R.string.settings_sync_now),
                     subtitle = syncSubtitle,
                     enabled = !state.isSyncing,
                     onClick = callbacks.onSyncNow,
-                    trailing = if (state.isSyncing) {
-                        {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 1.8.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                )
-
-                val pendingSubtitle = when {
-                    state.isReplayingPending -> "Replaying queued offline actions…"
-                    state.pendingActionsCount == 0 && state.failedActionsCount == 0 -> "No queued offline actions"
-                    else -> buildList {
-                        if (state.pendingActionsCount > 0) {
-                            add(
-                                if (state.pendingActionsCount == 1) {
-                                    "1 pending"
-                                } else {
-                                    "${state.pendingActionsCount} pending"
-                                },
-                            )
-                        }
-                        if (state.failedActionsCount > 0) {
-                            add(
-                                if (state.failedActionsCount == 1) {
-                                    "1 failed (needs attention)"
-                                } else {
-                                    "${state.failedActionsCount} failed (need attention)"
-                                },
-                            )
-                        }
-                    }.joinToString(" · ")
-                }
-                SettingsActionRow(
-                    icon = LitHubIcons.History,
-                    iconTint = when {
-                        state.failedActionsCount > 0 -> MaterialTheme.colorScheme.error
-                        state.pendingActionsCount > 0 -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    title = stringResource(R.string.settings_replay_pending),
-                    subtitle = pendingSubtitle,
-                    enabled = state.pendingActionsCount > 0 && !state.isReplayingPending,
-                    onClick = callbacks.onReplayPendingActions,
-                    trailing = when {
-                        state.isReplayingPending -> {
+                    trailing =
+                        if (state.isSyncing) {
                             {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(16.dp),
@@ -1018,17 +1011,70 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
-                        }
-                        state.pendingActionsCount > 0 || state.failedActionsCount > 0 -> {
-                            {
-                                OfflineQueueCountBadges(
-                                    pendingCount = state.pendingActionsCount,
-                                    failedCount = state.failedActionsCount,
-                                )
+                        } else {
+                            null
+                        },
+                )
+
+                val pendingSubtitle =
+                    when {
+                        state.isReplayingPending -> "Replaying queued offline actions…"
+                        state.pendingActionsCount == 0 && state.failedActionsCount == 0 -> "No queued offline actions"
+                        else ->
+                            buildList {
+                                if (state.pendingActionsCount > 0) {
+                                    add(
+                                        if (state.pendingActionsCount == 1) {
+                                            "1 pending"
+                                        } else {
+                                            "${state.pendingActionsCount} pending"
+                                        },
+                                    )
+                                }
+                                if (state.failedActionsCount > 0) {
+                                    add(
+                                        if (state.failedActionsCount == 1) {
+                                            "1 failed (needs attention)"
+                                        } else {
+                                            "${state.failedActionsCount} failed (need attention)"
+                                        },
+                                    )
+                                }
+                            }.joinToString(" · ")
+                    }
+                SettingsActionRow(
+                    icon = LitHubIcons.History,
+                    iconTint =
+                        when {
+                            state.failedActionsCount > 0 -> MaterialTheme.colorScheme.error
+                            state.pendingActionsCount > 0 -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    title = stringResource(R.string.settings_replay_pending),
+                    subtitle = pendingSubtitle,
+                    enabled = state.pendingActionsCount > 0 && !state.isReplayingPending,
+                    onClick = callbacks.onReplayPendingActions,
+                    trailing =
+                        when {
+                            state.isReplayingPending -> {
+                                {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 1.8.dp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
-                        }
-                        else -> null
-                    },
+                            state.pendingActionsCount > 0 || state.failedActionsCount > 0 -> {
+                                {
+                                    OfflineQueueCountBadges(
+                                        pendingCount = state.pendingActionsCount,
+                                        failedCount = state.failedActionsCount,
+                                    )
+                                }
+                            }
+                            else -> null
+                        },
                 )
             }
         }
@@ -1054,11 +1100,12 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
                     icon = LitHubIcons.FolderOpen,
                     title = stringResource(R.string.settings_total_disk_cache),
                     value = SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes),
-                    subtitle = stringResource(
-                        R.string.settings_in_memory_subtitle,
-                        state.cachedRepoCount,
-                        state.cachedPrCount,
-                    ),
+                    subtitle =
+                        stringResource(
+                            R.string.settings_in_memory_subtitle,
+                            state.cachedRepoCount,
+                            state.cachedPrCount,
+                        ),
                 )
                 SettingsActionRow(
                     icon = LitHubIcons.DeleteOutline,
@@ -1120,15 +1167,21 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
 
     if (editingTimeTarget != null) {
         val isStart = editingTimeTarget == "start"
-        val initialMinute = if (isStart) {
-            state.workingHours.startMinuteOfDay
-        } else {
-            state.workingHours.endMinuteOfDay
-        }
+        val initialMinute =
+            if (isStart) {
+                state.workingHours.startMinuteOfDay
+            } else {
+                state.workingHours.endMinuteOfDay
+            }
         WorkingHoursTimePickerDialog(
-            title = stringResource(
-                if (isStart) R.string.settings_working_hours_pick_start else R.string.settings_working_hours_pick_end,
-            ),
+            title =
+                stringResource(
+                    if (isStart) {
+                        R.string.settings_working_hours_pick_start
+                    } else {
+                        R.string.settings_working_hours_pick_end
+                    },
+                ),
             initialMinuteOfDay = initialMinute,
             onDismiss = { editingTimeTarget = null },
             onConfirm = { minuteOfDay ->
@@ -1144,28 +1197,37 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
 }
 
 @Composable
-private fun WorkingHoursDayChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun WorkingHoursDayChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
-    val contentColor = if (selected) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        extended.textTertiary
-    }
-    val borderColor = if (selected) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-    } else {
-        extended.cardBorder
-    }
+    val containerColor =
+        if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surface
+        }
+    val contentColor =
+        if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            extended.textTertiary
+        }
+    val borderColor =
+        if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+        } else {
+            extended.cardBorder
+        }
 
     Surface(
-        modifier = modifier
-            .heightIn(min = 38.dp)
-            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() }),
+        modifier =
+            modifier
+                .heightIn(min = 38.dp)
+                .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() }),
         shape = RoundedCornerShape(8.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),
@@ -1176,9 +1238,10 @@ private fun WorkingHoursDayChip(label: String, selected: Boolean, onClick: () ->
         ) {
             Text(
                 text = label,
-                style = LitHubMetaTextStyle.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                ),
+                style =
+                    LitHubMetaTextStyle.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Clip,
@@ -1196,11 +1259,12 @@ private fun WorkingHoursTimePickerDialog(
     onConfirm: (Int) -> Unit,
 ) {
     val clamped = initialMinuteOfDay.coerceIn(0, WorkingHoursConfig.MAX_MINUTE_OF_DAY)
-    val pickerState = rememberTimePickerState(
-        initialHour = clamped / WorkingHoursConfig.MINUTES_PER_HOUR,
-        initialMinute = clamped % WorkingHoursConfig.MINUTES_PER_HOUR,
-        is24Hour = true,
-    )
+    val pickerState =
+        rememberTimePickerState(
+            initialHour = clamped / WorkingHoursConfig.MINUTES_PER_HOUR,
+            initialMinute = clamped % WorkingHoursConfig.MINUTES_PER_HOUR,
+            is24Hour = true,
+        )
 
     LitHubAlertDialog(
         onDismissRequest = onDismiss,
@@ -1237,66 +1301,78 @@ private fun WorkingHoursTimePickerDialog(
     )
 }
 
-private fun dayOfWeekShortLabel(day: DayOfWeek): String = when (day) {
-    DayOfWeek.MONDAY -> "Mon"
-    DayOfWeek.TUESDAY -> "Tue"
-    DayOfWeek.WEDNESDAY -> "Wed"
-    DayOfWeek.THURSDAY -> "Thu"
-    DayOfWeek.FRIDAY -> "Fri"
-    DayOfWeek.SATURDAY -> "Sat"
-    DayOfWeek.SUNDAY -> "Sun"
-}
+private fun dayOfWeekShortLabel(day: DayOfWeek): String =
+    when (day) {
+        DayOfWeek.MONDAY -> "Mon"
+        DayOfWeek.TUESDAY -> "Tue"
+        DayOfWeek.WEDNESDAY -> "Wed"
+        DayOfWeek.THURSDAY -> "Thu"
+        DayOfWeek.FRIDAY -> "Fri"
+        DayOfWeek.SATURDAY -> "Sat"
+        DayOfWeek.SUNDAY -> "Sun"
+    }
 
-private fun formatActiveDaysSummary(days: Set<DayOfWeek>): String = when {
-    days == WorkingHoursConfig.DEFAULT_ACTIVE_DAYS -> "Mon–Fri"
-    days.size == WorkingHoursConfig.ORDERED_DAYS.size -> "Every day"
-    else -> WorkingHoursConfig.ORDERED_DAYS.filter { it in days }.joinToString(", ") { dayOfWeekShortLabel(it) }
-}
+private fun formatActiveDaysSummary(days: Set<DayOfWeek>): String =
+    when {
+        days == WorkingHoursConfig.DEFAULT_ACTIVE_DAYS -> "Mon–Fri"
+        days.size == WorkingHoursConfig.ORDERED_DAYS.size -> "Every day"
+        else -> WorkingHoursConfig.ORDERED_DAYS.filter { it in days }.joinToString(", ") { dayOfWeekShortLabel(it) }
+    }
 
-private fun alertReasonDescription(reason: NotificationReason): String = when (reason) {
-    NotificationReason.REVIEW_REQUESTED -> "Pull requests awaiting your review"
-    NotificationReason.MENTION -> "Direct @mentions in issues, PRs, or comments"
-    NotificationReason.TEAM_MENTION -> "Mentions of teams you belong to"
-    NotificationReason.ASSIGN -> "Issues or pull requests assigned to you"
-    NotificationReason.APPROVAL_REQUESTED -> "Deployment or workflow approval requests"
-    NotificationReason.SECURITY_ALERT -> "Dependabot and repository security advisories"
-    NotificationReason.COMMENT -> "New comments on threads you participate in"
-    NotificationReason.AUTHOR -> "Activity on issues or PRs you created"
-    NotificationReason.CI_ACTIVITY -> "Workflow and CI status updates"
-    NotificationReason.STATE_CHANGE -> "Opened, closed, or merged thread updates"
-    NotificationReason.INVITATION -> "Repository and organization invitations"
-    NotificationReason.SUBSCRIBED -> "Updates on watched repositories and threads"
-    NotificationReason.MANUAL -> "Threads you subscribed to manually"
-    NotificationReason.OTHER -> "Other GitHub notification events"
-}
+private fun alertReasonDescription(reason: NotificationReason): String =
+    when (reason) {
+        NotificationReason.REVIEW_REQUESTED -> "Pull requests awaiting your review"
+        NotificationReason.MENTION -> "Direct @mentions in issues, PRs, or comments"
+        NotificationReason.TEAM_MENTION -> "Mentions of teams you belong to"
+        NotificationReason.ASSIGN -> "Issues or pull requests assigned to you"
+        NotificationReason.APPROVAL_REQUESTED -> "Deployment or workflow approval requests"
+        NotificationReason.SECURITY_ALERT -> "Dependabot and repository security advisories"
+        NotificationReason.COMMENT -> "New comments on threads you participate in"
+        NotificationReason.AUTHOR -> "Activity on issues or PRs you created"
+        NotificationReason.CI_ACTIVITY -> "Workflow and CI status updates"
+        NotificationReason.STATE_CHANGE -> "Opened, closed, or merged thread updates"
+        NotificationReason.INVITATION -> "Repository and organization invitations"
+        NotificationReason.SUBSCRIBED -> "Updates on watched repositories and threads"
+        NotificationReason.MANUAL -> "Threads you subscribed to manually"
+        NotificationReason.OTHER -> "Other GitHub notification events"
+    }
 
 @Composable
-fun NetworkSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
+fun NetworkSettingsScreen(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    onBack: () -> Unit,
+) {
     val haptics = rememberLitHubHaptics()
     val extended = LitHubTheme.extendedColors
     val snapshot = state.dnsSnapshot
-    val fastlyHosts = remember(snapshot.hosts) {
-        snapshot.hosts.filter { it.group == DnsNodeGroup.FASTLY_CDN }
-    }
-    val coreHosts = remember(snapshot.hosts) {
-        snapshot.hosts.filter { it.group == DnsNodeGroup.GITHUB_CORE }
-    }
+    val fastlyHosts =
+        remember(snapshot.hosts) {
+            snapshot.hosts.filter { it.group == DnsNodeGroup.FASTLY_CDN }
+        }
+    val coreHosts =
+        remember(snapshot.hosts) {
+            snapshot.hosts.filter { it.group == DnsNodeGroup.GITHUB_CORE }
+        }
     var diagnosticsExpanded by rememberSaveable { mutableStateOf(false) }
 
-    val refreshTimeLabel = if (snapshot.lastRefreshedAtMs > 0L) {
-        val lastRefreshedIso = remember(snapshot.lastRefreshedAtMs) {
-            Instant.ofEpochMilli(snapshot.lastRefreshedAtMs).toString()
+    val refreshTimeLabel =
+        if (snapshot.lastRefreshedAtMs > 0L) {
+            val lastRefreshedIso =
+                remember(snapshot.lastRefreshedAtMs) {
+                    Instant.ofEpochMilli(snapshot.lastRefreshedAtMs).toString()
+                }
+            rememberFormattedRelativeTime(lastRefreshedIso)
+        } else {
+            stringResource(R.string.settings_dns_never_refreshed)
         }
-        rememberFormattedRelativeTime(lastRefreshedIso)
-    } else {
-        stringResource(R.string.settings_dns_never_refreshed)
-    }
 
-    val refreshSubtitle = when {
-        snapshot.isRefreshing -> stringResource(R.string.settings_dns_refreshing_subtitle)
-        state.dnsOnlyMode -> stringResource(R.string.settings_dns_only_subtitle, refreshTimeLabel)
-        else -> stringResource(R.string.settings_dns_refresh_subtitle, refreshTimeLabel)
-    }
+    val refreshSubtitle =
+        when {
+            snapshot.isRefreshing -> stringResource(R.string.settings_dns_refreshing_subtitle)
+            state.dnsOnlyMode -> stringResource(R.string.settings_dns_only_subtitle, refreshTimeLabel)
+            else -> stringResource(R.string.settings_dns_refresh_subtitle, refreshTimeLabel)
+        }
 
     SettingsSubScreenScaffold(
         title = stringResource(SettingsCategory.NETWORK.titleRes),
@@ -1366,30 +1442,32 @@ fun NetworkSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallba
                     SettingsActionRow(
                         icon = LitHubIcons.Sync,
                         iconTint = MaterialTheme.colorScheme.primary,
-                        title = stringResource(
-                            if (snapshot.isRefreshing) {
-                                R.string.settings_optimizing_nodes
-                            } else {
-                                R.string.settings_reresolve_optimize
-                            },
-                        ),
+                        title =
+                            stringResource(
+                                if (snapshot.isRefreshing) {
+                                    R.string.settings_optimizing_nodes
+                                } else {
+                                    R.string.settings_reresolve_optimize
+                                },
+                            ),
                         subtitle = refreshSubtitle,
                         enabled = state.dohEnabled && !snapshot.isRefreshing,
                         onClick = {
                             haptics.confirm()
                             callbacks.onRefreshDnsNodes()
                         },
-                        trailing = if (snapshot.isRefreshing) {
-                            {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 1.8.dp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        } else {
-                            null
-                        },
+                        trailing =
+                            if (snapshot.isRefreshing) {
+                                {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 1.8.dp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                     )
                     SettingsToggleRow(
                         icon = LitHubIcons.Language,
@@ -1416,9 +1494,10 @@ fun NetworkSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallba
                         enter = LitHubMotion.expandEnter(),
                         exit = LitHubMotion.collapseExit(),
                     ) {
-                        val committedIndex = remember(state.dnsAutoRefreshIntervalMinutes) {
-                            nearestDnsRefreshIntervalIndex(state.dnsAutoRefreshIntervalMinutes)
-                        }
+                        val committedIndex =
+                            remember(state.dnsAutoRefreshIntervalMinutes) {
+                                nearestDnsRefreshIntervalIndex(state.dnsAutoRefreshIntervalMinutes)
+                            }
                         SettingsMagneticDurationSliderRow(
                             title = stringResource(R.string.settings_refresh_interval_title),
                             stops = DNS_REFRESH_INTERVAL_STOPS,
@@ -1491,9 +1570,10 @@ fun NetworkSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallba
                         color = LitHubTheme.extendedColors.cardSurface,
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
@@ -1502,8 +1582,9 @@ fun NetworkSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallba
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "Tap “Re-resolve & optimize” above to fetch encrypted DNS records and " +
-                                    "test GitHub & Fastly nodes.",
+                                text =
+                                    "Tap “Re-resolve & optimize” above to fetch encrypted DNS records and " +
+                                        "test GitHub & Fastly nodes.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1514,8 +1595,9 @@ fun NetworkSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallba
 
             item(key = "network-footer-note") {
                 Text(
-                    text = "When using a proxy or VPN, set GitHub domains or this app to direct access for " +
-                        "accurate IP optimization. Tap any domain card to copy its IP list.",
+                    text =
+                        "When using a proxy or VPN, set GitHub domains or this app to direct access for " +
+                            "accurate IP optimization. Tap any domain card to copy its IP list.",
                     style = MaterialTheme.typography.bodySmall,
                     color = extended.textTertiary,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
@@ -1525,18 +1607,25 @@ fun NetworkSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallba
     }
 }
 
-private fun buildNodeSummary(ip: String?, rttMs: Long?): String? {
+private fun buildNodeSummary(
+    ip: String?,
+    rttMs: Long?,
+): String? {
     if (ip.isNullOrBlank()) return null
     return if (rttMs != null) "$ip · ${rttMs}ms" else ip
 }
 
 @Composable
-private fun DnsSectionHeader(title: String, summary: String?) {
+private fun DnsSectionHeader(
+    title: String,
+    summary: String?,
+) {
     val extended = LitHubTheme.extendedColors
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1550,10 +1639,12 @@ private fun DnsSectionHeader(title: String, summary: String?) {
             Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = summary,
-                style = LitHubMetaTextStyle.copy(
-                    fontFamily = LitHubMonoFamily,
-                    fontSize = 11.5.sp,
-                ).tabularNumbers(),
+                style =
+                    LitHubMetaTextStyle
+                        .copy(
+                            fontFamily = LitHubMonoFamily,
+                            fontSize = 11.5.sp,
+                        ).tabularNumbers(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1563,29 +1654,35 @@ private fun DnsSectionHeader(title: String, summary: String?) {
 }
 
 @Composable
-private fun DnsNodeCard(hostSnapshot: DnsHostSnapshot, onClick: () -> Unit) {
+private fun DnsNodeCard(
+    hostSnapshot: DnsHostSnapshot,
+    onClick: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     val failedSet = remember(hostSnapshot.failedIps) { hostSnapshot.failedIps.toSet() }
     val allFailed = hostSnapshot.ips.isNotEmpty() && hostSnapshot.ips.all { it in failedSet }
-    val ipLine = if (hostSnapshot.ips.isEmpty()) {
-        "No IP resolved"
-    } else {
-        hostSnapshot.ips.joinToString(", ")
-    }
+    val ipLine =
+        if (hostSnapshot.ips.isEmpty()) {
+            "No IP resolved"
+        } else {
+            hostSnapshot.ips.joinToString(", ")
+        }
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onClick),
         shape = LitHubCardShape,
         color = LitHubTheme.extendedColors.cardSurface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Row(
@@ -1601,42 +1698,49 @@ private fun DnsNodeCard(hostSnapshot: DnsHostSnapshot, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                val badgeText = when {
-                    allFailed -> "Timeout"
-                    hostSnapshot.bestRttMs != null -> "${hostSnapshot.bestRttMs}ms"
-                    else -> null
-                }
+                val badgeText =
+                    when {
+                        allFailed -> "Timeout"
+                        hostSnapshot.bestRttMs != null -> "${hostSnapshot.bestRttMs}ms"
+                        else -> null
+                    }
                 if (badgeText != null) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = badgeText,
-                        style = LitHubMetaTextStyle.copy(
-                            fontFamily = LitHubMonoFamily,
-                            fontWeight = FontWeight.Medium,
-                        ).tabularNumbers(),
-                        color = if (allFailed) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
+                        style =
+                            LitHubMetaTextStyle
+                                .copy(
+                                    fontFamily = LitHubMonoFamily,
+                                    fontWeight = FontWeight.Medium,
+                                ).tabularNumbers(),
+                        color =
+                            if (allFailed) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
                         maxLines = 1,
                     )
                 }
             }
             Text(
                 text = ipLine,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = LitHubMonoFamily,
-                    lineHeight = 18.sp,
-                ).tabularNumbers(),
+                style =
+                    MaterialTheme.typography.bodySmall
+                        .copy(
+                            fontFamily = LitHubMonoFamily,
+                            lineHeight = 18.sp,
+                        ).tabularNumbers(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (hostSnapshot.failedIps.isNotEmpty() && !allFailed) {
                 Text(
                     text = "Deprioritized: ${hostSnapshot.failedIps.joinToString(", ")}",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = LitHubMonoFamily,
-                    ),
+                    style =
+                        MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = LitHubMonoFamily,
+                        ),
                     color = extended.textTertiary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1647,7 +1751,11 @@ private fun DnsNodeCard(hostSnapshot: DnsHostSnapshot, onClick: () -> Unit) {
 }
 
 @Composable
-fun PrivacySettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
+fun PrivacySettingsScreen(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    onBack: () -> Unit,
+) {
     val haptics = rememberLitHubHaptics()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1657,11 +1765,12 @@ fun PrivacySettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallba
 
     DisposableEffect(lifecycleOwner, context) {
         supportsBiometricLock = OnboardingPermissionHelper.canUseBiometricLock(context)
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                supportsBiometricLock = OnboardingPermissionHelper.canUseBiometricLock(context)
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    supportsBiometricLock = OnboardingPermissionHelper.canUseBiometricLock(context)
+                }
             }
-        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
@@ -1678,11 +1787,12 @@ fun PrivacySettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallba
                 SettingsToggleRow(
                     icon = LitHubIcons.Key,
                     title = stringResource(R.string.settings_biometric_lock_title),
-                    subtitle = if (supportsBiometricLock) {
-                        stringResource(R.string.settings_biometric_lock_desc)
-                    } else {
-                        "Set up a screen lock or biometric credential in system settings to enable"
-                    },
+                    subtitle =
+                        if (supportsBiometricLock) {
+                            stringResource(R.string.settings_biometric_lock_desc)
+                        } else {
+                            "Set up a screen lock or biometric credential in system settings to enable"
+                        },
                     checked = state.biometricLockEnabled,
                     enabled = supportsBiometricLock || state.biometricLockEnabled,
                     onCheckedChange = { checked ->
@@ -1695,9 +1805,10 @@ fun PrivacySettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallba
                     enter = LitHubMotion.expandEnter(),
                     exit = LitHubMotion.collapseExit(),
                 ) {
-                    val committedIndex = remember(state.biometricLockTimeoutSeconds) {
-                        nearestBiometricTimeoutIndex(state.biometricLockTimeoutSeconds)
-                    }
+                    val committedIndex =
+                        remember(state.biometricLockTimeoutSeconds) {
+                            nearestBiometricTimeoutIndex(state.biometricLockTimeoutSeconds)
+                        }
                     SettingsMagneticDurationSliderRow(
                         title = stringResource(R.string.settings_lock_timeout_title),
                         stops = BIOMETRIC_TIMEOUT_STOPS,
@@ -1730,17 +1841,22 @@ fun PrivacySettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallba
 }
 
 @Composable
-fun AccountsSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
+fun AccountsSettingsScreen(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    onBack: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     var showSignOutDialog by rememberSaveable { mutableStateOf(false) }
 
     if (showSignOutDialog) {
         val context = LocalContext.current
-        val copy = signOutConfirmationContent(
-            context = context,
-            activeAccountLogin = state.activeAccountLogin,
-            totalAccountCount = state.accountCount,
-        )
+        val copy =
+            signOutConfirmationContent(
+                context = context,
+                activeAccountLogin = state.activeAccountLogin,
+                totalAccountCount = state.accountCount,
+            )
         LitHubDestructiveConfirmDialog(
             title = copy.title,
             message = copy.message,
@@ -1760,15 +1876,16 @@ fun AccountsSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallb
         item(key = "accounts-manage") {
             SettingsGroupLabel(title = stringResource(R.string.settings_section_github_accounts))
             SettingsGroupCard {
-                val accountSubtitle = buildString {
-                    if (!state.activeAccountLogin.isNullOrBlank()) {
-                        append("@${state.activeAccountLogin}")
-                    }
-                    if (state.accountCount > 1) {
-                        if (isNotEmpty()) append(" · ")
-                        append("${state.accountCount} accounts")
-                    }
-                }.ifBlank { "Manage signed-in accounts" }
+                val accountSubtitle =
+                    buildString {
+                        if (!state.activeAccountLogin.isNullOrBlank()) {
+                            append("@${state.activeAccountLogin}")
+                        }
+                        if (state.accountCount > 1) {
+                            if (isNotEmpty()) append(" · ")
+                            append("${state.accountCount} accounts")
+                        }
+                    }.ifBlank { "Manage signed-in accounts" }
 
                 SettingsActionRow(
                     icon = LitHubIcons.Person,
@@ -1791,11 +1908,12 @@ fun AccountsSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallb
         item(key = "accounts-saved-replies") {
             SettingsGroupLabel(title = stringResource(R.string.settings_section_saved_replies))
             SettingsGroupCard {
-                val replySubtitle = when (state.savedRepliesCount) {
-                    0 -> "Saved on this device · None yet"
-                    1 -> "Saved on this device · 1 reply"
-                    else -> "Saved on this device · ${state.savedRepliesCount} replies"
-                }
+                val replySubtitle =
+                    when (state.savedRepliesCount) {
+                        0 -> "Saved on this device · None yet"
+                        1 -> "Saved on this device · 1 reply"
+                        else -> "Saved on this device · ${state.savedRepliesCount} replies"
+                    }
                 SettingsActionRow(
                     icon = LitHubIcons.ChatBubbleOutline,
                     iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1831,7 +1949,11 @@ fun AccountsSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallb
 }
 
 @Composable
-fun AboutSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
+fun AboutSettingsScreen(
+    state: SettingsDisplayState,
+    callbacks: SettingsCallbacks,
+    onBack: () -> Unit,
+) {
     val extended = LitHubTheme.extendedColors
     val haptics = rememberLitHubHaptics()
     var diagnosticsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -1913,7 +2035,10 @@ fun AboutSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallback
 private const val MAX_OFFLINE_RETRIES_DISPLAY = 5
 
 @Composable
-private fun OfflineQueueCountBadges(pendingCount: Int, failedCount: Int) {
+private fun OfflineQueueCountBadges(
+    pendingCount: Int,
+    failedCount: Int,
+) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1957,30 +2082,33 @@ private fun OfflineQueueRecoverySection(
     onDiscardOfflineAction: (Long) -> Unit,
     onDiscardAllFailedActions: () -> Unit,
 ) {
-    val orderedActions = remember(actions) {
-        actions.sortedWith(
-            compareByDescending<OfflinePendingAction> { it.status == OfflinePendingAction.STATUS_FAILED }
-                .thenBy { it.createdAtMs }
-                .thenBy { it.id },
-        )
-    }
+    val orderedActions =
+        remember(actions) {
+            actions.sortedWith(
+                compareByDescending<OfflinePendingAction> { it.status == OfflinePendingAction.STATUS_FAILED }
+                    .thenBy { it.createdAtMs }
+                    .thenBy { it.id },
+            )
+        }
 
     SettingsGroupLabel(title = stringResource(R.string.settings_section_offline_queue))
     SettingsGroupCard {
         if (failedCount > 0) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (failedCount == 1) {
-                        "1 failed action needs review"
-                    } else {
-                        "$failedCount failed actions need review"
-                    },
+                    text =
+                        if (failedCount == 1) {
+                            "1 failed action needs review"
+                        } else {
+                            "$failedCount failed actions need review"
+                        },
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.weight(1f),
@@ -2031,14 +2159,16 @@ private fun OfflineQueueActionRow(
 ) {
     val extended = LitHubTheme.extendedColors
     val isFailed = action.status == OfflinePendingAction.STATUS_FAILED
-    val display = remember(action.id, action.actionType, action.targetKey, action.payloadJson) {
-        describeOfflineAction(action)
-    }
+    val display =
+        remember(action.id, action.actionType, action.targetKey, action.payloadJson) {
+            describeOfflineAction(action)
+        }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
@@ -2057,11 +2187,12 @@ private fun OfflineQueueActionRow(
             Spacer(modifier = Modifier.width(8.dp))
             Surface(
                 shape = RoundedCornerShape(4.dp),
-                color = if (isFailed) {
-                    MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
-                } else {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                },
+                color =
+                    if (isFailed) {
+                        MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
+                    } else {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    },
             ) {
                 Text(
                     text = if (isFailed) "Failed" else "Pending",
@@ -2123,12 +2254,18 @@ private fun OfflineQueueActionRow(
     }
 }
 
-private data class OfflineActionDisplay(val title: String, val target: String, val preview: String? = null)
+private data class OfflineActionDisplay(
+    val title: String,
+    val target: String,
+    val preview: String? = null,
+)
 
 private fun describeOfflineAction(action: OfflinePendingAction): OfflineActionDisplay {
-    val payload = action.payloadJson.trim()
-        .takeIf { it.isNotEmpty() }
-        ?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
+    val payload =
+        action.payloadJson
+            .trim()
+            .takeIf { it.isNotEmpty() }
+            ?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
     val target = action.targetKey.trim().ifBlank { "Unknown target" }
     return when (action.actionType) {
         OfflinePendingAction.ACTION_STAR_REPO -> {
@@ -2138,21 +2275,28 @@ private fun describeOfflineAction(action: OfflinePendingAction): OfflineActionDi
                 target = target,
             )
         }
-        OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ -> OfflineActionDisplay(
-            title = "Mark notification read",
-            target = "Thread #$target",
-        )
+        OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ ->
+            OfflineActionDisplay(
+                title = "Mark notification read",
+                target = "Thread #$target",
+            )
         OfflinePendingAction.ACTION_ISSUE_COMMENT -> {
-            val bodyPreview = payload?.get("body")?.jsonPrimitive?.contentOrNull?.trim()
+            val bodyPreview =
+                payload
+                    ?.get("body")
+                    ?.jsonPrimitive
+                    ?.contentOrNull
+                    ?.trim()
             OfflineActionDisplay(
                 title = "Post issue comment",
                 target = target,
                 preview = bodyPreview,
             )
         }
-        else -> OfflineActionDisplay(
-            title = action.actionType,
-            target = target,
-        )
+        else ->
+            OfflineActionDisplay(
+                title = action.actionType,
+                target = target,
+            )
     }
 }

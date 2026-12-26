@@ -205,47 +205,51 @@ fun SearchCodeScreen(
     var hasAppliedInitialQuery by rememberSaveable { mutableStateOf(false) }
     val isSearchMode = isStandaloneSearch || isSearchFocused || uiState.query.isNotBlank()
     val parsedQuery = remember(uiState.query) { SearchQueryParser.parse(uiState.query) }
-    val parsedHistoryQualifiers = remember(uiState.searchHistory) {
-        uiState.searchHistory.map { SearchQueryParser.parse(it.query).qualifiers }
-    }
-    val recentRepoSlugs = remember(uiState.trendingRepos, parsedHistoryQualifiers) {
-        buildList {
-            for (qualifiers in parsedHistoryQualifiers) {
-                qualifiers
-                    .filter { it.key == "repo" && !it.negated }
-                    .forEach { add(it.value) }
-            }
-            for (repo in uiState.trendingRepos) {
-                add("${repo.owner}/${repo.name}")
-            }
-        }.distinctBy { it.lowercase() }.take(20)
-    }
-    val recentOwners = remember(uiState.trendingRepos, parsedHistoryQualifiers) {
-        buildList {
-            for (qualifiers in parsedHistoryQualifiers) {
-                qualifiers
-                    .filter { (it.key == "user" || it.key == "org") && !it.negated }
-                    .forEach { add(it.value) }
-                qualifiers
-                    .filter { it.key == "repo" && !it.negated }
-                    .forEach { q ->
-                        val owner = q.value.substringBefore('/', "")
-                        if (owner.isNotBlank()) add(owner)
-                    }
-            }
-            for (repo in uiState.trendingRepos) {
-                if (repo.owner.isNotBlank()) add(repo.owner)
-            }
-        }.distinctBy { it.lowercase() }.take(20)
-    }
-    val liveSuggestions = remember(uiState.query, uiState.activeScope, recentRepoSlugs, recentOwners) {
-        SearchQueryParser.suggest(
-            rawQuery = uiState.query,
-            activeScope = uiState.activeScope,
-            recentRepoSlugs = recentRepoSlugs,
-            recentOwners = recentOwners,
-        )
-    }
+    val parsedHistoryQualifiers =
+        remember(uiState.searchHistory) {
+            uiState.searchHistory.map { SearchQueryParser.parse(it.query).qualifiers }
+        }
+    val recentRepoSlugs =
+        remember(uiState.trendingRepos, parsedHistoryQualifiers) {
+            buildList {
+                for (qualifiers in parsedHistoryQualifiers) {
+                    qualifiers
+                        .filter { it.key == "repo" && !it.negated }
+                        .forEach { add(it.value) }
+                }
+                for (repo in uiState.trendingRepos) {
+                    add("${repo.owner}/${repo.name}")
+                }
+            }.distinctBy { it.lowercase() }.take(20)
+        }
+    val recentOwners =
+        remember(uiState.trendingRepos, parsedHistoryQualifiers) {
+            buildList {
+                for (qualifiers in parsedHistoryQualifiers) {
+                    qualifiers
+                        .filter { (it.key == "user" || it.key == "org") && !it.negated }
+                        .forEach { add(it.value) }
+                    qualifiers
+                        .filter { it.key == "repo" && !it.negated }
+                        .forEach { q ->
+                            val owner = q.value.substringBefore('/', "")
+                            if (owner.isNotBlank()) add(owner)
+                        }
+                }
+                for (repo in uiState.trendingRepos) {
+                    if (repo.owner.isNotBlank()) add(repo.owner)
+                }
+            }.distinctBy { it.lowercase() }.take(20)
+        }
+    val liveSuggestions =
+        remember(uiState.query, uiState.activeScope, recentRepoSlugs, recentOwners) {
+            SearchQueryParser.suggest(
+                rawQuery = uiState.query,
+                activeScope = uiState.activeScope,
+                recentRepoSlugs = recentRepoSlugs,
+                recentOwners = recentOwners,
+            )
+        }
 
     LaunchedEffect(isStandaloneSearch) {
         if (!isStandaloneSearch) {
@@ -288,33 +292,40 @@ fun SearchCodeScreen(
     )
 
     val zenMode = LitHubTheme.zenMode
-    val chromeState = rememberZenScrollChromeState(
-        enabled = zenMode.isMinimalistUiActive && !isSearchMode,
-    )
+    val chromeState =
+        rememberZenScrollChromeState(
+            enabled = zenMode.isMinimalistUiActive && !isSearchMode,
+        )
     val exploreListState = rememberLazyListState()
     SyncZenChromeAtTop(listState = exploreListState, chromeState = chromeState)
 
-    val scrollDismissKeyboardConnection = remember(focusManager, keyboardController) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y != 0f && isSearchFocused) {
-                    focusManager.clearFocus()
-                    keyboardController?.hide()
+    val scrollDismissKeyboardConnection =
+        remember(focusManager, keyboardController) {
+            object : NestedScrollConnection {
+                override fun onPreScroll(
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (source == NestedScrollSource.UserInput && available.y != 0f && isSearchFocused) {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    }
+                    return Offset.Zero
                 }
-                return Offset.Zero
             }
         }
-    }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(chromeState.nestedScrollConnection),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .nestedScroll(chromeState.nestedScrollConnection),
         ) {
             ZenAutoHideHeader(
                 state = chromeState,
@@ -334,13 +345,14 @@ fun SearchCodeScreen(
                     }
 
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = if (isSearchMode) 10.dp else 0.dp,
-                            ),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = if (isSearchMode) 10.dp else 0.dp,
+                                ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -348,11 +360,12 @@ fun SearchCodeScreen(
                             query = uiState.query,
                             parsedQuery = parsedQuery,
                             isFocused = isSearchFocused,
-                            placeholder = if (isSearchMode) {
-                                uiState.activeScope.placeholder
-                            } else {
-                                "Search GitHub…"
-                            },
+                            placeholder =
+                                if (isSearchMode) {
+                                    uiState.activeScope.placeholder
+                                } else {
+                                    "Search GitHub…"
+                                },
                             focusRequester = searchFocusRequester,
                             onQueryChange = viewModel::onQueryChange,
                             onFocusChanged = { isSearchFocused = it },
@@ -430,8 +443,9 @@ fun SearchCodeScreen(
             }
 
             AnimatedVisibility(
-                visible = isSearchMode &&
-                    (parsedQuery.directRepoTarget != null || parsedQuery.directUserTarget != null),
+                visible =
+                    isSearchMode &&
+                        (parsedQuery.directRepoTarget != null || parsedQuery.directUserTarget != null),
                 enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
                 exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
@@ -486,8 +500,9 @@ fun SearchCodeScreen(
             }
 
             AnimatedVisibility(
-                visible = uiState.query.isNotBlank() &&
-                    (uiState.activeScope == SearchScope.ISSUES || uiState.activeScope == SearchScope.PULL_REQUESTS),
+                visible =
+                    uiState.query.isNotBlank() &&
+                        (uiState.activeScope == SearchScope.ISSUES || uiState.activeScope == SearchScope.PULL_REQUESTS),
                 enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
                 exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
@@ -506,11 +521,12 @@ fun SearchCodeScreen(
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
-            val isPullRefreshing = if (uiState.query.isBlank()) {
-                uiState.isTrendingLoading && uiState.trendingRepos.isNotEmpty()
-            } else {
-                uiState.isLoading && !uiState.activeScopeIsEmpty()
-            }
+            val isPullRefreshing =
+                if (uiState.query.isBlank()) {
+                    uiState.isTrendingLoading && uiState.trendingRepos.isNotEmpty()
+                } else {
+                    uiState.isLoading && !uiState.activeScopeIsEmpty()
+                }
 
             if ((isSearchFocused || isStandaloneSearch) && uiState.query.isBlank()) {
                 SearchFocusPane(
@@ -526,10 +542,11 @@ fun SearchCodeScreen(
                         haptics.segmentTick()
                         viewModel.onQueryChange(qualifier)
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .nestedScroll(scrollDismissKeyboardConnection),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .nestedScroll(scrollDismissKeyboardConnection),
                 )
             } else {
                 LitHubPullToRefreshBox(
@@ -541,10 +558,11 @@ fun SearchCodeScreen(
                             viewModel.retrySearch()
                         }
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .nestedScroll(scrollDismissKeyboardConnection),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .nestedScroll(scrollDismissKeyboardConnection),
                 ) {
                     if (uiState.query.isBlank()) {
                         ExploreDiscoveryFeed(
@@ -717,33 +735,36 @@ private fun rememberQualifierHighlightTransformation(
     parsedQuery: ParsedSearchQuery,
     qualifierColor: Color,
     qualifierBackground: Color,
-): VisualTransformation = remember(parsedQuery, qualifierColor, qualifierBackground) {
-    VisualTransformation { text ->
-        if (parsedQuery.qualifiers.isEmpty() || text.text != parsedQuery.rawQuery) {
-            TransformedText(text, OffsetMapping.Identity)
-        } else {
-            val styled = buildAnnotatedString {
-                append(text.text)
-                for (q in parsedQuery.qualifiers) {
-                    val start = q.startIndex.coerceIn(0, text.text.length)
-                    val end = q.endIndex.coerceIn(start, text.text.length)
-                    if (end > start) {
-                        addStyle(
-                            style = SpanStyle(
-                                color = qualifierColor,
-                                background = qualifierBackground,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            start = start,
-                            end = end,
-                        )
+): VisualTransformation =
+    remember(parsedQuery, qualifierColor, qualifierBackground) {
+        VisualTransformation { text ->
+            if (parsedQuery.qualifiers.isEmpty() || text.text != parsedQuery.rawQuery) {
+                TransformedText(text, OffsetMapping.Identity)
+            } else {
+                val styled =
+                    buildAnnotatedString {
+                        append(text.text)
+                        for (q in parsedQuery.qualifiers) {
+                            val start = q.startIndex.coerceIn(0, text.text.length)
+                            val end = q.endIndex.coerceIn(start, text.text.length)
+                            if (end > start) {
+                                addStyle(
+                                    style =
+                                        SpanStyle(
+                                            color = qualifierColor,
+                                            background = qualifierBackground,
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                    start = start,
+                                    end = end,
+                                )
+                            }
+                        }
                     }
-                }
+                TransformedText(styled, OffsetMapping.Identity)
             }
-            TransformedText(styled, OffsetMapping.Identity)
         }
     }
-}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -767,33 +788,37 @@ private fun SearchInputBar(
     if (query != textFieldValue.text) {
         textFieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
     }
-    val visualTransformation = rememberQualifierHighlightTransformation(
-        parsedQuery = parsedQuery,
-        qualifierColor = MaterialTheme.colorScheme.primary,
-        qualifierBackground = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-    )
+    val visualTransformation =
+        rememberQualifierHighlightTransformation(
+            parsedQuery = parsedQuery,
+            qualifierColor = MaterialTheme.colorScheme.primary,
+            qualifierBackground = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+        )
     val borderColor by animateColorAsState(
-        targetValue = if (isFocused) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            extended.cardBorder
-        },
+        targetValue =
+            if (isFocused) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                extended.cardBorder
+            },
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "searchInputBorder",
     )
     val leadingIconTint by animateColorAsState(
-        targetValue = if (isFocused) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            extended.textTertiary
-        },
+        targetValue =
+            if (isFocused) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                extended.textTertiary
+            },
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "searchInputIconTint",
     )
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
         shape = LitHubControlShape,
         color = extended.surfaceInset,
         border = if (isFocused) BorderStroke(1.dp, borderColor) else null,
@@ -801,9 +826,10 @@ private fun SearchInputBar(
         tonalElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 14.dp, end = 4.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -814,9 +840,10 @@ private fun SearchInputBar(
             )
             Spacer(modifier = Modifier.width(10.dp))
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(vertical = 12.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .padding(vertical = 12.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (query.isEmpty()) {
@@ -837,17 +864,19 @@ private fun SearchInputBar(
                         }
                     },
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
+                    textStyle =
+                        MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
                     visualTransformation = visualTransformation,
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() }),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester)
-                        .onFocusChanged { onFocusChanged(it.isFocused) },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { onFocusChanged(it.isFocused) },
                 )
             }
             AnimatedVisibility(
@@ -890,11 +919,12 @@ private fun SearchSuggestionsStrip(
             ) {
                 Surface(
                     shape = RoundedCornerShape(0.dp),
-                    color = if (suggestion.isQualifierKey) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                    } else {
-                        extended.cardSurface
-                    },
+                    color =
+                        if (suggestion.isQualifierKey) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                        } else {
+                            extended.cardSurface
+                        },
                     border = null,
                     modifier = Modifier.height(34.dp),
                 ) {
@@ -908,15 +938,17 @@ private fun SearchSuggestionsStrip(
                         }
                         Text(
                             text = suggestion.label,
-                            style = LitHubMonoMetaTextStyle.copy(
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = if (suggestion.isQualifierKey) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                            ),
+                            style =
+                                LitHubMonoMetaTextStyle.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color =
+                                        if (suggestion.isQualifierKey) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                ),
                             maxLines = 1,
                         )
                     }
@@ -949,9 +981,10 @@ internal fun ParsedQualifiersStrip(
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                    modifier = Modifier
-                        .padding(end = 12.dp)
-                        .height(30.dp),
+                    modifier =
+                        Modifier
+                            .padding(end = 12.dp)
+                            .height(30.dp),
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 10.dp, end = 24.dp),
@@ -964,19 +997,21 @@ internal fun ParsedQualifiersStrip(
                         }
                         Text(
                             text = "${if (qualifier.negated) "-" else ""}${qualifier.key}:",
-                            style = LitHubMonoMetaTextStyle.copy(
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                            ),
+                            style =
+                                LitHubMonoMetaTextStyle.copy(
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                ),
                             maxLines = 1,
                         )
                         Text(
                             text = qualifier.value,
-                            style = LitHubMonoMetaTextStyle.copy(
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ),
+                            style =
+                                LitHubMonoMetaTextStyle.copy(
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ),
                             maxLines = 1,
                         )
                     }
@@ -1003,11 +1038,16 @@ private fun DirectJumpBanner(
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
-    val label = when {
-        repoTarget != null -> stringResource(R.string.search_jump_to_repo, "${repoTarget.first}/${repoTarget.second}")
-        userTarget != null -> stringResource(R.string.search_jump_to_user, userTarget)
-        else -> return
-    }
+    val label =
+        when {
+            repoTarget != null ->
+                stringResource(
+                    R.string.search_jump_to_repo,
+                    "${repoTarget.first}/${repoTarget.second}",
+                )
+            userTarget != null -> stringResource(R.string.search_jump_to_user, userTarget)
+            else -> return
+        }
     val icon = if (repoTarget != null) LitHubIcons.Folder else LitHubIcons.Person
     Surface(
         onClick = {
@@ -1022,16 +1062,18 @@ private fun DirectJumpBanner(
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                modifier =
+                    Modifier
+                        .size(28.dp)
+                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -1043,9 +1085,10 @@ private fun DirectJumpBanner(
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.Medium,
-                ),
+                style =
+                    MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                    ),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1061,14 +1104,15 @@ private fun DirectJumpBanner(
     }
 }
 
-private fun SearchScope.icon(): ImageVector = when (this) {
-    SearchScope.REPOSITORIES -> LitHubIcons.Folder
-    SearchScope.USERS -> LitHubIcons.Person
-    SearchScope.ISSUES -> LitHubIcons.IssueOpened
-    SearchScope.PULL_REQUESTS -> LitHubIcons.GitPullRequest
-    SearchScope.CODE -> LitHubIcons.Code
-    SearchScope.COMMITS -> LitHubIcons.Commit
-}
+private fun SearchScope.icon(): ImageVector =
+    when (this) {
+        SearchScope.REPOSITORIES -> LitHubIcons.Folder
+        SearchScope.USERS -> LitHubIcons.Person
+        SearchScope.ISSUES -> LitHubIcons.IssueOpened
+        SearchScope.PULL_REQUESTS -> LitHubIcons.GitPullRequest
+        SearchScope.CODE -> LitHubIcons.Code
+        SearchScope.COMMITS -> LitHubIcons.Commit
+    }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -1089,33 +1133,35 @@ private fun ScopeFilterRow(
             items(SearchScope.entries, key = { it.name }, contentType = { "search_scope" }) { scope ->
                 val selected = scope == activeScope
                 val contentColor by animateColorAsState(
-                    targetValue = if (selected) {
-                        primaryColor
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    targetValue =
+                        if (selected) {
+                            primaryColor
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     animationSpec = motionScheme.fastEffectsSpec(),
                     label = "scopeTabFg",
                 )
                 Row(
-                    modifier = Modifier
-                        .heightIn(min = 40.dp)
-                        .clickable { onSelectScope(scope) }
-                        .drawBehind {
-                            if (selected) {
-                                val indicatorHeight = 2.dp.toPx()
-                                drawRoundRect(
-                                    color = primaryColor,
-                                    topLeft = Offset(0f, size.height - indicatorHeight),
-                                    size = Size(size.width, indicatorHeight),
-                                    cornerRadius = CornerRadius(
-                                        indicatorHeight / 2f,
-                                        indicatorHeight / 2f,
-                                    ),
-                                )
-                            }
-                        }
-                        .padding(horizontal = 2.dp, vertical = 10.dp),
+                    modifier =
+                        Modifier
+                            .heightIn(min = 40.dp)
+                            .clickable { onSelectScope(scope) }
+                            .drawBehind {
+                                if (selected) {
+                                    val indicatorHeight = 2.dp.toPx()
+                                    drawRoundRect(
+                                        color = primaryColor,
+                                        topLeft = Offset(0f, size.height - indicatorHeight),
+                                        size = Size(size.width, indicatorHeight),
+                                        cornerRadius =
+                                            CornerRadius(
+                                                indicatorHeight / 2f,
+                                                indicatorHeight / 2f,
+                                            ),
+                                    )
+                                }
+                            }.padding(horizontal = 2.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
@@ -1127,10 +1173,11 @@ private fun ScopeFilterRow(
                     )
                     Text(
                         text = scope.label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = 14.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
+                        style =
+                            MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 14.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
                         color = contentColor,
                         maxLines = 1,
                     )
@@ -1180,9 +1227,10 @@ private fun RepoSortRow(
                     label = {
                         Text(
                             text = option.label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
+                            style =
+                                MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
                             maxLines = 1,
                         )
                     },
@@ -1222,9 +1270,10 @@ private fun UserFilterRow(
             label = {
                 Text(
                     text = stringResource(R.string.search_orgs_only),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = if (organizationsOnly) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
+                    style =
+                        MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (organizationsOnly) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
                     maxLines = 1,
                 )
             },
@@ -1259,9 +1308,10 @@ private fun IssuePrFilterAndSortSection(
                 label = {
                     Text(
                         text = filter.label,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
+                        style =
+                            MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
                         maxLines = 1,
                     )
                 },
@@ -1270,11 +1320,12 @@ private fun IssuePrFilterAndSortSection(
 
         item(key = "issue-filter-divider", contentType = "divider") {
             Box(
-                modifier = Modifier
-                    .padding(horizontal = 2.dp)
-                    .width(1.dp)
-                    .height(18.dp)
-                    .background(extended.hairline),
+                modifier =
+                    Modifier
+                        .padding(horizontal = 2.dp)
+                        .width(1.dp)
+                        .height(18.dp)
+                        .background(extended.hairline),
             )
         }
 
@@ -1299,9 +1350,10 @@ private fun IssuePrFilterAndSortSection(
                 label = {
                     Text(
                         text = option.label,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
+                        style =
+                            MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
                         maxLines = 1,
                     )
                 },
@@ -1329,21 +1381,25 @@ private fun topicAccentColor(topic: ExploreTopic): Color {
     }
 }
 
-private fun topicIcon(topic: ExploreTopic): ImageVector = when (topic.id) {
-    "android" -> LitHubIcons.PlayCircle
-    "compose" -> LitHubIcons.DataObject
-    "llm", "machine-learning" -> LitHubIcons.WbSunny
-    "react", "flutter" -> LitHubIcons.Language
-    "cli" -> LitHubIcons.Code
-    "devops" -> LitHubIcons.Sync
-    "self-hosted" -> LitHubIcons.FolderOpen
-    else -> LitHubIcons.LocalOffer
-}
+private fun topicIcon(topic: ExploreTopic): ImageVector =
+    when (topic.id) {
+        "android" -> LitHubIcons.PlayCircle
+        "compose" -> LitHubIcons.DataObject
+        "llm", "machine-learning" -> LitHubIcons.WbSunny
+        "react", "flutter" -> LitHubIcons.Language
+        "cli" -> LitHubIcons.Code
+        "devops" -> LitHubIcons.Sync
+        "self-hosted" -> LitHubIcons.FolderOpen
+        else -> LitHubIcons.LocalOffer
+    }
 
 private const val MAX_VISIBLE_SEARCH_HISTORY = 6
 
 @Composable
-internal fun SearchCancelAction(onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SearchCancelAction(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     LitHubTouchTarget(
         onClick = onClick,
         role = Role.Button,
@@ -1351,9 +1407,10 @@ internal fun SearchCancelAction(onClick: () -> Unit, modifier: Modifier = Modifi
     ) {
         Text(
             text = stringResource(R.string.search_action_cancel),
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = FontWeight.Medium,
-            ),
+            style =
+                MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Medium,
+                ),
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
@@ -1372,19 +1429,20 @@ internal fun SearchFocusPane(
 ) {
     val extended = LitHubTheme.extendedColors
     val visibleHistory = remember(searchHistory) { searchHistory.take(MAX_VISIBLE_SEARCH_HISTORY) }
-    val shortOperators = remember {
-        listOf(
-            "@user" to "@",
-            "#topic" to "#",
-            ">1k" to ">1k ",
-            "*.kt" to "*.",
-            "r:" to "r:",
-            "u:" to "u:",
-            "l:" to "l:",
-            "s:" to "s:",
-            "by:" to "by:",
-        )
-    }
+    val shortOperators =
+        remember {
+            listOf(
+                "@user" to "@",
+                "#topic" to "#",
+                ">1k" to ">1k ",
+                "*.kt" to "*.",
+                "r:" to "r:",
+                "u:" to "u:",
+                "l:" to "l:",
+                "s:" to "s:",
+                "by:" to "by:",
+            )
+        }
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
@@ -1412,16 +1470,18 @@ internal fun SearchFocusPane(
             item(key = "focus-recent-card", contentType = "recent-list") {
                 LitHubGroupedCard {
                     visibleHistory.forEachIndexed { index, entry ->
-                        val scopeLabel = remember(entry.scope) {
-                            SearchScope.entries
-                                .firstOrNull { it.name.equals(entry.scope, ignoreCase = true) }
-                                ?.label
-                        }
+                        val scopeLabel =
+                            remember(entry.scope) {
+                                SearchScope.entries
+                                    .firstOrNull { it.name.equals(entry.scope, ignoreCase = true) }
+                                    ?.label
+                            }
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectHistory(entry) }
-                                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectHistory(entry) }
+                                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -1501,11 +1561,12 @@ internal fun SearchFocusPane(
                             ) {
                                 Text(
                                     text = label,
-                                    style = LitHubMonoMetaTextStyle.copy(
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    ),
+                                    style =
+                                        LitHubMonoMetaTextStyle.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        ),
                                     maxLines = 1,
                                 )
                             }
@@ -1530,18 +1591,20 @@ internal fun SearchFocusPane(
         }
 
         item(key = "focus-syntax-card", contentType = "syntax-builders") {
-            val specs = remember(activeScope) {
-                SearchQueryParser.qualifierSpecs
-                    .sortedByDescending { activeScope in it.scopes }
-                    .take(8)
-            }
+            val specs =
+                remember(activeScope) {
+                    SearchQueryParser.qualifierSpecs
+                        .sortedByDescending { activeScope in it.scopes }
+                        .take(8)
+                }
             LitHubGroupedCard {
                 specs.forEachIndexed { index, spec ->
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelectQualifier("${spec.canonicalKey}:") }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectQualifier("${spec.canonicalKey}:") }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -1551,11 +1614,12 @@ internal fun SearchFocusPane(
                         ) {
                             Text(
                                 text = "${spec.canonicalKey}:",
-                                style = LitHubMonoMetaTextStyle.copy(
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                ),
+                                style =
+                                    LitHubMonoMetaTextStyle.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    ),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             )
                         }
@@ -1570,33 +1634,36 @@ internal fun SearchFocusPane(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            val shortHints = remember(spec.canonicalKey) {
-                                when (spec.canonicalKey) {
-                                    "user" -> "u:, @"
-                                    "repo" -> "r:"
-                                    "org" -> "o:"
-                                    "language" -> "l:"
-                                    "topic" -> "t:, #"
-                                    "stars" -> "s:, >1k"
-                                    "forks" -> "f:"
-                                    "author" -> "by:"
-                                    "label" -> "lbl:"
-                                    "path" -> "p:"
-                                    "extension" -> "ext:, e:, *.kt"
-                                    else -> null
-                                }
-                            }
-                            Text(
-                                text = buildString {
-                                    append("e.g. ${spec.canonicalKey} ${spec.example}")
-                                    if (shortHints != null) {
-                                        append(" · $shortHints")
+                            val shortHints =
+                                remember(spec.canonicalKey) {
+                                    when (spec.canonicalKey) {
+                                        "user" -> "u:, @"
+                                        "repo" -> "r:"
+                                        "org" -> "o:"
+                                        "language" -> "l:"
+                                        "topic" -> "t:, #"
+                                        "stars" -> "s:, >1k"
+                                        "forks" -> "f:"
+                                        "author" -> "by:"
+                                        "label" -> "lbl:"
+                                        "path" -> "p:"
+                                        "extension" -> "ext:, e:, *.kt"
+                                        else -> null
                                     }
-                                },
-                                style = LitHubMonoMetaTextStyle.copy(
-                                    fontSize = 11.5.sp,
-                                    color = extended.textTertiary,
-                                ),
+                                }
+                            Text(
+                                text =
+                                    buildString {
+                                        append("e.g. ${spec.canonicalKey} ${spec.example}")
+                                        if (shortHints != null) {
+                                            append(" · $shortHints")
+                                        }
+                                    },
+                                style =
+                                    LitHubMonoMetaTextStyle.copy(
+                                        fontSize = 11.5.sp,
+                                        color = extended.textTertiary,
+                                    ),
                                 maxLines = 1,
                             )
                         }
@@ -1629,40 +1696,44 @@ private fun ExploreTopicCard(
     val minimalistUi = LitHubTheme.zenMode.isMinimalistUiActive
     val motionScheme = MaterialTheme.motionScheme
     val containerColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            extended.cardSurface
-        },
+        targetValue =
+            if (selected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                extended.cardSurface
+            },
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "topicCardBg",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-        } else if (minimalistUi) {
-            MaterialTheme.colorScheme.outlineVariant
-        } else {
-            extended.cardBorder
-        },
+        targetValue =
+            if (selected) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            } else if (minimalistUi) {
+                MaterialTheme.colorScheme.outlineVariant
+            } else {
+                extended.cardBorder
+            },
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "topicCardBorder",
     )
     val titleColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
+        targetValue =
+            if (selected) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "topicCardTitle",
     )
     val subtitleColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
-        } else {
-            extended.textTertiary
-        },
+        targetValue =
+            if (selected) {
+                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+            } else {
+                extended.textTertiary
+            },
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "topicCardSubtitle",
     )
@@ -1674,8 +1745,9 @@ private fun ExploreTopicCard(
         border = if (selected) BorderStroke(1.dp, borderColor) else null,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
-        modifier = modifier
-            .widthIn(min = 126.dp, max = 158.dp),
+        modifier =
+            modifier
+                .widthIn(min = 126.dp, max = 158.dp),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1687,16 +1759,18 @@ private fun ExploreTopicCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .background(
-                            color = if (minimalistUi && !selected) {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            } else {
-                                accentColor.copy(alpha = if (selected) 0.2f else 0.12f)
-                            },
-                            shape = CircleShape,
-                        ),
+                    modifier =
+                        Modifier
+                            .size(26.dp)
+                            .background(
+                                color =
+                                    if (minimalistUi && !selected) {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    } else {
+                                        accentColor.copy(alpha = if (selected) 0.2f else 0.12f)
+                                    },
+                                shape = CircleShape,
+                            ),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (language != null) {
@@ -1706,11 +1780,12 @@ private fun ExploreTopicCard(
                             imageVector = icon,
                             contentDescription = null,
                             modifier = Modifier.size(15.dp),
-                            tint = if (minimalistUi && !selected) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                accentColor
-                            },
+                            tint =
+                                if (minimalistUi && !selected) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    accentColor
+                                },
                         )
                     }
                 }
@@ -1726,9 +1801,10 @@ private fun ExploreTopicCard(
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
+                    style =
+                        MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
                     color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1763,12 +1839,14 @@ internal fun ExploreTopicPickerSheet(
 ) {
     val extended = LitHubTheme.extendedColors
     val trimmedQuery = searchQuery.trim()
-    val customSlugCandidate = remember(trimmedQuery) {
-        normalizeTopicSlug(trimmedQuery)
-    }
-    val hasExactSlugMatch = remember(topics, customSlugCandidate) {
-        customSlugCandidate.isNotEmpty() && topics.any { it.id.equals(customSlugCandidate, ignoreCase = true) }
-    }
+    val customSlugCandidate =
+        remember(trimmedQuery) {
+            normalizeTopicSlug(trimmedQuery)
+        }
+    val hasExactSlugMatch =
+        remember(topics, customSlugCandidate) {
+            customSlugCandidate.isNotEmpty() && topics.any { it.id.equals(customSlugCandidate, ignoreCase = true) }
+        }
 
     LitHubPredictiveBackContainer(
         enabled = true,
@@ -1796,19 +1874,21 @@ internal fun ExploreTopicPickerSheet(
                             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text(
                                     text = stringResource(R.string.search_github_topics_title),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
+                                    style =
+                                        MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = if (trimmedQuery.isEmpty()) {
-                                        "Browse featured or search any topic"
-                                    } else {
-                                        "Searching for \"$trimmedQuery\""
-                                    },
+                                    text =
+                                        if (trimmedQuery.isEmpty()) {
+                                            "Browse featured or search any topic"
+                                        } else {
+                                            "Searching for \"$trimmedQuery\""
+                                        },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -1820,15 +1900,17 @@ internal fun ExploreTopicPickerSheet(
                             if (selectedTopic != null) {
                                 Text(
                                     text = stringResource(R.string.search_action_reset),
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.Medium,
-                                    ),
+                                    style =
+                                        MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.Medium,
+                                        ),
                                     color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .padding(end = 8.dp)
-                                        .clip(RoundedCornerShape(0.dp))
-                                        .clickable { onSelectTopic(null) }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier =
+                                        Modifier
+                                            .padding(end = 8.dp)
+                                            .clip(RoundedCornerShape(0.dp))
+                                            .clickable { onSelectTopic(null) }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
                                 )
                             }
                         },
@@ -1837,29 +1919,32 @@ internal fun ExploreTopicPickerSheet(
             },
         ) { innerPadding ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .navigationBarsPadding()
-                    .imePadding(),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .navigationBarsPadding()
+                        .imePadding(),
             ) {
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .heightIn(min = 48.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(0.dp),
                     color = extended.surfaceInset,
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = 12.dp,
-                                end = if (searchQuery.isNotEmpty()) 0.dp else 12.dp,
-                            ),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = 12.dp,
+                                    end = if (searchQuery.isNotEmpty()) 0.dp else 12.dp,
+                                ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -1886,9 +1971,10 @@ internal fun ExploreTopicPickerSheet(
                                 value = searchQuery,
                                 onValueChange = onSearchQueryChange,
                                 singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
+                                textStyle =
+                                    MaterialTheme.typography.bodyMedium.copy(
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    ),
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -1911,17 +1997,19 @@ internal fun ExploreTopicPickerSheet(
                     isLoading && topics.isEmpty() -> {
                         LitHubListSkeleton(
                             itemCount = 6,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
                         )
                     }
                     error != null && topics.isEmpty() -> {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .padding(horizontal = 20.dp, vertical = 24.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .padding(horizontal = 20.dp, vertical = 24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
@@ -1947,12 +2035,13 @@ internal fun ExploreTopicPickerSheet(
                     }
                     else -> {
                         val topicsListState = rememberLazyListState()
-                        val topicsPaginationState = LitHubPaginationState(
-                            hasMore = hasMore,
-                            isLoading = isLoading,
-                            isLoadingMore = isLoadingMore,
-                            loadMoreError = error.takeIf { topics.isNotEmpty() },
-                        )
+                        val topicsPaginationState =
+                            LitHubPaginationState(
+                                hasMore = hasMore,
+                                isLoading = isLoading,
+                                isLoadingMore = isLoadingMore,
+                                loadMoreError = error.takeIf { topics.isNotEmpty() },
+                            )
                         LitHubPaginationEffect(
                             listState = topicsListState,
                             itemCount = topics.size,
@@ -1961,9 +2050,10 @@ internal fun ExploreTopicPickerSheet(
                         )
                         LazyColumn(
                             state = topicsListState,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
                             contentPadding = PaddingValues(bottom = 16.dp),
                         ) {
                             if (trimmedQuery.isEmpty()) {
@@ -1976,17 +2066,22 @@ internal fun ExploreTopicPickerSheet(
                             } else if (customSlugCandidate.isNotEmpty() && !hasExactSlugMatch) {
                                 item(key = "sheet-custom-slug") {
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onSelectCustomSlug(customSlugCandidate) }
-                                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onSelectCustomSlug(customSlugCandidate) }
+                                                .padding(horizontal = 20.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
                                         Box(
-                                            modifier = Modifier
-                                                .size(30.dp)
-                                                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                                            modifier =
+                                                Modifier
+                                                    .size(30.dp)
+                                                    .background(
+                                                        MaterialTheme.colorScheme.primaryContainer,
+                                                        CircleShape,
+                                                    ),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Icon(
@@ -1998,20 +2093,23 @@ internal fun ExploreTopicPickerSheet(
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = stringResource(
-                                                    R.string.search_filter_by_topic,
-                                                    customSlugCandidate,
-                                                ),
-                                                style = MaterialTheme.typography.bodyMedium.copy(
-                                                    fontWeight = FontWeight.SemiBold,
-                                                ),
+                                                text =
+                                                    stringResource(
+                                                        R.string.search_filter_by_topic,
+                                                        customSlugCandidate,
+                                                    ),
+                                                style =
+                                                    MaterialTheme.typography.bodyMedium.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
                                                 color = MaterialTheme.colorScheme.primary,
                                             )
                                             Text(
-                                                text = stringResource(
-                                                    R.string.search_use_custom_topic,
-                                                    customSlugCandidate,
-                                                ),
+                                                text =
+                                                    stringResource(
+                                                        R.string.search_use_custom_topic,
+                                                        customSlugCandidate,
+                                                    ),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = extended.textTertiary,
                                             )
@@ -2029,11 +2127,12 @@ internal fun ExploreTopicPickerSheet(
                             if (topics.isEmpty() && !isLoading) {
                                 item(key = "sheet-empty") {
                                     Text(
-                                        text = stringResource(
-                                            R.string.search_no_curated_topics,
-                                            trimmedQuery,
-                                            customSlugCandidate,
-                                        ),
+                                        text =
+                                            stringResource(
+                                                R.string.search_no_curated_topics,
+                                                trimmedQuery,
+                                                customSlugCandidate,
+                                            ),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
@@ -2048,24 +2147,25 @@ internal fun ExploreTopicPickerSheet(
                                     val selected = selectedTopic?.id == topic.id
                                     val accent = topicAccentColor(topic)
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(
-                                                if (selected) {
-                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                                } else {
-                                                    Color.Transparent
-                                                },
-                                            )
-                                            .clickable { onSelectTopic(topic) }
-                                            .padding(horizontal = 20.dp, vertical = 11.dp),
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .background(
+                                                    if (selected) {
+                                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                                    } else {
+                                                        Color.Transparent
+                                                    },
+                                                ).clickable { onSelectTopic(topic) }
+                                                .padding(horizontal = 20.dp, vertical = 11.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
                                         Box(
-                                            modifier = Modifier
-                                                .size(30.dp)
-                                                .background(accent.copy(alpha = 0.14f), CircleShape),
+                                            modifier =
+                                                Modifier
+                                                    .size(30.dp)
+                                                    .background(accent.copy(alpha = 0.14f), CircleShape),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             if (topic.language != null) {
@@ -2089,23 +2189,26 @@ internal fun ExploreTopicPickerSheet(
                                             ) {
                                                 Text(
                                                     text = topic.label,
-                                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                                        fontWeight = FontWeight.SemiBold,
-                                                    ),
-                                                    color = if (selected) {
-                                                        MaterialTheme.colorScheme.primary
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurface
-                                                    },
+                                                    style =
+                                                        MaterialTheme.typography.bodyMedium.copy(
+                                                            fontWeight = FontWeight.SemiBold,
+                                                        ),
+                                                    color =
+                                                        if (selected) {
+                                                            MaterialTheme.colorScheme.primary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurface
+                                                        },
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                                 Text(
                                                     text = "#${topic.id}",
-                                                    style = LitHubMonoMetaTextStyle.copy(
-                                                        fontSize = 11.sp,
-                                                        color = extended.textTertiary,
-                                                    ),
+                                                    style =
+                                                        LitHubMonoMetaTextStyle.copy(
+                                                            fontSize = 11.sp,
+                                                            color = extended.textTertiary,
+                                                        ),
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
@@ -2171,13 +2274,14 @@ private fun ExploreDiscoveryFeed(
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
     val trendingErrorText = trendingError?.asString()
-    val railTopics = remember(featuredTopics, selectedTopic) {
-        if (selectedTopic != null && featuredTopics.none { it.id == selectedTopic.id }) {
-            listOf(selectedTopic) + featuredTopics
-        } else {
-            featuredTopics
+    val railTopics =
+        remember(featuredTopics, selectedTopic) {
+            if (selectedTopic != null && featuredTopics.none { it.id == selectedTopic.id }) {
+                listOf(selectedTopic) + featuredTopics
+            } else {
+                featuredTopics
+            }
         }
-    }
 
     // 4 header items precede the trending repository rows.
     AutoPaginateEffect(
@@ -2195,23 +2299,26 @@ private fun ExploreDiscoveryFeed(
         item(key = "section-topics", contentType = "section-header") {
             LitHubSectionHeader(
                 title = stringResource(R.string.search_topics_title),
-                modifier = Modifier
-                    .padding(bottom = 10.dp)
-                    .animateItem(),
+                modifier =
+                    Modifier
+                        .padding(bottom = 10.dp)
+                        .animateItem(),
                 trailing = {
                     Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(0.dp))
-                            .clickable(onClick = onOpenAllTopics)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(0.dp))
+                                .clickable(onClick = onOpenAllTopics)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.search_all_topics),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Medium,
-                            ),
+                            style =
+                                MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Medium,
+                                ),
                             color = primaryColor,
                         )
                         Icon(
@@ -2227,10 +2334,11 @@ private fun ExploreDiscoveryFeed(
 
         item(key = "topics-row", contentType = "topics-row") {
             LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 10.dp)
-                    .animateItem(),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                        .animateItem(),
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2266,57 +2374,63 @@ private fun ExploreDiscoveryFeed(
 
         item(key = "section-trending", contentType = "section-header") {
             LitHubSectionHeader(
-                title = if (selectedTopic != null) {
-                    "Trending · ${selectedTopic.label}"
-                } else {
-                    "Trending Repositories"
-                },
-                modifier = Modifier
-                    .padding(top = 6.dp, bottom = 10.dp)
-                    .animateItem(),
-                trailing = if (selectedTopic != null) {
-                    {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.search_action_reset),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(0.dp))
-                                    .clickable { onSelectTopic(null) }
-                                    .padding(horizontal = 6.dp, vertical = 3.dp),
-                            )
-                            Surface(
-                                onClick = { onSearchTopic(selectedTopic) },
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer,
+                title =
+                    if (selectedTopic != null) {
+                        "Trending · ${selectedTopic.label}"
+                    } else {
+                        "Trending Repositories"
+                    },
+                modifier =
+                    Modifier
+                        .padding(top = 6.dp, bottom = 10.dp)
+                        .animateItem(),
+                trailing =
+                    if (selectedTopic != null) {
+                        {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    text = stringResource(R.string.search_all_action),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                    text = stringResource(R.string.search_action_reset),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier =
+                                        Modifier
+                                            .clip(RoundedCornerShape(0.dp))
+                                            .clickable { onSelectTopic(null) }
+                                            .padding(horizontal = 6.dp, vertical = 3.dp),
                                 )
+                                Surface(
+                                    onClick = { onSearchTopic(selectedTopic) },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.search_all_action),
+                                        style =
+                                            MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                    )
+                                }
                             }
                         }
-                    }
-                } else {
-                    null
-                },
+                    } else {
+                        null
+                    },
             )
         }
 
         item(key = "trending-sort-row", contentType = "trending-sort") {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
-                    .animateItem(),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                        .animateItem(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -2328,9 +2442,10 @@ private fun ExploreDiscoveryFeed(
                         label = {
                             Text(
                                 text = option.label,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
+                                style =
+                                    MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    ),
                                 maxLines = 1,
                             )
                         },
@@ -2339,11 +2454,12 @@ private fun ExploreDiscoveryFeed(
             }
         }
 
-        val trendingSectionState = resolveLoadableSectionState(
-            isLoading = isTrendingLoading,
-            isEmpty = trendingRepos.isEmpty(),
-            errorMessage = trendingErrorText,
-        )
+        val trendingSectionState =
+            resolveLoadableSectionState(
+                isLoading = isTrendingLoading,
+                isEmpty = trendingRepos.isEmpty(),
+                errorMessage = trendingErrorText,
+            )
 
         if (trendingSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
             item(key = "trending-error-banner", contentType = "banner") {
@@ -2371,31 +2487,35 @@ private fun ExploreDiscoveryFeed(
                         error = trendingError ?: GitHubError.Unknown,
                         title = stringResource(R.string.search_trending_error_title),
                         onRetry = onRetryTrending,
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .animateItem(),
+                        modifier =
+                            Modifier
+                                .padding(horizontal = 16.dp)
+                                .animateItem(),
                     )
                 }
             }
             LitHubLoadableSectionState.EMPTY -> {
                 item(key = "trending-empty", contentType = "empty") {
                     LitHubEmptyState(
-                        title = if (selectedTopic != null) {
-                            "No trending repos in ${selectedTopic.label}"
-                        } else {
-                            "No trending repositories yet"
-                        },
-                        subtitle = if (selectedTopic != null) {
-                            "Try another topic or search all repositories in ${selectedTopic.label}."
-                        } else {
-                            "Pick a topic above or type a query to search GitHub."
-                        },
+                        title =
+                            if (selectedTopic != null) {
+                                "No trending repos in ${selectedTopic.label}"
+                            } else {
+                                "No trending repositories yet"
+                            },
+                        subtitle =
+                            if (selectedTopic != null) {
+                                "Try another topic or search all repositories in ${selectedTopic.label}."
+                            } else {
+                                "Pick a topic above or type a query to search GitHub."
+                            },
                         icon = LitHubIcons.Explore,
-                        actionLabel = if (selectedTopic != null) {
-                            stringResource(R.string.search_topic_action, selectedTopic.label)
-                        } else {
-                            stringResource(R.string.search_action_refresh)
-                        },
+                        actionLabel =
+                            if (selectedTopic != null) {
+                                stringResource(R.string.search_topic_action, selectedTopic.label)
+                            } else {
+                                stringResource(R.string.search_action_refresh)
+                            },
                         onAction = {
                             if (selectedTopic != null) {
                                 onSearchTopic(selectedTopic)
@@ -2403,9 +2523,10 @@ private fun ExploreDiscoveryFeed(
                                 onRetryTrending()
                             }
                         },
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .animateItem(),
+                        modifier =
+                            Modifier
+                                .padding(horizontal = 16.dp)
+                                .animateItem(),
                     )
                 }
             }
@@ -2418,9 +2539,10 @@ private fun ExploreDiscoveryFeed(
                     contentType = { _, _ -> "trending-repo-row" },
                 ) { index, repo ->
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .animateItem(),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .animateItem(),
                     ) {
                         RepoResultCard(
                             repo = repo,
@@ -2441,14 +2563,15 @@ private fun ExploreDiscoveryFeed(
     }
 }
 
-internal fun SearchUiState.activeScopeIsEmpty(): Boolean = when (activeScope) {
-    SearchScope.REPOSITORIES -> repos.isEmpty()
-    SearchScope.USERS -> users.isEmpty()
-    SearchScope.ISSUES -> issues.isEmpty()
-    SearchScope.PULL_REQUESTS -> pullRequests.isEmpty()
-    SearchScope.CODE -> codeMatches.isEmpty()
-    SearchScope.COMMITS -> commits.isEmpty()
-}
+internal fun SearchUiState.activeScopeIsEmpty(): Boolean =
+    when (activeScope) {
+        SearchScope.REPOSITORIES -> repos.isEmpty()
+        SearchScope.USERS -> users.isEmpty()
+        SearchScope.ISSUES -> issues.isEmpty()
+        SearchScope.PULL_REQUESTS -> pullRequests.isEmpty()
+        SearchScope.CODE -> codeMatches.isEmpty()
+        SearchScope.COMMITS -> commits.isEmpty()
+    }
 
 @Composable
 internal fun ActiveSearchResultsPane(
@@ -2471,11 +2594,12 @@ internal fun ActiveSearchResultsPane(
 ) {
     val motionScheme = MaterialTheme.motionScheme
     val searchErrorText = uiState.error?.asString()
-    val sectionState = resolveLoadableSectionState(
-        isLoading = uiState.isLoading,
-        isEmpty = uiState.activeScopeIsEmpty(),
-        errorMessage = searchErrorText,
-    )
+    val sectionState =
+        resolveLoadableSectionState(
+            isLoading = uiState.isLoading,
+            isEmpty = uiState.activeScopeIsEmpty(),
+            errorMessage = searchErrorText,
+        )
 
     when (sectionState) {
         LitHubLoadableSectionState.LOADING -> {
@@ -2506,9 +2630,10 @@ internal fun ActiveSearchResultsPane(
                 }
                 LitHubAnimatedContent(
                     targetState = uiState.activeScope,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
                     transitionSpec = { reducedMotion ->
                         val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
                         LitHubMotion.tabSwitchTransform(direction = dir, reducedMotion = reducedMotion)
@@ -2543,9 +2668,10 @@ internal fun ActiveSearchResultsPane(
                                         contentType = { _, _ -> "repo-row" },
                                     ) { index, repo ->
                                         Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .animateItem(),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .animateItem(),
                                         ) {
                                             RepoResultCard(
                                                 repo = repo,
@@ -2566,27 +2692,35 @@ internal fun ActiveSearchResultsPane(
                         }
                         SearchScope.USERS -> {
                             if (uiState.users.isEmpty() && uiState.hasSearched) {
-                                val scopedOwner = parsedQuery.qualifiers
-                                    .firstOrNull { (it.key == "user" || it.key == "org") && !it.negated }
-                                    ?.value
+                                val scopedOwner =
+                                    parsedQuery.qualifiers
+                                        .firstOrNull { (it.key == "user" || it.key == "org") && !it.negated }
+                                        ?.value
                                 val suggestReposScope = scopedOwner != null && parsedQuery.freeText.isNotBlank()
                                 ScopeEmptyResult(
                                     scopeName = if (uiState.organizationsOnly) "organizations" else "users",
                                     query = uiState.query,
-                                    subtitleOverride = if (suggestReposScope) {
-                                        "Looking for \"${parsedQuery.freeText}\" under $scopedOwner? " +
-                                            "Try searching Repositories instead."
-                                    } else {
-                                        null
-                                    },
-                                    actionLabel = stringResource(
-                                        if (suggestReposScope) R.string.search_in_repos else R.string.search_clear_cd,
-                                    ),
-                                    onAction = if (suggestReposScope) {
-                                        { onSwitchScope(SearchScope.REPOSITORIES) }
-                                    } else {
-                                        onClearQuery
-                                    },
+                                    subtitleOverride =
+                                        if (suggestReposScope) {
+                                            "Looking for \"${parsedQuery.freeText}\" under $scopedOwner? " +
+                                                "Try searching Repositories instead."
+                                        } else {
+                                            null
+                                        },
+                                    actionLabel =
+                                        stringResource(
+                                            if (suggestReposScope) {
+                                                R.string.search_in_repos
+                                            } else {
+                                                R.string.search_clear_cd
+                                            },
+                                        ),
+                                    onAction =
+                                        if (suggestReposScope) {
+                                            { onSwitchScope(SearchScope.REPOSITORIES) }
+                                        } else {
+                                            onClearQuery
+                                        },
                                 )
                             } else {
                                 val listState = rememberLazyListState()
@@ -2607,9 +2741,10 @@ internal fun ActiveSearchResultsPane(
                                         contentType = { _, _ -> "user-row" },
                                     ) { index, user ->
                                         Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .animateItem(),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .animateItem(),
                                         ) {
                                             UserResultCard(
                                                 user = user,
@@ -2653,9 +2788,10 @@ internal fun ActiveSearchResultsPane(
                                         contentType = { _, _ -> "issue-row" },
                                     ) { index, issue ->
                                         Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .animateItem(),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .animateItem(),
                                         ) {
                                             IssueResultCard(
                                                 issue = issue,
@@ -2699,9 +2835,10 @@ internal fun ActiveSearchResultsPane(
                                         contentType = { _, _ -> "pr-row" },
                                     ) { index, pr ->
                                         Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .animateItem(),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .animateItem(),
                                         ) {
                                             PrResultCard(
                                                 pr = pr,
@@ -2745,9 +2882,10 @@ internal fun ActiveSearchResultsPane(
                                         contentType = { _, _ -> "code-row" },
                                     ) { index, match ->
                                         Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .animateItem(),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .animateItem(),
                                         ) {
                                             CodeMatchResultCard(
                                                 match = match,
@@ -2791,9 +2929,10 @@ internal fun ActiveSearchResultsPane(
                                         contentType = { _, _ -> "commit-row" },
                                     ) { index, commit ->
                                         Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .animateItem(),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .animateItem(),
                                         ) {
                                             CommitResultCard(
                                                 commit = commit,
@@ -2826,9 +2965,10 @@ private fun RepoResultCard(
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background),
     ) {
         LitHubRepoRow(
             owner = repo.owner,
@@ -2846,18 +2986,24 @@ private fun RepoResultCard(
 }
 
 @Composable
-private fun UserResultCard(user: UserSummary, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun UserResultCard(
+    user: UserSummary,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
-    val badgeLabel = remember(user.type) {
-        if (user.type.equals("Organization", ignoreCase = true)) "Organization" else "User"
-    }
+    val badgeLabel =
+        remember(user.type) {
+            if (user.type.equals("Organization", ignoreCase = true)) "Organization" else "User"
+        }
 
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LitHubAvatar(
@@ -2881,18 +3027,20 @@ private fun UserResultCard(user: UserSummary, onClick: () -> Unit, modifier: Mod
                 )
                 if (!LitHubTheme.zenMode.isMinimalistUiActive || user.type.equals("Organization", ignoreCase = true)) {
                     Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(0.dp))
-                            .background(extended.surfaceInset)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(0.dp))
+                                .background(extended.surfaceInset)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = badgeLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Medium,
-                                letterSpacing = 0.1.sp,
-                            ),
+                            style =
+                                MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    letterSpacing = 0.1.sp,
+                                ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                         )
@@ -2915,32 +3063,40 @@ private fun UserResultCard(user: UserSummary, onClick: () -> Unit, modifier: Mod
 }
 
 @Composable
-private fun IssueResultCard(issue: IssueSearchItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun IssueResultCard(
+    issue: IssueSearchItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = rememberFormattedRelativeTime(issue.updatedAt)
-    val repoMeta = remember(issue.repoFullName, issue.number) {
-        listOfNotNull(
-            issue.repoFullName.takeIf { it.isNotBlank() },
-            "#${issue.number}",
-        ).joinToString(" · ")
-    }
+    val repoMeta =
+        remember(issue.repoFullName, issue.number) {
+            listOfNotNull(
+                issue.repoFullName.takeIf { it.isNotBlank() },
+                "#${issue.number}",
+            ).joinToString(" · ")
+        }
 
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Icon(
             imageVector = LitHubIcons.IssueOpened,
-            contentDescription = stringResource(
-                if (issue.isOpen) R.string.search_open_issue_cd else R.string.search_closed_issue_cd,
-            ),
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(18.dp),
+            contentDescription =
+                stringResource(
+                    if (issue.isOpen) R.string.search_open_issue_cd else R.string.search_closed_issue_cd,
+                ),
+            modifier =
+                Modifier
+                    .padding(top = 2.dp)
+                    .size(18.dp),
             tint = if (issue.isOpen) extended.emerald else extended.purple,
         )
         Spacer(modifier = Modifier.width(10.dp))
@@ -2995,35 +3151,43 @@ private fun IssueResultCard(issue: IssueSearchItem, onClick: () -> Unit, modifie
 }
 
 @Composable
-private fun PrResultCard(pr: PrSearchItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun PrResultCard(
+    pr: PrSearchItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = rememberFormattedRelativeTime(pr.updatedAt)
-    val repoMeta = remember(pr.repoFullName, pr.number) {
-        listOfNotNull(
-            pr.repoFullName.takeIf { it.isNotBlank() },
-            "#${pr.number}",
-        ).joinToString(" · ")
-    }
-    val (statusLabel, statusTone, iconTint) = when {
-        pr.isDraft -> Triple("Draft", LitHubStatusTone.DRAFT, extended.textTertiary)
-        pr.isOpen -> Triple("Open", LitHubStatusTone.OPEN, extended.emerald)
-        else -> Triple("Closed", LitHubStatusTone.MERGED, extended.purple)
-    }
+    val repoMeta =
+        remember(pr.repoFullName, pr.number) {
+            listOfNotNull(
+                pr.repoFullName.takeIf { it.isNotBlank() },
+                "#${pr.number}",
+            ).joinToString(" · ")
+        }
+    val (statusLabel, statusTone, iconTint) =
+        when {
+            pr.isDraft -> Triple("Draft", LitHubStatusTone.DRAFT, extended.textTertiary)
+            pr.isOpen -> Triple("Open", LitHubStatusTone.OPEN, extended.emerald)
+            else -> Triple("Closed", LitHubStatusTone.MERGED, extended.purple)
+        }
 
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Icon(
             imageVector = LitHubIcons.GitPullRequest,
             contentDescription = statusLabel,
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(18.dp),
+            modifier =
+                Modifier
+                    .padding(top = 2.dp)
+                    .size(18.dp),
             tint = iconTint,
         )
         Spacer(modifier = Modifier.width(10.dp))
@@ -3077,15 +3241,20 @@ private fun PrResultCard(pr: PrSearchItem, onClick: () -> Unit, modifier: Modifi
 }
 
 @Composable
-private fun CodeMatchResultCard(match: CodeSearchMatch, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun CodeMatchResultCard(
+    match: CodeSearchMatch,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -3100,10 +3269,11 @@ private fun CodeMatchResultCard(match: CodeSearchMatch, onClick: () -> Unit, mod
             Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = match.filePath,
-                style = LitHubMonoMetaTextStyle.copy(
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                style =
+                    LitHubMonoMetaTextStyle.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.MiddleEllipsis,
@@ -3114,10 +3284,11 @@ private fun CodeMatchResultCard(match: CodeSearchMatch, onClick: () -> Unit, mod
         Spacer(modifier = Modifier.height(6.dp))
 
         Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(0.dp))
-                .background(extended.surfaceInset)
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier =
+                Modifier
+                    .clip(RoundedCornerShape(0.dp))
+                    .background(extended.surfaceInset)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
         ) {
             Text(
                 text = match.repoFullName,
@@ -3131,11 +3302,12 @@ private fun CodeMatchResultCard(match: CodeSearchMatch, onClick: () -> Unit, mod
         if (match.matchedLine.isNotBlank() && match.matchedLine != match.filePath) {
             Spacer(modifier = Modifier.height(8.dp))
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(0.dp))
-                    .background(extended.surfaceInset)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(0.dp))
+                        .background(extended.surfaceInset)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
             ) {
                 Text(
                     text = match.matchedLine,
@@ -3150,32 +3322,40 @@ private fun CodeMatchResultCard(match: CodeSearchMatch, onClick: () -> Unit, mod
 }
 
 @Composable
-private fun CommitResultCard(commit: CommitSearchResult, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun CommitResultCard(
+    commit: CommitSearchResult,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = rememberFormattedRelativeTime(commit.committedAt)
-    val headline = remember(commit.message, commit.sha) {
-        commit.messageHeadline.ifBlank {
-            commit.message.trim().ifBlank { "Commit ${commit.shortSha}" }
+    val headline =
+        remember(commit.message, commit.sha) {
+            commit.messageHeadline.ifBlank {
+                commit.message.trim().ifBlank { "Commit ${commit.shortSha}" }
+            }
         }
-    }
-    val authorDisplay = remember(commit.authorLogin, commit.authorName) {
-        commit.authorLogin.ifBlank { commit.authorName }
-    }
+    val authorDisplay =
+        remember(commit.authorLogin, commit.authorName) {
+            commit.authorLogin.ifBlank { commit.authorName }
+        }
 
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Icon(
             imageVector = LitHubIcons.Commit,
             contentDescription = stringResource(R.string.search_commit_cd),
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(18.dp),
+            modifier =
+                Modifier
+                    .padding(top = 2.dp)
+                    .size(18.dp),
             tint = MaterialTheme.colorScheme.primary,
         )
         Spacer(modifier = Modifier.width(10.dp))
@@ -3217,10 +3397,11 @@ private fun CommitResultCard(commit: CommitSearchResult, onClick: () -> Unit, mo
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(0.dp))
-                        .background(Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f))
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(0.dp))
+                            .background(Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f))
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
                 ) {
                     Text(
                         text = commit.shortSha,
@@ -3263,23 +3444,28 @@ private fun AutoPaginateEffect(
     LitHubPaginationEffect(
         listState = listState,
         itemCount = itemCount,
-        state = LitHubPaginationState(
-            hasMore = pagination.hasNextPage,
-            isLoadingMore = pagination.isLoadingMore,
-            loadMoreError = pagination.loadMoreError,
-        ),
+        state =
+            LitHubPaginationState(
+                hasMore = pagination.hasNextPage,
+                isLoadingMore = pagination.isLoadingMore,
+                loadMoreError = pagination.loadMoreError,
+            ),
         onLoadMore = onLoadMore,
         prefetchDistance = 3,
     )
 }
 
-internal fun LazyListScope.paginationFooterItem(pagination: ScopePaginationState, onLoadMore: () -> Unit) {
+internal fun LazyListScope.paginationFooterItem(
+    pagination: ScopePaginationState,
+    onLoadMore: () -> Unit,
+) {
     litHubPaginationFooter(
-        state = LitHubPaginationState(
-            hasMore = pagination.hasNextPage,
-            isLoadingMore = pagination.isLoadingMore,
-            loadMoreError = pagination.loadMoreError,
-        ),
+        state =
+            LitHubPaginationState(
+                hasMore = pagination.hasNextPage,
+                isLoadingMore = pagination.isLoadingMore,
+                loadMoreError = pagination.loadMoreError,
+            ),
         onRetry = onLoadMore,
         key = "pagination-footer",
         contentType = "pagination-footer",
@@ -3296,15 +3482,17 @@ private fun ScopeEmptyResult(
     onAction: () -> Unit = onClearQuery,
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp)
-            .padding(top = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp),
     ) {
         LitHubEmptyState(
             title = stringResource(R.string.search_no_results_title, scopeName),
-            subtitle = subtitleOverride
-                ?: "No results matched \"${query.trim()}\". Try another keyword or switch scopes.",
+            subtitle =
+                subtitleOverride
+                    ?: "No results matched \"${query.trim()}\". Try another keyword or switch scopes.",
             icon = LitHubIcons.Search,
             actionLabel = actionLabel,
             onAction = onAction,
@@ -3313,11 +3501,12 @@ private fun ScopeEmptyResult(
 }
 
 @Composable
-private fun SearchScope.localizedLabel(): String = when (this) {
-    SearchScope.REPOSITORIES -> stringResource(R.string.search_scope_repos)
-    SearchScope.USERS -> stringResource(R.string.search_scope_users)
-    SearchScope.ISSUES -> stringResource(R.string.search_scope_issues)
-    SearchScope.PULL_REQUESTS -> stringResource(R.string.search_scope_prs)
-    SearchScope.CODE -> stringResource(R.string.search_scope_code)
-    SearchScope.COMMITS -> stringResource(R.string.search_scope_commits)
-}
+private fun SearchScope.localizedLabel(): String =
+    when (this) {
+        SearchScope.REPOSITORIES -> stringResource(R.string.search_scope_repos)
+        SearchScope.USERS -> stringResource(R.string.search_scope_users)
+        SearchScope.ISSUES -> stringResource(R.string.search_scope_issues)
+        SearchScope.PULL_REQUESTS -> stringResource(R.string.search_scope_prs)
+        SearchScope.CODE -> stringResource(R.string.search_scope_code)
+        SearchScope.COMMITS -> stringResource(R.string.search_scope_commits)
+    }

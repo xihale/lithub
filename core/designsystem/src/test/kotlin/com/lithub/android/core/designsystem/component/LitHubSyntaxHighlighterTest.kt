@@ -23,7 +23,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 class LitHubSyntaxHighlighterTest {
-
     @Test
     fun `inferLanguage maps filenames paths and aliases accurately`() {
         assertEquals("kotlin", LitHubSyntaxHighlighter.inferLanguage("build.gradle.kts"))
@@ -71,12 +70,13 @@ class LitHubSyntaxHighlighterTest {
 
     @Test
     fun `multi-line block comments carry italic comment styling across lines`() {
-        val code = """
+        val code =
+            """
             /*
              * Multi-line comment middle line
              */
             val after = 42
-        """.trimIndent()
+            """.trimIndent()
 
         val lines = LitHubSyntaxHighlighter.highlightLines(code, "kotlin", isDark = true)
         assertEquals(4, lines.size)
@@ -100,13 +100,14 @@ class LitHubSyntaxHighlighterTest {
 
     @Test
     fun `kotlin code highlights annotations keywords strings and numbers with default Vitesse palette`() {
-        val code = """
+        val code =
+            """
             @Composable
             fun Greeting(name: String) {
                 val count = 123
                 val message = "Hello, world"
             }
-        """.trimIndent()
+            """.trimIndent()
 
         val lines = LitHubSyntaxHighlighter.highlightLines(code, "kotlin", isDark = true)
         assertEquals(5, lines.size)
@@ -143,13 +144,14 @@ class LitHubSyntaxHighlighterTest {
 
     @Test
     fun `rust code highlights fn let mut strings and comments`() {
-        val code = """
+        val code =
+            """
             // Rust sample
             pub fn main() {
                 let mut total = 10;
                 println!("total = {}", total);
             }
-        """.trimIndent()
+            """.trimIndent()
 
         val lines = LitHubSyntaxHighlighter.highlightLines(code, "rust", isDark = true)
         assertEquals(5, lines.size)
@@ -165,45 +167,67 @@ class LitHubSyntaxHighlighterTest {
         val dark = LitHubSyntaxHighlighter.highlightLines(sample, "kotlin", isDark = true).first()
         val light = LitHubSyntaxHighlighter.highlightLines(sample, "kotlin", isDark = false).first()
 
-        val darkKeyword = dark.spanStyles.first { sample.substring(it.start, it.end) == "val" }.item.color
-        val lightKeyword = light.spanStyles.first { sample.substring(it.start, it.end) == "val" }.item.color
+        val darkKeyword =
+            dark.spanStyles
+                .first { sample.substring(it.start, it.end) == "val" }
+                .item.color
+        val lightKeyword =
+            light.spanStyles
+                .first { sample.substring(it.start, it.end) == "val" }
+                .item.color
 
         assertEquals(Color(0xFF4D9375), darkKeyword)
         assertEquals(Color(0xFF1E754F), lightKeyword)
         assertNotEquals(darkKeyword, lightKeyword)
 
-        val darkString = dark.spanStyles.first { it.item.color == Color(0xFFC98A7D) }.item.color
-        val lightString = light.spanStyles.first { it.item.color == Color(0xFFB56959) }.item.color
+        val darkString =
+            dark.spanStyles
+                .first { it.item.color == Color(0xFFC98A7D) }
+                .item.color
+        val lightString =
+            light.spanStyles
+                .first { it.item.color == Color(0xFFB56959) }
+                .item.color
         assertNotEquals(darkString, lightString)
     }
 
     @Test
     fun `all four CodeTheme palettes produce distinct keyword and string colors`() {
         val sample = """val title = "LitHub" // comment"""
-        val darkKeywordColors = CodeTheme.entries.map { theme ->
-            val highlighted = LitHubSyntaxHighlighter.highlightLines(
-                code = sample,
-                language = "kotlin",
-                isDark = true,
-                codeTheme = theme,
-            ).first()
-            highlighted.spanStyles.first { sample.substring(it.start, it.end) == "val" }.item.color
-        }
+        val darkKeywordColors =
+            CodeTheme.entries.map { theme ->
+                val highlighted =
+                    LitHubSyntaxHighlighter
+                        .highlightLines(
+                            code = sample,
+                            language = "kotlin",
+                            isDark = true,
+                            codeTheme = theme,
+                        ).first()
+                highlighted.spanStyles
+                    .first { sample.substring(it.start, it.end) == "val" }
+                    .item.color
+            }
         assertEquals(
             "Expected all 4 dark CodeTheme palettes to have distinct keyword colors, got $darkKeywordColors",
             CodeTheme.entries.size,
             darkKeywordColors.toSet().size,
         )
 
-        val lightKeywordColors = CodeTheme.entries.map { theme ->
-            val highlighted = LitHubSyntaxHighlighter.highlightLines(
-                code = sample,
-                language = "kotlin",
-                isDark = false,
-                codeTheme = theme,
-            ).first()
-            highlighted.spanStyles.first { sample.substring(it.start, it.end) == "val" }.item.color
-        }
+        val lightKeywordColors =
+            CodeTheme.entries.map { theme ->
+                val highlighted =
+                    LitHubSyntaxHighlighter
+                        .highlightLines(
+                            code = sample,
+                            language = "kotlin",
+                            isDark = false,
+                            codeTheme = theme,
+                        ).first()
+                highlighted.spanStyles
+                    .first { sample.substring(it.start, it.end) == "val" }
+                    .item.color
+            }
         assertEquals(
             "Expected all 4 light CodeTheme palettes to have distinct keyword colors, got $lightKeywordColors",
             CodeTheme.entries.size,
@@ -229,7 +253,8 @@ class LitHubSyntaxHighlighterTest {
 
     @Test
     fun `typst highlights keywords comments strings numbers units functions math headings labels and refs`() {
-        val code = """
+        val code =
+            """
             // Document setup
             #set page(paper: "a4", margin: 2cm)
             #set text(size: 12pt, tracking: 1.5em)
@@ -243,8 +268,8 @@ class LitHubSyntaxHighlighterTest {
               fib(n - 1) + 50% + 2fr + 10mm + 90deg
             }
             In @intro, email user@example.com, math ${'$'}f(x) = x^2 + 1${'$'}, 
-        """.trimIndent() +
-            "raw `fib(10)`, #align(center)[#text(\"ok\")]"
+            """.trimIndent() +
+                "raw `fib(10)`, #align(center)[#text(\"ok\")]"
 
         fun assertTypstPalette(
             isDark: Boolean,
@@ -468,10 +493,20 @@ class LitHubSyntaxHighlighterTest {
     @Test
     fun `typst respects all four CodeTheme palettes`() {
         val sample = """#let title = "LitHub" // note"""
-        val darkKeywords = CodeTheme.entries.map { theme ->
-            val line = LitHubSyntaxHighlighter.highlightLines(sample, "typst", isDark = true, codeTheme = theme).first()
-            line.spanStyles.first { sample.substring(it.start, it.end) == "#let" }.item.color
-        }
+        val darkKeywords =
+            CodeTheme.entries.map { theme ->
+                val line =
+                    LitHubSyntaxHighlighter
+                        .highlightLines(
+                            sample,
+                            "typst",
+                            isDark = true,
+                            codeTheme = theme,
+                        ).first()
+                line.spanStyles
+                    .first { sample.substring(it.start, it.end) == "#let" }
+                    .item.color
+            }
         assertEquals(CodeTheme.entries.size, darkKeywords.toSet().size)
         assertEquals(Color(0xFF4D9375), darkKeywords[CodeTheme.VITESSE.ordinal])
         assertEquals(Color(0xFFBB9AF7), darkKeywords[CodeTheme.TOKYO_NIGHT.ordinal])
@@ -482,31 +517,33 @@ class LitHubSyntaxHighlighterTest {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class RememberHighlightedCodeLinesTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
     @Test
     fun `cache hit returns highlighted lines synchronously on first composition frame`() {
-        val lines = listOf(
-            "val cacheHitSample = \"LitHub\"",
-            "fun cachedHelper(): Int = 42",
-        )
-        val expected = LitHubSyntaxHighlighter.highlightLines(
-            code = lines.joinToString("\n"),
-            language = "kotlin",
-            isDark = true,
-            codeTheme = CodeTheme.VITESSE,
-        )
+        val lines =
+            listOf(
+                "val cacheHitSample = \"LitHub\"",
+                "fun cachedHelper(): Int = 42",
+            )
+        val expected =
+            LitHubSyntaxHighlighter.highlightLines(
+                code = lines.joinToString("\n"),
+                language = "kotlin",
+                isDark = true,
+                codeTheme = CodeTheme.VITESSE,
+            )
         assertTrue(expected[0].spanStyles.isNotEmpty())
 
         val observedFrames = mutableListOf<List<AnnotatedString>>()
         composeRule.setContent {
             LitHubTheme(darkTheme = true, codeTheme = CodeTheme.VITESSE) {
-                val highlighted = rememberHighlightedCodeLines(
-                    lines = lines,
-                    languageOrFileName = "CacheHitSample.kt",
-                )
+                val highlighted =
+                    rememberHighlightedCodeLines(
+                        lines = lines,
+                        languageOrFileName = "CacheHitSample.kt",
+                    )
                 observedFrames += highlighted
             }
         }
@@ -519,10 +556,11 @@ class RememberHighlightedCodeLinesTest {
 
     @Test
     fun `cache miss starts with plain lines and updates asynchronously on Dispatchers Default`() {
-        val lines = listOf(
-            "val asyncMissSample = \"LitHub\"",
-            "fun uncachedCompute(): Int = 99",
-        )
+        val lines =
+            listOf(
+                "val asyncMissSample = \"LitHub\"",
+                "fun uncachedCompute(): Int = 99",
+            )
         val joined = lines.joinToString("\n")
         assertNull(
             "Test fixture must start uncached",
@@ -539,10 +577,11 @@ class RememberHighlightedCodeLinesTest {
 
         composeRule.setContent {
             LitHubTheme(darkTheme = true, codeTheme = CodeTheme.VITESSE) {
-                val highlighted = rememberHighlightedCodeLines(
-                    lines = lines,
-                    languageOrFileName = "AsyncMissSample.kt",
-                )
+                val highlighted =
+                    rememberHighlightedCodeLines(
+                        lines = lines,
+                        languageOrFileName = "AsyncMissSample.kt",
+                    )
                 observedFrames += highlighted
                 latestLines = highlighted
             }
@@ -581,10 +620,11 @@ class RememberHighlightedCodeLinesTest {
 
         composeRule.setContent {
             LitHubTheme(darkTheme = true, codeTheme = CodeTheme.VITESSE) {
-                val highlighted = rememberHighlightedCodeLines(
-                    lines = emptyList(),
-                    languageOrFileName = "EmptySample.kt",
-                )
+                val highlighted =
+                    rememberHighlightedCodeLines(
+                        lines = emptyList(),
+                        languageOrFileName = "EmptySample.kt",
+                    )
                 observedFrames += highlighted
             }
         }
@@ -598,12 +638,13 @@ class RememberHighlightedCodeLinesTest {
     fun `theme changes serve warm cache hits synchronously and compute misses asynchronously`() {
         val lines = listOf("val themeSwitchSample = \"LitHub\"")
         val joined = lines.joinToString("\n")
-        val prewarmedTokyoDark = LitHubSyntaxHighlighter.highlightLines(
-            code = joined,
-            language = "kotlin",
-            isDark = true,
-            codeTheme = CodeTheme.TOKYO_NIGHT,
-        )
+        val prewarmedTokyoDark =
+            LitHubSyntaxHighlighter.highlightLines(
+                code = joined,
+                language = "kotlin",
+                isDark = true,
+                codeTheme = CodeTheme.TOKYO_NIGHT,
+            )
         assertNull(
             LitHubSyntaxHighlighter.getCachedHighlightedLines(
                 code = joined,
@@ -621,10 +662,11 @@ class RememberHighlightedCodeLinesTest {
 
         composeRule.setContent {
             LitHubTheme(darkTheme = darkTheme, codeTheme = codeTheme) {
-                val highlighted = rememberHighlightedCodeLines(
-                    lines = lines,
-                    languageOrFileName = "ThemeSwitchSample.kt",
-                )
+                val highlighted =
+                    rememberHighlightedCodeLines(
+                        lines = lines,
+                        languageOrFileName = "ThemeSwitchSample.kt",
+                    )
                 latestLines = highlighted
                 if (recordingTokyoDarkFrames) {
                     framesAfterTokyoDarkSwitch += highlighted

@@ -39,7 +39,10 @@ private val CellSize = 11.dp
 private val CellGap = 3.dp
 private val ColumnStep = CellSize + CellGap
 
-internal data class MonthLabelPlacement(val weekIndex: Int, val label: String)
+internal data class MonthLabelPlacement(
+    val weekIndex: Int,
+    val label: String,
+)
 
 internal fun computeMonthLabels(
     calendar: ContributionCalendar,
@@ -69,7 +72,10 @@ internal fun computeMonthLabels(
     return placements
 }
 
-internal fun sundayRowIndex(isoDate: String, fallbackIndex: Int): Int {
+internal fun sundayRowIndex(
+    isoDate: String,
+    fallbackIndex: Int,
+): Int {
     val date = runCatching { LocalDate.parse(isoDate) }.getOrNull() ?: return fallbackIndex.coerceIn(0, 6)
     return when (date.dayOfWeek) {
         DayOfWeek.SUNDAY -> 0
@@ -82,7 +88,11 @@ internal fun sundayRowIndex(isoDate: String, fallbackIndex: Int): Int {
     }
 }
 
-private data class HeatmapCell(val col: Int, val row: Int, val level: Int)
+private data class HeatmapCell(
+    val col: Int,
+    val row: Int,
+    val level: Int,
+)
 
 /**
  * Real GitHub 52-week contribution calendar heatmap (Sun-Sat rows, horizontally scrollable,
@@ -142,16 +152,16 @@ fun LitHubContributionHeatmap(
     Column(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier =
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(scrollState),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(scrollState),
         ) {
             if (monthLabels.isNotEmpty()) {
                 Box(
                     modifier =
-                    Modifier
-                        .width(totalWidth)
-                        .height(16.dp),
+                        Modifier
+                            .width(totalWidth)
+                            .height(16.dp),
                 ) {
                     monthLabels.forEach { placement ->
                         Text(
@@ -168,9 +178,9 @@ fun LitHubContributionHeatmap(
 
             Canvas(
                 modifier =
-                Modifier
-                    .width(totalWidth)
-                    .height(totalHeight),
+                    Modifier
+                        .width(totalWidth)
+                        .height(totalHeight),
             ) {
                 val cellPx = CellSize.toPx()
                 val stepPx = ColumnStep.toPx()
@@ -196,10 +206,10 @@ fun LitHubContributionHeatmap(
             ) {
                 Text(
                     text =
-                    stringResource(
-                        R.string.designsystem_heatmap_contributions_last_year,
-                        formatCompactCount(calendar.totalContributions),
-                    ),
+                        stringResource(
+                            R.string.designsystem_heatmap_contributions_last_year,
+                            formatCompactCount(calendar.totalContributions),
+                        ),
                     style = MaterialTheme.typography.labelSmall,
                     color = extended.textTertiary,
                     maxLines = 1,

@@ -30,60 +30,61 @@ import java.lang.reflect.Proxy
 import java.net.UnknownHostException
 
 class InboxViewModelTest {
-    private fun sampleNotifications(): List<NotificationItem> = listOf(
-        NotificationItem(
-            id = "1",
-            repoFullName = "octocat/hello-world",
-            title = "Review PR #10",
-            subjectType = "PullRequest",
-            subjectNumber = 10,
-            reason = NotificationReason.REVIEW_REQUESTED,
-            authorLogin = "alice",
-            updatedAtRelative = "2m ago",
-            isUnread = true,
-            isSaved = false,
-            isDone = false,
-        ),
-        NotificationItem(
-            id = "2",
-            repoFullName = "octocat/hello-world",
-            title = "Mentioned in issue #20",
-            subjectType = "Issue",
-            subjectNumber = 20,
-            reason = NotificationReason.MENTION,
-            authorLogin = "bob",
-            updatedAtRelative = "10m ago",
-            isUnread = false,
-            isSaved = true,
-            isDone = false,
-        ),
-        NotificationItem(
-            id = "3",
-            repoFullName = "acme/mobile",
-            title = "Assigned bug #30",
-            subjectType = "Issue",
-            subjectNumber = 30,
-            reason = NotificationReason.ASSIGN,
-            authorLogin = "carol",
-            updatedAtRelative = "1h ago",
-            isUnread = true,
-            isSaved = false,
-            isDone = false,
-        ),
-        NotificationItem(
-            id = "4",
-            repoFullName = "acme/mobile",
-            title = "Completed thread #40",
-            subjectType = "PullRequest",
-            subjectNumber = 40,
-            reason = NotificationReason.COMMENT,
-            authorLogin = "dave",
-            updatedAtRelative = "3h ago",
-            isUnread = false,
-            isSaved = true,
-            isDone = true,
-        ),
-    )
+    private fun sampleNotifications(): List<NotificationItem> =
+        listOf(
+            NotificationItem(
+                id = "1",
+                repoFullName = "octocat/hello-world",
+                title = "Review PR #10",
+                subjectType = "PullRequest",
+                subjectNumber = 10,
+                reason = NotificationReason.REVIEW_REQUESTED,
+                authorLogin = "alice",
+                updatedAtRelative = "2m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "2",
+                repoFullName = "octocat/hello-world",
+                title = "Mentioned in issue #20",
+                subjectType = "Issue",
+                subjectNumber = 20,
+                reason = NotificationReason.MENTION,
+                authorLogin = "bob",
+                updatedAtRelative = "10m ago",
+                isUnread = false,
+                isSaved = true,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "3",
+                repoFullName = "acme/mobile",
+                title = "Assigned bug #30",
+                subjectType = "Issue",
+                subjectNumber = 30,
+                reason = NotificationReason.ASSIGN,
+                authorLogin = "carol",
+                updatedAtRelative = "1h ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            ),
+            NotificationItem(
+                id = "4",
+                repoFullName = "acme/mobile",
+                title = "Completed thread #40",
+                subjectType = "PullRequest",
+                subjectNumber = 40,
+                reason = NotificationReason.COMMENT,
+                authorLogin = "dave",
+                updatedAtRelative = "3h ago",
+                isUnread = false,
+                isSaved = true,
+                isDone = true,
+            ),
+        )
 
     private fun createHarness(
         initialItems: List<NotificationItem> = sampleNotifications(),
@@ -468,34 +469,35 @@ class InboxViewModelTest {
     }
 
     @Test
-    fun batchDoneAndUnsubscribe_commitAfterUndoTimer_andCrossTypeCommitsPreviousBatch() = runBlocking {
-        val harness = createHarness(undoTimeoutMs = 40L, clockMs = { System.nanoTime() / 1_000_000L })
-        try {
-            val vm = harness.viewModel
+    fun batchDoneAndUnsubscribe_commitAfterUndoTimer_andCrossTypeCommitsPreviousBatch() =
+        runBlocking {
+            val harness = createHarness(undoTimeoutMs = 40L, clockMs = { System.nanoTime() / 1_000_000L })
+            try {
+                val vm = harness.viewModel
 
-            // Stage bulk Done and verify automatic timer commit
-            vm.enterSelectionMode("1")
-            vm.toggleSelection("2")
-            vm.batchMarkDone()
-            assertEquals(
-                PendingInboxActionType.DONE,
-                vm.uiState.value.pendingBatch
-                    ?.type,
-            )
-            assertEquals(
-                2,
-                vm.uiState.value.pendingBatch
-                    ?.count,
-            )
-            assertTrue(harness.repo.doneRemoteCalls.isEmpty())
+                // Stage bulk Done and verify automatic timer commit
+                vm.enterSelectionMode("1")
+                vm.toggleSelection("2")
+                vm.batchMarkDone()
+                assertEquals(
+                    PendingInboxActionType.DONE,
+                    vm.uiState.value.pendingBatch
+                        ?.type,
+                )
+                assertEquals(
+                    2,
+                    vm.uiState.value.pendingBatch
+                        ?.count,
+                )
+                assertTrue(harness.repo.doneRemoteCalls.isEmpty())
 
-            delay(120L)
-            assertNull(vm.uiState.value.pendingBatch)
-            assertEquals(listOf("1", "2"), harness.repo.doneRemoteCalls)
-        } finally {
-            harness.close()
+                delay(120L)
+                assertNull(vm.uiState.value.pendingBatch)
+                assertEquals(listOf("1", "2"), harness.repo.doneRemoteCalls)
+            } finally {
+                harness.close()
+            }
         }
-    }
 
     @Test
     fun batchUnsubscribe_withActiveDoneBatch_commitsPreviousBatchFirst() {
@@ -1180,7 +1182,11 @@ class InboxViewModelTest {
 
             // Non-empty cache with zero-match search emits LoadState.Empty
             vm.updateSearchQuery("no-such-notification-match")
-            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+            assertTrue(
+                vm.uiState.value
+                    .allVisibleIds()
+                    .isEmpty(),
+            )
             assertEquals(LoadState.Empty, vm.uiState.value.loadState)
 
             // Refresh failure while filtered result is empty keeps LoadState.Empty + non-null error
@@ -1201,7 +1207,11 @@ class InboxViewModelTest {
             vm.markRead("1")
             vm.markRead("3")
             vm.selectFilter(InboxFilter.UNREAD)
-            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+            assertTrue(
+                vm.uiState.value
+                    .allVisibleIds()
+                    .isEmpty(),
+            )
             assertEquals(LoadState.Empty, vm.uiState.value.loadState)
         } finally {
             harness.close()
@@ -1261,7 +1271,11 @@ class InboxViewModelTest {
             vm.selectRepoFilter("acme/mobile")
             vm.selectReasonFilter(NotificationReason.REVIEW_REQUESTED)
             assertEquals(LoadState.Empty, vm.uiState.value.loadState)
-            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+            assertTrue(
+                vm.uiState.value
+                    .allVisibleIds()
+                    .isEmpty(),
+            )
             assertTrue(vm.uiState.value.totalActiveCount > 0)
 
             // Clearing reason restores content for acme/mobile
@@ -1271,13 +1285,21 @@ class InboxViewModelTest {
             // Secondary repo filter with no active matches (only exists on done or absent repo)
             vm.selectRepoFilter("unknown/repo")
             assertEquals(LoadState.Empty, vm.uiState.value.loadState)
-            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+            assertTrue(
+                vm.uiState.value
+                    .allVisibleIds()
+                    .isEmpty(),
+            )
 
             // Reason filter alone with no matches
             vm.selectRepoFilter(null)
             vm.selectReasonFilter(NotificationReason.SECURITY_ALERT)
             assertEquals(LoadState.Empty, vm.uiState.value.loadState)
-            assertTrue(vm.uiState.value.allVisibleIds().isEmpty())
+            assertTrue(
+                vm.uiState.value
+                    .allVisibleIds()
+                    .isEmpty(),
+            )
         } finally {
             harness.close()
         }
@@ -1299,7 +1321,12 @@ class InboxViewModelTest {
 
             vm.selectFilter(InboxFilter.DONE)
             assertEquals(LoadState.Content(data = Unit, isRefreshing = false), vm.uiState.value.loadState)
-            assertEquals(doneOnlyItems.size, vm.uiState.value.allVisibleIds().size)
+            assertEquals(
+                doneOnlyItems.size,
+                vm.uiState.value
+                    .allVisibleIds()
+                    .size,
+            )
         } finally {
             harness.close()
         }
@@ -1394,7 +1421,9 @@ class InboxViewModelTest {
         }
     }
 
-    private class FakeInboxRepository(initialItems: List<NotificationItem>) : LitHubRepository by unimplementedRepo {
+    private class FakeInboxRepository(
+        initialItems: List<NotificationItem>,
+    ) : LitHubRepository by unimplementedRepo {
         private val itemsFlow = MutableStateFlow(initialItems)
         private val promptDismissedFlow = MutableStateFlow(false)
         private val savedFiltersFlow = MutableStateFlow<List<SavedInboxFilter>>(emptyList())
@@ -1458,26 +1487,29 @@ class InboxViewModelTest {
             }
             val current = savedFiltersFlow.value
             val existing = if (id > 0L) current.firstOrNull { it.id == id } else null
-            val saved = SavedInboxFilter(
-                id = existing?.id ?: nextPresetId++,
-                name = cleanName,
-                baseFilterKey = cleanBase,
-                repoFullName = cleanRepo,
-                reason = reason,
-                searchQuery = cleanQuery,
-                sortOrder = existing?.sortOrder ?: ((current.maxOfOrNull { it.sortOrder } ?: -1) + 1),
-            )
-            savedFiltersFlow.value = (current.filterNot { it.id == saved.id } + saved)
-                .sortedWith(compareBy<SavedInboxFilter> { it.sortOrder }.thenBy { it.id })
+            val saved =
+                SavedInboxFilter(
+                    id = existing?.id ?: nextPresetId++,
+                    name = cleanName,
+                    baseFilterKey = cleanBase,
+                    repoFullName = cleanRepo,
+                    reason = reason,
+                    searchQuery = cleanQuery,
+                    sortOrder = existing?.sortOrder ?: ((current.maxOfOrNull { it.sortOrder } ?: -1) + 1),
+                )
+            savedFiltersFlow.value =
+                (current.filterNot { it.id == saved.id } + saved)
+                    .sortedWith(compareBy<SavedInboxFilter> { it.sortOrder }.thenBy { it.id })
             return Result.success(saved)
         }
 
         override suspend fun reorderSavedInboxFilters(orderedIds: List<Long>): Result<Unit> {
             val orderMap = orderedIds.distinct().withIndex().associate { it.value to it.index }
             savedFiltersFlow.update { list ->
-                list.map { item ->
-                    orderMap[item.id]?.let { newOrder -> item.copy(sortOrder = newOrder) } ?: item
-                }.sortedWith(compareBy<SavedInboxFilter> { it.sortOrder }.thenBy { it.id })
+                list
+                    .map { item ->
+                        orderMap[item.id]?.let { newOrder -> item.copy(sortOrder = newOrder) } ?: item
+                    }.sortedWith(compareBy<SavedInboxFilter> { it.sortOrder }.thenBy { it.id })
             }
             return Result.success(Unit)
         }
@@ -1624,7 +1656,10 @@ class InboxViewModelTest {
 
         override suspend fun refreshAll(): Result<Unit> = nextRefreshResult
 
-        override suspend fun loadMoreNotifications(page: Int, perPage: Int): Result<PagedResult<NotificationItem>> {
+        override suspend fun loadMoreNotifications(
+            page: Int,
+            perPage: Int,
+        ): Result<PagedResult<NotificationItem>> {
             loadMorePagesRequested += page
             return nextLoadMoreResult(page)
         }
@@ -1652,7 +1687,9 @@ class InboxViewModelTest {
             // Save as named preset -> becomes active preset
             vm.saveCurrentFilterAsPreset("Morning Reviews")
             assertEquals(1, vm.uiState.value.savedFilters.size)
-            val saved = vm.uiState.value.savedFilters.first()
+            val saved =
+                vm.uiState.value.savedFilters
+                    .first()
             assertEquals("Morning Reviews", saved.name)
             assertEquals(saved.id, vm.uiState.value.activePresetId)
             assertEquals(InboxFilter.UNREAD, vm.uiState.value.selectedFilter)
@@ -1686,12 +1723,13 @@ class InboxViewModelTest {
     fun savedFilterPreset_restoresAcrossViewModelRecreation_andFallsBackToAllWhenDeleted() {
         val repo = FakeInboxRepository(sampleNotifications())
         val scope1 = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm1 = InboxViewModel(
-            repository = repo,
-            customScope = scope1,
-            computeDispatcher = Dispatchers.Unconfined,
-            undoTimeoutMs = 0L,
-        )
+        val vm1 =
+            InboxViewModel(
+                repository = repo,
+                customScope = scope1,
+                computeDispatcher = Dispatchers.Unconfined,
+                undoTimeoutMs = 0L,
+            )
         val collector1 = scope1.launch { vm1.uiState.collect {} }
 
         try {
@@ -1702,7 +1740,9 @@ class InboxViewModelTest {
                 reason = NotificationReason.ASSIGN,
                 searchQuery = "bug",
             )
-            val preset = vm1.uiState.value.savedFilters.first()
+            val preset =
+                vm1.uiState.value.savedFilters
+                    .first()
             assertEquals(preset.id, vm1.uiState.value.activePresetId)
             assertEquals(listOf("3"), vm1.uiState.value.allVisibleIds())
         } finally {
@@ -1712,15 +1752,18 @@ class InboxViewModelTest {
 
         // Recreate ViewModel with same repository -> restores last selected custom preset
         val scope2 = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm2 = InboxViewModel(
-            repository = repo,
-            customScope = scope2,
-            computeDispatcher = Dispatchers.Unconfined,
-            undoTimeoutMs = 0L,
-        )
+        val vm2 =
+            InboxViewModel(
+                repository = repo,
+                customScope = scope2,
+                computeDispatcher = Dispatchers.Unconfined,
+                undoTimeoutMs = 0L,
+            )
         val collector2 = scope2.launch { vm2.uiState.collect {} }
         try {
-            val preset = vm2.uiState.value.savedFilters.first()
+            val preset =
+                vm2.uiState.value.savedFilters
+                    .first()
             assertEquals(preset.id, vm2.uiState.value.activePresetId)
             assertEquals(InboxFilter.UNREAD, vm2.uiState.value.selectedFilter)
             assertEquals("acme/mobile", vm2.uiState.value.selectedRepo)
@@ -1730,7 +1773,10 @@ class InboxViewModelTest {
 
             // Deleting the active preset falls back cleanly to InboxFilter.ALL
             vm2.deleteSavedFilter(preset.id)
-            assertTrue(vm2.uiState.value.savedFilters.isEmpty())
+            assertTrue(
+                vm2.uiState.value.savedFilters
+                    .isEmpty(),
+            )
             assertNull(vm2.uiState.value.activePresetId)
             assertEquals(InboxFilter.ALL, vm2.uiState.value.selectedFilter)
             assertNull(vm2.uiState.value.selectedRepo)
@@ -1744,57 +1790,69 @@ class InboxViewModelTest {
     }
 
     @Test
-    fun savedFilterPreset_editReorderAndClearOnSignOut() = runBlocking {
-        val harness = createHarness()
-        try {
-            val vm = harness.viewModel
+    fun savedFilterPreset_editReorderAndClearOnSignOut() =
+        runBlocking {
+            val harness = createHarness()
+            try {
+                val vm = harness.viewModel
 
-            vm.savePreset(
-                name = "First",
-                baseFilter = InboxFilter.REVIEW,
-                repoFullName = null,
-                reason = null,
-                searchQuery = "",
-            )
-            vm.savePreset(
-                name = "Second",
-                baseFilter = InboxFilter.ASSIGNED,
-                repoFullName = "acme/mobile",
-                reason = null,
-                searchQuery = "",
-            )
-            val first = vm.uiState.value.savedFilters[0]
-            val second = vm.uiState.value.savedFilters[1]
-            assertEquals(listOf("First", "Second"), vm.uiState.value.savedFilters.map { it.name })
+                vm.savePreset(
+                    name = "First",
+                    baseFilter = InboxFilter.REVIEW,
+                    repoFullName = null,
+                    reason = null,
+                    searchQuery = "",
+                )
+                vm.savePreset(
+                    name = "Second",
+                    baseFilter = InboxFilter.ASSIGNED,
+                    repoFullName = "acme/mobile",
+                    reason = null,
+                    searchQuery = "",
+                )
+                val first = vm.uiState.value.savedFilters[0]
+                val second = vm.uiState.value.savedFilters[1]
+                assertEquals(
+                    listOf("First", "Second"),
+                    vm.uiState.value.savedFilters
+                        .map { it.name },
+                )
 
-            // Move second preset up
-            vm.moveSavedFilter(second.id, moveUp = true)
-            assertEquals(listOf("Second", "First"), vm.uiState.value.savedFilters.map { it.name })
+                // Move second preset up
+                vm.moveSavedFilter(second.id, moveUp = true)
+                assertEquals(
+                    listOf("Second", "First"),
+                    vm.uiState.value.savedFilters
+                        .map { it.name },
+                )
 
-            // Edit active preset updates active filter state in place
-            vm.selectSavedFilter(first)
-            vm.savePreset(
-                name = "Renamed Mentions",
-                baseFilter = InboxFilter.MENTIONS,
-                repoFullName = "octocat/hello-world",
-                reason = null,
-                searchQuery = "",
-                id = first.id,
-            )
-            assertEquals(first.id, vm.uiState.value.activePresetId)
-            assertEquals(InboxFilter.MENTIONS, vm.uiState.value.selectedFilter)
-            assertEquals("octocat/hello-world", vm.uiState.value.selectedRepo)
-            assertEquals(listOf("2"), vm.uiState.value.allVisibleIds())
+                // Edit active preset updates active filter state in place
+                vm.selectSavedFilter(first)
+                vm.savePreset(
+                    name = "Renamed Mentions",
+                    baseFilter = InboxFilter.MENTIONS,
+                    repoFullName = "octocat/hello-world",
+                    reason = null,
+                    searchQuery = "",
+                    id = first.id,
+                )
+                assertEquals(first.id, vm.uiState.value.activePresetId)
+                assertEquals(InboxFilter.MENTIONS, vm.uiState.value.selectedFilter)
+                assertEquals("octocat/hello-world", vm.uiState.value.selectedRepo)
+                assertEquals(listOf("2"), vm.uiState.value.allVisibleIds())
 
-            // Full sign-out clears saved presets and resets active selection to ALL
-            harness.repo.clearLocalData()
-            assertTrue(vm.uiState.value.savedFilters.isEmpty())
-            assertNull(vm.uiState.value.activePresetId)
-            assertEquals(InboxFilter.ALL, vm.uiState.value.selectedFilter)
-        } finally {
-            harness.close()
+                // Full sign-out clears saved presets and resets active selection to ALL
+                harness.repo.clearLocalData()
+                assertTrue(
+                    vm.uiState.value.savedFilters
+                        .isEmpty(),
+                )
+                assertNull(vm.uiState.value.activePresetId)
+                assertEquals(InboxFilter.ALL, vm.uiState.value.selectedFilter)
+            } finally {
+                harness.close()
+            }
         }
-    }
 
     @Test
     fun transientUiUpdates_preserveImmutableListReferences_andSkipStage1AndStage2() {

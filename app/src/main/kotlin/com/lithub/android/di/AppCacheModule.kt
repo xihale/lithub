@@ -17,25 +17,27 @@ import javax.inject.Singleton
 
 @Singleton
 class CoilImageCacheCleaner
-@Inject
-constructor(@param:ApplicationContext private val context: Context) :
-    ImageCacheCleaner {
-    override suspend fun clear() {
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val imageLoader = SingletonImageLoader.get(context)
-                imageLoader.memoryCache?.clear()
-                imageLoader.diskCache?.clear()
+    @Inject
+    constructor(
+        @param:ApplicationContext private val context: Context,
+    ) : ImageCacheCleaner {
+        override suspend fun clear() {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val imageLoader = SingletonImageLoader.get(context)
+                    imageLoader.memoryCache?.clear()
+                    imageLoader.diskCache?.clear()
+                }
             }
         }
-    }
 
-    override suspend fun currentSizeBytes(): Long = withContext(Dispatchers.IO) {
-        runCatching {
-            SingletonImageLoader.get(context).diskCache?.size ?: 0L
-        }.getOrDefault(0L)
+        override suspend fun currentSizeBytes(): Long =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    SingletonImageLoader.get(context).diskCache?.size ?: 0L
+                }.getOrDefault(0L)
+            }
     }
-}
 
 @Module
 @InstallIn(SingletonComponent::class)

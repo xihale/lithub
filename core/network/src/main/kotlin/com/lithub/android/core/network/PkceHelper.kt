@@ -37,17 +37,18 @@ object PkceHelper {
         codeChallenge: String,
         state: String,
         scope: String = GitHubOAuthApi.DEFAULT_OAUTH_SCOPE,
-    ): String = HttpUrl
-        .Builder()
-        .scheme("https")
-        .host("github.com")
-        .addPathSegments("login/oauth/authorize")
-        .addQueryParameter("client_id", clientId)
-        .addQueryParameter("redirect_uri", redirectUri)
-        .addQueryParameter("scope", scope)
-        .addQueryParameter("state", state)
-        .addQueryParameter("code_challenge", codeChallenge)
-        .addQueryParameter("code_challenge_method", "S256")
-        .build()
-        .toString()
+    ): String =
+        HttpUrl
+            .Builder()
+            .scheme("https")
+            .host("github.com")
+            .addPathSegments("login/oauth/authorize")
+            .addQueryParameter("client_id", clientId)
+            .addQueryParameter("redirect_uri", redirectUri)
+            .addQueryParameter("scope", scope)
+            .addQueryParameter("state", state)
+            .addQueryParameter("code_challenge", codeChallenge)
+            .addQueryParameter("code_challenge_method", "S256")
+            .build()
+            .toString()
 }

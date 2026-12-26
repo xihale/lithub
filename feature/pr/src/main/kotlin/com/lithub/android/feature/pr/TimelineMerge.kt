@@ -11,8 +11,10 @@ internal data class TimelineTailMergeResult(
     val timelineHasMore: Boolean,
 )
 
-internal fun resolveTimelineTailTargetPage(timelineCurrentPage: Int, timelineLastPage: Int?): Int =
-    timelineLastPage ?: timelineCurrentPage.coerceAtLeast(1)
+internal fun resolveTimelineTailTargetPage(
+    timelineCurrentPage: Int,
+    timelineLastPage: Int?,
+): Int = timelineLastPage ?: timelineCurrentPage.coerceAtLeast(1)
 
 internal suspend fun fetchTimelineTailPage(
     repository: LitHubRepository,
@@ -20,9 +22,10 @@ internal suspend fun fetchTimelineTailPage(
     repo: String,
     number: Int,
     targetPage: Int,
-): Result<PagedResult<PrTimelineEvent>> = repository.withForceRefresh {
-    repository.getIssueTimelinePaged(owner, repo, number, page = targetPage)
-}
+): Result<PagedResult<PrTimelineEvent>> =
+    repository.withForceRefresh {
+        repository.getIssueTimelinePaged(owner, repo, number, page = targetPage)
+    }
 
 internal fun mergeTimelineTailPage(
     existingEvents: List<PrTimelineEvent>,
@@ -32,16 +35,18 @@ internal fun mergeTimelineTailPage(
     targetPage: Int,
     pageResult: PagedResult<PrTimelineEvent>,
 ): TimelineTailMergeResult {
-    val updatedLastPage = pageResult.lastPage
-        ?: if (pageResult.hasNextPage) targetPage + 1 else maxOf(lastPage ?: 1, targetPage)
+    val updatedLastPage =
+        pageResult.lastPage
+            ?: if (pageResult.hasNextPage) targetPage + 1 else maxOf(lastPage ?: 1, targetPage)
     val fetchedCurrentTail = targetPage <= currentPage || currentPage == 0
     return TimelineTailMergeResult(
         timelineEvents = mergeTimelineEvents(existingEvents, pageResult.items),
-        timelineCurrentPage = if (fetchedCurrentTail) {
-            maxOf(currentPage, pageResult.page)
-        } else {
-            currentPage
-        },
+        timelineCurrentPage =
+            if (fetchedCurrentTail) {
+                maxOf(currentPage, pageResult.page)
+            } else {
+                currentPage
+            },
         timelineLastPage = updatedLastPage,
         timelineHasMore = if (fetchedCurrentTail) pageResult.hasNextPage else hasMore,
     )

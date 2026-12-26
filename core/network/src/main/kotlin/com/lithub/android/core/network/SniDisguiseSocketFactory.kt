@@ -36,7 +36,12 @@ class SniDisguiseSocketFactory(
 
     override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
 
-    override fun createSocket(s: Socket, host: String?, port: Int, autoClose: Boolean): Socket {
+    override fun createSocket(
+        s: Socket,
+        host: String?,
+        port: Int,
+        autoClose: Boolean,
+    ): Socket {
         val strategy = resolveStrategy(host)
         val effectiveSniHost =
             when (strategy) {
@@ -51,7 +56,10 @@ class SniDisguiseSocketFactory(
         return socket
     }
 
-    override fun createSocket(host: String, port: Int): Socket {
+    override fun createSocket(
+        host: String,
+        port: Int,
+    ): Socket {
         val strategy = resolveStrategy(host)
         val socket = delegate.createSocket(host, port)
         if (socket is SSLSocket) {
@@ -60,7 +68,12 @@ class SniDisguiseSocketFactory(
         return socket
     }
 
-    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket {
+    override fun createSocket(
+        host: String,
+        port: Int,
+        localHost: InetAddress,
+        localPort: Int,
+    ): Socket {
         val strategy = resolveStrategy(host)
         val socket = delegate.createSocket(host, port, localHost, localPort)
         if (socket is SSLSocket) {
@@ -69,10 +82,17 @@ class SniDisguiseSocketFactory(
         return socket
     }
 
-    override fun createSocket(host: InetAddress, port: Int): Socket = delegate.createSocket(host, port)
+    override fun createSocket(
+        host: InetAddress,
+        port: Int,
+    ): Socket = delegate.createSocket(host, port)
 
-    override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
-        delegate.createSocket(address, port, localAddress, localPort)
+    override fun createSocket(
+        address: InetAddress,
+        port: Int,
+        localAddress: InetAddress,
+        localPort: Int,
+    ): Socket = delegate.createSocket(address, port, localAddress, localPort)
 
     fun shouldUseEmptySni(host: String?): Boolean = resolveStrategy(host) == SniStrategy.EmptySni
 
@@ -101,7 +121,10 @@ class SniDisguiseSocketFactory(
         return GitHubAccelerationPolicy.sniStrategyFor(normalized)
     }
 
-    private fun applySniParameters(socket: SSLSocket, strategy: SniStrategy) {
+    private fun applySniParameters(
+        socket: SSLSocket,
+        strategy: SniStrategy,
+    ) {
         when (strategy) {
             SniStrategy.Normal -> Unit
             SniStrategy.EmptySni -> {
@@ -141,7 +164,9 @@ class SniDisguiseSocketFactory(
  * Retries once with standard TLS SNI when an [SniStrategy.EmptySni] handshake fails with a
  * handshake-stage [SSLException], keeping the host on normal SNI for the cooldown window.
  */
-class SniFallbackInterceptor(private val sniSocketFactory: SniDisguiseSocketFactory) : Interceptor {
+class SniFallbackInterceptor(
+    private val sniSocketFactory: SniDisguiseSocketFactory,
+) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val host = request.url.host

@@ -11,10 +11,10 @@ import javax.inject.Singleton
 
 @Singleton
 class BuildConfigOAuthClientIdProvider
-@Inject
-constructor() : OAuthClientIdProvider {
-    override val defaultClientId: String = BuildConfig.GITHUB_CLIENT_ID
-}
+    @Inject
+    constructor() : OAuthClientIdProvider {
+        override val defaultClientId: String = BuildConfig.GITHUB_CLIENT_ID
+    }
 
 @Module
 @InstallIn(SingletonComponent::class)

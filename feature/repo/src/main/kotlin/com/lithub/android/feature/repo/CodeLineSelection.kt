@@ -8,7 +8,11 @@ package com.lithub.android.feature.repo
  * - Tapping a line before the current range expands the start backward.
  * - Tapping any other line sets the range end to that line.
  */
-internal fun toggleCodeLineSelection(current: IntRange?, clickedIndex: Int, totalLines: Int): IntRange? {
+internal fun toggleCodeLineSelection(
+    current: IntRange?,
+    clickedIndex: Int,
+    totalLines: Int,
+): IntRange? {
     if (totalLines <= 0) return null
     val lastIndex = totalLines - 1
     val clampedClicked = clickedIndex.coerceIn(0, lastIndex)
@@ -30,7 +34,11 @@ internal fun toggleCodeLineSelection(current: IntRange?, clickedIndex: Int, tota
  * 0-based [IntRange] within `0 until totalLines`, returning `null` if no valid line is requested
  * or the file is empty.
  */
-internal fun clampTargetLineRange(startLine: Int?, endLine: Int?, totalLines: Int): IntRange? {
+internal fun clampTargetLineRange(
+    startLine: Int?,
+    endLine: Int?,
+    totalLines: Int,
+): IntRange? {
     if (totalLines <= 0 || startLine == null || startLine <= 0) return null
     val clampedStart = startLine.coerceIn(1, totalLines)
     val clampedEnd = (endLine?.takeIf { it > 0 } ?: startLine).coerceIn(1, totalLines)
@@ -67,7 +75,10 @@ internal fun buildCodePermalink(
 /**
  * Extracts the raw text of the 0-based [selectedLineRange] from [lines], clamped safely to bounds.
  */
-internal fun extractSelectedLinesText(lines: List<String>, selectedLineRange: IntRange): String {
+internal fun extractSelectedLinesText(
+    lines: List<String>,
+    selectedLineRange: IntRange,
+): String {
     if (lines.isEmpty()) return ""
     val startIdx = selectedLineRange.first.coerceIn(0, lines.lastIndex)
     val endIdx = selectedLineRange.last.coerceIn(startIdx, lines.lastIndex)

@@ -59,10 +59,11 @@ class AdaptiveShellStateAndRoutingTest {
     fun crossing840dpBreakpoint_preservesKeepAliveTabsScrollAndDetailStateWithoutRemounting() {
         var isExpandedWidth by mutableStateOf(false)
         var selectedTab by mutableStateOf(TopLevelTab.TODAY)
-        val detailBackStack = mutableStateListOf<Any>(
-            TabsHostKey,
-            LitHubRoute.DiffReview(repoFullName = "xihale/lithub", number = 42),
-        )
+        val detailBackStack =
+            mutableStateListOf<Any>(
+                TabsHostKey,
+                LitHubRoute.DiffReview(repoFullName = "xihale/lithub", number = 42),
+            )
         var todayMountCount = 0
         var inboxMountCount = 0
         var detailMountCount = 0
@@ -78,73 +79,76 @@ class AdaptiveShellStateAndRoutingTest {
                 val currentIsExpandedWidth by rememberUpdatedState(isExpandedWidth)
                 val currentIsShowingDetail by rememberUpdatedState(detailBackStack.size > 1)
 
-                val tabsPaneContent = remember {
-                    movableContentOf<Modifier> { paneModifier ->
-                        KeepAliveTopLevelTabs(
-                            selectedTab = currentSelectedTab,
-                            saveableStateHolder = saveableStateHolder,
-                            isObscured = !currentIsExpandedWidth && currentIsShowingDetail,
-                            modifier = paneModifier,
-                        ) { tab ->
-                            when (tab) {
-                                TopLevelTab.TODAY -> {
-                                    val localCount = remember { mutableIntStateOf(7) }
-                                    val listState = rememberLazyListState()
-                                    todayLocalCounter = localCount.intValue
-                                    todayListState = listState
-                                    scrollToIndexAction = {
-                                        listState.requestScrollToItem(15)
-                                    }
-                                    DisposableEffect(Unit) {
-                                        todayMountCount++
-                                        onDispose {}
-                                    }
-                                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                                        items(40) { index ->
-                                            Text("Today item $index", modifier = Modifier.size(48.dp))
+                val tabsPaneContent =
+                    remember {
+                        movableContentOf<Modifier> { paneModifier ->
+                            KeepAliveTopLevelTabs(
+                                selectedTab = currentSelectedTab,
+                                saveableStateHolder = saveableStateHolder,
+                                isObscured = !currentIsExpandedWidth && currentIsShowingDetail,
+                                modifier = paneModifier,
+                            ) { tab ->
+                                when (tab) {
+                                    TopLevelTab.TODAY -> {
+                                        val localCount = remember { mutableIntStateOf(7) }
+                                        val listState = rememberLazyListState()
+                                        todayLocalCounter = localCount.intValue
+                                        todayListState = listState
+                                        scrollToIndexAction = {
+                                            listState.requestScrollToItem(15)
+                                        }
+                                        DisposableEffect(Unit) {
+                                            todayMountCount++
+                                            onDispose {}
+                                        }
+                                        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                                            items(40) { index ->
+                                                Text("Today item $index", modifier = Modifier.size(48.dp))
+                                            }
                                         }
                                     }
-                                }
-                                TopLevelTab.INBOX -> {
-                                    DisposableEffect(Unit) {
-                                        inboxMountCount++
-                                        onDispose {}
+                                    TopLevelTab.INBOX -> {
+                                        DisposableEffect(Unit) {
+                                            inboxMountCount++
+                                            onDispose {}
+                                        }
+                                        Text("Inbox tab")
                                     }
-                                    Text("Inbox tab")
+                                    else -> Text(tab.name)
                                 }
-                                else -> Text(tab.name)
                             }
                         }
                     }
-                }
 
-                val detailNavDisplay = remember {
-                    movableContentOf<Modifier> { navModifier ->
-                        NavDisplay(
-                            backStack = detailBackStack,
-                            onBack = {
-                                if (detailBackStack.size > 1) {
-                                    detailBackStack.removeAt(detailBackStack.lastIndex)
-                                }
-                            },
-                            modifier = navModifier,
-                            entryProvider = entryProvider {
-                                entry<TabsHostKey> {
-                                    Box(modifier = Modifier.fillMaxSize())
-                                }
-                                entry<LitHubRoute.DiffReview> {
-                                    val draftCounter = remember { mutableIntStateOf(99) }
-                                    detailLocalCounter = draftCounter.intValue
-                                    DisposableEffect(Unit) {
-                                        detailMountCount++
-                                        onDispose {}
+                val detailNavDisplay =
+                    remember {
+                        movableContentOf<Modifier> { navModifier ->
+                            NavDisplay(
+                                backStack = detailBackStack,
+                                onBack = {
+                                    if (detailBackStack.size > 1) {
+                                        detailBackStack.removeAt(detailBackStack.lastIndex)
                                     }
-                                    Text("Diff review detail")
-                                }
-                            },
-                        )
+                                },
+                                modifier = navModifier,
+                                entryProvider =
+                                    entryProvider {
+                                        entry<TabsHostKey> {
+                                            Box(modifier = Modifier.fillMaxSize())
+                                        }
+                                        entry<LitHubRoute.DiffReview> {
+                                            val draftCounter = remember { mutableIntStateOf(99) }
+                                            detailLocalCounter = draftCounter.intValue
+                                            DisposableEffect(Unit) {
+                                                detailMountCount++
+                                                onDispose {}
+                                            }
+                                            Text("Diff review detail")
+                                        }
+                                    },
+                            )
+                        }
                     }
-                }
 
                 AdaptiveShellBody(
                     isExpandedWidth = isExpandedWidth,
@@ -206,11 +210,12 @@ class AdaptiveShellStateAndRoutingTest {
     @Test
     fun ctrlMetaShortcutsAndRailTap_shareDraftGuardAndDetailClearingPolicy() {
         var selectedTab by mutableStateOf(TopLevelTab.TODAY)
-        val detailBackStack = mutableStateListOf<Any>(
-            TabsHostKey,
-            LitHubRoute.PrDetail(repoFullName = "xihale/lithub", number = 7),
-            LitHubRoute.DiffReview(repoFullName = "xihale/lithub", number = 7),
-        )
+        val detailBackStack =
+            mutableStateListOf<Any>(
+                TabsHostKey,
+                LitHubRoute.PrDetail(repoFullName = "xihale/lithub", number = 7),
+                LitHubRoute.DiffReview(repoFullName = "xihale/lithub", number = 7),
+            )
         var hasUnsavedDraft by mutableStateOf(true)
         var discardPromptCount by mutableIntStateOf(0)
         var dispatcher: OnBackPressedDispatcher? = null
@@ -235,41 +240,44 @@ class AdaptiveShellStateAndRoutingTest {
                 }
                 onSelectPrimaryTabRef = onSelectPrimaryTab
 
-                val tabsPaneContent = remember {
-                    movableContentOf<Modifier> { modifier ->
-                        Box(modifier = modifier.testTag("tabs_pane")) {
-                            Text("Selected: ${selectedTab.name}")
+                val tabsPaneContent =
+                    remember {
+                        movableContentOf<Modifier> { modifier ->
+                            Box(modifier = modifier.testTag("tabs_pane")) {
+                                Text("Selected: ${selectedTab.name}")
+                            }
                         }
                     }
-                }
-                val detailNavDisplay = remember {
-                    movableContentOf<Modifier> { modifier ->
-                        NavDisplay(
-                            backStack = detailBackStack,
-                            onBack = {
-                                if (detailBackStack.size > 1) {
-                                    detailBackStack.removeAt(detailBackStack.lastIndex)
-                                }
-                            },
-                            modifier = modifier.testTag("detail_pane"),
-                            entryProvider = entryProvider {
-                                entry<TabsHostKey> {
-                                    Box(modifier = Modifier.fillMaxSize())
-                                }
-                                entry<LitHubRoute.PrDetail> {
-                                    Text("PrDetail")
-                                }
-                                entry<LitHubRoute.DiffReview> {
-                                    // Mirrors DiffReviewScreen's LitHubBackHandler unsaved-draft guard.
-                                    LitHubBackHandler(enabled = hasUnsavedDraft) {
-                                        discardPromptCount++
+                val detailNavDisplay =
+                    remember {
+                        movableContentOf<Modifier> { modifier ->
+                            NavDisplay(
+                                backStack = detailBackStack,
+                                onBack = {
+                                    if (detailBackStack.size > 1) {
+                                        detailBackStack.removeAt(detailBackStack.lastIndex)
                                     }
-                                    Text("DiffReview")
-                                }
-                            },
-                        )
+                                },
+                                modifier = modifier.testTag("detail_pane"),
+                                entryProvider =
+                                    entryProvider {
+                                        entry<TabsHostKey> {
+                                            Box(modifier = Modifier.fillMaxSize())
+                                        }
+                                        entry<LitHubRoute.PrDetail> {
+                                            Text("PrDetail")
+                                        }
+                                        entry<LitHubRoute.DiffReview> {
+                                            // Mirrors DiffReviewScreen's LitHubBackHandler unsaved-draft guard.
+                                            LitHubBackHandler(enabled = hasUnsavedDraft) {
+                                                discardPromptCount++
+                                            }
+                                            Text("DiffReview")
+                                        }
+                                    },
+                            )
+                        }
                     }
-                }
 
                 AdaptiveShellBody(
                     isExpandedWidth = true,
@@ -290,26 +298,28 @@ class AdaptiveShellStateAndRoutingTest {
         }
         composeRule.waitForIdle()
 
-        val callbacks = ShellKeyShortcutCallbacks(
-            onOpenSearch = {},
-            onSelectTab = { tab -> onSelectPrimaryTabRef?.invoke(tab) },
-            onPopBack = {},
-        )
+        val callbacks =
+            ShellKeyShortcutCallbacks(
+                onOpenSearch = {},
+                onSelectTab = { tab -> onSelectPrimaryTabRef?.invoke(tab) },
+                onPopBack = {},
+            )
 
         // 1. Ctrl+2 with unsaved draft triggers draft guard and keeps detail + tab intact.
         composeRule.runOnIdle {
             assertTrue(
                 handleShellPreviewKeyEvent(
-                    keyEvent = KeyEvent(
-                        AndroidKeyEvent(
-                            0L,
-                            0L,
-                            AndroidKeyEvent.ACTION_DOWN,
-                            AndroidKeyEvent.KEYCODE_2,
-                            0,
-                            AndroidKeyEvent.META_CTRL_ON,
+                    keyEvent =
+                        KeyEvent(
+                            AndroidKeyEvent(
+                                0L,
+                                0L,
+                                AndroidKeyEvent.ACTION_DOWN,
+                                AndroidKeyEvent.KEYCODE_2,
+                                0,
+                                AndroidKeyEvent.META_CTRL_ON,
+                            ),
                         ),
-                    ),
                     isAppLocked = false,
                     isShowingDetail = detailBackStack.size > 1,
                     backDispatcher = dispatcher,
@@ -326,16 +336,17 @@ class AdaptiveShellStateAndRoutingTest {
         composeRule.runOnIdle {
             assertTrue(
                 handleShellPreviewKeyEvent(
-                    keyEvent = KeyEvent(
-                        AndroidKeyEvent(
-                            0L,
-                            0L,
-                            AndroidKeyEvent.ACTION_DOWN,
-                            AndroidKeyEvent.KEYCODE_2,
-                            0,
-                            AndroidKeyEvent.META_META_ON,
+                    keyEvent =
+                        KeyEvent(
+                            AndroidKeyEvent(
+                                0L,
+                                0L,
+                                AndroidKeyEvent.ACTION_DOWN,
+                                AndroidKeyEvent.KEYCODE_2,
+                                0,
+                                AndroidKeyEvent.META_META_ON,
+                            ),
                         ),
-                    ),
                     isAppLocked = false,
                     isShowingDetail = detailBackStack.size > 1,
                     backDispatcher = dispatcher,
@@ -369,16 +380,17 @@ class AdaptiveShellStateAndRoutingTest {
         composeRule.runOnIdle {
             assertTrue(
                 handleShellPreviewKeyEvent(
-                    keyEvent = KeyEvent(
-                        AndroidKeyEvent(
-                            0L,
-                            0L,
-                            AndroidKeyEvent.ACTION_DOWN,
-                            AndroidKeyEvent.KEYCODE_3,
-                            0,
-                            AndroidKeyEvent.META_CTRL_ON,
+                    keyEvent =
+                        KeyEvent(
+                            AndroidKeyEvent(
+                                0L,
+                                0L,
+                                AndroidKeyEvent.ACTION_DOWN,
+                                AndroidKeyEvent.KEYCODE_3,
+                                0,
+                                AndroidKeyEvent.META_CTRL_ON,
+                            ),
                         ),
-                    ),
                     isAppLocked = false,
                     isShowingDetail = detailBackStack.size > 1,
                     backDispatcher = dispatcher,
@@ -416,26 +428,33 @@ class AdaptiveShellStateAndRoutingTest {
                         onRailTabClick = {},
                         tabsPaneContent = { modifier ->
                             Box(
-                                modifier = modifier
-                                    .testTag("tabs_pane_box")
-                                    .onGloballyPositioned { coords ->
-                                        val bounds = coords.boundsInRoot()
-                                        with(density) {
-                                            tabsPaneLeftDp = bounds.left.toDp().value
-                                            tabsPaneWidthDp = bounds.width.toDp().value
-                                        }
-                                    },
+                                modifier =
+                                    modifier
+                                        .testTag("tabs_pane_box")
+                                        .onGloballyPositioned { coords ->
+                                            val bounds = coords.boundsInRoot()
+                                            with(density) {
+                                                tabsPaneLeftDp = bounds.left.toDp().value
+                                                tabsPaneWidthDp = bounds.width.toDp().value
+                                            }
+                                        },
                             )
                         },
                         detailNavDisplay = { modifier ->
                             Box(
-                                modifier = modifier
-                                    .testTag("detail_pane_box")
-                                    .onGloballyPositioned { coords ->
-                                        with(density) {
-                                            detailPaneWidthDp = coords.boundsInRoot().width.toDp().value
-                                        }
-                                    },
+                                modifier =
+                                    modifier
+                                        .testTag("detail_pane_box")
+                                        .onGloballyPositioned { coords ->
+                                            with(density) {
+                                                detailPaneWidthDp =
+                                                    coords
+                                                        .boundsInRoot()
+                                                        .width
+                                                        .toDp()
+                                                        .value
+                                            }
+                                        },
                             )
                         },
                         startCutoutInsets = WindowInsets(left = startCutoutDp),
@@ -485,16 +504,17 @@ class AdaptiveShellStateAndRoutingTest {
             },
         )
 
-        val switched = selectPrimaryTabWithGuard(
-            tab = TopLevelTab.INBOX,
-            detailStackSize = { stack.size },
-            backDispatcher = dispatcher,
-            clearDetailStack = {
-                clearCalls++
-                while (stack.size > 1) stack.removeAt(stack.lastIndex)
-            },
-            selectTab = { selected = it },
-        )
+        val switched =
+            selectPrimaryTabWithGuard(
+                tab = TopLevelTab.INBOX,
+                detailStackSize = { stack.size },
+                backDispatcher = dispatcher,
+                clearDetailStack = {
+                    clearCalls++
+                    while (stack.size > 1) stack.removeAt(stack.lastIndex)
+                },
+                selectTab = { selected = it },
+            )
 
         assertFalse(switched)
         assertEquals(0, clearCalls)

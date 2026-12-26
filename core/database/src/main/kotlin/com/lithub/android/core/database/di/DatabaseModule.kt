@@ -28,30 +28,31 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
-
     @Provides
     @Singleton
-    fun provideDatabase(@ApplicationContext context: Context): LitHubDatabase = Room.databaseBuilder(
-        context,
-        LitHubDatabase::class.java,
-        "lithub.db",
-    )
-        .addMigrations(
-            LitHubDatabase.MIGRATION_1_2,
-            LitHubDatabase.MIGRATION_2_3,
-            LitHubDatabase.MIGRATION_3_4,
-            LitHubDatabase.MIGRATION_4_5,
-            LitHubDatabase.MIGRATION_5_6,
-            LitHubDatabase.MIGRATION_6_7,
-            LitHubDatabase.MIGRATION_7_8,
-            LitHubDatabase.MIGRATION_8_9,
-            LitHubDatabase.MIGRATION_9_10,
-            LitHubDatabase.MIGRATION_10_11,
-            LitHubDatabase.MIGRATION_11_12,
-        )
-        .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-        .fallbackToDestructiveMigration(dropAllTables = true)
-        .build()
+    fun provideDatabase(
+        @ApplicationContext context: Context,
+    ): LitHubDatabase =
+        Room
+            .databaseBuilder(
+                context,
+                LitHubDatabase::class.java,
+                "lithub.db",
+            ).addMigrations(
+                LitHubDatabase.MIGRATION_1_2,
+                LitHubDatabase.MIGRATION_2_3,
+                LitHubDatabase.MIGRATION_3_4,
+                LitHubDatabase.MIGRATION_4_5,
+                LitHubDatabase.MIGRATION_5_6,
+                LitHubDatabase.MIGRATION_6_7,
+                LitHubDatabase.MIGRATION_7_8,
+                LitHubDatabase.MIGRATION_8_9,
+                LitHubDatabase.MIGRATION_9_10,
+                LitHubDatabase.MIGRATION_10_11,
+                LitHubDatabase.MIGRATION_11_12,
+            ).setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .build()
 
     @Provides
     fun provideRepoDao(db: LitHubDatabase): RepoDao = db.repoDao()

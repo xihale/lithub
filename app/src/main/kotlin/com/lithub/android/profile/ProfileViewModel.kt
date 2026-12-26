@@ -128,13 +128,14 @@ internal class ProfileRemoteSectionLoader(
         activeFetchLogin.set(null)
         cancelJobs()
         val resetState = if (isSignedOut) LoadState.Empty else LoadState.Loading
-        _state.value = ProfileRemoteSectionsSnapshot(
-            profileDetailState = resetState,
-            contributionCalendarState = resetState,
-            pinnedReposState = resetState,
-            recentEventsState = resetState,
-            isLoadingActivity = false,
-        )
+        _state.value =
+            ProfileRemoteSectionsSnapshot(
+                profileDetailState = resetState,
+                contributionCalendarState = resetState,
+                pinnedReposState = resetState,
+                recentEventsState = resetState,
+                isLoadingActivity = false,
+            )
     }
 
     suspend fun fetchAll(login: String) {
@@ -150,21 +151,22 @@ internal class ProfileRemoteSectionLoader(
             )
         }
         activeFetchLogin.set(login)
-        val job = scope.launch {
-            try {
-                coroutineScope {
-                    launch { fetchProfileDetailInternal(login, currentGeneration) }
-                    launch { fetchContributionCalendarInternal(login, currentGeneration) }
-                    launch { fetchPinnedReposInternal(login, currentGeneration) }
-                    launch { fetchRecentEventsInternal(login, currentGeneration) }
-                }
-            } finally {
-                if (currentGeneration == generation.get()) {
-                    activeFetchLogin.set(null)
-                    _state.update { it.copy(isLoadingActivity = false) }
+        val job =
+            scope.launch {
+                try {
+                    coroutineScope {
+                        launch { fetchProfileDetailInternal(login, currentGeneration) }
+                        launch { fetchContributionCalendarInternal(login, currentGeneration) }
+                        launch { fetchPinnedReposInternal(login, currentGeneration) }
+                        launch { fetchRecentEventsInternal(login, currentGeneration) }
+                    }
+                } finally {
+                    if (currentGeneration == generation.get()) {
+                        activeFetchLogin.set(null)
+                        _state.update { it.copy(isLoadingActivity = false) }
+                    }
                 }
             }
-        }
         fetchAllJob = job
         job.join()
     }
@@ -173,46 +175,53 @@ internal class ProfileRemoteSectionLoader(
         val currentGeneration = generation.get()
         profileDetailJob?.cancel()
         _state.update { it.copy(profileDetailState = it.profileDetailState.toLoadingOrRefreshing()) }
-        profileDetailJob = scope.launch {
-            fetchProfileDetailInternal(login, currentGeneration)
-        }
+        profileDetailJob =
+            scope.launch {
+                fetchProfileDetailInternal(login, currentGeneration)
+            }
     }
 
     fun retryContributionCalendar(login: String) {
         val currentGeneration = generation.get()
         calendarJob?.cancel()
         _state.update { it.copy(contributionCalendarState = it.contributionCalendarState.toLoadingOrRefreshing()) }
-        calendarJob = scope.launch {
-            fetchContributionCalendarInternal(login, currentGeneration)
-        }
+        calendarJob =
+            scope.launch {
+                fetchContributionCalendarInternal(login, currentGeneration)
+            }
     }
 
     fun retryPinnedRepos(login: String) {
         val currentGeneration = generation.get()
         pinnedReposJob?.cancel()
         _state.update { it.copy(pinnedReposState = it.pinnedReposState.toLoadingOrRefreshing()) }
-        pinnedReposJob = scope.launch {
-            fetchPinnedReposInternal(login, currentGeneration)
-        }
+        pinnedReposJob =
+            scope.launch {
+                fetchPinnedReposInternal(login, currentGeneration)
+            }
     }
 
     fun retryRecentEvents(login: String) {
         val currentGeneration = generation.get()
         recentEventsJob?.cancel()
         _state.update { it.copy(recentEventsState = it.recentEventsState.toLoadingOrRefreshing()) }
-        recentEventsJob = scope.launch {
-            fetchRecentEventsInternal(login, currentGeneration)
-        }
+        recentEventsJob =
+            scope.launch {
+                fetchRecentEventsInternal(login, currentGeneration)
+            }
     }
 
-    private suspend fun fetchProfileDetailInternal(login: String, expectedGeneration: Long) {
-        repository.getUserProfile(login)
+    private suspend fun fetchProfileDetailInternal(
+        login: String,
+        expectedGeneration: Long,
+    ) {
+        repository
+            .getUserProfile(login)
             .onSuccess { detail ->
                 if (expectedGeneration == generation.get()) {
                     _state.update { it.copy(profileDetailState = LoadState.Content(detail)) }
                 }
-            }
-            .onFailure { error ->
+            }.onFailure { error ->
                 if (error is CancellationException) throw error
                 if (expectedGeneration == generation.get()) {
                     val classified = GitHubErrorFormatter.classify(error)
@@ -225,8 +234,12 @@ internal class ProfileRemoteSectionLoader(
             }
     }
 
-    private suspend fun fetchContributionCalendarInternal(login: String, expectedGeneration: Long) {
-        repository.getUserContributionCalendar(login)
+    private suspend fun fetchContributionCalendarInternal(
+        login: String,
+        expectedGeneration: Long,
+    ) {
+        repository
+            .getUserContributionCalendar(login)
             .onSuccess { calendar ->
                 if (expectedGeneration == generation.get()) {
                     _state.update {
@@ -236,8 +249,7 @@ internal class ProfileRemoteSectionLoader(
                     }
                     onCalendarLoaded(login, calendar)
                 }
-            }
-            .onFailure { error ->
+            }.onFailure { error ->
                 if (error is CancellationException) throw error
                 if (expectedGeneration == generation.get()) {
                     val classified = GitHubErrorFormatter.classify(error)
@@ -250,8 +262,12 @@ internal class ProfileRemoteSectionLoader(
             }
     }
 
-    private suspend fun fetchPinnedReposInternal(login: String, expectedGeneration: Long) {
-        repository.getUserPinnedRepos(login)
+    private suspend fun fetchPinnedReposInternal(
+        login: String,
+        expectedGeneration: Long,
+    ) {
+        repository
+            .getUserPinnedRepos(login)
             .onSuccess { pinned ->
                 if (expectedGeneration == generation.get()) {
                     _state.update {
@@ -260,8 +276,7 @@ internal class ProfileRemoteSectionLoader(
                         )
                     }
                 }
-            }
-            .onFailure { error ->
+            }.onFailure { error ->
                 if (error is CancellationException) throw error
                 if (expectedGeneration == generation.get()) {
                     val classified = GitHubErrorFormatter.classify(error)
@@ -274,8 +289,12 @@ internal class ProfileRemoteSectionLoader(
             }
     }
 
-    private suspend fun fetchRecentEventsInternal(login: String, expectedGeneration: Long) {
-        repository.getUserPublicEvents(login)
+    private suspend fun fetchRecentEventsInternal(
+        login: String,
+        expectedGeneration: Long,
+    ) {
+        repository
+            .getUserPublicEvents(login)
             .onSuccess { events ->
                 if (expectedGeneration == generation.get()) {
                     val trimmed = events.take(4)
@@ -285,8 +304,7 @@ internal class ProfileRemoteSectionLoader(
                         )
                     }
                 }
-            }
-            .onFailure { error ->
+            }.onFailure { error ->
                 if (error is CancellationException) throw error
                 if (expectedGeneration == generation.get()) {
                     val classified = GitHubErrorFormatter.classify(error)
@@ -315,267 +333,309 @@ internal class ProfileRemoteSectionLoader(
 
 internal interface ProfilePreferencesAdapter : AccountPreferencesSource {
     suspend fun getAccessToken(): String?
-    suspend fun saveCachedContributionCalendar(login: String, calendar: ContributionCalendar)
+
+    suspend fun saveCachedContributionCalendar(
+        login: String,
+        calendar: ContributionCalendar,
+    )
 }
 
-private class DataStoreProfilePreferencesAdapter(userPreferences: UserPreferencesDataStore) :
-    DataStoreAccountPreferencesSource(userPreferences),
+private class DataStoreProfilePreferencesAdapter(
+    userPreferences: UserPreferencesDataStore,
+) : DataStoreAccountPreferencesSource(userPreferences),
     ProfilePreferencesAdapter {
     override suspend fun getAccessToken(): String? = userPreferences.getAccessToken()
-    override suspend fun saveCachedContributionCalendar(login: String, calendar: ContributionCalendar) {
+
+    override suspend fun saveCachedContributionCalendar(
+        login: String,
+        calendar: ContributionCalendar,
+    ) {
         userPreferences.saveCachedContributionCalendar(login, calendar)
     }
 }
 
 @HiltViewModel
-class ProfileViewModel @VisibleForTesting internal constructor(
-    private val appContext: Context?,
-    private val repository: LitHubRepository,
-    private val authRepository: AuthRepository,
-    private val prefsAdapter: ProfilePreferencesAdapter,
-    private val liveUpdateManager: LitHubLiveUpdateManager?,
-    private val customScope: CoroutineScope?,
-    private val computeDispatcher: CoroutineDispatcher,
-    private val widgetUpdater: suspend () -> Unit = {
-        appContext?.let { LitHubWidgetUpdater.updateAll(it) }
-    },
-) : ViewModel() {
-
-    @Inject
-    constructor(
-        @ApplicationContext appContext: Context,
-        repository: LitHubRepository,
-        authRepository: AuthRepository,
-        userPreferences: UserPreferencesDataStore,
-        liveUpdateManager: LitHubLiveUpdateManager,
-    ) : this(
-        appContext = appContext,
-        repository = repository,
-        authRepository = authRepository,
-        prefsAdapter = DataStoreProfilePreferencesAdapter(userPreferences),
-        liveUpdateManager = liveUpdateManager,
-        customScope = null,
-        computeDispatcher = Dispatchers.Default,
-    )
-
-    private val scope: CoroutineScope
-        get() = customScope ?: viewModelScope
-
-    private val statusMessage = MutableStateFlow<String?>(null)
-    private val statusActionLabel = MutableStateFlow<String?>(null)
-    private val statusEventIdFlow = MutableStateFlow(0L)
-    private var pendingStatusRetryAction: (() -> Unit)? = null
-    private val remoteLoader = ProfileRemoteSectionLoader(
-        repository = repository,
-        scope = scope,
-        onCalendarLoaded = { login, calendar ->
-            prefsAdapter.saveCachedContributionCalendar(login, calendar)
+class ProfileViewModel
+    @VisibleForTesting
+    internal constructor(
+        private val appContext: Context?,
+        private val repository: LitHubRepository,
+        private val authRepository: AuthRepository,
+        private val prefsAdapter: ProfilePreferencesAdapter,
+        private val liveUpdateManager: LitHubLiveUpdateManager?,
+        private val customScope: CoroutineScope?,
+        private val computeDispatcher: CoroutineDispatcher,
+        private val widgetUpdater: suspend () -> Unit = {
+            appContext?.let { LitHubWidgetUpdater.updateAll(it) }
         },
-    )
-
-    private val accountCoordinator = ProfileAccountCoordinator(
-        repository = repository,
-        authRepository = authRepository,
-        accountPrefs = prefsAdapter,
-        liveUpdateManager = liveUpdateManager,
-        scope = scope,
-        updateWidgets = ::updateWidgets,
-        onStatusMessage = { message -> statusMessage.value = message },
-    )
-
-    private val accountBundleFlow = accountCoordinator.accountBundleFlow
-
-    init {
-        scope.launch {
-            prefsAdapter.getAccessToken()
-        }
-        scope.launch {
-            accountBundleFlow
-                .map { it.activeAccountKey to it.signedInUser?.login }
-                .distinctUntilChanged()
-                .collectLatest { (_, login) ->
-                    if (login.isNullOrBlank()) {
-                        clearRemoteProfileData(isSignedOut = true)
-                    } else if (!remoteLoader.isFetching(login)) {
-                        clearRemoteProfileData(isSignedOut = false)
-                        fetchRemoteProfileData(login)
-                    }
-                }
-        }
-    }
-
-    private suspend fun updateWidgets() {
-        widgetUpdater()
-    }
-
-    private fun clearRemoteProfileData(isSignedOut: Boolean = false) {
-        remoteLoader.clear(isSignedOut = isSignedOut)
-    }
-
-    private suspend fun fetchRemoteProfileData(login: String) {
-        remoteLoader.fetchAll(login)
-    }
-
-    fun retryProfileDetail() {
-        val login = uiState.value.signedInUser?.login?.takeIf { it.isNotBlank() } ?: return
-        remoteLoader.retryProfileDetail(login)
-    }
-
-    fun retryContributionCalendar() {
-        val login = uiState.value.signedInUser?.login?.takeIf { it.isNotBlank() } ?: return
-        remoteLoader.retryContributionCalendar(login)
-    }
-
-    fun retryPinnedRepos() {
-        val login = uiState.value.signedInUser?.login?.takeIf { it.isNotBlank() } ?: return
-        remoteLoader.retryPinnedRepos(login)
-    }
-
-    fun retryRecentEvents() {
-        val login = uiState.value.signedInUser?.login?.takeIf { it.isNotBlank() } ?: return
-        remoteLoader.retryRecentEvents(login)
-    }
-
-    private val metaBundleFlow = combine(
-        repository.observeTopActivePullRequests(limit = 3),
-        repository.observeUnreadNotificationCount(),
-        repository.observeTopRepos(limit = 5),
-    ) { topPrs, unread, topRepos ->
-        ProfileMetaBundle(
-            activePullRequests = topPrs,
-            unreadNotificationCount = unread,
-            recentRepos = topRepos,
-        )
-    }
-
-    private val remoteBundleFlow: StateFlow<ProfileRemoteSectionsSnapshot> = remoteLoader.state
-
-    private val syncStatusFlow = combine(
-        accountCoordinator.isSyncing,
-        statusMessage,
-        statusActionLabel,
-        statusEventIdFlow,
-    ) { syncing, message, actionLabel, eventId ->
-        SyncStatusBundle(
-            isSyncing = syncing,
-            statusMessage = message,
-            statusActionLabel = actionLabel,
-            statusEventId = eventId,
-        )
-    }
-
-    val uiState: StateFlow<ProfileUiState> = combine(
-        accountBundleFlow,
-        metaBundleFlow,
-        remoteBundleFlow,
-        syncStatusFlow,
-    ) { accountBundle, meta, remote, syncStatus ->
-        ProfileUiState(
-            authState = accountBundle.authState,
-            signedInUser = accountBundle.signedInUser,
-            accounts = accountBundle.accounts,
-            activeAccountLogin = accountBundle.activeAccountLogin,
-            activeAccountKey = accountBundle.activeAccountKey,
-            profileDetail = remote.profileDetail,
-            profileDetailLoadState = remote.profileDetailState,
-            recentRepos = remote.remotePinnedRepos.ifEmpty { meta.recentRepos },
-            pinnedReposLoadState = remote.pinnedReposState,
-            activePullRequests = meta.activePullRequests,
-            recentEvents = remote.recentEvents,
-            recentEventsLoadState = remote.recentEventsState,
-            contributionCalendar = remote.contributionCalendar,
-            contributionCalendarLoadState = remote.contributionCalendarState,
-            isLoadingActivity = remote.isLoadingActivity,
-            unreadNotificationCount = meta.unreadNotificationCount,
-            isSyncing = syncStatus.isSyncing,
-            statusMessage = syncStatus.statusMessage,
-            statusActionLabel = syncStatus.statusActionLabel,
-            statusEventId = syncStatus.statusEventId,
-        )
-    }
-        .flowOn(computeDispatcher)
-        .distinctUntilChanged()
-        .stateIn(
-            scope = scope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = ProfileUiState(
-                authState = authRepository.authState.value,
-                signedInUser = (authRepository.authState.value as? AuthState.SignedIn)?.user,
-                accounts = prefsAdapter.accounts.value,
-                activeAccountLogin = prefsAdapter.activeAccountLogin.value,
-                activeAccountKey = prefsAdapter.activeAccountKey.value,
-            ),
+    ) : ViewModel() {
+        @Inject
+        constructor(
+            @ApplicationContext appContext: Context,
+            repository: LitHubRepository,
+            authRepository: AuthRepository,
+            userPreferences: UserPreferencesDataStore,
+            liveUpdateManager: LitHubLiveUpdateManager,
+        ) : this(
+            appContext = appContext,
+            repository = repository,
+            authRepository = authRepository,
+            prefsAdapter = DataStoreProfilePreferencesAdapter(userPreferences),
+            liveUpdateManager = liveUpdateManager,
+            customScope = null,
+            computeDispatcher = Dispatchers.Default,
         )
 
-    fun retryProfile() {
-        val login = uiState.value.signedInUser?.login ?: uiState.value.activeAccountLogin
-        if (!login.isNullOrBlank()) {
+        private val scope: CoroutineScope
+            get() = customScope ?: viewModelScope
+
+        private val statusMessage = MutableStateFlow<String?>(null)
+        private val statusActionLabel = MutableStateFlow<String?>(null)
+        private val statusEventIdFlow = MutableStateFlow(0L)
+        private var pendingStatusRetryAction: (() -> Unit)? = null
+        private val remoteLoader =
+            ProfileRemoteSectionLoader(
+                repository = repository,
+                scope = scope,
+                onCalendarLoaded = { login, calendar ->
+                    prefsAdapter.saveCachedContributionCalendar(login, calendar)
+                },
+            )
+
+        private val accountCoordinator =
+            ProfileAccountCoordinator(
+                repository = repository,
+                authRepository = authRepository,
+                accountPrefs = prefsAdapter,
+                liveUpdateManager = liveUpdateManager,
+                scope = scope,
+                updateWidgets = ::updateWidgets,
+                onStatusMessage = { message -> statusMessage.value = message },
+            )
+
+        private val accountBundleFlow = accountCoordinator.accountBundleFlow
+
+        init {
             scope.launch {
-                fetchRemoteProfileData(login)
+                prefsAdapter.getAccessToken()
             }
-        } else {
-            syncNow()
+            scope.launch {
+                accountBundleFlow
+                    .map { it.activeAccountKey to it.signedInUser?.login }
+                    .distinctUntilChanged()
+                    .collectLatest { (_, login) ->
+                        if (login.isNullOrBlank()) {
+                            clearRemoteProfileData(isSignedOut = true)
+                        } else if (!remoteLoader.isFetching(login)) {
+                            clearRemoteProfileData(isSignedOut = false)
+                            fetchRemoteProfileData(login)
+                        }
+                    }
+            }
+        }
+
+        private suspend fun updateWidgets() {
+            widgetUpdater()
+        }
+
+        private fun clearRemoteProfileData(isSignedOut: Boolean = false) {
+            remoteLoader.clear(isSignedOut = isSignedOut)
+        }
+
+        private suspend fun fetchRemoteProfileData(login: String) {
+            remoteLoader.fetchAll(login)
+        }
+
+        fun retryProfileDetail() {
+            val login =
+                uiState.value.signedInUser
+                    ?.login
+                    ?.takeIf { it.isNotBlank() } ?: return
+            remoteLoader.retryProfileDetail(login)
+        }
+
+        fun retryContributionCalendar() {
+            val login =
+                uiState.value.signedInUser
+                    ?.login
+                    ?.takeIf { it.isNotBlank() } ?: return
+            remoteLoader.retryContributionCalendar(login)
+        }
+
+        fun retryPinnedRepos() {
+            val login =
+                uiState.value.signedInUser
+                    ?.login
+                    ?.takeIf { it.isNotBlank() } ?: return
+            remoteLoader.retryPinnedRepos(login)
+        }
+
+        fun retryRecentEvents() {
+            val login =
+                uiState.value.signedInUser
+                    ?.login
+                    ?.takeIf { it.isNotBlank() } ?: return
+            remoteLoader.retryRecentEvents(login)
+        }
+
+        private val metaBundleFlow =
+            combine(
+                repository.observeTopActivePullRequests(limit = 3),
+                repository.observeUnreadNotificationCount(),
+                repository.observeTopRepos(limit = 5),
+            ) { topPrs, unread, topRepos ->
+                ProfileMetaBundle(
+                    activePullRequests = topPrs,
+                    unreadNotificationCount = unread,
+                    recentRepos = topRepos,
+                )
+            }
+
+        private val remoteBundleFlow: StateFlow<ProfileRemoteSectionsSnapshot> = remoteLoader.state
+
+        private val syncStatusFlow =
+            combine(
+                accountCoordinator.isSyncing,
+                statusMessage,
+                statusActionLabel,
+                statusEventIdFlow,
+            ) { syncing, message, actionLabel, eventId ->
+                SyncStatusBundle(
+                    isSyncing = syncing,
+                    statusMessage = message,
+                    statusActionLabel = actionLabel,
+                    statusEventId = eventId,
+                )
+            }
+
+        val uiState: StateFlow<ProfileUiState> =
+            combine(
+                accountBundleFlow,
+                metaBundleFlow,
+                remoteBundleFlow,
+                syncStatusFlow,
+            ) { accountBundle, meta, remote, syncStatus ->
+                ProfileUiState(
+                    authState = accountBundle.authState,
+                    signedInUser = accountBundle.signedInUser,
+                    accounts = accountBundle.accounts,
+                    activeAccountLogin = accountBundle.activeAccountLogin,
+                    activeAccountKey = accountBundle.activeAccountKey,
+                    profileDetail = remote.profileDetail,
+                    profileDetailLoadState = remote.profileDetailState,
+                    recentRepos = remote.remotePinnedRepos.ifEmpty { meta.recentRepos },
+                    pinnedReposLoadState = remote.pinnedReposState,
+                    activePullRequests = meta.activePullRequests,
+                    recentEvents = remote.recentEvents,
+                    recentEventsLoadState = remote.recentEventsState,
+                    contributionCalendar = remote.contributionCalendar,
+                    contributionCalendarLoadState = remote.contributionCalendarState,
+                    isLoadingActivity = remote.isLoadingActivity,
+                    unreadNotificationCount = meta.unreadNotificationCount,
+                    isSyncing = syncStatus.isSyncing,
+                    statusMessage = syncStatus.statusMessage,
+                    statusActionLabel = syncStatus.statusActionLabel,
+                    statusEventId = syncStatus.statusEventId,
+                )
+            }.flowOn(computeDispatcher)
+                .distinctUntilChanged()
+                .stateIn(
+                    scope = scope,
+                    started = SharingStarted.WhileSubscribed(5_000),
+                    initialValue =
+                        ProfileUiState(
+                            authState = authRepository.authState.value,
+                            signedInUser = (authRepository.authState.value as? AuthState.SignedIn)?.user,
+                            accounts = prefsAdapter.accounts.value,
+                            activeAccountLogin = prefsAdapter.activeAccountLogin.value,
+                            activeAccountKey = prefsAdapter.activeAccountKey.value,
+                        ),
+                )
+
+        fun retryProfile() {
+            val login = uiState.value.signedInUser?.login ?: uiState.value.activeAccountLogin
+            if (!login.isNullOrBlank()) {
+                scope.launch {
+                    fetchRemoteProfileData(login)
+                }
+            } else {
+                syncNow()
+            }
+        }
+
+        fun syncNow() {
+            val initialLogin =
+                uiState.value.signedInUser
+                    ?.login
+                    ?.takeIf { it.isNotBlank() }
+            accountCoordinator.syncNow(
+                onDuringRefreshAll =
+                    initialLogin?.let { login ->
+                        { fetchRemoteProfileData(login) }
+                    },
+                onAfterRefreshAll = {
+                    liveUpdateManager?.showSyncProgress(
+                        stepLabel = "Refreshing profile activity…",
+                        progress = 75,
+                    )
+                    if (initialLogin == null) {
+                        val refreshedLogin =
+                            uiState.value.signedInUser
+                                ?.login
+                                ?.takeIf { it.isNotBlank() }
+                                ?: (authRepository.authState.value as? AuthState.SignedIn)
+                                    ?.user
+                                    ?.login
+                                    ?.takeIf { it.isNotBlank() }
+                        if (refreshedLogin != null) {
+                            fetchRemoteProfileData(refreshedLogin)
+                        }
+                    }
+                },
+            )
+        }
+
+        fun switchAccount(
+            login: String,
+            host: String? = null,
+        ) {
+            accountCoordinator.switchAccount(
+                login = login,
+                host = host,
+                onBeforeWidgetUpdate = { switchedLogin ->
+                    clearRemoteProfileData()
+                    fetchRemoteProfileData(switchedLogin)
+                },
+            )
+        }
+
+        fun removeAccount(
+            login: String,
+            host: String? = null,
+        ) {
+            accountCoordinator.removeAccount(
+                login = login,
+                host = host,
+                onSignedOutAfterRemoval = {
+                    clearRemoteProfileData()
+                },
+                onSwitchedAfterRemoval = { nextActiveLogin ->
+                    clearRemoteProfileData()
+                    fetchRemoteProfileData(nextActiveLogin)
+                },
+            )
+        }
+
+        fun clearStatusMessage() {
+            pendingStatusRetryAction = null
+            statusActionLabel.value = null
+            statusMessage.value = null
+        }
+
+        fun onStatusSnackbarAction() {
+            val action = pendingStatusRetryAction
+            pendingStatusRetryAction = null
+            clearStatusMessage()
+            action?.invoke()
         }
     }
-
-    fun syncNow() {
-        val initialLogin = uiState.value.signedInUser?.login?.takeIf { it.isNotBlank() }
-        accountCoordinator.syncNow(
-            onDuringRefreshAll = initialLogin?.let { login ->
-                { fetchRemoteProfileData(login) }
-            },
-            onAfterRefreshAll = {
-                liveUpdateManager?.showSyncProgress(
-                    stepLabel = "Refreshing profile activity…",
-                    progress = 75,
-                )
-                if (initialLogin == null) {
-                    val refreshedLogin = uiState.value.signedInUser?.login?.takeIf { it.isNotBlank() }
-                        ?: (authRepository.authState.value as? AuthState.SignedIn)?.user?.login
-                            ?.takeIf { it.isNotBlank() }
-                    if (refreshedLogin != null) {
-                        fetchRemoteProfileData(refreshedLogin)
-                    }
-                }
-            },
-        )
-    }
-
-    fun switchAccount(login: String, host: String? = null) {
-        accountCoordinator.switchAccount(
-            login = login,
-            host = host,
-            onBeforeWidgetUpdate = { switchedLogin ->
-                clearRemoteProfileData()
-                fetchRemoteProfileData(switchedLogin)
-            },
-        )
-    }
-
-    fun removeAccount(login: String, host: String? = null) {
-        accountCoordinator.removeAccount(
-            login = login,
-            host = host,
-            onSignedOutAfterRemoval = {
-                clearRemoteProfileData()
-            },
-            onSwitchedAfterRemoval = { nextActiveLogin ->
-                clearRemoteProfileData()
-                fetchRemoteProfileData(nextActiveLogin)
-            },
-        )
-    }
-
-    fun clearStatusMessage() {
-        pendingStatusRetryAction = null
-        statusActionLabel.value = null
-        statusMessage.value = null
-    }
-
-    fun onStatusSnackbarAction() {
-        val action = pendingStatusRetryAction
-        pendingStatusRetryAction = null
-        clearStatusMessage()
-        action?.invoke()
-    }
-}

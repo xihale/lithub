@@ -22,48 +22,52 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 class ProfileLoadStateTest {
-    private fun sampleProfile() = UserProfileDetail(
-        login = "octocat",
-        name = "The Octocat",
-        avatarUrl = "https://example.com/avatar.png",
-        publicRepos = 8,
-        followers = 100,
-        following = 10,
-    )
+    private fun sampleProfile() =
+        UserProfileDetail(
+            login = "octocat",
+            name = "The Octocat",
+            avatarUrl = "https://example.com/avatar.png",
+            publicRepos = 8,
+            followers = 100,
+            following = 10,
+        )
 
-    private fun sampleCalendar() = ContributionCalendar(
-        totalContributions = 12,
-        weeks =
-        listOf(
-            listOf(
-                ContributionDay(date = "2026-12-20", count = 12, level = 3),
-            ),
-        ),
-    )
+    private fun sampleCalendar() =
+        ContributionCalendar(
+            totalContributions = 12,
+            weeks =
+                listOf(
+                    listOf(
+                        ContributionDay(date = "2026-12-20", count = 12, level = 3),
+                    ),
+                ),
+        )
 
-    private fun sampleRepo() = RepoSummary(
-        id = "repo-1",
-        owner = "octocat",
-        name = "lithub",
-        description = "Fast GitHub client",
-        primaryLanguage = "Kotlin",
-        languageColorHex = 0xFFA97BFFL,
-        starsCount = 42,
-        forksCount = 5,
-        openIssuesCount = 2,
-        openPrsCount = 1,
-        updatedAtRelative = "1h ago",
-    )
+    private fun sampleRepo() =
+        RepoSummary(
+            id = "repo-1",
+            owner = "octocat",
+            name = "lithub",
+            description = "Fast GitHub client",
+            primaryLanguage = "Kotlin",
+            languageColorHex = 0xFFA97BFFL,
+            starsCount = 42,
+            forksCount = 5,
+            openIssuesCount = 2,
+            openPrsCount = 1,
+            updatedAtRelative = "1h ago",
+        )
 
-    private fun sampleEvent() = GitHubEventItem(
-        id = "ev-1",
-        type = "PushEvent",
-        actorLogin = "octocat",
-        actorAvatarUrl = "",
-        repoFullName = "octocat/lithub",
-        summary = "Pushed 2 commits",
-        createdAt = "2026-12-20T00:00:00Z",
-    )
+    private fun sampleEvent() =
+        GitHubEventItem(
+            id = "ev-1",
+            type = "PushEvent",
+            actorLogin = "octocat",
+            actorAvatarUrl = "",
+            repoFullName = "octocat/lithub",
+            summary = "Pushed 2 commits",
+            createdAt = "2026-12-20T00:00:00Z",
+        )
 
     @Test
     fun initialSnapshot_startsInLoadingStateForAllSections() {
@@ -85,79 +89,81 @@ class ProfileLoadStateTest {
     }
 
     @Test
-    fun partialFailure_preservesSuccessfulSectionsAndMarksFailedSectionsWithFormattedErrors() = runBlocking {
-        val repo =
-            FakeProfileRepository(
-                profileResult = Result.success(sampleProfile()),
-                calendarResult = Result.failure(SocketTimeoutException("timeout")),
-                pinnedReposResult = Result.failure(UnknownHostException("api.github.com")),
-                eventsResult = Result.success(listOf(sampleEvent())),
-            )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val loader = ProfileRemoteSectionLoader(repository = repo, scope = scope)
-            loader.fetchAll("octocat")
+    fun partialFailure_preservesSuccessfulSectionsAndMarksFailedSectionsWithFormattedErrors() =
+        runBlocking {
+            val repo =
+                FakeProfileRepository(
+                    profileResult = Result.success(sampleProfile()),
+                    calendarResult = Result.failure(SocketTimeoutException("timeout")),
+                    pinnedReposResult = Result.failure(UnknownHostException("api.github.com")),
+                    eventsResult = Result.success(listOf(sampleEvent())),
+                )
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val loader = ProfileRemoteSectionLoader(repository = repo, scope = scope)
+                loader.fetchAll("octocat")
 
-            val state = loader.state.value
-            assertFalse(state.isLoadingActivity)
-            assertEquals(LoadState.Content(sampleProfile()), state.profileDetailState)
-            assertEquals(
-                LoadState.Error("Request timed out. Try again.", GitHubError.Timeout),
-                state.contributionCalendarState,
-            )
-            assertEquals(LoadState.Error("No internet connection.", GitHubError.NoInternet), state.pinnedReposState)
-            assertEquals(LoadState.Content(listOf(sampleEvent())), state.recentEventsState)
+                val state = loader.state.value
+                assertFalse(state.isLoadingActivity)
+                assertEquals(LoadState.Content(sampleProfile()), state.profileDetailState)
+                assertEquals(
+                    LoadState.Error("Request timed out. Try again.", GitHubError.Timeout),
+                    state.contributionCalendarState,
+                )
+                assertEquals(LoadState.Error("No internet connection.", GitHubError.NoInternet), state.pinnedReposState)
+                assertEquals(LoadState.Content(listOf(sampleEvent())), state.recentEventsState)
 
-            // Targeted retry recovers only the failed section without disturbing others
-            repo.calendarResult = Result.success(sampleCalendar())
-            loader.retryContributionCalendar("octocat")
-            assertEquals(LoadState.Content(sampleCalendar()), loader.state.value.contributionCalendarState)
-            assertEquals(
-                LoadState.Error("No internet connection.", GitHubError.NoInternet),
-                loader.state.value.pinnedReposState,
-            )
+                // Targeted retry recovers only the failed section without disturbing others
+                repo.calendarResult = Result.success(sampleCalendar())
+                loader.retryContributionCalendar("octocat")
+                assertEquals(LoadState.Content(sampleCalendar()), loader.state.value.contributionCalendarState)
+                assertEquals(
+                    LoadState.Error("No internet connection.", GitHubError.NoInternet),
+                    loader.state.value.pinnedReposState,
+                )
 
-            repo.pinnedReposResult = Result.success(listOf(sampleRepo()))
-            loader.retryPinnedRepos("octocat")
-            assertEquals(LoadState.Content(listOf(sampleRepo())), loader.state.value.pinnedReposState)
-        } finally {
-            scope.cancel()
+                repo.pinnedReposResult = Result.success(listOf(sampleRepo()))
+                loader.retryPinnedRepos("octocat")
+                assertEquals(LoadState.Content(listOf(sampleRepo())), loader.state.value.pinnedReposState)
+            } finally {
+                scope.cancel()
+            }
         }
-    }
 
     @Test
-    fun refreshFailureAfterCachedLoad_transitionsSectionsToStaleContent() = runBlocking {
-        val repo =
-            FakeProfileRepository(
-                profileResult = Result.success(sampleProfile()),
-                calendarResult = Result.success(sampleCalendar()),
-                pinnedReposResult = Result.success(listOf(sampleRepo())),
-                eventsResult = Result.success(listOf(sampleEvent())),
-            )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        try {
-            val loader = ProfileRemoteSectionLoader(repository = repo, scope = scope)
-            loader.fetchAll("octocat")
+    fun refreshFailureAfterCachedLoad_transitionsSectionsToStaleContent() =
+        runBlocking {
+            val repo =
+                FakeProfileRepository(
+                    profileResult = Result.success(sampleProfile()),
+                    calendarResult = Result.success(sampleCalendar()),
+                    pinnedReposResult = Result.success(listOf(sampleRepo())),
+                    eventsResult = Result.success(listOf(sampleEvent())),
+                )
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val loader = ProfileRemoteSectionLoader(repository = repo, scope = scope)
+                loader.fetchAll("octocat")
 
-            repo.profileResult = Result.failure(UnknownHostException("api.github.com"))
-            repo.calendarResult = Result.failure(UnknownHostException("api.github.com"))
-            repo.pinnedReposResult = Result.failure(UnknownHostException("api.github.com"))
-            repo.eventsResult = Result.failure(UnknownHostException("api.github.com"))
-            loader.fetchAll("octocat")
+                repo.profileResult = Result.failure(UnknownHostException("api.github.com"))
+                repo.calendarResult = Result.failure(UnknownHostException("api.github.com"))
+                repo.pinnedReposResult = Result.failure(UnknownHostException("api.github.com"))
+                repo.eventsResult = Result.failure(UnknownHostException("api.github.com"))
+                loader.fetchAll("octocat")
 
-            val stale = loader.state.value
-            assertTrue(stale.profileDetailState is LoadState.StaleContent)
-            assertEquals(sampleProfile(), stale.profileDetail)
-            assertTrue(stale.contributionCalendarState is LoadState.StaleContent)
-            assertEquals(sampleCalendar(), stale.contributionCalendar)
-            assertTrue(stale.pinnedReposState is LoadState.StaleContent)
-            assertEquals(listOf(sampleRepo()), stale.remotePinnedRepos)
-            assertTrue(stale.recentEventsState is LoadState.StaleContent)
-            assertEquals(listOf(sampleEvent()), stale.recentEvents)
-        } finally {
-            scope.cancel()
+                val stale = loader.state.value
+                assertTrue(stale.profileDetailState is LoadState.StaleContent)
+                assertEquals(sampleProfile(), stale.profileDetail)
+                assertTrue(stale.contributionCalendarState is LoadState.StaleContent)
+                assertEquals(sampleCalendar(), stale.contributionCalendar)
+                assertTrue(stale.pinnedReposState is LoadState.StaleContent)
+                assertEquals(listOf(sampleRepo()), stale.remotePinnedRepos)
+                assertTrue(stale.recentEventsState is LoadState.StaleContent)
+                assertEquals(listOf(sampleEvent()), stale.recentEvents)
+            } finally {
+                scope.cancel()
+            }
         }
-    }
 
     private class FakeProfileRepository(
         var profileResult: Result<UserProfileDetail> =
