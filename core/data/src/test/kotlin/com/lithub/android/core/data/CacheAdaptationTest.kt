@@ -4,6 +4,7 @@ import com.lithub.android.core.database.CacheKeyBuilders
 import com.lithub.android.core.database.MaintainedReposCacheEntry
 import com.lithub.android.core.database.NotificationDao
 import com.lithub.android.core.database.NotificationEntity
+import com.lithub.android.core.database.NotificationFlagProjection
 import com.lithub.android.core.database.PendingPkceSession
 import com.lithub.android.core.database.RepoDao
 import com.lithub.android.core.database.RepoEntity
@@ -57,6 +58,9 @@ class CacheAdaptationTest {
         override suspend fun getByFullName(owner: String, name: String): RepoEntity? = null
         override suspend fun upsertAll(repos: List<RepoEntity>) {}
         override suspend fun toggleStar(repoId: String) {}
+        override suspend fun clearAllPinned() {}
+        override suspend fun unpinNotIn(pinnedIds: List<String>) {}
+        override suspend fun pinIds(pinnedIds: List<String>) {}
         override suspend fun count(): Int = 0
         override suspend fun deleteAll() {
             state.value = emptyList()
@@ -68,6 +72,7 @@ class CacheAdaptationTest {
         override fun observeAll(): Flow<List<NotificationEntity>> = state
         override fun observeUnreadCount(): Flow<Int> = state.map { list -> list.count { it.isUnread && !it.isDone } }
         override suspend fun getAllOnce(): List<NotificationEntity> = state.value
+        override suspend fun getFlagsByIds(ids: List<String>): List<NotificationFlagProjection> = emptyList()
         override suspend fun upsertAll(notifications: List<NotificationEntity>) {}
         override suspend fun markDone(id: String) {}
         override suspend fun unmarkDone(id: String) {}
