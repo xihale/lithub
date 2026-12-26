@@ -42,9 +42,9 @@ This sets `git config core.hooksPath .githooks` and ensures all scripts under `.
 - **`.githooks/pre-commit`**: Runs fast checks on staged files in strict mode (`set -euo pipefail`). It rejects:
   - Unresolved Git merge conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`).
   - Blocked sensitive files (`local.properties`, `*.jks`, `*.keystore`).
-- **`.githooks/pre-push`**: Runs Spotless, Detekt, the full unit test suite, and Android Lint in strict mode before pushing:
+- **`.githooks/pre-push`**: Runs Spotless, Detekt, the full unit test suite, Android Lint, and the hardcoded Compose UI string check in strict mode before pushing:
   ```bash
-  ./gradlew spotlessCheck detekt testDebugUnitTest :core:model:test :app:lintDebug
+  ./gradlew spotlessCheck detekt testDebugUnitTest :core:model:test :app:lintDebug checkHardcodedComposeStrings
   ```
 
 ## 3. Repository Modules
@@ -181,7 +181,7 @@ Run these exact commands before opening or updating a pull request. They match t
 ### Full Pre-Push Verification
 - Matches `.githooks/pre-push` exactly:
   ```bash
-  ./gradlew spotlessCheck detekt testDebugUnitTest :core:model:test :app:lintDebug
+  ./gradlew spotlessCheck detekt testDebugUnitTest :core:model:test :app:lintDebug checkHardcodedComposeStrings
   ```
 
 ### Local Release Versioning, Signing & Release Builds
@@ -219,7 +219,7 @@ Run these exact commands before opening or updating a pull request. They match t
 - **`build`**: installs Android SDK licenses and `platforms;android-37.2`, then runs `./gradlew :app:assembleDebug`.
 - **`release-build`**: installs the same SDK platform, then runs `./gradlew :app:assembleRelease -Plithub.allowDebugReleaseSigning=true` to verify R8 full-mode shrinking, optimized resource shrinking, and `app/proguard-rules.pro` without production signing secrets.
 - **`unit-tests`**: installs the same SDK platform, then runs `./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`.
-- **`lint`**: installs the same SDK platform, then runs `./gradlew detektTouchTargets :app:lintDebug` and `./gradlew checkHardcodedComposeStrings`.
+- **`lint`**: installs the same SDK platform, runs fast Compose guardrails via `./gradlew detektTouchTargets checkHardcodedComposeStrings --continue`, and then runs `./gradlew :app:lintDebug` in an isolated step (gated on `!cancelled() && steps.setup_gradle.outcome == 'success'`) so neither failure skips the other.
 - **`static-analysis`**: runs `./gradlew spotlessCheck detekt` across the root project and all modules.
 
 Obsolete `pull_request` runs are cancelled via per-PR concurrency groups (`cancel-in-progress: true`); non-PR runs (including `push` runs on `main`) group on `github.ref` with `cancel-in-progress: false` so concurrent `main` pushes queue cleanly without overlapping or cancelling. Failure diagnostics are uploaded as artifacts (retention 14 days):
