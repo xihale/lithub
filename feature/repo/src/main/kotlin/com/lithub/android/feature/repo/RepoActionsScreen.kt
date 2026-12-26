@@ -100,6 +100,8 @@ import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.WorkflowArtifact
+import com.lithub.android.core.model.WorkflowDispatchInputError
+import com.lithub.android.core.model.WorkflowDispatchParser
 import com.lithub.android.core.model.WorkflowJobItem
 import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowStepItem
@@ -163,7 +165,8 @@ internal fun RepoActionsScreen(
     onOpenDispatchSheet: () -> Unit,
     onDismissDispatchSheet: () -> Unit,
     onRetryWorkflows: () -> Unit,
-    onDispatchWorkflow: (workflowId: Long, ref: String) -> Unit,
+    onLoadWorkflowInputs: (workflowPath: String, ref: String) -> Unit = { _, _ -> },
+    onDispatchWorkflow: (workflowId: Long, ref: String, inputs: Map<String, String>) -> Unit,
     onViewWorkflowYaml: (String) -> Unit = {},
     onDownloadArtifact: (WorkflowArtifact) -> Unit = {},
     directRunId: Long? = null,
@@ -719,8 +722,10 @@ internal fun RepoActionsScreen(
                 workflowsError = state.workflowsError,
                 branches = state.dispatchBranches,
                 isLoadingBranches = state.isLoadingDispatchBranches,
+                inputsState = state.dispatchInputsState,
                 isSubmitting = state.isDispatchingWorkflow,
                 onRetryWorkflows = onRetryWorkflows,
+                onLoadWorkflowInputs = onLoadWorkflowInputs,
                 onViewWorkflowYaml = onViewWorkflowYaml,
                 onCancel = { if (!state.isDispatchingWorkflow) onDismissDispatchSheet() },
                 onSubmit = onDispatchWorkflow,
@@ -2504,11 +2509,13 @@ private fun DispatchWorkflowSheetContent(
     workflowsError: GitHubError?,
     branches: List<RepoBranchItem>,
     isLoadingBranches: Boolean,
+    inputsState: DispatchWorkflowInputsState,
     isSubmitting: Boolean,
     onRetryWorkflows: () -> Unit,
+    onLoadWorkflowInputs: (workflowPath: String, ref: String) -> Unit,
     onViewWorkflowYaml: (String) -> Unit = {},
     onCancel: () -> Unit,
-    onSubmit: (workflowId: Long, ref: String) -> Unit,
+    onSubmit: (workflowId: Long, ref: String, inputs: Map<String, String>) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val branchNames = remember(branches, defaultBranch, activeBranch) {
@@ -2530,7 +2537,26 @@ private fun DispatchWorkflowSheetContent(
         }
     }
 
-    val canSubmit = selectedWorkflowId != null && selectedBranch.isNotBlank() && !isSubmitting
+    val selectedWorkflow = remember(workflows, selectedWorkflowId) {
+        workflows.firstOrNull { it.id == selectedWorkflowId }
+    }
+    val selectedWorkflowPath = selectedWorkflow?.path.orEmpty()
+
+    LaunchedEffect(selectedWorkflowPath, selectedBranch) {
+        onLoadWorkflowInputs(selectedWorkflowPath, selectedBranch)
+    }
+
+    var inputValues by remember(inputsState.workflowPath, inputsState.ref, inputsState.inputs) {
+        mutableStateOf(WorkflowDispatchParser.initialValues(inputsState.inputs))
+    }
+    var validationErrors by remember(inputsState.workflowPath, inputsState.ref, inputsState.inputs) {
+        mutableStateOf<Map<String, WorkflowDispatchInputError>>(emptyMap())
+    }
+
+    val canSubmit = selectedWorkflowId != null &&
+        selectedBranch.isNotBlank() &&
+        !isSubmitting &&
+        !inputsState.isLoading
 
     LitHubPredictiveBackContainer(
         enabled = !isSubmitting,
@@ -2703,6 +2729,23 @@ private fun DispatchWorkflowSheetContent(
                     }
                 }
 
+                if (selectedWorkflowPath.isNotBlank() && selectedBranch.isNotBlank()) {
+                    DispatchWorkflowInputsSection(
+                        inputsState = inputsState,
+                        values = inputValues,
+                        validationErrors = validationErrors,
+                        enabled = !isSubmitting,
+                        onValueChange = { key, updated ->
+                            inputValues = inputValues + (key to updated)
+                            if (validationErrors.containsKey(key)) {
+                                validationErrors = validationErrors - key
+                            }
+                        },
+                        onRetry = { onLoadWorkflowInputs(selectedWorkflowPath, selectedBranch) },
+                        onViewWorkflowYaml = { onViewWorkflowYaml(selectedWorkflowPath) },
+                    )
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -2711,7 +2754,17 @@ private fun DispatchWorkflowSheetContent(
                     Button(
                         onClick = {
                             val workflowId = selectedWorkflowId ?: return@Button
-                            onSubmit(workflowId, selectedBranch)
+                            val errors = WorkflowDispatchParser.validate(inputsState.inputs, inputValues)
+                            if (errors.isNotEmpty()) {
+                                validationErrors = errors
+                                return@Button
+                            }
+                            validationErrors = emptyMap()
+                            val payload = WorkflowDispatchParser.buildDispatchPayload(
+                                inputs = inputsState.inputs,
+                                values = inputValues,
+                            )
+                            onSubmit(workflowId, selectedBranch, payload)
                         },
                         enabled = canSubmit,
                         shape = LitHubControlShape,
