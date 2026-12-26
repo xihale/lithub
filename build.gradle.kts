@@ -12,7 +12,11 @@ import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.testing.Test
 import org.gradle.process.ExecOperations
+import java.io.File
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
 import javax.inject.Inject
 
 plugins {
@@ -29,6 +33,47 @@ plugins {
 
 val ktlintVersion = libs.versions.ktlint.get()
 val editorConfigFile = rootProject.file(".editorconfig")
+val robolectricOffline = providers.systemProperty("robolectric.offline").orNull
+val robolectricDependencyDir = providers.systemProperty("robolectric.dependency.dir").orNull
+val robolectricM2Dir = File(providers.systemProperty("user.home").get(), ".m2/repository/org/robolectric")
+val robolectricOfflineJarsDir =
+    layout.buildDirectory
+        .dir("robolectric-offline-jars")
+        .get()
+        .asFile
+
+object RobolectricOfflineCache {
+    fun sync(
+        m2Dir: File,
+        targetDir: File,
+    ) {
+        targetDir.mkdirs()
+        if (!m2Dir.isDirectory) return
+        m2Dir
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "jar" }
+            .forEach { jarFile ->
+                val linkPath = targetDir.toPath().resolve(jarFile.name)
+                if (!Files.exists(linkPath)) {
+                    try {
+                        Files.createSymbolicLink(linkPath, jarFile.toPath().toAbsolutePath())
+                    } catch (_: FileAlreadyExistsException) {
+                        // Created concurrently by another worker.
+                    }
+                }
+            }
+    }
+}
+
+val resolvedRobolectricDependencyDir: String? =
+    when {
+        robolectricDependencyDir != null -> robolectricDependencyDir
+        robolectricOffline.equals("true", ignoreCase = true) -> {
+            RobolectricOfflineCache.sync(robolectricM2Dir, robolectricOfflineJarsDir)
+            robolectricOfflineJarsDir.absolutePath
+        }
+        else -> null
+    }
 
 spotless {
     kotlin {
@@ -55,6 +100,27 @@ subprojects {
         kotlinGradle {
             target("*.gradle.kts")
             ktlint(ktlintVersion).setEditorConfigPath(editorConfigFile)
+        }
+    }
+
+    if (robolectricOffline != null || resolvedRobolectricDependencyDir != null) {
+        val m2Dir = robolectricM2Dir
+        val offlineJarsDir = robolectricOfflineJarsDir
+        val needsSync = robolectricDependencyDir == null && robolectricOffline.equals("true", ignoreCase = true)
+        tasks.withType<Test>().configureEach {
+            if (robolectricOffline != null) {
+                systemProperty("robolectric.offline", robolectricOffline)
+            }
+            if (resolvedRobolectricDependencyDir != null) {
+                systemProperty("robolectric.dependency.dir", resolvedRobolectricDependencyDir)
+            }
+            if (needsSync) {
+                doFirst {
+                    if (!offlineJarsDir.isDirectory) {
+                        RobolectricOfflineCache.sync(m2Dir, offlineJarsDir)
+                    }
+                }
+            }
         }
     }
 }
@@ -194,9 +260,10 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
         findingsByFile.forEach { (relPath, findings) ->
             val allowed = baseline[relPath] ?: 0
             if (findings.size > allowed) {
-                val preview = findings.take(5).joinToString("\n") { (line, snippet) ->
-                    "    L$line: $snippet"
-                }
+                val preview =
+                    findings.take(5).joinToString("\n") { (line, snippet) ->
+                        "    L$line: $snippet"
+                    }
                 violations += "$relPath: found ${findings.size} hardcoded Compose Text literal(s), " +
                     "baseline allows $allowed\n$preview"
             }
@@ -218,7 +285,8 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
 
     private fun loadBaseline(file: java.io.File): Map<String, Int> {
         if (!file.isFile) return emptyMap()
-        return file.readLines()
+        return file
+            .readLines()
             .asSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("#") }
@@ -228,8 +296,7 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
                 val path = line.substring(0, idx).trim()
                 val count = line.substring(idx + 1).trim().toIntOrNull() ?: return@mapNotNull null
                 path to count
-            }
-            .toMap()
+            }.toMap()
     }
 
     private fun findHardcodedComposeTexts(source: String): List<Pair<Int, String>> {

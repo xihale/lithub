@@ -218,7 +218,7 @@ Run these exact commands before opening or updating a pull request. They match t
 
 - **`build`**: installs Android SDK licenses and `platforms;android-37.0`, then runs `./gradlew :app:assembleDebug`.
 - **`release-build`**: installs the same SDK platform, then runs `./gradlew :app:assembleRelease -Plithub.allowDebugReleaseSigning=true` to verify R8 full-mode shrinking, optimized resource shrinking, and `app/proguard-rules.pro` without production signing secrets.
-- **`unit-tests`**: installs the same SDK platform, then runs `./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`.
+- **`unit-tests`**: installs the same SDK platform, restores `~/.m2/repository/org/robolectric` via SHA-pinned `actions/cache` (keyed by runner OS, `robolectric` version in `gradle/libs.versions.toml`, and configured `@Config(sdk = ...)` levels), pre-warms SDK jars with `./gradlew :core:designsystem:testDebugUnitTest --rerun --max-workers=1` on cache miss to avoid parallel Maven Central contention, and runs `./gradlew :core:model:test :detekt-rules:test testDebugUnitTest` (passing `-Drobolectric.offline=true` on an exact cache hit).
 - **`lint`**: installs the same SDK platform, then runs `./gradlew detektTouchTargets :app:lintDebug` and `./gradlew checkHardcodedComposeStrings`.
 - **`static-analysis`**: runs `./gradlew spotlessCheck detekt` across the root project and all modules.
 
@@ -231,7 +231,7 @@ Obsolete `pull_request` runs are cancelled via concurrency groups; `push` runs a
 
 `.github/workflows/release.yml` is tag-triggered (`v*`) and runs three sequential jobs (`verify` → `build` → `publish`):
 
-- **`verify`**: runs first (`timeout-minutes: 30`) with `contents: read` permissions only (no `release` environment or signing secrets). It clones full history, fetches `origin/main`, and enforces that the tagged commit is an ancestor of `origin/main` (`git merge-base --is-ancestor HEAD origin/main`). It then installs JDK 21 and Android SDK platform 37.0 and runs unit tests (`./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`), Android Lint (`./gradlew :app:lintDebug`), and formatting/static analysis (`./gradlew spotlessCheck detekt`) in strict mode. On failure, it uploads `unit-test-reports` and `lint-reports` with a 14-day retention period and blocks `build` and `publish`.
+- **`verify`**: runs first (`timeout-minutes: 30`) with `contents: read` permissions only (no `release` environment or signing secrets). It clones full history, fetches `origin/main`, and enforces that the tagged commit is an ancestor of `origin/main` (`git merge-base --is-ancestor HEAD origin/main`). It then installs JDK 21 and Android SDK platform 37.0, restores `~/.m2/repository/org/robolectric` via the same SHA-pinned `actions/cache` key (with `--max-workers=1` warm-up on cache miss and `-Drobolectric.offline=true` on cache hit), and runs unit tests (`./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`), Android Lint (`./gradlew :app:lintDebug`), and formatting/static analysis (`./gradlew spotlessCheck detekt`) in strict mode. On failure, it uploads `unit-test-reports` and `lint-reports` with a 14-day retention period and blocks `build` and `publish`.
 - **`build`**: depends on `verify`, runs in the `release` environment (`timeout-minutes: 30`) with `contents: read`, derives `LITHUB_VERSION_NAME` from the validated `v`-prefixed SemVer tag and `LITHUB_VERSION_CODE` from `github.run_number`, validates that `LITHUB_GITHUB_CLIENT_ID` and all four `LITHUB_RELEASE_*` secrets are non-empty before decoding the keystore or compiling, installs Android SDK platform 37.0 and licenses, verifies version metadata via `:app:verifyReleaseVersion`, and builds/signs the release APK and AAB.
 - **`publish`**: depends on `build` (`timeout-minutes: 15`), verifies SHA-256 checksums, attests SLSA build provenance, and publishes the GitHub Release.
 
@@ -242,6 +242,12 @@ git merge-base --is-ancestor HEAD origin/main
 ./gradlew :core:model:test :detekt-rules:test testDebugUnitTest
 ./gradlew :app:lintDebug
 ./gradlew spotlessCheck detekt
+```
+
+Once `~/.m2/repository/org/robolectric` is populated locally (for example after a warm-up run of `./gradlew :core:designsystem:testDebugUnitTest --rerun --max-workers=1`), run the full unit test suite offline without contacting Maven Central:
+
+```bash
+./gradlew :core:model:test :detekt-rules:test testDebugUnitTest -Drobolectric.offline=true
 ```
 
 ## 8. Mandatory Rules for Contributors & Coding Agents
