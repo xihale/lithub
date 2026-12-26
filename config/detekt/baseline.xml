@@ -110,7 +110,7 @@
     <ID>CyclomaticComplexMethod:DownloadNotificationManager.kt$DownloadNotificationManager$private fun formatStatusLine(task: DownloadTask): String</ID>
     <ID>CyclomaticComplexMethod:DownloadStorageExporter.kt$DownloadStorageExporter$@RequiresApi(Build.VERSION_CODES.Q) private fun exportViaMediaStore( partFile: File, fileName: String, mimeType: String, overwriteExisting: Boolean, ): String</ID>
     <ID>CyclomaticComplexMethod:DynamicBaseUrlInterceptor.kt$DynamicBaseUrlInterceptor$override fun intercept(chain: Interceptor.Chain): Response</ID>
-    <ID>CyclomaticComplexMethod:GitHubDeepLinkParser.kt$GitHubDeepLinkParser$fun parse(rawUrl: String?): LitHubRoute?</ID>
+    <ID>CyclomaticComplexMethod:GitHubDeepLinkParser.kt$GitHubDeepLinkParser$fun parse(rawUrl: String?, configuredWebBaseUrl: String? = null): LitHubRoute?</ID>
     <ID>CyclomaticComplexMethod:GitHubErrorFormatter.kt$GitHubErrorFormatter$fun GitHubError.defaultEnglish(): String</ID>
     <ID>CyclomaticComplexMethod:GitHubErrorFormatter.kt$GitHubErrorFormatter$fun classify(error: Throwable?): GitHubError</ID>
     <ID>CyclomaticComplexMethod:GitHubErrorFormatter.kt$GitHubErrorFormatter$private fun looksLikeRawTechnicalMessage(message: String): Boolean</ID>
@@ -187,7 +187,7 @@
     <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable internal fun KeepAliveTopLevelTabs( selectedTab: TopLevelTab, saveableStateHolder: androidx.compose.runtime.saveable.SaveableStateHolder, modifier: Modifier = Modifier, isObscured: Boolean = false, content: @Composable (TopLevelTab) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun DetailScreenContainer(routeKey: Any? = null, content: @Composable () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun LitHubApp( authRepository: Lazy&lt;AuthRepository&gt;, repository: Lazy&lt;LitHubRepository&gt;, userPreferencesDataStore: Lazy&lt;UserPreferencesDataStore&gt;, syncScheduler: Lazy&lt;LitHubSyncScheduler&gt;, pendingDeepLinkRoute: StateFlow&lt;LitHubRoute?&gt;, screenshotEvents: SharedFlow&lt;Unit&gt;, openLinksInCustomTabs: Boolean, defaultStartTab: String, hasLoadedPrefs: Boolean, isAppLocked: Boolean, onConsumeDeepLink: () -&gt; Unit, )</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun LitHubAppShell( repository: Lazy&lt;LitHubRepository&gt;, pendingDeepLinkRoute: StateFlow&lt;LitHubRoute?&gt;, screenshotEvents: SharedFlow&lt;Unit&gt;, openLinksInCustomTabs: Boolean, defaultStartTab: String, hasLoadedPrefs: Boolean, isAppLocked: Boolean, onConsumeDeepLink: () -&gt; Unit, onAddAccount: () -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun LitHubAppShell( repository: Lazy&lt;LitHubRepository&gt;, pendingDeepLinkRoute: StateFlow&lt;LitHubRoute?&gt;, screenshotEvents: SharedFlow&lt;Unit&gt;, openLinksInCustomTabs: Boolean, defaultStartTab: String, hasLoadedPrefs: Boolean, isAppLocked: Boolean, webBaseUrl: String, onConsumeDeepLink: () -&gt; Unit, onAddAccount: () -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun processIncomingIntent(intent: Intent)</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$internal fun handleShellPreviewKeyEvent( keyEvent: KeyEvent, isAppLocked: Boolean, isShowingDetail: Boolean, backDispatcher: OnBackPressedDispatcher?, callbacks: ShellKeyShortcutCallbacks, ): Boolean</ID>
@@ -448,7 +448,7 @@
     <ID>LongMethod:DohGitHubDnsTest.kt$DohGitHubDnsTest$@Test fun `simultaneous cache expiry of 10 managed hosts refreshes without deadlock or cooldown`()</ID>
     <ID>LongMethod:DownloadNotificationManager.kt$DownloadNotificationManager$fun buildNotification(task: DownloadTask): Notification</ID>
     <ID>LongMethod:GistDetailScreen.kt$@Composable fun GistDetailScreen( gistId: String, owner: String? = null, onBack: () -&gt; Unit, onOpenUrl: (String) -&gt; Unit = {}, viewModel: GistDetailViewModel = hiltViewModel(), )</ID>
-    <ID>LongMethod:GitHubDeepLinkParser.kt$GitHubDeepLinkParser$fun parse(rawUrl: String?): LitHubRoute?</ID>
+    <ID>LongMethod:GitHubDeepLinkParser.kt$GitHubDeepLinkParser$fun parse(rawUrl: String?, configuredWebBaseUrl: String? = null): LitHubRoute?</ID>
     <ID>LongMethod:GitHubDeepLinkParserTest.kt$GitHubDeepLinkParserTest$@Test fun `parses blob code viewer with nested and encoded paths`()</ID>
     <ID>LongMethod:GitHubDeepLinkParserTest.kt$GitHubDeepLinkParserTest$@Test fun `parses pull request detail, comment anchors, and diff review`()</ID>
     <ID>LongMethod:GitHubMappers.kt$internal fun GitHubEventDto.toGitHubEventItem(): GitHubEventItem</ID>
@@ -553,7 +553,7 @@
     <ID>LongMethod:MainActivity.kt$@Composable internal fun KeepAliveTopLevelTabs( selectedTab: TopLevelTab, saveableStateHolder: androidx.compose.runtime.saveable.SaveableStateHolder, modifier: Modifier = Modifier, isObscured: Boolean = false, content: @Composable (TopLevelTab) -&gt; Unit, )</ID>
     <ID>LongMethod:MainActivity.kt$@Composable private fun DetailScreenContainer(routeKey: Any? = null, content: @Composable () -&gt; Unit)</ID>
     <ID>LongMethod:MainActivity.kt$@Composable private fun LitHubApp( authRepository: Lazy&lt;AuthRepository&gt;, repository: Lazy&lt;LitHubRepository&gt;, userPreferencesDataStore: Lazy&lt;UserPreferencesDataStore&gt;, syncScheduler: Lazy&lt;LitHubSyncScheduler&gt;, pendingDeepLinkRoute: StateFlow&lt;LitHubRoute?&gt;, screenshotEvents: SharedFlow&lt;Unit&gt;, openLinksInCustomTabs: Boolean, defaultStartTab: String, hasLoadedPrefs: Boolean, isAppLocked: Boolean, onConsumeDeepLink: () -&gt; Unit, )</ID>
-    <ID>LongMethod:MainActivity.kt$@Composable private fun LitHubAppShell( repository: Lazy&lt;LitHubRepository&gt;, pendingDeepLinkRoute: StateFlow&lt;LitHubRoute?&gt;, screenshotEvents: SharedFlow&lt;Unit&gt;, openLinksInCustomTabs: Boolean, defaultStartTab: String, hasLoadedPrefs: Boolean, isAppLocked: Boolean, onConsumeDeepLink: () -&gt; Unit, onAddAccount: () -&gt; Unit, )</ID>
+    <ID>LongMethod:MainActivity.kt$@Composable private fun LitHubAppShell( repository: Lazy&lt;LitHubRepository&gt;, pendingDeepLinkRoute: StateFlow&lt;LitHubRoute?&gt;, screenshotEvents: SharedFlow&lt;Unit&gt;, openLinksInCustomTabs: Boolean, defaultStartTab: String, hasLoadedPrefs: Boolean, isAppLocked: Boolean, webBaseUrl: String, onConsumeDeepLink: () -&gt; Unit, onAddAccount: () -&gt; Unit, )</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun processIncomingIntent(intent: Intent)</ID>
     <ID>LongMethod:MainActivity.kt$internal fun shareableGitHubUrlFor(key: NavKey?): String?</ID>
@@ -1667,7 +1667,7 @@
     <ID>ReturnCount:GistDetailViewModel.kt$GistDetailViewModel$fun updateGist(description: String, originalFilename: String?, filename: String, content: String)</ID>
     <ID>ReturnCount:GitHubAuthInterceptor.kt$GitHubAuthInterceptor$private fun resolveAuthHeader(rawToken: String?): String?</ID>
     <ID>ReturnCount:GitHubAuthInterceptor.kt$GitHubAuthInterceptor$private fun resolveToken(): String?</ID>
-    <ID>ReturnCount:GitHubDeepLinkParser.kt$GitHubDeepLinkParser$fun parse(rawUrl: String?): LitHubRoute?</ID>
+    <ID>ReturnCount:GitHubDeepLinkParser.kt$GitHubDeepLinkParser$fun parse(rawUrl: String?, configuredWebBaseUrl: String? = null): LitHubRoute?</ID>
     <ID>ReturnCount:GitHubDeepLinkParser.kt$GitHubDeepLinkParser$private fun extractQueryParam(rawQuery: String?, key: String): String?</ID>
     <ID>ReturnCount:GitHubDeepLinkParser.kt$GitHubDeepLinkParser$private fun isValidCompareRef(ref: String): Boolean</ID>
     <ID>ReturnCount:GitHubDeepLinkParser.kt$GitHubDeepLinkParser$private fun parseCommentId(rawFragment: String?): Long?</ID>

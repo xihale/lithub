@@ -138,18 +138,18 @@ object GitHubDeepLinkParser {
             "join",
         )
 
-    fun parse(rawUrl: String?): LitHubRoute? {
+    fun parse(rawUrl: String?, configuredWebBaseUrl: String? = null): LitHubRoute? {
         val trimmed = rawUrl?.trim().orEmpty()
         if (trimmed.isEmpty()) return null
 
         val normalized = normalizeRawUrl(trimmed)
         val uri = runCatching { URI(normalized) }.getOrNull() ?: return null
-        val scheme = uri.scheme?.lowercase() ?: return null
+        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
         if (scheme !in SUPPORTED_SCHEMES) return null
         if (hasUserInfo(uri)) return null
 
-        val host = uri.host?.lowercase() ?: return null
-        if (host !in SUPPORTED_HOSTS) return null
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return null
+        if (!isAllowedDeepLinkHostPort(uri, scheme, host, SUPPORTED_HOSTS, configuredWebBaseUrl)) return null
 
         val rawPath = uri.rawPath.orEmpty()
         val segments =
@@ -746,4 +746,15 @@ private fun isAllowedFallbackPort(uri: URI, scheme: String, allowedPort: Int): B
     uri.port == -1 || (scheme == "https" && uri.port == DEFAULT_HTTPS_PORT)
 } else {
     scheme == "https" && uri.port == allowedPort
+}
+
+private fun isAllowedDeepLinkHostPort(
+    uri: URI,
+    scheme: String,
+    host: String,
+    defaultHosts: Set<String>,
+    configuredWebBaseUrl: String?,
+): Boolean {
+    val allowedPort = resolveAllowedFallbackPort(host, defaultHosts, configuredWebBaseUrl) ?: return false
+    return isAllowedFallbackPort(uri, scheme, allowedPort)
 }

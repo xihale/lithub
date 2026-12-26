@@ -1047,4 +1047,115 @@ class GitHubDeepLinkParserTest {
             assertNull("Expected null for $url", GitHubDeepLinkParser.parse(url))
         }
     }
+
+    @Test
+    fun `parses enterprise links for configured webBaseUrl on default and explicit 443 port`() {
+        val enterpriseBase = "https://git.corp.example/"
+        assertEquals(
+            LitHubRoute.Repo(owner = "acme", name = "service"),
+            GitHubDeepLinkParser.parse("https://git.corp.example/acme/service", enterpriseBase),
+        )
+        assertEquals(
+            LitHubRoute.Repo(owner = "acme", name = "service"),
+            GitHubDeepLinkParser.parse("https://git.corp.example:443/acme/service", enterpriseBase),
+        )
+        assertEquals(
+            IssueDetailRoute(owner = "acme", repo = "service", number = 42),
+            GitHubDeepLinkParser.parse("https://git.corp.example/acme/service/issues/42", enterpriseBase),
+        )
+        assertEquals(
+            LitHubRoute.PrDetail(repoFullName = "acme/service", number = 7),
+            GitHubDeepLinkParser.parse("https://git.corp.example/acme/service/pull/7", enterpriseBase),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "acme", repo = "service", sha = "0123456789abcdef"),
+            GitHubDeepLinkParser.parse("https://git.corp.example/acme/service/commit/0123456789abcdef", enterpriseBase),
+        )
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "acme",
+                repo = "service",
+                ref = "main",
+                path = "src/App.kt",
+                startLine = 10,
+                endLine = 20,
+            ),
+            GitHubDeepLinkParser.parse(
+                "https://git.corp.example/acme/service/blob/main/src/App.kt#L10-L20",
+                enterpriseBase,
+            ),
+        )
+        assertEquals(
+            UserProfileRoute(username = "octocat"),
+            GitHubDeepLinkParser.parse("https://git.corp.example/octocat", enterpriseBase),
+        )
+        assertEquals(
+            LitHubRoute.Search(query = "kotlin"),
+            GitHubDeepLinkParser.parse("https://git.corp.example/search?q=kotlin", enterpriseBase),
+        )
+        assertEquals(
+            LitHubRoute.Inbox,
+            GitHubDeepLinkParser.parse("https://git.corp.example/notifications", enterpriseBase),
+        )
+        assertNull(
+            GitHubDeepLinkParser.parse("https://git.corp.example/settings/tokens", enterpriseBase),
+        )
+    }
+
+    @Test
+    fun `parses enterprise links on custom https port and rejects mismatched port or cleartext`() {
+        val customPortBase = "https://git.corp.example:8443/"
+        assertEquals(
+            LitHubRoute.Repo(owner = "acme", name = "service"),
+            GitHubDeepLinkParser.parse("https://git.corp.example:8443/acme/service", customPortBase),
+        )
+        assertEquals(
+            LitHubRoute.PrDetail(repoFullName = "acme/service", number = 12),
+            GitHubDeepLinkParser.parse("https://git.corp.example:8443/acme/service/pull/12", customPortBase),
+        )
+        assertEquals(
+            LitHubRoute.Inbox,
+            GitHubDeepLinkParser.parse("https://git.corp.example:8443/notifications", customPortBase),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://git.corp.example/acme/service", customPortBase))
+        assertNull(GitHubDeepLinkParser.parse("https://git.corp.example:9443/acme/service", customPortBase))
+        assertNull(GitHubDeepLinkParser.parse("http://git.corp.example:8443/acme/service", customPortBase))
+        assertNull(GitHubDeepLinkParser.parse("https://git.corp.example/acme/service", "http://git.corp.example/"))
+    }
+
+    @Test
+    fun `preserves public github and gist parsing when enterprise webBaseUrl is configured`() {
+        val customPortBase = "https://git.corp.example:8443/"
+        val hex20 = "6cad326836d38bd3a7ae"
+        assertEquals(
+            LitHubRoute.Repo(owner = "square", name = "okhttp"),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp", customPortBase),
+        )
+        assertEquals(
+            IssueDetailRoute(owner = "square", repo = "okhttp", number = 1),
+            GitHubDeepLinkParser.parse("https://www.github.com/square/okhttp/issues/1", customPortBase),
+        )
+        assertEquals(
+            GistDetailRoute(gistId = hex20, owner = "octocat"),
+            GitHubDeepLinkParser.parse("https://gist.github.com/octocat/$hex20", customPortBase),
+        )
+    }
+
+    @Test
+    fun `rejects enterprise host spoofing, userinfo, and unconfigured enterprise hosts`() {
+        val enterpriseBase = "https://git.corp.example/"
+        val rejectedUrls =
+            listOf(
+                "https://evil-git.corp.example/acme/service",
+                "https://sub.git.corp.example/acme/service",
+                "https://git.corp.example.evil.com/acme/service",
+                "https://other.corp.example/acme/service",
+                "https://git.corp.example@evil.example/acme/service",
+                "https://user:pass@git.corp.example/acme/service",
+            )
+        for (url in rejectedUrls) {
+            assertNull("Expected null for $url", GitHubDeepLinkParser.parse(url, enterpriseBase))
+        }
+        assertNull(GitHubDeepLinkParser.parse("https://git.corp.example/acme/service"))
+    }
 }
