@@ -8,8 +8,14 @@ import java.io.File
 
 class AndroidLintConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
-        val rootLintConfig = target.isolated.rootProject.projectDirectory.file("lint.xml").asFile
-        val moduleLintBaseline = target.layout.projectDirectory.file("lint-baseline.xml").asFile
+        val rootLintConfig =
+            target.isolated.rootProject.projectDirectory
+                .file("lint.xml")
+                .asFile
+        val moduleLintBaseline =
+            target.layout.projectDirectory
+                .file("lint-baseline.xml")
+                .asFile
 
         target.pluginManager.withPlugin("com.android.application") {
             target.extensions.configure<ApplicationExtension> {
@@ -29,7 +35,10 @@ class AndroidLintConventionPlugin : Plugin<Project> {
     }
 }
 
-private fun Lint.configureSharedLint(rootLintConfig: File, moduleLintBaseline: File) {
+private fun Lint.configureSharedLint(
+    rootLintConfig: File,
+    moduleLintBaseline: File,
+) {
     lintConfig = rootLintConfig
     baseline = moduleLintBaseline
     abortOnError = true

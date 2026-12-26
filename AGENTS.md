@@ -6,12 +6,12 @@ This guide documents the required toolchain, local environment setup, Git hook g
 
 ### Required Toolchain
 - **JDK 21**: All Kotlin/Android modules target Java/JVM 21 (`jvmToolchain(21)` in `app/build.gradle.kts` and `core/model/build.gradle.kts`).
-- **Android SDK Platform**: **Android 16 (API 36)** (`platforms;android-36`).
-  - `compileSdk = 36` (defined once in `gradle/libs.versions.toml` as `compileSdk = "36"` and referenced via `libs.versions.compileSdk.get().toInt()` in all 11 Android modules), `minSdk = 26`, `targetSdk = 36`.
-  - **Android Gradle Plugin**: `8.13.2` (officially supports up to `compileSdk = 36`).
-  - Do **not** raise `compileSdk` above 36 or add `android.suppressUnsupportedCompileSdk` to `gradle.properties` without upgrading AGP and ensuring standard CI runners provide the corresponding Android platform.
-  - When updating AndroidX, Jetpack, or third-party Android dependencies in `gradle/libs.versions.toml`, verify every AAR's `minCompileSdk` is `<= 36` via `checkDebugAarMetadata`.
-- **Gradle Wrapper**: Always use `./gradlew` (Gradle 8.13).
+- **Android SDK Platform**: **Android 17 (API 37.0)** (`platforms;android-37.0`).
+  - `compileSdk = 37` (defined once in `gradle/libs.versions.toml` as `compileSdk = "37"` and referenced via `libs.versions.compileSdk.get().toInt()` in all 11 Android modules), `minSdk = 26`, `targetSdk = 36`.
+  - **Android Gradle Plugin**: `9.5.3` (uses built-in Kotlin; do **not** apply `org.jetbrains.kotlin.android` in Android modules).
+  - Do **not** raise `compileSdk` above 37 (e.g., to `37.2`) or add `android.suppressUnsupportedCompileSdk` to `gradle.properties` without updating CI runners and verifying compatibility across all dependencies.
+  - When updating AndroidX, Jetpack, or third-party Android dependencies in `gradle/libs.versions.toml`, verify every AAR's `minCompileSdk` is `<= 37.0` via `checkDebugAarMetadata`.
+- **Gradle Wrapper**: Always use `./gradlew` (Gradle 9.6.0).
 - **Gradle Configuration Cache**: Enabled by default in `gradle.properties` (`org.gradle.configuration-cache=true`, `org.gradle.configuration-cache.parallel=true`). Keep custom Gradle tasks configuration-cache compatible (avoid `Project` references during task execution).
 
 ### Local Configuration (`local.properties`)
@@ -22,7 +22,7 @@ cp local.properties.example local.properties
 ```
 
 Properties in `local.properties`:
-- `sdk.dir`: Path to your local Android SDK (if `ANDROID_HOME` is not set). It must include `platforms/android-36`.
+- `sdk.dir`: Path to your local Android SDK (if `ANDROID_HOME` is not set). It must include `platforms/android-37.0`.
 - `lithub.github.clientId`: GitHub OAuth App Client ID (or set environment variable `LITHUB_GITHUB_CLIENT_ID`).
 
 Never commit `local.properties` or any keystore files (`*.jks`, `*.keystore`).
@@ -216,7 +216,7 @@ Run these exact commands before opening or updating a pull request. They match t
 
 `.github/workflows/ci.yml` runs five parallel jobs on `ubuntu-latest` (JDK 21 Temurin, read-only `contents: read` permissions, Gradle caching via SHA-pinned `gradle/actions/setup-gradle`) for `pull_request` targeting `main`, `push` to `main`, and `workflow_dispatch`. All external GitHub Actions in `.github/workflows/ci.yml` and `.github/workflows/release.yml` are pinned to full 40-character commit SHAs and kept up to date via weekly `.github/dependabot.yml` updates:
 
-- **`build`**: installs Android SDK licenses and `platforms;android-36`, then runs `./gradlew :app:assembleDebug`.
+- **`build`**: installs Android SDK licenses and `platforms;android-37.0`, then runs `./gradlew :app:assembleDebug`.
 - **`release-build`**: installs the same SDK platform, then runs `./gradlew :app:assembleRelease -Plithub.allowDebugReleaseSigning=true` to verify R8 full-mode shrinking, optimized resource shrinking, and `app/proguard-rules.pro` without production signing secrets.
 - **`unit-tests`**: installs the same SDK platform, then runs `./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`.
 - **`lint`**: installs the same SDK platform, then runs `./gradlew detektTouchTargets :app:lintDebug` and `./gradlew checkHardcodedComposeStrings`.
@@ -231,8 +231,8 @@ Obsolete `pull_request` runs are cancelled via concurrency groups; `push` runs a
 
 `.github/workflows/release.yml` is tag-triggered (`v*`) and runs three sequential jobs (`verify` → `build` → `publish`):
 
-- **`verify`**: runs first (`timeout-minutes: 30`) with `contents: read` permissions only (no `release` environment or signing secrets). It clones full history, fetches `origin/main`, and enforces that the tagged commit is an ancestor of `origin/main` (`git merge-base --is-ancestor HEAD origin/main`). It then installs JDK 21 and Android SDK platform 36 and runs unit tests (`./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`), Android Lint (`./gradlew :app:lintDebug`), and formatting/static analysis (`./gradlew spotlessCheck detekt`) in strict mode. On failure, it uploads `unit-test-reports` and `lint-reports` with a 14-day retention period and blocks `build` and `publish`.
-- **`build`**: depends on `verify`, runs in the `release` environment (`timeout-minutes: 30`) with `contents: read`, derives `LITHUB_VERSION_NAME` from the validated `v`-prefixed SemVer tag and `LITHUB_VERSION_CODE` from `github.run_number`, validates that `LITHUB_GITHUB_CLIENT_ID` and all four `LITHUB_RELEASE_*` secrets are non-empty before decoding the keystore or compiling, installs Android SDK platform 36 and licenses, verifies version metadata via `:app:verifyReleaseVersion`, and builds/signs the release APK and AAB.
+- **`verify`**: runs first (`timeout-minutes: 30`) with `contents: read` permissions only (no `release` environment or signing secrets). It clones full history, fetches `origin/main`, and enforces that the tagged commit is an ancestor of `origin/main` (`git merge-base --is-ancestor HEAD origin/main`). It then installs JDK 21 and Android SDK platform 37.0 and runs unit tests (`./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`), Android Lint (`./gradlew :app:lintDebug`), and formatting/static analysis (`./gradlew spotlessCheck detekt`) in strict mode. On failure, it uploads `unit-test-reports` and `lint-reports` with a 14-day retention period and blocks `build` and `publish`.
+- **`build`**: depends on `verify`, runs in the `release` environment (`timeout-minutes: 30`) with `contents: read`, derives `LITHUB_VERSION_NAME` from the validated `v`-prefixed SemVer tag and `LITHUB_VERSION_CODE` from `github.run_number`, validates that `LITHUB_GITHUB_CLIENT_ID` and all four `LITHUB_RELEASE_*` secrets are non-empty before decoding the keystore or compiling, installs Android SDK platform 37.0 and licenses, verifies version metadata via `:app:verifyReleaseVersion`, and builds/signs the release APK and AAB.
 - **`publish`**: depends on `build` (`timeout-minutes: 15`), verifies SHA-256 checksums, attests SLSA build provenance, and publishes the GitHub Release.
 
 Local parity commands matching the pre-release `verify` gate:
