@@ -145,4 +145,12 @@
     <string name="pr_diff_empty_unavailable_body">GitHub omitted the patch for this file because it is binary, too large, or truncated.</string>
     <string name="pr_commit_suggestion">Commit suggestion</string>
     <string name="pr_suggestion_committed">Committed</string>
+    <plurals name="pr_offline_comments_queued_and_failed">
+        <item quantity="one">1 comment queued · %2$d failed</item>
+        <item quantity="other">%1$d comments queued · %2$d failed</item>
+    </plurals>
+    <plurals name="pr_offline_comments_queued">
+        <item quantity="one">1 comment queued for sync</item>
+        <item quantity="other">%1$d comments queued for sync</item>
+    </plurals>
 </resources>

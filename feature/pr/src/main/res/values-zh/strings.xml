@@ -145,4 +145,10 @@
     <string name="pr_diff_empty_unavailable_body">由于文件为二进制、体积过大或被截断，GitHub 未返回此文件的补丁内容。</string>
     <string name="pr_commit_suggestion">提交建议</string>
     <string name="pr_suggestion_committed">已提交</string>
+    <plurals name="pr_offline_comments_queued_and_failed">
+        <item quantity="other">%1$d 条评论等待同步 · %2$d 项失败</item>
+    </plurals>
+    <plurals name="pr_offline_comments_queued">
+        <item quantity="other">%1$d 条评论等待同步</item>
+    </plurals>
 </resources>

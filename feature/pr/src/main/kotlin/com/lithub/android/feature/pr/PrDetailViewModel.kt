@@ -16,6 +16,7 @@ import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.ComposerTriggerKind
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
+import com.lithub.android.core.model.OfflineActionQueuedException
 import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrReviewSummary
@@ -2072,12 +2073,36 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     refreshTimelineTail(repoName, number)
                 }
                 .onFailure { error ->
-                    localState.update {
-                        it.copy(
-                            isPostingComment = false,
-                            snackbarError = GitHubErrorFormatter.classify(error),
-                            snackbar = null,
-                        )
+                    if (error is OfflineActionQueuedException) {
+                        val queuedMessage = if (error.isTimeout) {
+                            "Request timed out — comment queued for sync. " +
+                                "Check the thread once online to avoid duplicates."
+                        } else {
+                            "Offline — comment queued and will post when online"
+                        }
+                        if (prKey.value == key) {
+                            _commentDraft.value = ""
+                        }
+                        localState.update { current ->
+                            if (prKey.value != key) {
+                                current.copy(isPostingComment = false)
+                            } else {
+                                current.copy(
+                                    isPostingComment = false,
+                                    replyToAuthor = null,
+                                    snackbar = plainSnackbar(queuedMessage),
+                                    snackbarError = null,
+                                )
+                            }
+                        }
+                    } else {
+                        localState.update {
+                            it.copy(
+                                isPostingComment = false,
+                                snackbarError = GitHubErrorFormatter.classify(error),
+                                snackbar = null,
+                            )
+                        }
                     }
                 }
         }

@@ -894,6 +894,167 @@ class OfflinePendingActionReplayTest {
     }
 
     @Test
+    fun `postPullRequestComment enqueues ACTION_ISSUE_COMMENT on offline and timeout and replays cleanly`() =
+        runBlocking(Dispatchers.Default) {
+            val dao = RecordingOfflinePendingActionDao()
+            val trigger = RecordingSyncTrigger()
+            var nextError: Throwable? = UnknownHostException("offline")
+            val postedComments = mutableListOf<Triple<String, Int, String>>()
+            val api = suspendingApi(
+                onCreateIssueComment = { owner, repoName, number, body ->
+                    nextError?.let { throw it }
+                    postedComments += Triple("$owner/$repoName", number, body)
+                    GitHubIssueCommentDto(
+                        id = postedComments.size.toLong(),
+                        body = body,
+                        user = GitHubOwnerDto(login = "octocat", avatarUrl = ""),
+                        createdAt = "2026-01-01T00:00:00Z",
+                    )
+                },
+            )
+            val repo = DefaultLitHubRepository(
+                repoDao = StubRepoDao(),
+                notificationDao = StubNotificationDao(),
+                preferences = FakePreferences(activeLogin = "octocat"),
+                apiService = api,
+                offlinePendingActionDao = dao,
+                offlineSyncTrigger = trigger,
+            )
+
+            val offlineResult = repo.postPullRequestComment("acme/app", 17, "Offline PR reply")
+            val offlineError = offlineResult.exceptionOrNull() as? OfflineActionQueuedException
+            assertTrue(offlineError != null)
+            assertEquals(OfflinePendingAction.ACTION_ISSUE_COMMENT, offlineError!!.actionType)
+            assertFalse(offlineError.isTimeout)
+
+            nextError = SocketTimeoutException("read timed out")
+            val timeoutResult = repo.postPullRequestComment("acme/app", 17, "Timed out PR reply")
+            val timeoutError = timeoutResult.exceptionOrNull() as? OfflineActionQueuedException
+            assertTrue(timeoutError != null)
+            assertEquals(OfflinePendingAction.ACTION_ISSUE_COMMENT, timeoutError!!.actionType)
+            assertTrue(timeoutError.isTimeout)
+
+            assertEquals(2, dao.items.value.size)
+            assertEquals(2, trigger.triggerCount)
+
+            nextError = null
+            val replayed = repo.replayPendingActions().getOrThrow()
+            assertEquals(2, replayed)
+            assertEquals(
+                listOf(
+                    Triple("acme/app", 17, "Offline PR reply"),
+                    Triple("acme/app", 17, "Timed out PR reply"),
+                ),
+                postedComments,
+            )
+            assertTrue(dao.items.value.isEmpty())
+        }
+
+    @Test
+    fun `postPullRequestComment does not enqueue on permanent HTTP error`() = runBlocking(Dispatchers.Default) {
+        val dao = RecordingOfflinePendingActionDao()
+        val trigger = RecordingSyncTrigger()
+        val api = suspendingApi(
+            onCreateIssueComment = { _, _, _, _ -> throw httpException(422) },
+        )
+        val repo = DefaultLitHubRepository(
+            repoDao = StubRepoDao(),
+            notificationDao = StubNotificationDao(),
+            preferences = FakePreferences(activeLogin = "octocat"),
+            apiService = api,
+            offlinePendingActionDao = dao,
+            offlineSyncTrigger = trigger,
+        )
+
+        val result = repo.postPullRequestComment("acme/app", 17, "invalid")
+        assertTrue(result.isFailure)
+        assertFalse(result.exceptionOrNull() is OfflineActionQueuedException)
+        assertTrue(dao.items.value.isEmpty())
+        assertEquals(0, trigger.triggerCount)
+    }
+
+    @Test
+    fun `toggleStar reports queued status on transient failure while keeping optimistic state`() =
+        runBlocking(Dispatchers.Default) {
+            val dao = RecordingOfflinePendingActionDao()
+            val repoDao = StubRepoDao().apply { upsertAll(listOf(sampleOfflineStarRepoEntity(isStarred = false))) }
+            val repo = DefaultLitHubRepository(
+                repoDao = repoDao,
+                notificationDao = StubNotificationDao(),
+                preferences = FakePreferences(activeLogin = "octocat"),
+                apiService = suspendingApi(onStarRepo = { _, _ -> throw UnknownHostException("offline") }),
+                offlinePendingActionDao = dao,
+                offlineSyncTrigger = RecordingSyncTrigger(),
+            )
+            val receivedEvents = mutableListOf<com.lithub.android.core.model.OfflineActionQueuedEvent>()
+            val collector = launch(Dispatchers.Unconfined) {
+                repo.observeOfflineActionQueuedEvents().collect { receivedEvents += it }
+            }
+            try {
+                val thrown = runCatching { repo.toggleStar("acme", "app") }.exceptionOrNull()
+                val queued = thrown as? OfflineActionQueuedException
+                assertTrue(queued != null)
+                assertEquals(OfflinePendingAction.ACTION_STAR_REPO, queued!!.actionType)
+                assertFalse(queued.isTimeout)
+                assertTrue(repoDao.getByFullName("acme", "app")!!.isStarred)
+                assertEquals(1, receivedEvents.size)
+                assertEquals("acme/app", receivedEvents[0].targetKey)
+                assertFalse(receivedEvents[0].isTimeout)
+            } finally {
+                collector.cancel()
+            }
+        }
+
+    @Test
+    fun `setRepoStarred emits queued event on transient failure while keeping optimistic state`() =
+        runBlocking(Dispatchers.Default) {
+            val dao = RecordingOfflinePendingActionDao()
+            val repoDao = StubRepoDao().apply { upsertAll(listOf(sampleOfflineStarRepoEntity(isStarred = true))) }
+            val repo = DefaultLitHubRepository(
+                repoDao = repoDao,
+                notificationDao = StubNotificationDao(),
+                preferences = FakePreferences(activeLogin = "octocat"),
+                apiService = suspendingApi(onUnstarRepo = { _, _ -> throw SocketTimeoutException("timed out") }),
+                offlinePendingActionDao = dao,
+                offlineSyncTrigger = RecordingSyncTrigger(),
+            )
+            val receivedEvents = mutableListOf<com.lithub.android.core.model.OfflineActionQueuedEvent>()
+            val collector = launch(Dispatchers.Unconfined) {
+                repo.observeOfflineActionQueuedEvents().collect { receivedEvents += it }
+            }
+            try {
+                val unstarResult = repo.setRepoStarred("acme", "app", starred = false)
+                assertTrue(unstarResult.isSuccess)
+                assertFalse(repoDao.getByFullName("acme", "app")!!.isStarred)
+                assertEquals(1, receivedEvents.size)
+                assertEquals(OfflinePendingAction.ACTION_STAR_REPO, receivedEvents[0].actionType)
+                assertEquals("acme/app", receivedEvents[0].targetKey)
+                assertTrue(receivedEvents[0].isTimeout)
+            } finally {
+                collector.cancel()
+            }
+        }
+
+    private fun sampleOfflineStarRepoEntity(isStarred: Boolean): RepoEntity = RepoEntity(
+        id = "acme/app",
+        owner = "acme",
+        name = "app",
+        description = "",
+        primaryLanguage = "Kotlin",
+        languageColorHex = 0xFFA97BFFL,
+        starsCount = 10,
+        forksCount = 1,
+        openIssuesCount = 0,
+        openPrsCount = 0,
+        defaultBranch = "main",
+        isStarred = isStarred,
+        isPinned = false,
+        isPrivate = false,
+        updatedAtRelative = "now",
+        readmePreview = "",
+    )
+
+    @Test
     fun `replayPendingActions does not enqueue duplicate rows when replay fails`() = runBlocking(Dispatchers.Default) {
         val dao = RecordingOfflinePendingActionDao()
         val trigger = RecordingSyncTrigger()
