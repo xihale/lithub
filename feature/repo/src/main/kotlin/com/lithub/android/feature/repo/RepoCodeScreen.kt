@@ -149,6 +149,8 @@ internal fun CodeBrowserScreen(
     onRefresh: () -> Unit,
     onCopyFile: (String) -> Unit,
     onOpenInBrowser: (String) -> Unit,
+    onOpenUrl: (String) -> Unit = onOpenInBrowser,
+    onUserClick: (String) -> Unit = {},
     onOpenFileAtLine: (path: String, lineNumber: Int?) -> Unit = { path, _ ->
         onOpenItem(
             RepoContentItem(
@@ -703,6 +705,8 @@ internal fun CodeBrowserScreen(
                                     snackbarHostState.showSnackbar(message)
                                 }
                             },
+                            onOpenUrl = onOpenUrl,
+                            onUserClick = onUserClick,
                             onOpenInBrowser = onOpenInBrowser,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1025,6 +1029,8 @@ private fun CodeFileViewer(
     targetLineRequestId: Int = 0,
     onCopyLink: (permalink: String, rangeLabel: String) -> Unit = { _, _ -> },
     onCopyLines: (content: String, lineCount: Int) -> Unit = { _, _ -> },
+    onOpenUrl: (String) -> Unit,
+    onUserClick: (String) -> Unit,
     onOpenInBrowser: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1237,7 +1243,8 @@ private fun CodeFileViewer(
             litHubMarkdownItems(
                 blocks = markdownBlocks,
                 keyPrefix = "code_md",
-                onLinkClick = onOpenInBrowser,
+                onLinkClick = onOpenUrl,
+                onUserClick = onUserClick,
                 onAnchorClick = onMarkdownAnchorClick,
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = fileBlobUrl,
