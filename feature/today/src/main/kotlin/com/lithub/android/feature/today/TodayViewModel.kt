@@ -48,7 +48,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 /**
@@ -336,6 +338,8 @@ class TodayViewModel @VisibleForTesting internal constructor(
     private var followingFeedJob: Job? = null
     private var loadMoreFollowingJob: Job? = null
     private var followingEventsRetryJob: Job? = null
+    private var deferredFollowingJob: Job? = null
+    private val followingEventsGeneration = AtomicLong(0L)
 
     private val openPullRequestsFlow: Flow<ImmutableList<PullRequestDetail>> =
         repository.observeActivePullRequests()
@@ -870,8 +874,11 @@ class TodayViewModel @VisibleForTesting internal constructor(
     }
 
     private fun loadFollowingEventsDeferred() {
-        scope.launch(ioDispatcher) {
+        deferredFollowingJob?.cancel()
+        val generation = followingEventsGeneration.incrementAndGet()
+        deferredFollowingJob = scope.launch(ioDispatcher) {
             if (initialFollowingDelayMs > 0L) delay(initialFollowingDelayMs)
+            if (!isActive || followingEventsGeneration.get() != generation) return@launch
             val result = try {
                 repository.getReceivedEvents()
             } catch (ce: CancellationException) {
@@ -881,6 +888,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
             }
             result
                 .onSuccess { events ->
+                    if (!isActive || followingEventsGeneration.get() != generation) return@onSuccess
                     feedLocalState.update { current ->
                         if (
                             current.followingEvents == events &&
@@ -899,6 +907,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
+                    if (!isActive || followingEventsGeneration.get() != generation) return@onFailure
                     val classified = GitHubErrorFormatter.classify(error)
                     feedLocalState.update { current ->
                         current.copy(
@@ -911,7 +920,9 @@ class TodayViewModel @VisibleForTesting internal constructor(
     }
 
     fun retryFollowingEvents() {
+        deferredFollowingJob?.cancel()
         followingEventsRetryJob?.cancel()
+        val generation = followingEventsGeneration.incrementAndGet()
         followingEventsRetryJob = scope.launch(ioDispatcher) {
             feedLocalState.update { it.copy(followingEventsError = null) }
             val result = try {
@@ -925,6 +936,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
             }
             result
                 .onSuccess { events ->
+                    if (!isActive || followingEventsGeneration.get() != generation) return@onSuccess
                     feedLocalState.update {
                         it.copy(
                             followingEvents = events,
@@ -935,6 +947,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
+                    if (!isActive || followingEventsGeneration.get() != generation) return@onFailure
                     val classified = GitHubErrorFormatter.classify(error)
                     feedLocalState.update {
                         it.copy(
@@ -948,6 +961,8 @@ class TodayViewModel @VisibleForTesting internal constructor(
 
     fun refresh() {
         if (feedLocalState.value.isRefreshing) return
+        deferredFollowingJob?.cancel()
+        val generation = followingEventsGeneration.incrementAndGet()
         scope.launch {
             feedLocalState.update { it.copy(isRefreshing = true, error = null, followingEventsError = null) }
             loadTrackedItems(
@@ -967,30 +982,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
                     }
                 }
                 launch {
-                    val eventsResult = try {
-                        repository.withForceRefresh {
-                            repository.getReceivedEvents()
-                        }
-                    } catch (ce: CancellationException) {
-                        throw ce
-                    } catch (t: Throwable) {
-                        Result.failure(t)
-                    }
-                    eventsResult
-                        .onSuccess { events ->
-                            feedLocalState.update {
-                                it.copy(
-                                    followingEvents = events,
-                                    followingEventsError = null,
-                                )
-                            }
-                        }
-                        .onFailure { error ->
-                            val classified = GitHubErrorFormatter.classify(error)
-                            feedLocalState.update {
-                                it.copy(followingEventsError = classified)
-                            }
-                        }
+                    refreshFollowingEvents(generation)
                 }
                 refreshDeferred.await()
             }
@@ -1015,6 +1007,40 @@ class TodayViewModel @VisibleForTesting internal constructor(
                     }
                 }
         }
+    }
+
+    private suspend fun refreshFollowingEvents(generation: Long) {
+        val eventsResult = try {
+            repository.withForceRefresh {
+                repository.getReceivedEvents()
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+        eventsResult
+            .onSuccess { events ->
+                if (followingEventsGeneration.get() != generation) return@onSuccess
+                feedLocalState.update {
+                    it.copy(
+                        followingEvents = events,
+                        followingEventsError = null,
+                        hasResolvedInitialFollowing = true,
+                    )
+                }
+            }
+            .onFailure { error ->
+                if (error is CancellationException) throw error
+                if (followingEventsGeneration.get() != generation) return@onFailure
+                val classified = GitHubErrorFormatter.classify(error)
+                feedLocalState.update {
+                    it.copy(
+                        followingEventsError = classified,
+                        hasResolvedInitialFollowing = true,
+                    )
+                }
+            }
     }
 
     fun toggleShowAllPrs() {
@@ -1440,8 +1466,10 @@ class TodayViewModel @VisibleForTesting internal constructor(
     }
 
     private fun loadFollowingFeedPage1(forceRefresh: Boolean) {
+        deferredFollowingJob?.cancel()
         followingFeedJob?.cancel()
         loadMoreFollowingJob?.cancel()
+        val generation = followingEventsGeneration.incrementAndGet()
         followingFeedJob = scope.launch {
             _followingFeedState.update { state ->
                 state.copy(
@@ -1461,6 +1489,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
             }
             result.fold(
                 onSuccess = { paged ->
+                    if (!isActive) return@fold
                     rawFollowingFeedEvents.value = paged.items
                     val prefs = followingFeedPrefsState.value
                     val processed = FollowingFeedProcessor.process(paged.items, prefs).toImmutableList()
@@ -1478,16 +1507,27 @@ class TodayViewModel @VisibleForTesting internal constructor(
                             loadMoreError = null,
                         )
                     }
-                    feedLocalState.update { current ->
-                        if (current.followingEvents == paged.items && current.followingEventsError == null) {
-                            current
-                        } else {
-                            current.copy(followingEvents = paged.items, followingEventsError = null)
+                    if (followingEventsGeneration.get() == generation) {
+                        feedLocalState.update { current ->
+                            if (
+                                current.followingEvents == paged.items &&
+                                current.hasResolvedInitialFollowing &&
+                                current.followingEventsError == null
+                            ) {
+                                current
+                            } else {
+                                current.copy(
+                                    followingEvents = paged.items,
+                                    followingEventsError = null,
+                                    hasResolvedInitialFollowing = true,
+                                )
+                            }
                         }
                     }
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
+                    if (!isActive) return@fold
                     val classified = GitHubErrorFormatter.classify(error)
                     _followingFeedState.update { state ->
                         state.copy(
@@ -1496,6 +1536,15 @@ class TodayViewModel @VisibleForTesting internal constructor(
                             error = classified,
                             loadMoreError = null,
                         )
+                    }
+                    if (followingEventsGeneration.get() == generation) {
+                        feedLocalState.update { current ->
+                            if (current.hasResolvedInitialFollowing) {
+                                current
+                            } else {
+                                current.copy(hasResolvedInitialFollowing = true)
+                            }
+                        }
                     }
                 },
             )
