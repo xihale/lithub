@@ -530,7 +530,7 @@ fun GitHubEventItem.dispatchTarget(
     onOpenIssue: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
     onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
-    onOpenDiscussions: ((owner: String, repo: String) -> Unit)? = null,
+    onOpenDiscussions: ((owner: String, repo: String, discussionNumber: Int?) -> Unit)? = null,
 ) {
     val (owner, repo) = repoOwnerAndName() ?: return
     when (val resolvedTarget = target) {
@@ -567,7 +567,7 @@ fun GitHubEventItem.dispatchTarget(
         }
         is EventTarget.Discussion -> {
             if (onOpenDiscussions != null) {
-                onOpenDiscussions(owner, repo)
+                onOpenDiscussions(owner, repo, resolvedTarget.number?.takeIf { it > 0 })
             } else {
                 onOpenRepo(owner, repo)
             }
