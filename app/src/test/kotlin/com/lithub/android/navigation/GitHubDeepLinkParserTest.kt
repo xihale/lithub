@@ -378,7 +378,19 @@ class GitHubDeepLinkParserTest {
         )
         assertNull(GitHubDeepLinkParser.parse("https://github.com/orgs"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/orgs/"))
-        assertNull(GitHubDeepLinkParser.parse("https://github.com/orgs/google/teams"))
+        assertEquals(
+            UserProfileRoute(username = "google", initialTab = UserProfileTab.TEAMS.ordinal),
+            GitHubDeepLinkParser.parse("https://github.com/orgs/google/teams"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/orgs/google/projects"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/orgs/google/teams/android"))
+
+        assertEquals(
+            LitHubRoute.Search(query = "topic:sub"),
+            GitHubDeepLinkParser.parse("https://github.com/topics/sub"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/topics"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/topics/sub/extra"))
 
         val reservedPaths =
             listOf(
@@ -387,7 +399,6 @@ class GitHubDeepLinkParserTest {
                 "signup",
                 "marketplace",
                 "sponsors",
-                "topics",
                 "trending",
                 "features",
                 "pricing",
@@ -1046,5 +1057,93 @@ class GitHubDeepLinkParserTest {
         for (url in unsupportedUrls) {
             assertNull("Expected null for $url", GitHubDeepLinkParser.parse(url))
         }
+    }
+
+    @Test
+    fun `parses org tab routes and rejects unsupported org subpaths`() {
+        assertEquals(
+            UserProfileRoute(username = "google", initialTab = UserProfileTab.REPOSITORIES.ordinal),
+            GitHubDeepLinkParser.parse("https://github.com/orgs/google/repositories"),
+        )
+        assertEquals(
+            UserProfileRoute(username = "google", initialTab = UserProfileTab.REPOSITORIES.ordinal),
+            GitHubDeepLinkParser.parse("https://www.github.com/ORGS/google/REPOSITORIES/"),
+        )
+        assertEquals(
+            UserProfileRoute(username = "google", initialTab = UserProfileTab.MEMBERS.ordinal),
+            GitHubDeepLinkParser.parse("https://github.com/orgs/google/people"),
+        )
+        assertEquals(
+            UserProfileRoute(username = "google", initialTab = UserProfileTab.MEMBERS.ordinal),
+            GitHubDeepLinkParser.parse("https://github.com/orgs/google/PEOPLE/"),
+        )
+        assertEquals(
+            UserProfileRoute(username = "google", initialTab = UserProfileTab.TEAMS.ordinal),
+            GitHubDeepLinkParser.parse("https://github.com/orgs/google/teams"),
+        )
+        assertEquals(
+            UserProfileRoute(username = "google", initialTab = UserProfileTab.TEAMS.ordinal),
+            GitHubDeepLinkParser.parse("https://github.com/orgs/google/TEAMS/"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/orgs/google/projects"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/orgs/google/teams/android"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/orgs/bad_org/teams"))
+    }
+
+    @Test
+    fun `parses repo graphs contributors route and rejects other graphs subpaths`() {
+        assertEquals(
+            LitHubRoute.RepoPeople(owner = "xihale", repo = "lithub", initialTab = 0),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/graphs/contributors"),
+        )
+        assertEquals(
+            LitHubRoute.RepoPeople(owner = "xihale", repo = "lithub", initialTab = 0),
+            GitHubDeepLinkParser.parse("https://www.github.com/xihale/lithub/GRAPHS/CONTRIBUTORS/"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/graphs"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/graphs/traffic"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/graphs/contributors/extra"))
+    }
+
+    @Test
+    fun `parses topic routes and rejects bare, nested, or invalid topic slugs`() {
+        assertEquals(
+            LitHubRoute.Search(query = "topic:kotlin"),
+            GitHubDeepLinkParser.parse("https://github.com/topics/kotlin"),
+        )
+        assertEquals(
+            LitHubRoute.Search(query = "topic:jetpack-compose"),
+            GitHubDeepLinkParser.parse("https://www.github.com/topics/Jetpack-Compose/"),
+        )
+        assertEquals(
+            LitHubRoute.Search(query = "topic:c"),
+            GitHubDeepLinkParser.parse("https://github.com/topics/C"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/topics"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/topics/"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/topics/kotlin/extra"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/topics/-leading"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/topics/trailing-"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/topics/bad_topic"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/topics/bad%20topic"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/topics/${"a".repeat(51)}"))
+    }
+
+    @Test
+    fun `parses pull request commit detail routes and rejects invalid numbers or shas`() {
+        val fullSha = "5a8cb5f69d789dddc8cd5efaad9bf953e7ce132b"
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "google", repo = "guava", sha = fullSha),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/$fullSha"),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "google", repo = "guava", sha = "deadbeef1234"),
+            GitHubDeepLinkParser.parse("https://www.github.com/google/guava/pulls/1234/COMMITS/deadbeef1234/"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/0/commits/$fullSha"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/abc/commits/$fullSha"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/bad..sha"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/bad%20sha"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/$fullSha/extra"))
     }
 }
