@@ -139,12 +139,12 @@ internal fun RepoCommitsScreen(
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val selectedSha = state.selectedCommitSha
-    val repoUiState by repoViewModel.uiState.collectAsStateWithLifecycle()
+    val repoIdentity by repoViewModel.repoIdentity.collectAsStateWithLifecycle()
     val savedReplies by repoViewModel.savedReplies.collectAsStateWithLifecycle()
     val composerAutocomplete by repoViewModel.composerAutocomplete.collectAsStateWithLifecycle()
     val powerState by powerViewModel.uiState.collectAsStateWithLifecycle()
-    val resolvedOwner = owner.ifBlank { repoUiState.repo?.owner.orEmpty() }
-    val resolvedRepo = repoName.ifBlank { repoUiState.repo?.name.orEmpty() }
+    val resolvedOwner = owner.ifBlank { repoIdentity?.owner.orEmpty() }
+    val resolvedRepo = repoName.ifBlank { repoIdentity?.name.orEmpty() }
     val handleBack: () -> Unit = {
         if (selectedSha != null) onCloseCommitDetail() else onDismiss()
     }

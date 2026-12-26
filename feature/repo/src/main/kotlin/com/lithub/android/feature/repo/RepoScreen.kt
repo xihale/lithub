@@ -92,6 +92,7 @@ import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
+import com.lithub.android.core.designsystem.component.copyTextToClipboard
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
@@ -121,7 +122,10 @@ import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.RepoWatchState
 import com.lithub.android.core.model.WorkflowRunItem
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
@@ -220,13 +224,11 @@ fun RepoOverviewScreen(
         viewModel.loadRepo(owner, name, initialDestination)
     }
 
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
-    val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
+    val overviewState by viewModel.overviewState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
-    LaunchedEffect(uiState.transientNotice) {
-        val notice = uiState.transientNotice ?: return@LaunchedEffect
+    LaunchedEffect(overviewState.transientNotice) {
+        val notice = overviewState.transientNotice ?: return@LaunchedEffect
         snackbarHostState.currentSnackbarData?.dismiss()
         snackbarHostState.showSnackbar(notice)
         viewModel.consumeTransientNotice()
@@ -330,169 +332,23 @@ fun RepoOverviewScreen(
     val openExternalUrl: (String) -> Unit = remember(externalUrlOpener, openUrl) {
         { url -> externalUrlOpener?.invoke(url) ?: openUrl(url) }
     }
-    val fallbackExternalUrl = uiState.codeBrowser.fallbackExternalUrl
-    LaunchedEffect(fallbackExternalUrl) {
-        if (!fallbackExternalUrl.isNullOrBlank()) {
-            viewModel.consumeCodeBrowserFallbackUrl()
-            openExternalUrl(fallbackExternalUrl)
-        }
-    }
+    CodeBrowserFallbackUrlEffect(
+        viewModel = viewModel,
+        openExternalUrl = openExternalUrl,
+    )
 
-    val isDirectDiscussions = initialDestination is RepoInitialDestination.Discussions
-    var hasNestedDiscussionsLayer by remember { mutableStateOf(false) }
-    val directDiscussionNumber = (initialDestination as? RepoInitialDestination.Discussions)?.discussionNumber
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showForkDialog by remember { mutableStateOf(false) }
 
-    val repo = uiState.repo?.takeIf {
+    val repo = overviewState.repo?.takeIf {
         it.owner.equals(owner, ignoreCase = true) && it.name.equals(name, ignoreCase = true)
     }
-    val isRepoMismatch = uiState.repo != null && repo == null
+    val isRepoMismatch = overviewState.repo != null && repo == null
     val resolvedOwner = repo?.owner ?: owner
     val resolvedName = repo?.name ?: name
     val repoUrl = "https://github.com/$resolvedOwner/$resolvedName"
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val isDirectCommitDetail = initialDestination is RepoInitialDestination.CommitDetail
-    val isDirectCommits = initialDestination is RepoInitialDestination.Commits
-    val isAtCommitsExit = isDirectCommitDetail ||
-        (isDirectCommits && uiState.commitsSheet.selectedCommitSha == null)
-    val isDirectCompare = initialDestination is RepoInitialDestination.Compare
-    val isAtCompareExit = isDirectCompare
-    val isDirectIssues = initialDestination is RepoInitialDestination.Issues
-    val isAtIssuesExit = isDirectIssues && !uiState.issuesSheet.isComposerOpen
-    val isDirectPullRequests = initialDestination is RepoInitialDestination.PullRequests
-    val isAtPullRequestsExit = isDirectPullRequests && !uiState.pullRequestsSheet.isComposerOpen
-    val isDirectCodeViewer = initialDestination is RepoInitialDestination.CodeViewer
-    val isDirectCodeBrowser = initialDestination is RepoInitialDestination.CodeBrowser
-    val directCodeBrowserPath = uiState.codeBrowser.resolvedInitialPath
-        ?: (initialDestination as? RepoInitialDestination.CodeBrowser)
-            ?.path.orEmpty().trim().trim('/')
-    val isAtCodeExit = when {
-        isDirectCodeViewer -> true
-        isDirectCodeBrowser ->
-            uiState.codeBrowser.selectedFile == null &&
-                uiState.codeBrowser.currentPath.trim().trim('/') == directCodeBrowserPath
-        else -> false
-    }
-    val isDirectActions = initialDestination is RepoInitialDestination.Actions
-    val directWorkflowRunId = (initialDestination as? RepoInitialDestination.Actions)?.runId
-    val isDirectWorkflowRun = directWorkflowRunId != null
-    val isAtActionsExit = when {
-        uiState.actionsSheet.selectedJob != null -> false
-        isDirectWorkflowRun -> true
-        isDirectActions -> uiState.actionsSheet.selectedRun == null
-        else -> false
-    }
-    val isDirectReleases = initialDestination is RepoInitialDestination.Releases
-    val directReleaseId = (initialDestination as? RepoInitialDestination.Releases)?.releaseId
-    val isDirectLatestRelease = (initialDestination as? RepoInitialDestination.Releases)?.selectLatest == true
-    val isDirectLatestSelected = isDirectLatestRelease &&
-        uiState.releasesSheet.autoSelectedLatestReleaseId != null &&
-        uiState.releasesSheet.selectedRelease?.id == uiState.releasesSheet.autoSelectedLatestReleaseId
-    val isAtReleasesExit = isDirectReleases &&
-        !uiState.releasesSheet.isComposerOpen &&
-        (
-            uiState.releasesSheet.selectedRelease == null ||
-                (directReleaseId != null && uiState.releasesSheet.selectedRelease?.id == directReleaseId.toString()) ||
-                isDirectLatestSelected
-            )
-    val isDirectPeople = initialDestination is RepoInitialDestination.People
-    val isDirectForks = initialDestination is RepoInitialDestination.Forks
-    val isDirectSettings = initialDestination is RepoInitialDestination.Settings
-    val isDirectSecurity = initialDestination is RepoInitialDestination.Security
-    val activeSubpage = when {
-        uiState.activeSubpage == RepoActiveSubpage.COMMITS &&
-            uiState.commitsSheet.selectedCommitSha != null -> RepoActiveSubpage.COMMITS
-        uiState.activeSubpage == RepoActiveSubpage.PULL_REQUESTS &&
-            uiState.pullRequestsSheet.isComposerOpen -> RepoActiveSubpage.PULL_REQUESTS
-        isDirectCodeViewer || isDirectCodeBrowser -> RepoActiveSubpage.CODE
-        isDirectIssues -> RepoActiveSubpage.ISSUES
-        isDirectPullRequests -> RepoActiveSubpage.PULL_REQUESTS
-        isDirectCommitDetail || isDirectCommits -> RepoActiveSubpage.COMMITS
-        isDirectCompare -> RepoActiveSubpage.COMPARE
-        isDirectActions -> RepoActiveSubpage.ACTIONS
-        isDirectReleases -> RepoActiveSubpage.RELEASES
-        isDirectDiscussions -> RepoActiveSubpage.DISCUSSIONS
-        isDirectPeople -> RepoActiveSubpage.PEOPLE
-        isDirectForks -> RepoActiveSubpage.FORKS
-        isDirectSettings -> RepoActiveSubpage.SETTINGS
-        isDirectSecurity -> RepoActiveSubpage.SECURITY
-        uiState.activeSubpage == RepoActiveSubpage.CODE ||
-            uiState.activeSubpage == RepoActiveSubpage.ISSUES ||
-            uiState.activeSubpage == RepoActiveSubpage.PULL_REQUESTS ->
-            if (repo != null) uiState.activeSubpage else RepoActiveSubpage.NONE
-        else -> uiState.activeSubpage
-    }
-    val navigateBackFromSubpage: () -> Unit = {
-        when (activeSubpage) {
-            RepoActiveSubpage.NONE -> Unit
-            RepoActiveSubpage.CODE -> {
-                if (isAtCodeExit) {
-                    onBack()
-                } else {
-                    viewModel.navigateUpInCodeBrowser()
-                }
-            }
-            RepoActiveSubpage.ISSUES -> {
-                if (isAtIssuesExit) {
-                    onBack()
-                } else if (uiState.issuesSheet.isComposerOpen) {
-                    viewModel.dismissIssueComposer()
-                } else {
-                    viewModel.dismissIssuesSheet()
-                }
-            }
-            RepoActiveSubpage.PULL_REQUESTS -> {
-                if (isAtPullRequestsExit) {
-                    onBack()
-                } else if (uiState.pullRequestsSheet.isComposerOpen) {
-                    viewModel.dismissPrComposer()
-                } else {
-                    viewModel.dismissPullRequestsSheet()
-                }
-            }
-            RepoActiveSubpage.COMMITS -> {
-                if (isAtCommitsExit) {
-                    onBack()
-                } else if (uiState.commitsSheet.selectedCommitSha != null) {
-                    viewModel.closeCommitDetail()
-                } else {
-                    viewModel.dismissCommitsSheet()
-                }
-            }
-            RepoActiveSubpage.COMPARE -> {
-                if (isAtCompareExit) {
-                    onBack()
-                } else {
-                    viewModel.dismissCompare()
-                }
-            }
-            RepoActiveSubpage.ACTIONS -> {
-                if (isAtActionsExit) {
-                    onBack()
-                } else {
-                    viewModel.navigateUpInActions()
-                }
-            }
-            RepoActiveSubpage.RELEASES -> {
-                if (isAtReleasesExit) {
-                    onBack()
-                } else if (uiState.releasesSheet.isComposerOpen) {
-                    viewModel.dismissReleaseComposer()
-                } else if (uiState.releasesSheet.selectedRelease != null) {
-                    viewModel.dismissReleaseDetail()
-                } else {
-                    viewModel.dismissReleasesSheet()
-                }
-            }
-            RepoActiveSubpage.PEOPLE -> if (isDirectPeople) onBack() else viewModel.dismissPeopleSheet()
-            RepoActiveSubpage.FORKS -> if (isDirectForks) onBack() else viewModel.dismissForksSheet()
-            RepoActiveSubpage.SETTINGS -> if (isDirectSettings) onBack() else viewModel.dismissSettingsPage()
-            RepoActiveSubpage.DISCUSSIONS -> if (isDirectDiscussions) onBack() else viewModel.dismissDiscussionsPage()
-            RepoActiveSubpage.SECURITY -> if (isDirectSecurity) onBack() else viewModel.dismissSecurityPage()
-        }
-    }
 
     val zenMode = LitHubTheme.zenMode
     val chromeState = rememberZenScrollChromeState(enabled = zenMode.isMinimalistUiActive)
@@ -505,9 +361,6 @@ fun RepoOverviewScreen(
     )
     val copiedValueFormat = stringResource(DesignSystemR.string.designsystem_clipboard_copied_value)
     val copyFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_failed)
-    val copiedLogsMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copied_logs)
-    val copiedLogsTruncatedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copied_logs_truncated)
-    val copyLogsFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_logs_failed)
     val clipboardFeedbackHost =
         remember(coroutineScope, snackbarHostState, haptics) {
             ClipboardFeedbackHost(
@@ -628,7 +481,7 @@ fun RepoOverviewScreen(
                                             },
                                         )
                                     }
-                                    if (uiState.canManageSettings && repo != null) {
+                                    if (overviewState.canManageSettings && repo != null) {
                                         LitHubDropdownMenuItem(
                                             text = "Settings",
                                             leadingIcon = LitHubIcons.Settings,
@@ -646,14 +499,14 @@ fun RepoOverviewScreen(
             },
         ) { innerPadding ->
             LitHubPullToRefreshBox(
-                isRefreshing = uiState.isRefreshing,
+                isRefreshing = overviewState.isRefreshing,
                 onRefresh = viewModel::refresh,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = innerPadding.calculateTopPadding()),
             ) {
                 when {
-                    (uiState.isLoading || isRepoMismatch) && repo == null -> {
+                    (overviewState.isLoading || isRepoMismatch) && repo == null -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
@@ -679,21 +532,21 @@ fun RepoOverviewScreen(
                         ) {
                             LitHubErrorState(
                                 title = stringResource(R.string.repo_unavailable_title),
-                                error = uiState.errorMessage ?: GitHubError.Unknown,
+                                error = overviewState.errorMessage ?: GitHubError.Unknown,
                                 onRetry = viewModel::refresh,
                             )
                         }
                     }
 
                     else -> {
-                        val baseRawImageUrl = remember(repo.owner, repo.name, uiState.activeBranch) {
-                            GitHubUrlBuilder.rawBaseUrl(repo.owner, repo.name, uiState.activeBranch)
+                        val baseRawImageUrl = remember(repo.owner, repo.name, overviewState.activeBranch) {
+                            GitHubUrlBuilder.rawBaseUrl(repo.owner, repo.name, overviewState.activeBranch)
                         }
-                        val baseWebUrl = remember(repo.owner, repo.name, uiState.activeBranch) {
-                            GitHubUrlBuilder.blobBaseUrl(repo.owner, repo.name, uiState.activeBranch)
+                        val baseWebUrl = remember(repo.owner, repo.name, overviewState.activeBranch) {
+                            GitHubUrlBuilder.blobBaseUrl(repo.owner, repo.name, overviewState.activeBranch)
                         }
                         val readmeBlocks = rememberParsedMarkdown(
-                            markdown = uiState.effectiveReadme,
+                            markdown = overviewState.effectiveReadme,
                             baseRawImageUrl = baseRawImageUrl,
                             baseWebUrl = baseWebUrl,
                             repoRootRawImageUrl = baseRawImageUrl,
@@ -702,13 +555,13 @@ fun RepoOverviewScreen(
                         val readmeDetailsState = rememberMarkdownDetailsState(
                             repo.owner,
                             repo.name,
-                            uiState.activeBranch,
+                            overviewState.activeBranch,
                         )
                         val onReadmeAnchorClick = rememberMarkdownAnchorNavigator(
                             listState = repoListState,
                             blocks = readmeBlocks,
                             keyPrefix = "readme",
-                            headerItemCount = { 3 + if (uiState.errorMessage != null) 1 else 0 },
+                            headerItemCount = { 3 + if (overviewState.errorMessage != null) 1 else 0 },
                             detailsState = readmeDetailsState,
                         )
 
@@ -719,7 +572,7 @@ fun RepoOverviewScreen(
                                 bottom = navBarBottom + 24.dp,
                             ),
                         ) {
-                            val overviewError = uiState.errorMessage
+                            val overviewError = overviewState.errorMessage
                             if (overviewError != null) {
                                 item(key = "repo_refresh_error", contentType = "status_pill") {
                                     LitHubInlineStatusPill(
@@ -733,15 +586,15 @@ fun RepoOverviewScreen(
                             item(key = "repo_hero", contentType = "repo_hero") {
                                 RepoHeroCard(
                                     repo = repo,
-                                    activeBranch = uiState.activeBranch,
-                                    licenseName = uiState.effectiveLicenseName,
-                                    topics = uiState.topics,
-                                    watchState = uiState.watchState,
-                                    watchersCount = uiState.watchersCount,
-                                    isTogglingWatch = uiState.isTogglingWatch,
-                                    isForking = uiState.isForking,
-                                    hasForked = uiState.hasForked,
-                                    effectiveForksCount = uiState.effectiveForksCount,
+                                    activeBranch = overviewState.activeBranch,
+                                    licenseName = overviewState.effectiveLicenseName,
+                                    topics = overviewState.topics,
+                                    watchState = overviewState.watchState,
+                                    watchersCount = overviewState.watchersCount,
+                                    isTogglingWatch = overviewState.isTogglingWatch,
+                                    isForking = overviewState.isForking,
+                                    hasForked = overviewState.hasForked,
+                                    effectiveForksCount = overviewState.effectiveForksCount,
                                     onUserClick = { onUserClick(repo.owner) },
                                     onOpenHomepage = { url -> openUrl(url) },
                                     onTopicClick = onOpenTopic,
@@ -766,9 +619,9 @@ fun RepoOverviewScreen(
                             item(key = "repo_nav", contentType = "repo_nav") {
                                 RepoNavigationCard(
                                     repo = repo,
-                                    activeBranch = uiState.activeBranch,
-                                    openPrsCount = uiState.effectiveOpenPrsCount,
-                                    workflowRuns = uiState.workflowRuns,
+                                    activeBranch = overviewState.activeBranch,
+                                    openPrsCount = overviewState.effectiveOpenPrsCount,
+                                    workflowRuns = overviewState.workflowRuns,
                                     onCodeClick = { viewModel.openCodeBrowser() },
                                     onIssuesClick = viewModel::openIssuesSheet,
                                     onPullRequestsClick = viewModel::openPullRequestsSheet,
@@ -778,20 +631,20 @@ fun RepoOverviewScreen(
                                     onDiscussionsClick = viewModel::openDiscussionsPage,
                                     onSecurityClick = viewModel::openSecurityPage,
                                     onPeopleClick = { viewModel.openPeopleSheet(0) },
-                                    showSettings = uiState.canManageSettings,
+                                    showSettings = overviewState.canManageSettings,
                                     onSettingsClick = viewModel::openSettingsPage,
                                 )
                             }
 
                             item(key = "repo_readme_header", contentType = "readme_header") {
                                 RepoReadmeHeader(
-                                    activeBranch = uiState.activeBranch,
-                                    isLoading = uiState.isLoadingReadme,
+                                    activeBranch = overviewState.activeBranch,
+                                    isLoading = overviewState.isLoadingReadme,
                                     modifier = Modifier.padding(top = 2.dp),
                                 )
                             }
 
-                            if (uiState.isLoadingReadme) {
+                            if (overviewState.isLoadingReadme) {
                                 item(key = "repo_readme_skeleton", contentType = "readme_skeleton") {
                                     LitHubMarkdownSkeleton()
                                 }
@@ -816,7 +669,7 @@ fun RepoOverviewScreen(
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     detailsState = readmeDetailsState,
                                 )
-                            } else if (uiState.effectiveReadme.isBlank()) {
+                            } else if (overviewState.effectiveReadme.isBlank()) {
                                 item(key = "repo_readme_empty", contentType = "readme_empty") {
                                     Column(
                                         modifier = Modifier
@@ -831,7 +684,7 @@ fun RepoOverviewScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                         Text(
-                                            text = "No README file was found on ${uiState.activeBranch}.",
+                                            text = "No README file was found on ${overviewState.activeBranch}.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = LitHubTheme.extendedColors.textTertiary,
                                         )
@@ -844,839 +697,29 @@ fun RepoOverviewScreen(
             }
         }
 
-        // --- Full-Screen Subpages (preserved above Repo Overview) ---
-        val isAtDirectSubpageExit = when (activeSubpage) {
-            RepoActiveSubpage.COMMITS -> isAtCommitsExit
-            RepoActiveSubpage.COMPARE -> isAtCompareExit
-            RepoActiveSubpage.ISSUES -> isAtIssuesExit
-            RepoActiveSubpage.PULL_REQUESTS -> isAtPullRequestsExit
-            RepoActiveSubpage.CODE -> isAtCodeExit
-            RepoActiveSubpage.ACTIONS -> isAtActionsExit
-            RepoActiveSubpage.RELEASES -> isAtReleasesExit
-            RepoActiveSubpage.DISCUSSIONS -> isDirectDiscussions
-            RepoActiveSubpage.PEOPLE -> isDirectPeople
-            RepoActiveSubpage.FORKS -> isDirectForks
-            RepoActiveSubpage.SETTINGS -> isDirectSettings
-            RepoActiveSubpage.SECURITY -> isDirectSecurity
-            else -> false
-        }
-        val handleSubpageBackInternally = activeSubpage != RepoActiveSubpage.NONE && !isAtDirectSubpageExit
-        val willDismissSubpage = shouldDismissRepoSubpageOnBack(
-            activeSubpage = activeSubpage,
-            uiState = uiState,
-            hasNestedDiscussionsLayer = hasNestedDiscussionsLayer,
+        RepoSubpageHost(
+            viewModel = viewModel,
+            repo = repo,
+            resolvedOwner = resolvedOwner,
+            resolvedName = resolvedName,
+            activeBranch = overviewState.activeBranch,
+            canManageActions = overviewState.canManageActions,
+            canTriageIssues = overviewState.canTriageIssues,
+            initialDestination = initialDestination,
+            onBack = onBack,
+            onOpenPr = onOpenPr,
+            onOpenCodeBrowser = onOpenCodeBrowser,
+            onUserClick = onUserClick,
+            onIssueClick = onIssueClick,
+            onOpenRepo = onOpenRepo,
+            onOpenUrl = onOpenUrl,
+            openUrl = openUrl,
+            openExternalUrl = openExternalUrl,
+            onOpenSavedReplies = onOpenSavedReplies,
+            startManagedDownload = startManagedDownload,
+            snackbarHostState = snackbarHostState,
+            coroutineScope = coroutineScope,
         )
-        LaunchedEffect(activeSubpage) {
-            if (activeSubpage != RepoActiveSubpage.DISCUSSIONS) {
-                hasNestedDiscussionsLayer = false
-            }
-        }
-        LitHubBackHandler(
-            enabled = handleSubpageBackInternally && !willDismissSubpage,
-            onBack = navigateBackFromSubpage,
-        )
-        LitHubPredictiveBackContainer(
-            enabled = handleSubpageBackInternally && willDismissSubpage,
-            dismissHandlesExit = true,
-            onBack = navigateBackFromSubpage,
-        ) {
-            LitHubAnimatedContent(
-                targetState = activeSubpage,
-                transitionSpec = { reducedMotion ->
-                    when {
-                        initialState == RepoActiveSubpage.NONE && targetState != RepoActiveSubpage.NONE ->
-                            LitHubMotion.screenPushTransform(fromTabsHost = true, reducedMotion = reducedMotion)
-                        initialState != RepoActiveSubpage.NONE && targetState == RepoActiveSubpage.NONE ->
-                            LitHubMotion.screenPopTransform(toTabsHost = true, reducedMotion = reducedMotion)
-                        else -> LitHubMotion.tabSwitchTransform(0, reducedMotion = reducedMotion)
-                    }
-                },
-                label = "repo_subpage_transition",
-            ) { subpage ->
-                when (subpage) {
-                    RepoActiveSubpage.NONE -> Unit
-
-                    RepoActiveSubpage.CODE -> if (repo != null || isDirectCodeViewer || isDirectCodeBrowser) {
-                        val directCodeViewer = initialDestination as? RepoInitialDestination.CodeViewer
-                        val directCodeBrowser = initialDestination as? RepoInitialDestination.CodeBrowser
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.background,
-                        ) {
-                            CodeBrowserScreen(
-                                owner = resolvedOwner,
-                                repoName = resolvedName,
-                                branch = uiState.activeBranch.ifBlank {
-                                    directCodeViewer?.ref ?: directCodeBrowser?.ref.orEmpty()
-                                },
-                                browserState = uiState.codeBrowser,
-                                canEditCode = uiState.canManageActions,
-                                initialFilePath = directCodeViewer?.path,
-                                onNavigateUp = {
-                                    if (isAtCodeExit) {
-                                        onBack()
-                                    } else {
-                                        viewModel.navigateUpInCodeBrowser()
-                                    }
-                                },
-                                onNavigateToPath = { path -> viewModel.loadDirectory(path) },
-                                onOpenItem = viewModel::openContentItem,
-                                onOpenFileAtLine = { path, lineNumber ->
-                                    viewModel.openCodeFile(
-                                        path = path,
-                                        startLine = lineNumber,
-                                    )
-                                },
-                                onOpenBranchSwitcher = viewModel::openBranchSheet,
-                                onOpenCommit = { sha ->
-                                    viewModel.openCommitDetail(
-                                        sha = sha,
-                                        returnSubpage = RepoActiveSubpage.CODE,
-                                    )
-                                },
-                                onRetry = {
-                                    if (directCodeViewer != null && uiState.codeBrowser.selectedFile == null) {
-                                        viewModel.openCodeFile(
-                                            path = directCodeViewer.path,
-                                            refOverride = directCodeViewer.ref,
-                                            startLine = directCodeViewer.startLine,
-                                            endLine = directCodeViewer.endLine,
-                                            rawRefAndPath = directCodeViewer.refAndPath,
-                                        )
-                                    } else {
-                                        viewModel.retryCodeBrowser()
-                                    }
-                                },
-                                onRefresh = {
-                                    viewModel.refreshCodeBrowser(
-                                        directFilePath = directCodeViewer?.path,
-                                        directRef = uiState.activeBranch.ifBlank { directCodeViewer?.ref },
-                                    )
-                                },
-                                onCopyFile = { content ->
-                                    val result = copySensitiveTextToClipboard(context, "file", content)
-                                    coroutineScope.launch {
-                                        val message = when {
-                                            !result.copied -> "Failed to copy file contents"
-                                            result.truncated -> "Copied file contents (truncated to 256 KB)"
-                                            else -> "Copied file contents"
-                                        }
-                                        snackbarHostState.showSnackbar(message)
-                                    }
-                                },
-                                onOpenInBrowser = openExternalUrl,
-                            )
-                        }
-                    }
-
-                    RepoActiveSubpage.ISSUES -> if (repo != null || isDirectIssues) {
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.background,
-                        ) {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    RepoIssuesScreen(
-                                        owner = resolvedOwner,
-                                        repoName = resolvedName,
-                                        state = uiState.issuesSheet,
-                                        canTriageIssues = uiState.canTriageIssues,
-                                        onSelectFilter = viewModel::setIssuesFilter,
-                                        onSearchQueryChange = viewModel::setIssuesSearchQuery,
-                                        onSearchSubmit = { viewModel.loadIssues() },
-                                        onLabelFilterChange = viewModel::setIssuesLabelFilter,
-                                        onAuthorFilterChange = viewModel::setIssuesAuthorFilter,
-                                        onSortOptionChange = viewModel::setIssuesSortOption,
-                                        onClearFilters = viewModel::clearIssuesFilters,
-                                        onRetry = { viewModel.loadIssues() },
-                                        onRefresh = viewModel::refreshIssues,
-                                        onLoadMore = viewModel::loadMoreIssues,
-                                        onOpenIssue = { issueNumber ->
-                                            onIssueClick(resolvedOwner, resolvedName, issueNumber)
-                                        },
-                                        onOpenComposer = viewModel::openIssueComposer,
-                                        onDismissComposer = viewModel::dismissIssueComposer,
-                                        onLoadTriageOptions = viewModel::loadIssueComposerTriageOptions,
-                                        onOpenExternalUrl = openExternalUrl,
-                                        onCreateIssue = { title, body, labels, assignees, milestone ->
-                                            viewModel.createIssue(
-                                                title = title,
-                                                body = body,
-                                                labels = labels,
-                                                assignees = assignees,
-                                                milestone = milestone,
-                                            ) { result ->
-                                                coroutineScope.launch {
-                                                    result.onSuccess { number ->
-                                                        snackbarHostState.showSnackbar("Created issue #$number")
-                                                    }.onFailure { error ->
-                                                        snackbarHostState.showSnackbar(
-                                                            error.toLocalizedErrorMessage(context),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onDismiss = {
-                                            if (isDirectIssues) {
-                                                onBack()
-                                            } else {
-                                                viewModel.dismissIssuesSheet()
-                                            }
-                                        },
-                                        savedReplies = savedReplies,
-                                        onOpenSavedRepliesSettings = onOpenSavedReplies,
-                                        composerSuggestions = composerAutocomplete.suggestions,
-                                        isLoadingComposerSuggestions = composerAutocomplete.isLoading,
-                                        onComposerTriggerChanged = { trigger ->
-                                            viewModel.onComposerTriggerChanged(
-                                                trigger?.kind,
-                                                trigger?.query.orEmpty(),
-                                            )
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    RepoActiveSubpage.PULL_REQUESTS -> if (
-                        repo != null ||
-                        isDirectPullRequests ||
-                        uiState.pullRequestsSheet.isComposerOpen
-                    ) {
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.background,
-                        ) {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    RepoPullRequestsScreen(
-                                        owner = resolvedOwner,
-                                        repoName = resolvedName,
-                                        defaultBranch = repo?.defaultBranch ?: uiState.activeBranch,
-                                        activeBranch = uiState.activeBranch,
-                                        state = uiState.pullRequestsSheet,
-                                        onSelectFilter = viewModel::setPullRequestsFilter,
-                                        onSearchQueryChange = viewModel::setPullRequestsSearchQuery,
-                                        onSearchSubmit = { viewModel.loadPullRequests() },
-                                        onLabelFilterChange = viewModel::setPullRequestsLabelFilter,
-                                        onAuthorFilterChange = viewModel::setPullRequestsAuthorFilter,
-                                        onSortOptionChange = viewModel::setPullRequestsSortOption,
-                                        onClearFilters = viewModel::clearPullRequestsFilters,
-                                        onRetry = { viewModel.loadPullRequests() },
-                                        onRefresh = viewModel::refreshPullRequests,
-                                        onLoadMore = viewModel::loadMorePullRequests,
-                                        onOpenPr = { repoFullName, prNumber ->
-                                            if (!isDirectPullRequests) {
-                                                viewModel.dismissPullRequestsSheet()
-                                            }
-                                            onOpenPr(repoFullName, prNumber)
-                                        },
-                                        onOpenComposer = { viewModel.openPrComposer() },
-                                        onDismissComposer = viewModel::dismissPrComposer,
-                                        onRetryBranches = viewModel::loadPrComposerBranches,
-                                        onCompareBranches = { base, head ->
-                                            viewModel.openCompare(
-                                                baseRef = base,
-                                                headRef = head,
-                                                returnSubpage = RepoActiveSubpage.PULL_REQUESTS,
-                                            )
-                                        },
-                                        onBaseBranchChange = viewModel::loadPrTemplates,
-                                        onOpenExternalUrl = openExternalUrl,
-                                        onCreatePullRequest = { title, body, head, base, draft ->
-                                            viewModel.createPullRequest(
-                                                title = title,
-                                                body = body,
-                                                head = head,
-                                                base = base,
-                                                draft = draft,
-                                            ) { result ->
-                                                coroutineScope.launch {
-                                                    result.onSuccess { createdPr ->
-                                                        snackbarHostState.showSnackbar(
-                                                            "Created PR #${createdPr.number}",
-                                                        )
-                                                    }.onFailure { error ->
-                                                        snackbarHostState.showSnackbar(
-                                                            error.toLocalizedErrorMessage(context),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onDismiss = {
-                                            if (isDirectPullRequests) {
-                                                onBack()
-                                            } else {
-                                                viewModel.dismissPullRequestsSheet()
-                                            }
-                                        },
-                                        savedReplies = savedReplies,
-                                        onOpenSavedRepliesSettings = onOpenSavedReplies,
-                                        composerSuggestions = composerAutocomplete.suggestions,
-                                        isLoadingComposerSuggestions = composerAutocomplete.isLoading,
-                                        onComposerTriggerChanged = { trigger ->
-                                            viewModel.onComposerTriggerChanged(
-                                                trigger?.kind,
-                                                trigger?.query.orEmpty(),
-                                            )
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    RepoActiveSubpage.COMMITS -> {
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.background,
-                        ) {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    RepoCommitsScreen(
-                                        activeBranch = uiState.activeBranch,
-                                        state = uiState.commitsSheet,
-                                        owner = resolvedOwner,
-                                        repoName = resolvedName,
-                                        onRetryCommits = { viewModel.loadCommits() },
-                                        onRefresh = viewModel::refreshCommits,
-                                        onLoadMore = viewModel::loadMoreCommits,
-                                        onSelectCommit = { sha -> viewModel.openCommitDetail(sha) },
-                                        onCloseCommitDetail = {
-                                            if (isDirectCommitDetail) {
-                                                onBack()
-                                            } else {
-                                                viewModel.closeCommitDetail()
-                                            }
-                                        },
-                                        isDirectCommitDetail = isDirectCommitDetail,
-                                        onRetryCommitDetail = {
-                                            uiState.commitsSheet.selectedCommitSha?.let { sha ->
-                                                viewModel.openCommitDetail(
-                                                    sha = sha,
-                                                    returnSubpage = uiState.commitsSheet.returnSubpage,
-                                                )
-                                            }
-                                        },
-                                        onCopySha = { sha ->
-                                            copyTextWithFeedback(
-                                                context = context,
-                                                request = ClipboardCopyRequest(label = "Commit SHA", text = sha),
-                                                messages =
-                                                ClipboardFeedbackMessages(
-                                                    copied = "Copied commit ${sha.take(7)}",
-                                                    failed = copyFailedMessage,
-                                                ),
-                                                feedbackHost = clipboardFeedbackHost,
-                                            )
-                                        },
-                                        onCopyCommitUrl = { commitUrl ->
-                                            copyTextWithFeedback(
-                                                context = context,
-                                                request = ClipboardCopyRequest(label = "Commit URL", text = commitUrl),
-                                                messages =
-                                                ClipboardFeedbackMessages(
-                                                    copied = String.format(copiedValueFormat, commitUrl),
-                                                    failed = copyFailedMessage,
-                                                ),
-                                                feedbackHost = clipboardFeedbackHost,
-                                            )
-                                        },
-                                        onOpenCommitInBrowser = openExternalUrl,
-                                        onOpenSavedReplies = onOpenSavedReplies,
-                                        onOpenBranchSwitcher = viewModel::openBranchSheet,
-                                        onOpenCompare = {
-                                            viewModel.openCompare(returnSubpage = RepoActiveSubpage.COMMITS)
-                                        },
-                                        onUserClick = { login ->
-                                            if (!isDirectCommitDetail && !isDirectCommits) {
-                                                viewModel.dismissCommitsSheet()
-                                            }
-                                            onUserClick(login)
-                                        },
-                                        onDismiss = {
-                                            if (isDirectCommitDetail || isDirectCommits) {
-                                                onBack()
-                                            } else {
-                                                viewModel.dismissCommitsSheet()
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    RepoActiveSubpage.COMPARE -> {
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.background,
-                        ) {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    RepoCompareScreen(
-                                        owner = resolvedOwner,
-                                        repoName = resolvedName,
-                                        defaultBranch = repo?.defaultBranch?.ifBlank { "main" } ?: "main",
-                                        state = uiState.compareSheet,
-                                        onSelectBase = viewModel::setCompareBase,
-                                        onSelectHead = viewModel::setCompareHead,
-                                        onSwapRefs = viewModel::swapCompareRefs,
-                                        onSelectTab = viewModel::selectCompareTab,
-                                        onSelectCommit = { sha ->
-                                            viewModel.openCommitDetail(
-                                                sha = sha,
-                                                returnSubpage = RepoActiveSubpage.COMPARE,
-                                            )
-                                        },
-                                        onCreatePullRequest = { base, head ->
-                                            viewModel.openPrComposer(
-                                                initialBase = base,
-                                                initialHead = head,
-                                                returnSubpage = RepoActiveSubpage.COMPARE,
-                                            )
-                                        },
-                                        onOpenInBrowser = openExternalUrl,
-                                        onRefresh = viewModel::refreshCompare,
-                                        onRetry = viewModel::retryCompare,
-                                        onUserClick = { login ->
-                                            if (!isDirectCompare) {
-                                                viewModel.dismissCompare()
-                                            }
-                                            onUserClick(login)
-                                        },
-                                        onDismiss = {
-                                            if (isDirectCompare) {
-                                                onBack()
-                                            } else {
-                                                viewModel.dismissCompare()
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    RepoActiveSubpage.ACTIONS -> {
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.background,
-                        ) {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    RepoActionsScreen(
-                                        repoFullName = "$resolvedOwner/$resolvedName",
-                                        defaultBranch = repo?.defaultBranch?.ifBlank { uiState.activeBranch }
-                                            ?: uiState.activeBranch,
-                                        activeBranch = uiState.activeBranch,
-                                        canManageActions = uiState.canManageActions,
-                                        state = uiState.actionsSheet,
-                                        onRetry = viewModel::loadWorkflowRuns,
-                                        onRefresh = viewModel::refreshActions,
-                                        onLoadMore = viewModel::loadMoreWorkflowRuns,
-                                        onWorkflowFilterChange = viewModel::updateActionsWorkflowFilter,
-                                        onBranchFilterChange = viewModel::updateActionsBranchFilter,
-                                        onStatusFilterChange = viewModel::updateActionsStatusFilter,
-                                        onEventFilterChange = viewModel::updateActionsEventFilter,
-                                        onActorFilterChange = viewModel::updateActionsActorFilter,
-                                        onClearFilters = viewModel::clearActionsFilters,
-                                        onOpenRun = viewModel::openWorkflowRun,
-                                        onOpenJobLogs = viewModel::openWorkflowJobLogs,
-                                        onRetryJobs = viewModel::retryJobs,
-                                        onRetryJobLogs = viewModel::retryJobLogs,
-                                        onCopyLogs = { logs ->
-                                            copyTextWithFeedback(
-                                                context = context,
-                                                request = ClipboardCopyRequest(
-                                                    label = "logs",
-                                                    text = logs,
-                                                    sensitive = true,
-                                                ),
-                                                messages =
-                                                ClipboardFeedbackMessages(
-                                                    copied = copiedLogsMessage,
-                                                    truncated = copiedLogsTruncatedMessage,
-                                                    failed = copyLogsFailedMessage,
-                                                ),
-                                                feedbackHost = clipboardFeedbackHost,
-                                            )
-                                        },
-                                        onOpenUrl = openExternalUrl,
-                                        onCancelRun = { run ->
-                                            viewModel.cancelWorkflowRun(run) { result ->
-                                                coroutineScope.launch {
-                                                    result.onSuccess {
-                                                        snackbarHostState.showSnackbar("Cancelled workflow run")
-                                                    }.onFailure { error ->
-                                                        snackbarHostState.showSnackbar(
-                                                            error.toLocalizedErrorMessage(context),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onRerunAll = { run ->
-                                            viewModel.rerunWorkflowRun(run) { result ->
-                                                coroutineScope.launch {
-                                                    result.onSuccess {
-                                                        snackbarHostState.showSnackbar("Re-run requested")
-                                                    }.onFailure { error ->
-                                                        snackbarHostState.showSnackbar(
-                                                            error.toLocalizedErrorMessage(context),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onRerunFailedJobs = { run ->
-                                            viewModel.rerunWorkflowFailedJobs(run) { result ->
-                                                coroutineScope.launch {
-                                                    result.onSuccess {
-                                                        snackbarHostState.showSnackbar("Re-running failed jobs")
-                                                    }.onFailure { error ->
-                                                        snackbarHostState.showSnackbar(
-                                                            error.toLocalizedErrorMessage(context),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onOpenDispatchSheet = viewModel::openDispatchWorkflowSheet,
-                                        onDismissDispatchSheet = viewModel::dismissDispatchWorkflowSheet,
-                                        onRetryWorkflows = viewModel::loadRepoWorkflows,
-                                        onDispatchWorkflow = { workflowId, ref ->
-                                            viewModel.dispatchWorkflow(workflowId, ref) { result ->
-                                                coroutineScope.launch {
-                                                    result.onSuccess {
-                                                        snackbarHostState.showSnackbar(
-                                                            "Dispatched workflow on $ref",
-                                                        )
-                                                    }.onFailure { error ->
-                                                        snackbarHostState.showSnackbar(
-                                                            error.toLocalizedErrorMessage(context),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onViewWorkflowYaml = { path ->
-                                            val cleanPath = path.trim().trimStart('/')
-                                            if (cleanPath.isNotEmpty()) {
-                                                val branch = repo?.defaultBranch?.ifBlank { uiState.activeBranch }
-                                                    ?: uiState.activeBranch
-                                                if (onOpenUrl !== DefaultOpenUrl && branch.isNotBlank()) {
-                                                    openUrl(
-                                                        GitHubUrlBuilder.blobUrl(
-                                                            owner = resolvedOwner,
-                                                            repo = resolvedName,
-                                                            ref = branch,
-                                                            path = cleanPath,
-                                                        ),
-                                                    )
-                                                } else {
-                                                    viewModel.openWorkflowYaml(cleanPath)
-                                                }
-                                            }
-                                        },
-                                        onDownloadArtifact = { artifact ->
-                                            viewModel.resolveArtifactDownloadUrl(artifact) { result ->
-                                                coroutineScope.launch {
-                                                    result.onSuccess { resolvedUrl ->
-                                                        val isZip = artifact.name.endsWith(".zip", ignoreCase = true)
-                                                        val fileName = if (isZip) {
-                                                            artifact.name
-                                                        } else {
-                                                            "${artifact.name}.zip"
-                                                        }
-                                                        startManagedDownload(
-                                                            resolvedUrl,
-                                                            fileName,
-                                                            artifact.sizeInBytes,
-                                                            null,
-                                                            DownloadConflictStrategy.ASK,
-                                                        )
-                                                    }.onFailure { error ->
-                                                        snackbarHostState.showSnackbar(
-                                                            error.toLocalizedErrorMessage(context),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        directRunId = directWorkflowRunId,
-                                        onNavigateUp = {
-                                            if (isAtActionsExit) {
-                                                onBack()
-                                            } else {
-                                                viewModel.navigateUpInActions()
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    RepoActiveSubpage.RELEASES -> {
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.background,
-                        ) {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    RepoReleasesScreen(
-                                        owner = resolvedOwner,
-                                        repoName = resolvedName,
-                                        branch = uiState.activeBranch,
-                                        state = uiState.releasesSheet,
-                                        canManageReleases = uiState.canManageActions,
-                                        downloadsByUrlFlow = viewModel.downloadsByUrl,
-                                        onRetry = viewModel::loadReleases,
-                                        onRefresh = viewModel::refreshReleases,
-                                        onLoadMore = viewModel::loadMoreReleases,
-                                        onDownloadAsset = { asset ->
-                                            startManagedDownload(
-                                                asset.downloadUrl,
-                                                asset.name,
-                                                asset.sizeBytes,
-                                                asset.sha256Digest,
-                                                DownloadConflictStrategy.ASK,
-                                            )
-                                        },
-                                        onPauseDownload = viewModel::pauseDownload,
-                                        onResumeDownload = viewModel::resumeDownload,
-                                        onRetryDownload = viewModel::retryDownload,
-                                        onCancelDownload = viewModel::cancelDownload,
-                                        onOpenUrl = openUrl,
-                                        onTagClick = { tag ->
-                                            val trimmedTag = tag.trim()
-                                            if (trimmedTag.isNotEmpty()) {
-                                                onOpenCodeBrowser(resolvedOwner, resolvedName, trimmedTag)
-                                            }
-                                        },
-                                        onUserClick = { login ->
-                                            if (!isDirectReleases) {
-                                                viewModel.dismissReleasesSheet()
-                                            }
-                                            onUserClick(login)
-                                        },
-                                        onSelectRelease = viewModel::openReleaseDetail,
-                                        onDismissReleaseDetail = {
-                                            if (isAtReleasesExit) {
-                                                onBack()
-                                            } else {
-                                                viewModel.dismissReleaseDetail()
-                                            }
-                                        },
-                                        onOpenCreateRelease = { viewModel.openReleaseComposer(null) },
-                                        onOpenEditRelease = { release -> viewModel.openReleaseComposer(release) },
-                                        onDismissReleaseComposer = viewModel::dismissReleaseComposer,
-                                        onGenerateReleaseNotes = { tagName, onGenerated ->
-                                            viewModel.generateReleaseNotes(tagName) { result ->
-                                                result.onSuccess { notes ->
-                                                    onGenerated(notes)
-                                                }.onFailure { error ->
-                                                    coroutineScope.launch {
-                                                        snackbarHostState.showSnackbar(
-                                                            error.toLocalizedErrorMessage(context),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onSaveRelease = { editing, tagName, releaseName, body, draft, prerelease ->
-                                            if (editing == null) {
-                                                viewModel.createRelease(
-                                                    tagName,
-                                                    releaseName,
-                                                    body,
-                                                    draft,
-                                                    prerelease,
-                                                ) { result ->
-                                                    coroutineScope.launch {
-                                                        result.onSuccess { created ->
-                                                            snackbarHostState.showSnackbar(
-                                                                "Published release ${created.tagName}",
-                                                            )
-                                                        }.onFailure { error ->
-                                                            snackbarHostState.showSnackbar(
-                                                                error.toLocalizedErrorMessage(context),
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            } else {
-                                                viewModel.updateRelease(
-                                                    editing,
-                                                    tagName,
-                                                    releaseName,
-                                                    body,
-                                                    draft,
-                                                    prerelease,
-                                                ) { result ->
-                                                    coroutineScope.launch {
-                                                        result.onSuccess { updated ->
-                                                            snackbarHostState.showSnackbar(
-                                                                "Updated release ${updated.tagName}",
-                                                            )
-                                                        }.onFailure { error ->
-                                                            snackbarHostState.showSnackbar(
-                                                                error.toLocalizedErrorMessage(context),
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onDeleteRelease = { release ->
-                                            viewModel.deleteRelease(release) { result ->
-                                                coroutineScope.launch {
-                                                    result.onSuccess {
-                                                        snackbarHostState.showSnackbar(
-                                                            "Deleted release ${release.tagName}",
-                                                        )
-                                                    }.onFailure { error ->
-                                                        snackbarHostState.showSnackbar(
-                                                            error.toLocalizedErrorMessage(context),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onDismiss = {
-                                            if (isDirectReleases) {
-                                                onBack()
-                                            } else {
-                                                viewModel.dismissReleasesSheet()
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    RepoActiveSubpage.PEOPLE -> {
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.background,
-                        ) {
-                            RepoPeopleScreen(
-                                repoFullName = "$resolvedOwner/$resolvedName",
-                                state = uiState.peopleSheet,
-                                onSelectTab = viewModel::selectPeopleTab,
-                                onRetry = {
-                                    if (uiState.peopleSheet.selectedTab == 0) {
-                                        viewModel.loadContributors()
-                                    } else {
-                                        viewModel.loadStargazers()
-                                    }
-                                },
-                                onRefresh = viewModel::refreshPeople,
-                                onUserClick = { login ->
-                                    if (!isDirectPeople) {
-                                        viewModel.dismissPeopleSheet()
-                                    }
-                                    onUserClick(login)
-                                },
-                                onDismiss = {
-                                    if (isDirectPeople) onBack() else viewModel.dismissPeopleSheet()
-                                },
-                            )
-                        }
-                    }
-
-                    RepoActiveSubpage.FORKS -> {
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.background,
-                        ) {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    RepoForksScreen(
-                                        repoFullName = "$resolvedOwner/$resolvedName",
-                                        state = uiState.forksSheet,
-                                        onSelectSort = viewModel::selectForksSort,
-                                        onRetry = { viewModel.loadForks() },
-                                        onRefresh = viewModel::refreshForks,
-                                        onLoadMore = viewModel::loadMoreForks,
-                                        onRepoClick = onOpenRepo,
-                                        onUserClick = onUserClick,
-                                        onDismiss = {
-                                            if (isDirectForks) onBack() else viewModel.dismissForksSheet()
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    RepoActiveSubpage.SETTINGS -> {
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.background,
-                        ) {
-                            RepoSettingsScreen(
-                                owner = resolvedOwner,
-                                repo = resolvedName,
-                                onDismiss = {
-                                    if (isDirectSettings) onBack() else viewModel.dismissSettingsPage()
-                                },
-                                onOpenExternalUrl = openExternalUrl,
-                                onShowMessage = { message ->
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar(message)
-                                    }
-                                },
-                                onRepoSettingsUpdated = { newDefaultBranch, newTopics ->
-                                    viewModel.onRepoSettingsUpdated(
-                                        newDefaultBranch = newDefaultBranch,
-                                        newTopics = newTopics,
-                                    )
-                                },
-                            )
-                        }
-                    }
-
-                    RepoActiveSubpage.DISCUSSIONS -> {
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.background,
-                        ) {
-                            RepoDiscussionsSheet(
-                                owner = resolvedOwner,
-                                repo = resolvedName,
-                                onUserClick = onUserClick,
-                                onDismiss = if (isDirectDiscussions) onBack else viewModel::dismissDiscussionsPage,
-                                onOpenSavedReplies = onOpenSavedReplies,
-                                onNestedLayerOpenChanged = { hasNestedDiscussionsLayer = it },
-                                initialDiscussionNumber = directDiscussionNumber,
-                                exitOnInitialDiscussionBack = directDiscussionNumber != null,
-                            )
-                        }
-                    }
-
-                    RepoActiveSubpage.SECURITY -> {
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.background,
-                        ) {
-                            RepoSecuritySheet(
-                                owner = resolvedOwner,
-                                repo = resolvedName,
-                                onDismiss = {
-                                    if (isDirectSecurity) onBack() else viewModel.dismissSecurityPage()
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
 
         // --- Shared SnackbarHost above Overview and Full-Screen Subpages ---
         LitHubSnackbarHost(
@@ -1685,92 +728,19 @@ fun RepoOverviewScreen(
         )
 
         // --- Genuine Quick-Picker ModalBottomSheets ---
-        if (uiState.starSheet.isOpen && repo != null) {
-            StarListsSheet(
-                repoFullName = repo.fullName,
-                state = uiState.starSheet,
-                onToggleList = viewModel::toggleStarListSelection,
-                onCreateList = { name, description, isPrivate ->
-                    viewModel.createStarList(name, description, isPrivate) { result ->
-                        result.onSuccess { created ->
-                            coroutineScope.launch {
-                                snackbarHostState.showSnackbar("Created list \"${created.name}\"")
-                            }
-                        }
-                    }
-                },
-                onDeleteList = { listId ->
-                    viewModel.deleteStarList(listId) { result ->
-                        coroutineScope.launch {
-                            result.onSuccess {
-                                snackbarHostState.showSnackbar("Deleted star list")
-                            }.onFailure { error ->
-                                snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                            }
-                        }
-                    }
-                },
-                onSave = {
-                    haptics.confirm()
-                    viewModel.saveStarLists { result ->
-                        coroutineScope.launch {
-                            result.onSuccess { count ->
-                                val msg = if (count == 0) {
-                                    "Removed ${repo.fullName} from lists"
-                                } else {
-                                    "Saved ${repo.fullName} to $count ${if (count == 1) "list" else "lists"}"
-                                }
-                                snackbarHostState.showSnackbar(msg)
-                            }.onFailure { error ->
-                                snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                            }
-                        }
-                    }
-                },
-                onUnstar = {
-                    val offerUndo = !uiState.starSheet.requiresUnstarConfirmation
-                    haptics.toggleOff()
-                    viewModel.unstarRepo { result ->
-                        coroutineScope.launch {
-                            result.onSuccess {
-                                if (offerUndo) {
-                                    val action = snackbarHostState.showSnackbar(
-                                        message = "Removed star from ${repo.fullName}",
-                                        actionLabel = "Undo",
-                                        duration = SnackbarDuration.Long,
-                                    )
-                                    if (action == SnackbarResult.ActionPerformed) {
-                                        haptics.toggleOn()
-                                        viewModel.undoUnstarRepo { undoResult ->
-                                            undoResult.onFailure { error ->
-                                                coroutineScope.launch {
-                                                    snackbarHostState.showSnackbar(
-                                                        error.toLocalizedErrorMessage(context),
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    snackbarHostState.showSnackbar("Removed star from ${repo.fullName}")
-                                }
-                            }.onFailure { error ->
-                                snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                            }
-                        }
-                    }
-                },
-                onRetry = viewModel::loadStarLists,
-                onDismiss = viewModel::dismissStarSheet,
-            )
-        }
+        StarListsSheetHost(
+            viewModel = viewModel,
+            repo = repo,
+            snackbarHostState = snackbarHostState,
+            coroutineScope = coroutineScope,
+        )
 
         if (showForkDialog && repo != null) {
             ForkRepoSheet(
                 repoFullName = repo.fullName,
                 repoName = repo.name,
-                hasForked = uiState.hasForked,
-                isForking = uiState.isForking,
+                hasForked = overviewState.hasForked,
+                isForking = overviewState.isForking,
                 onConfirmFork = {
                     showForkDialog = false
                     viewModel.forkRepo { result ->
@@ -1796,10 +766,10 @@ fun RepoOverviewScreen(
             )
         }
 
-        if (uiState.isWatchSheetOpen && repo != null) {
+        if (overviewState.isWatchSheetOpen && repo != null) {
             WatchOptionsSheet(
                 repoFullName = repo.fullName,
-                currentState = uiState.watchState,
+                currentState = overviewState.watchState,
                 onSelectState = { selectedState ->
                     haptics.segmentTick()
                     viewModel.setWatchState(selectedState) { result ->
@@ -1821,47 +791,14 @@ fun RepoOverviewScreen(
             )
         }
 
-        if (uiState.branchSheet.isOpen) {
-            BranchTagSwitcherSheet(
-                state = uiState.branchSheet,
-                activeBranch = uiState.activeBranch,
-                defaultBranch = repo?.defaultBranch?.ifBlank { "main" } ?: "main",
-                canManageBranches = uiState.canManageActions,
-                onSelectTab = viewModel::selectBranchSheetTab,
-                onSelectRef = { ref ->
-                    haptics.segmentTick()
-                    viewModel.selectBranch(ref)
-                    coroutineScope.launch {
-                        snackbarHostState.showSnackbar("Switched to $ref")
-                    }
-                },
-                onCreateBranch = { newBranchName, fromBranch ->
-                    viewModel.createBranch(newBranchName, fromBranch) { result ->
-                        coroutineScope.launch {
-                            result.onSuccess {
-                                snackbarHostState.showSnackbar("Created branch $newBranchName")
-                            }.onFailure { error ->
-                                snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                            }
-                        }
-                    }
-                },
-                onDeleteBranch = { branchName ->
-                    viewModel.deleteBranch(branchName) { result ->
-                        coroutineScope.launch {
-                            result.onSuccess {
-                                snackbarHostState.showSnackbar("Deleted branch $branchName")
-                            }.onFailure { error ->
-                                snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                            }
-                        }
-                    }
-                },
-                onCompareRefs = { viewModel.openCompare() },
-                onRetry = viewModel::loadBranchesAndTags,
-                onDismiss = viewModel::dismissBranchSheet,
-            )
-        }
+        BranchTagSwitcherSheetHost(
+            viewModel = viewModel,
+            activeBranch = overviewState.activeBranch,
+            defaultBranch = repo?.defaultBranch?.ifBlank { "main" } ?: "main",
+            canManageBranches = overviewState.canManageActions,
+            snackbarHostState = snackbarHostState,
+            coroutineScope = coroutineScope,
+        )
 
         val conflictState = pendingDownloadConflict
         if (conflictState != null) {
@@ -1875,14 +812,14 @@ fun RepoOverviewScreen(
             val body = when {
                 conflict.hashVerifiedMatch -> {
                     val shortHash = conflict.expectedSha256?.take(12).orEmpty()
-                    "${conflict.fileName} ($sizeText) is already in Downloads and matches the release SHA-256 " +
-                        "($shortHash…)."
+                    "${conflict.fileName} ($sizeText) is already in Downloads " +
+                        "and matches the release SHA-256 ($shortHash…)."
                 }
                 conflict.hashMismatch -> {
                     val localShort = conflict.localSha256?.take(12).orEmpty()
                     val remoteShort = conflict.expectedSha256?.take(12).orEmpty()
-                    "${conflict.fileName} ($sizeText) already exists in Downloads, but its SHA-256 " +
-                        "($localShort…) differs from the release ($remoteShort…). " +
+                    "${conflict.fileName} ($sizeText) already exists in Downloads, " +
+                        "but its SHA-256 ($localShort…) differs from the release ($remoteShort…). " +
                         "Overwrite the existing file or keep both?"
                 }
                 else -> {
@@ -1902,17 +839,13 @@ fun RepoOverviewScreen(
                                 val opened = runCatching {
                                     val viewIntent = Intent(Intent.ACTION_VIEW).apply {
                                         setDataAndType(conflict.existingUri.toUri(), "*/*")
-                                        addFlags(
-                                            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                                        )
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
                                     context.startActivity(viewIntent)
                                 }.isSuccess
                                 if (!opened) {
                                     coroutineScope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            "No app available to open ${conflict.fileName}",
-                                        )
+                                        snackbarHostState.showSnackbar("No app available to open ${conflict.fileName}")
                                     }
                                 }
                             },
@@ -2159,8 +1092,8 @@ internal fun RepoHeroCard(
             }
 
             // Clean inline typography metadata: ● Kotlin · main ▾ · MIT · 2h ago (zero capsules)
-            val hasLanguage = repo.primaryLanguage.isNotBlank() &&
-                !repo.primaryLanguage.equals("Unknown", ignoreCase = true)
+            val hasLanguage =
+                repo.primaryLanguage.isNotBlank() && !repo.primaryLanguage.equals("Unknown", ignoreCase = true)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -2299,11 +1232,7 @@ internal fun RepoHeroCard(
                     .background(extended.hairline),
             )
             RepoActionSegment(
-                icon = if (watchState == RepoWatchState.IGNORING) {
-                    LitHubIcons.VisibilityOff
-                } else {
-                    LitHubIcons.Visibility
-                },
+                icon = if (watchState == RepoWatchState.IGNORING) LitHubIcons.VisibilityOff else LitHubIcons.Visibility,
                 label = when (watchState) {
                     RepoWatchState.WATCHING -> "Watching"
                     RepoWatchState.IGNORING -> "Ignoring"
@@ -2626,21 +1555,1426 @@ private fun RepoReadmeHeader(activeBranch: String, isLoading: Boolean, modifier:
     }
 }
 
+@Composable
+private fun CodeBrowserFallbackUrlEffect(viewModel: RepoViewModel, openExternalUrl: (String) -> Unit) {
+    val fallbackUrlFlow = remember(viewModel) {
+        viewModel.codeBrowserState
+            .map { it.fallbackExternalUrl }
+            .distinctUntilChanged()
+    }
+    val fallbackExternalUrl by fallbackUrlFlow.collectAsStateWithLifecycle(initialValue = null)
+    LaunchedEffect(fallbackExternalUrl) {
+        val url = fallbackExternalUrl
+        if (!url.isNullOrBlank()) {
+            viewModel.consumeCodeBrowserFallbackUrl()
+            openExternalUrl(url)
+        }
+    }
+}
+
+@Composable
+private fun RepoSubpageHost(
+    viewModel: RepoViewModel,
+    repo: RepoSummary?,
+    resolvedOwner: String,
+    resolvedName: String,
+    activeBranch: String,
+    canManageActions: Boolean,
+    canTriageIssues: Boolean,
+    initialDestination: RepoInitialDestination,
+    onBack: () -> Unit,
+    onOpenPr: (repoFullName: String, number: Int) -> Unit,
+    onOpenCodeBrowser: (owner: String, repo: String, ref: String) -> Unit,
+    onUserClick: (String) -> Unit,
+    onIssueClick: (owner: String, repo: String, number: Int) -> Unit,
+    onOpenRepo: (owner: String, name: String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    openUrl: (String) -> Unit,
+    openExternalUrl: (String) -> Unit,
+    onOpenSavedReplies: (() -> Unit)?,
+    startManagedDownload: (
+        url: String,
+        fileName: String,
+        expectedSizeBytes: Long,
+        expectedSha256: String?,
+        conflictStrategy: DownloadConflictStrategy,
+    ) -> Unit,
+    snackbarHostState: SnackbarHostState,
+    coroutineScope: CoroutineScope,
+) {
+    val rawActiveSubpage by viewModel.activeSubpage.collectAsStateWithLifecycle()
+    val backState by viewModel.subpageBackState.collectAsStateWithLifecycle()
+
+    val isDirectDiscussions = initialDestination is RepoInitialDestination.Discussions
+    var hasNestedDiscussionsLayer by remember { mutableStateOf(false) }
+    val directDiscussionNumber = (initialDestination as? RepoInitialDestination.Discussions)?.discussionNumber
+
+    val isDirectCommitDetail = initialDestination is RepoInitialDestination.CommitDetail
+    val isDirectCommits = initialDestination is RepoInitialDestination.Commits
+    val isAtCommitsExit = isDirectCommitDetail ||
+        (isDirectCommits && !backState.hasSelectedCommit)
+    val isDirectCompare = initialDestination is RepoInitialDestination.Compare
+    val isAtCompareExit = isDirectCompare
+    val isDirectIssues = initialDestination is RepoInitialDestination.Issues
+    val isAtIssuesExit = isDirectIssues && !backState.isIssueComposerOpen
+    val isDirectPullRequests = initialDestination is RepoInitialDestination.PullRequests
+    val isAtPullRequestsExit = isDirectPullRequests && !backState.isPrComposerOpen
+    val isDirectCodeViewer = initialDestination is RepoInitialDestination.CodeViewer
+    val isDirectCodeBrowser = initialDestination is RepoInitialDestination.CodeBrowser
+    val directCodeBrowserPath = backState.codeResolvedInitialPath
+        ?: (initialDestination as? RepoInitialDestination.CodeBrowser)
+            ?.path.orEmpty().trim().trim('/')
+    val isAtCodeExit = when {
+        isDirectCodeViewer -> true
+        isDirectCodeBrowser ->
+            !backState.hasSelectedCodeFile &&
+                backState.codeCurrentPath.trim().trim('/') == directCodeBrowserPath
+        else -> false
+    }
+    val isDirectActions = initialDestination is RepoInitialDestination.Actions
+    val directWorkflowRunId = (initialDestination as? RepoInitialDestination.Actions)?.runId
+    val isDirectWorkflowRun = directWorkflowRunId != null
+    val isAtActionsExit = when {
+        backState.hasSelectedActionJob -> false
+        isDirectWorkflowRun -> true
+        isDirectActions -> !backState.hasSelectedActionRun
+        else -> false
+    }
+    val isDirectReleases = initialDestination is RepoInitialDestination.Releases
+    val directReleaseId = (initialDestination as? RepoInitialDestination.Releases)?.releaseId
+    val isDirectLatestRelease = (initialDestination as? RepoInitialDestination.Releases)?.selectLatest == true
+    val isDirectLatestSelected = isDirectLatestRelease &&
+        backState.autoSelectedLatestReleaseId != null &&
+        backState.selectedReleaseId == backState.autoSelectedLatestReleaseId
+    val isAtReleasesExit = isDirectReleases &&
+        !backState.isReleaseComposerOpen &&
+        (
+            backState.selectedReleaseId == null ||
+                (directReleaseId != null && backState.selectedReleaseId == directReleaseId.toString()) ||
+                isDirectLatestSelected
+            )
+    val isDirectPeople = initialDestination is RepoInitialDestination.People
+    val isDirectForks = initialDestination is RepoInitialDestination.Forks
+    val isDirectSettings = initialDestination is RepoInitialDestination.Settings
+    val isDirectSecurity = initialDestination is RepoInitialDestination.Security
+    val activeSubpage = when {
+        rawActiveSubpage == RepoActiveSubpage.COMMITS &&
+            backState.hasSelectedCommit -> RepoActiveSubpage.COMMITS
+        rawActiveSubpage == RepoActiveSubpage.PULL_REQUESTS &&
+            backState.isPrComposerOpen -> RepoActiveSubpage.PULL_REQUESTS
+        isDirectCodeViewer || isDirectCodeBrowser -> RepoActiveSubpage.CODE
+        isDirectIssues -> RepoActiveSubpage.ISSUES
+        isDirectPullRequests -> RepoActiveSubpage.PULL_REQUESTS
+        isDirectCommitDetail || isDirectCommits -> RepoActiveSubpage.COMMITS
+        isDirectCompare -> RepoActiveSubpage.COMPARE
+        isDirectActions -> RepoActiveSubpage.ACTIONS
+        isDirectReleases -> RepoActiveSubpage.RELEASES
+        isDirectDiscussions -> RepoActiveSubpage.DISCUSSIONS
+        isDirectPeople -> RepoActiveSubpage.PEOPLE
+        isDirectForks -> RepoActiveSubpage.FORKS
+        isDirectSettings -> RepoActiveSubpage.SETTINGS
+        isDirectSecurity -> RepoActiveSubpage.SECURITY
+        rawActiveSubpage == RepoActiveSubpage.CODE ||
+            rawActiveSubpage == RepoActiveSubpage.ISSUES ||
+            rawActiveSubpage == RepoActiveSubpage.PULL_REQUESTS ->
+            if (repo != null) rawActiveSubpage else RepoActiveSubpage.NONE
+        else -> rawActiveSubpage
+    }
+    val navigateBackFromSubpage: () -> Unit = {
+        when (activeSubpage) {
+            RepoActiveSubpage.NONE -> Unit
+            RepoActiveSubpage.CODE -> {
+                if (isAtCodeExit) {
+                    onBack()
+                } else {
+                    viewModel.navigateUpInCodeBrowser()
+                }
+            }
+            RepoActiveSubpage.ISSUES -> {
+                if (isAtIssuesExit) {
+                    onBack()
+                } else if (backState.isIssueComposerOpen) {
+                    viewModel.dismissIssueComposer()
+                } else {
+                    viewModel.dismissIssuesSheet()
+                }
+            }
+            RepoActiveSubpage.PULL_REQUESTS -> {
+                if (isAtPullRequestsExit) {
+                    onBack()
+                } else if (backState.isPrComposerOpen) {
+                    viewModel.dismissPrComposer()
+                } else {
+                    viewModel.dismissPullRequestsSheet()
+                }
+            }
+            RepoActiveSubpage.COMMITS -> {
+                if (isAtCommitsExit) {
+                    onBack()
+                } else if (backState.hasSelectedCommit) {
+                    viewModel.closeCommitDetail()
+                } else {
+                    viewModel.dismissCommitsSheet()
+                }
+            }
+            RepoActiveSubpage.COMPARE -> {
+                if (isAtCompareExit) {
+                    onBack()
+                } else {
+                    viewModel.dismissCompare()
+                }
+            }
+            RepoActiveSubpage.ACTIONS -> {
+                if (isAtActionsExit) {
+                    onBack()
+                } else {
+                    viewModel.navigateUpInActions()
+                }
+            }
+            RepoActiveSubpage.RELEASES -> {
+                if (isAtReleasesExit) {
+                    onBack()
+                } else if (backState.isReleaseComposerOpen) {
+                    viewModel.dismissReleaseComposer()
+                } else if (backState.selectedReleaseId != null) {
+                    viewModel.dismissReleaseDetail()
+                } else {
+                    viewModel.dismissReleasesSheet()
+                }
+            }
+            RepoActiveSubpage.PEOPLE -> if (isDirectPeople) onBack() else viewModel.dismissPeopleSheet()
+            RepoActiveSubpage.FORKS -> if (isDirectForks) onBack() else viewModel.dismissForksSheet()
+            RepoActiveSubpage.SETTINGS -> if (isDirectSettings) onBack() else viewModel.dismissSettingsPage()
+            RepoActiveSubpage.DISCUSSIONS -> if (isDirectDiscussions) onBack() else viewModel.dismissDiscussionsPage()
+            RepoActiveSubpage.SECURITY -> if (isDirectSecurity) onBack() else viewModel.dismissSecurityPage()
+        }
+    }
+
+    val isAtDirectSubpageExit = when (activeSubpage) {
+        RepoActiveSubpage.COMMITS -> isAtCommitsExit
+        RepoActiveSubpage.COMPARE -> isAtCompareExit
+        RepoActiveSubpage.ISSUES -> isAtIssuesExit
+        RepoActiveSubpage.PULL_REQUESTS -> isAtPullRequestsExit
+        RepoActiveSubpage.CODE -> isAtCodeExit
+        RepoActiveSubpage.ACTIONS -> isAtActionsExit
+        RepoActiveSubpage.RELEASES -> isAtReleasesExit
+        RepoActiveSubpage.DISCUSSIONS -> isDirectDiscussions
+        RepoActiveSubpage.PEOPLE -> isDirectPeople
+        RepoActiveSubpage.FORKS -> isDirectForks
+        RepoActiveSubpage.SETTINGS -> isDirectSettings
+        RepoActiveSubpage.SECURITY -> isDirectSecurity
+        else -> false
+    }
+    val handleSubpageBackInternally = activeSubpage != RepoActiveSubpage.NONE && !isAtDirectSubpageExit
+    val willDismissSubpage = shouldDismissRepoSubpageOnBack(
+        activeSubpage = activeSubpage,
+        backState = backState,
+        hasNestedDiscussionsLayer = hasNestedDiscussionsLayer,
+    )
+    LaunchedEffect(activeSubpage) {
+        if (activeSubpage != RepoActiveSubpage.DISCUSSIONS) {
+            hasNestedDiscussionsLayer = false
+        }
+    }
+    LitHubBackHandler(
+        enabled = handleSubpageBackInternally && !willDismissSubpage,
+        onBack = navigateBackFromSubpage,
+    )
+    LitHubPredictiveBackContainer(
+        enabled = handleSubpageBackInternally && willDismissSubpage,
+        dismissHandlesExit = true,
+        onBack = navigateBackFromSubpage,
+    ) {
+        LitHubAnimatedContent(
+            targetState = activeSubpage,
+            transitionSpec = { reducedMotion ->
+                when {
+                    initialState == RepoActiveSubpage.NONE && targetState != RepoActiveSubpage.NONE ->
+                        LitHubMotion.screenPushTransform(fromTabsHost = true, reducedMotion = reducedMotion)
+                    initialState != RepoActiveSubpage.NONE && targetState == RepoActiveSubpage.NONE ->
+                        LitHubMotion.screenPopTransform(toTabsHost = true, reducedMotion = reducedMotion)
+                    else -> LitHubMotion.tabSwitchTransform(0, reducedMotion = reducedMotion)
+                }
+            },
+            label = "repo_subpage_transition",
+        ) { subpage ->
+            when (subpage) {
+                RepoActiveSubpage.NONE -> Unit
+
+                RepoActiveSubpage.CODE -> if (repo != null || isDirectCodeViewer || isDirectCodeBrowser) {
+                    RepoCodeSubpageHost(
+                        viewModel = viewModel,
+                        resolvedOwner = resolvedOwner,
+                        resolvedName = resolvedName,
+                        activeBranch = activeBranch,
+                        canManageActions = canManageActions,
+                        initialDestination = initialDestination,
+                        isAtCodeExit = isAtCodeExit,
+                        onBack = onBack,
+                        openExternalUrl = openExternalUrl,
+                        snackbarHostState = snackbarHostState,
+                        coroutineScope = coroutineScope,
+                    )
+                }
+
+                RepoActiveSubpage.ISSUES -> if (repo != null || isDirectIssues) {
+                    RepoIssuesSubpageHost(
+                        viewModel = viewModel,
+                        resolvedOwner = resolvedOwner,
+                        resolvedName = resolvedName,
+                        canTriageIssues = canTriageIssues,
+                        isDirectIssues = isDirectIssues,
+                        onIssueClick = onIssueClick,
+                        onBack = onBack,
+                        openExternalUrl = openExternalUrl,
+                        onOpenSavedReplies = onOpenSavedReplies,
+                        snackbarHostState = snackbarHostState,
+                        coroutineScope = coroutineScope,
+                    )
+                }
+
+                RepoActiveSubpage.PULL_REQUESTS -> if (
+                    repo != null ||
+                    isDirectPullRequests ||
+                    backState.isPrComposerOpen
+                ) {
+                    RepoPullRequestsSubpageHost(
+                        viewModel = viewModel,
+                        resolvedOwner = resolvedOwner,
+                        resolvedName = resolvedName,
+                        defaultBranch = repo?.defaultBranch ?: activeBranch,
+                        activeBranch = activeBranch,
+                        isDirectPullRequests = isDirectPullRequests,
+                        onOpenPr = onOpenPr,
+                        onBack = onBack,
+                        openExternalUrl = openExternalUrl,
+                        onOpenSavedReplies = onOpenSavedReplies,
+                        snackbarHostState = snackbarHostState,
+                        coroutineScope = coroutineScope,
+                    )
+                }
+
+                RepoActiveSubpage.COMMITS -> {
+                    RepoCommitsSubpageHost(
+                        viewModel = viewModel,
+                        resolvedOwner = resolvedOwner,
+                        resolvedName = resolvedName,
+                        activeBranch = activeBranch,
+                        isDirectCommitDetail = isDirectCommitDetail,
+                        isDirectCommits = isDirectCommits,
+                        onBack = onBack,
+                        onUserClick = onUserClick,
+                        openExternalUrl = openExternalUrl,
+                        onOpenSavedReplies = onOpenSavedReplies,
+                        snackbarHostState = snackbarHostState,
+                        coroutineScope = coroutineScope,
+                    )
+                }
+
+                RepoActiveSubpage.COMPARE -> {
+                    RepoCompareSubpageHost(
+                        viewModel = viewModel,
+                        resolvedOwner = resolvedOwner,
+                        resolvedName = resolvedName,
+                        defaultBranch = repo?.defaultBranch?.ifBlank { "main" } ?: "main",
+                        isDirectCompare = isDirectCompare,
+                        onBack = onBack,
+                        onUserClick = onUserClick,
+                        openExternalUrl = openExternalUrl,
+                    )
+                }
+
+                RepoActiveSubpage.ACTIONS -> {
+                    RepoActionsSubpageHost(
+                        viewModel = viewModel,
+                        repo = repo,
+                        resolvedOwner = resolvedOwner,
+                        resolvedName = resolvedName,
+                        activeBranch = activeBranch,
+                        canManageActions = canManageActions,
+                        directWorkflowRunId = directWorkflowRunId,
+                        isAtActionsExit = isAtActionsExit,
+                        onBack = onBack,
+                        onOpenUrl = onOpenUrl,
+                        openUrl = openUrl,
+                        openExternalUrl = openExternalUrl,
+                        startManagedDownload = startManagedDownload,
+                        snackbarHostState = snackbarHostState,
+                        coroutineScope = coroutineScope,
+                    )
+                }
+
+                RepoActiveSubpage.RELEASES -> {
+                    RepoReleasesSubpageHost(
+                        viewModel = viewModel,
+                        resolvedOwner = resolvedOwner,
+                        resolvedName = resolvedName,
+                        activeBranch = activeBranch,
+                        canManageActions = canManageActions,
+                        isDirectReleases = isDirectReleases,
+                        isAtReleasesExit = isAtReleasesExit,
+                        onBack = onBack,
+                        onOpenCodeBrowser = onOpenCodeBrowser,
+                        onUserClick = onUserClick,
+                        openUrl = openUrl,
+                        startManagedDownload = startManagedDownload,
+                        snackbarHostState = snackbarHostState,
+                        coroutineScope = coroutineScope,
+                    )
+                }
+
+                RepoActiveSubpage.PEOPLE -> {
+                    RepoPeopleSubpageHost(
+                        viewModel = viewModel,
+                        resolvedOwner = resolvedOwner,
+                        resolvedName = resolvedName,
+                        isDirectPeople = isDirectPeople,
+                        onBack = onBack,
+                        onUserClick = onUserClick,
+                    )
+                }
+
+                RepoActiveSubpage.FORKS -> {
+                    RepoForksSubpageHost(
+                        viewModel = viewModel,
+                        resolvedOwner = resolvedOwner,
+                        resolvedName = resolvedName,
+                        isDirectForks = isDirectForks,
+                        onBack = onBack,
+                        onOpenRepo = onOpenRepo,
+                        onUserClick = onUserClick,
+                    )
+                }
+
+                RepoActiveSubpage.SETTINGS -> {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        RepoSettingsScreen(
+                            owner = resolvedOwner,
+                            repo = resolvedName,
+                            onDismiss = {
+                                if (isDirectSettings) onBack() else viewModel.dismissSettingsPage()
+                            },
+                            onOpenExternalUrl = openExternalUrl,
+                            onShowMessage = { message ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(message)
+                                }
+                            },
+                            onRepoSettingsUpdated = { newDefaultBranch, newTopics ->
+                                viewModel.onRepoSettingsUpdated(
+                                    newDefaultBranch = newDefaultBranch,
+                                    newTopics = newTopics,
+                                )
+                            },
+                        )
+                    }
+                }
+
+                RepoActiveSubpage.DISCUSSIONS -> {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        RepoDiscussionsSheet(
+                            owner = resolvedOwner,
+                            repo = resolvedName,
+                            onUserClick = onUserClick,
+                            onDismiss = if (isDirectDiscussions) onBack else viewModel::dismissDiscussionsPage,
+                            onOpenSavedReplies = onOpenSavedReplies,
+                            onNestedLayerOpenChanged = { hasNestedDiscussionsLayer = it },
+                            initialDiscussionNumber = directDiscussionNumber,
+                            exitOnInitialDiscussionBack = directDiscussionNumber != null,
+                        )
+                    }
+                }
+
+                RepoActiveSubpage.SECURITY -> {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        RepoSecuritySheet(
+                            owner = resolvedOwner,
+                            repo = resolvedName,
+                            onDismiss = {
+                                if (isDirectSecurity) onBack() else viewModel.dismissSecurityPage()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepoCodeSubpageHost(
+    viewModel: RepoViewModel,
+    resolvedOwner: String,
+    resolvedName: String,
+    activeBranch: String,
+    canManageActions: Boolean,
+    initialDestination: RepoInitialDestination,
+    isAtCodeExit: Boolean,
+    onBack: () -> Unit,
+    openExternalUrl: (String) -> Unit,
+    snackbarHostState: SnackbarHostState,
+    coroutineScope: CoroutineScope,
+) {
+    val context = LocalContext.current
+    val codeBrowserState by viewModel.codeBrowserState.collectAsStateWithLifecycle()
+    val directCodeViewer = initialDestination as? RepoInitialDestination.CodeViewer
+    val directCodeBrowser = initialDestination as? RepoInitialDestination.CodeBrowser
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        CodeBrowserScreen(
+            owner = resolvedOwner,
+            repoName = resolvedName,
+            branch = activeBranch.ifBlank {
+                directCodeViewer?.ref ?: directCodeBrowser?.ref.orEmpty()
+            },
+            browserState = codeBrowserState,
+            canEditCode = canManageActions,
+            initialFilePath = directCodeViewer?.path,
+            onNavigateUp = {
+                if (isAtCodeExit) {
+                    onBack()
+                } else {
+                    viewModel.navigateUpInCodeBrowser()
+                }
+            },
+            onNavigateToPath = { path -> viewModel.loadDirectory(path) },
+            onOpenItem = viewModel::openContentItem,
+            onOpenFileAtLine = { path, lineNumber ->
+                viewModel.openCodeFile(
+                    path = path,
+                    startLine = lineNumber,
+                )
+            },
+            onOpenBranchSwitcher = viewModel::openBranchSheet,
+            onOpenCommit = { sha ->
+                viewModel.openCommitDetail(
+                    sha = sha,
+                    returnSubpage = RepoActiveSubpage.CODE,
+                )
+            },
+            onRetry = {
+                if (directCodeViewer != null && codeBrowserState.selectedFile == null) {
+                    viewModel.openCodeFile(
+                        path = directCodeViewer.path,
+                        refOverride = directCodeViewer.ref,
+                        startLine = directCodeViewer.startLine,
+                        endLine = directCodeViewer.endLine,
+                        rawRefAndPath = directCodeViewer.refAndPath,
+                    )
+                } else {
+                    viewModel.retryCodeBrowser()
+                }
+            },
+            onRefresh = {
+                viewModel.refreshCodeBrowser(
+                    directFilePath = directCodeViewer?.path,
+                    directRef = activeBranch.ifBlank { directCodeViewer?.ref },
+                )
+            },
+            onCopyFile = { content ->
+                val result = copySensitiveTextToClipboard(context, "file", content)
+                coroutineScope.launch {
+                    val message = when {
+                        !result.copied -> "Failed to copy file contents"
+                        result.truncated -> "Copied file contents (truncated to 256 KB)"
+                        else -> "Copied file contents"
+                    }
+                    snackbarHostState.showSnackbar(message)
+                }
+            },
+            onOpenInBrowser = openExternalUrl,
+        )
+    }
+}
+
+@Composable
+private fun RepoIssuesSubpageHost(
+    viewModel: RepoViewModel,
+    resolvedOwner: String,
+    resolvedName: String,
+    canTriageIssues: Boolean,
+    isDirectIssues: Boolean,
+    onIssueClick: (owner: String, repo: String, number: Int) -> Unit,
+    onBack: () -> Unit,
+    openExternalUrl: (String) -> Unit,
+    onOpenSavedReplies: (() -> Unit)?,
+    snackbarHostState: SnackbarHostState,
+    coroutineScope: CoroutineScope,
+) {
+    val context = LocalContext.current
+    val issuesState by viewModel.issuesState.collectAsStateWithLifecycle()
+    val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
+    val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f)) {
+                RepoIssuesScreen(
+                    owner = resolvedOwner,
+                    repoName = resolvedName,
+                    state = issuesState,
+                    canTriageIssues = canTriageIssues,
+                    onSelectFilter = viewModel::setIssuesFilter,
+                    onSearchQueryChange = viewModel::setIssuesSearchQuery,
+                    onSearchSubmit = { viewModel.loadIssues() },
+                    onLabelFilterChange = viewModel::setIssuesLabelFilter,
+                    onAuthorFilterChange = viewModel::setIssuesAuthorFilter,
+                    onSortOptionChange = viewModel::setIssuesSortOption,
+                    onClearFilters = viewModel::clearIssuesFilters,
+                    onRetry = { viewModel.loadIssues() },
+                    onRefresh = viewModel::refreshIssues,
+                    onLoadMore = viewModel::loadMoreIssues,
+                    onOpenIssue = { issueNumber ->
+                        onIssueClick(resolvedOwner, resolvedName, issueNumber)
+                    },
+                    onOpenComposer = viewModel::openIssueComposer,
+                    onDismissComposer = viewModel::dismissIssueComposer,
+                    onLoadTriageOptions = viewModel::loadIssueComposerTriageOptions,
+                    onOpenExternalUrl = openExternalUrl,
+                    onCreateIssue = { title, body, labels, assignees, milestone ->
+                        viewModel.createIssue(
+                            title = title,
+                            body = body,
+                            labels = labels,
+                            assignees = assignees,
+                            milestone = milestone,
+                        ) { result ->
+                            coroutineScope.launch {
+                                result.onSuccess { number ->
+                                    snackbarHostState.showSnackbar("Created issue #$number")
+                                }.onFailure { error ->
+                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                }
+                            }
+                        }
+                    },
+                    onDismiss = {
+                        if (isDirectIssues) {
+                            onBack()
+                        } else {
+                            viewModel.dismissIssuesSheet()
+                        }
+                    },
+                    savedReplies = savedReplies,
+                    onOpenSavedRepliesSettings = onOpenSavedReplies,
+                    composerSuggestions = composerAutocomplete.suggestions,
+                    isLoadingComposerSuggestions = composerAutocomplete.isLoading,
+                    onComposerTriggerChanged = { trigger ->
+                        viewModel.onComposerTriggerChanged(trigger?.kind, trigger?.query.orEmpty())
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepoPullRequestsSubpageHost(
+    viewModel: RepoViewModel,
+    resolvedOwner: String,
+    resolvedName: String,
+    defaultBranch: String,
+    activeBranch: String,
+    isDirectPullRequests: Boolean,
+    onOpenPr: (repoFullName: String, number: Int) -> Unit,
+    onBack: () -> Unit,
+    openExternalUrl: (String) -> Unit,
+    onOpenSavedReplies: (() -> Unit)?,
+    snackbarHostState: SnackbarHostState,
+    coroutineScope: CoroutineScope,
+) {
+    val context = LocalContext.current
+    val pullRequestsState by viewModel.pullRequestsState.collectAsStateWithLifecycle()
+    val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
+    val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f)) {
+                RepoPullRequestsScreen(
+                    owner = resolvedOwner,
+                    repoName = resolvedName,
+                    defaultBranch = defaultBranch,
+                    activeBranch = activeBranch,
+                    state = pullRequestsState,
+                    onSelectFilter = viewModel::setPullRequestsFilter,
+                    onSearchQueryChange = viewModel::setPullRequestsSearchQuery,
+                    onSearchSubmit = { viewModel.loadPullRequests() },
+                    onLabelFilterChange = viewModel::setPullRequestsLabelFilter,
+                    onAuthorFilterChange = viewModel::setPullRequestsAuthorFilter,
+                    onSortOptionChange = viewModel::setPullRequestsSortOption,
+                    onClearFilters = viewModel::clearPullRequestsFilters,
+                    onRetry = { viewModel.loadPullRequests() },
+                    onRefresh = viewModel::refreshPullRequests,
+                    onLoadMore = viewModel::loadMorePullRequests,
+                    onOpenPr = { repoFullName, prNumber ->
+                        if (!isDirectPullRequests) {
+                            viewModel.dismissPullRequestsSheet()
+                        }
+                        onOpenPr(repoFullName, prNumber)
+                    },
+                    onOpenComposer = { viewModel.openPrComposer() },
+                    onDismissComposer = viewModel::dismissPrComposer,
+                    onRetryBranches = viewModel::loadPrComposerBranches,
+                    onCompareBranches = { base, head ->
+                        viewModel.openCompare(
+                            baseRef = base,
+                            headRef = head,
+                            returnSubpage = RepoActiveSubpage.PULL_REQUESTS,
+                        )
+                    },
+                    onBaseBranchChange = viewModel::loadPrTemplates,
+                    onOpenExternalUrl = openExternalUrl,
+                    onCreatePullRequest = { title, body, head, base, draft ->
+                        viewModel.createPullRequest(
+                            title = title,
+                            body = body,
+                            head = head,
+                            base = base,
+                            draft = draft,
+                        ) { result ->
+                            coroutineScope.launch {
+                                result.onSuccess { createdPr ->
+                                    snackbarHostState.showSnackbar("Created PR #${createdPr.number}")
+                                }.onFailure { error ->
+                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                }
+                            }
+                        }
+                    },
+                    onDismiss = {
+                        if (isDirectPullRequests) {
+                            onBack()
+                        } else {
+                            viewModel.dismissPullRequestsSheet()
+                        }
+                    },
+                    savedReplies = savedReplies,
+                    onOpenSavedRepliesSettings = onOpenSavedReplies,
+                    composerSuggestions = composerAutocomplete.suggestions,
+                    isLoadingComposerSuggestions = composerAutocomplete.isLoading,
+                    onComposerTriggerChanged = { trigger ->
+                        viewModel.onComposerTriggerChanged(trigger?.kind, trigger?.query.orEmpty())
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepoCommitsSubpageHost(
+    viewModel: RepoViewModel,
+    resolvedOwner: String,
+    resolvedName: String,
+    activeBranch: String,
+    isDirectCommitDetail: Boolean,
+    isDirectCommits: Boolean,
+    onBack: () -> Unit,
+    onUserClick: (String) -> Unit,
+    openExternalUrl: (String) -> Unit,
+    onOpenSavedReplies: (() -> Unit)?,
+    snackbarHostState: SnackbarHostState,
+    coroutineScope: CoroutineScope,
+) {
+    val context = LocalContext.current
+    val commitsState by viewModel.commitsState.collectAsStateWithLifecycle()
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f)) {
+                RepoCommitsScreen(
+                    activeBranch = activeBranch,
+                    state = commitsState,
+                    owner = resolvedOwner,
+                    repoName = resolvedName,
+                    onRetryCommits = { viewModel.loadCommits() },
+                    onRefresh = viewModel::refreshCommits,
+                    onLoadMore = viewModel::loadMoreCommits,
+                    onSelectCommit = { sha -> viewModel.openCommitDetail(sha) },
+                    onCloseCommitDetail = {
+                        if (isDirectCommitDetail) {
+                            onBack()
+                        } else {
+                            viewModel.closeCommitDetail()
+                        }
+                    },
+                    isDirectCommitDetail = isDirectCommitDetail,
+                    onRetryCommitDetail = {
+                        commitsState.selectedCommitSha?.let { sha ->
+                            viewModel.openCommitDetail(
+                                sha = sha,
+                                returnSubpage = commitsState.returnSubpage,
+                            )
+                        }
+                    },
+                    onCopySha = { sha ->
+                        if (copyTextToClipboard(context, "Commit SHA", sha).copied) {
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("Copied commit ${sha.take(7)}")
+                            }
+                        }
+                    },
+                    onOpenCommitInBrowser = openExternalUrl,
+                    onOpenSavedReplies = onOpenSavedReplies,
+                    onOpenBranchSwitcher = viewModel::openBranchSheet,
+                    onOpenCompare = {
+                        viewModel.openCompare(returnSubpage = RepoActiveSubpage.COMMITS)
+                    },
+                    onUserClick = { login ->
+                        if (!isDirectCommitDetail && !isDirectCommits) {
+                            viewModel.dismissCommitsSheet()
+                        }
+                        onUserClick(login)
+                    },
+                    onDismiss = {
+                        if (isDirectCommitDetail || isDirectCommits) {
+                            onBack()
+                        } else {
+                            viewModel.dismissCommitsSheet()
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepoCompareSubpageHost(
+    viewModel: RepoViewModel,
+    resolvedOwner: String,
+    resolvedName: String,
+    defaultBranch: String,
+    isDirectCompare: Boolean,
+    onBack: () -> Unit,
+    onUserClick: (String) -> Unit,
+    openExternalUrl: (String) -> Unit,
+) {
+    val compareState by viewModel.compareState.collectAsStateWithLifecycle()
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f)) {
+                RepoCompareScreen(
+                    owner = resolvedOwner,
+                    repoName = resolvedName,
+                    defaultBranch = defaultBranch,
+                    state = compareState,
+                    onSelectBase = viewModel::setCompareBase,
+                    onSelectHead = viewModel::setCompareHead,
+                    onSwapRefs = viewModel::swapCompareRefs,
+                    onSelectTab = viewModel::selectCompareTab,
+                    onSelectCommit = { sha ->
+                        viewModel.openCommitDetail(
+                            sha = sha,
+                            returnSubpage = RepoActiveSubpage.COMPARE,
+                        )
+                    },
+                    onCreatePullRequest = { base, head ->
+                        viewModel.openPrComposer(
+                            initialBase = base,
+                            initialHead = head,
+                            returnSubpage = RepoActiveSubpage.COMPARE,
+                        )
+                    },
+                    onOpenInBrowser = openExternalUrl,
+                    onRefresh = viewModel::refreshCompare,
+                    onRetry = viewModel::retryCompare,
+                    onUserClick = { login ->
+                        if (!isDirectCompare) {
+                            viewModel.dismissCompare()
+                        }
+                        onUserClick(login)
+                    },
+                    onDismiss = {
+                        if (isDirectCompare) {
+                            onBack()
+                        } else {
+                            viewModel.dismissCompare()
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepoActionsSubpageHost(
+    viewModel: RepoViewModel,
+    repo: RepoSummary?,
+    resolvedOwner: String,
+    resolvedName: String,
+    activeBranch: String,
+    canManageActions: Boolean,
+    directWorkflowRunId: Long?,
+    isAtActionsExit: Boolean,
+    onBack: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    openUrl: (String) -> Unit,
+    openExternalUrl: (String) -> Unit,
+    startManagedDownload: (
+        url: String,
+        fileName: String,
+        expectedSizeBytes: Long,
+        expectedSha256: String?,
+        conflictStrategy: DownloadConflictStrategy,
+    ) -> Unit,
+    snackbarHostState: SnackbarHostState,
+    coroutineScope: CoroutineScope,
+) {
+    val context = LocalContext.current
+    val actionsState by viewModel.actionsState.collectAsStateWithLifecycle()
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f)) {
+                RepoActionsScreen(
+                    repoFullName = "$resolvedOwner/$resolvedName",
+                    defaultBranch = repo?.defaultBranch?.ifBlank { activeBranch } ?: activeBranch,
+                    activeBranch = activeBranch,
+                    canManageActions = canManageActions,
+                    state = actionsState,
+                    onRetry = viewModel::loadWorkflowRuns,
+                    onRefresh = viewModel::refreshActions,
+                    onLoadMore = viewModel::loadMoreWorkflowRuns,
+                    onWorkflowFilterChange = viewModel::updateActionsWorkflowFilter,
+                    onBranchFilterChange = viewModel::updateActionsBranchFilter,
+                    onStatusFilterChange = viewModel::updateActionsStatusFilter,
+                    onEventFilterChange = viewModel::updateActionsEventFilter,
+                    onActorFilterChange = viewModel::updateActionsActorFilter,
+                    onClearFilters = viewModel::clearActionsFilters,
+                    onOpenRun = viewModel::openWorkflowRun,
+                    onOpenJobLogs = viewModel::openWorkflowJobLogs,
+                    onRetryJobs = viewModel::retryJobs,
+                    onRetryJobLogs = viewModel::retryJobLogs,
+                    onCopyLogs = { logs ->
+                        val result = copySensitiveTextToClipboard(context, "logs", logs)
+                        coroutineScope.launch {
+                            val message = when {
+                                !result.copied -> "Failed to copy job logs"
+                                result.truncated -> "Copied job logs (truncated to 256 KB)"
+                                else -> "Copied job logs"
+                            }
+                            snackbarHostState.showSnackbar(message)
+                        }
+                    },
+                    onOpenUrl = openExternalUrl,
+                    onCancelRun = { run ->
+                        viewModel.cancelWorkflowRun(run) { result ->
+                            coroutineScope.launch {
+                                result.onSuccess {
+                                    snackbarHostState.showSnackbar("Cancelled workflow run")
+                                }.onFailure { error ->
+                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                }
+                            }
+                        }
+                    },
+                    onRerunAll = { run ->
+                        viewModel.rerunWorkflowRun(run) { result ->
+                            coroutineScope.launch {
+                                result.onSuccess {
+                                    snackbarHostState.showSnackbar("Re-run requested")
+                                }.onFailure { error ->
+                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                }
+                            }
+                        }
+                    },
+                    onRerunFailedJobs = { run ->
+                        viewModel.rerunWorkflowFailedJobs(run) { result ->
+                            coroutineScope.launch {
+                                result.onSuccess {
+                                    snackbarHostState.showSnackbar("Re-running failed jobs")
+                                }.onFailure { error ->
+                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                }
+                            }
+                        }
+                    },
+                    onOpenDispatchSheet = viewModel::openDispatchWorkflowSheet,
+                    onDismissDispatchSheet = viewModel::dismissDispatchWorkflowSheet,
+                    onRetryWorkflows = viewModel::loadRepoWorkflows,
+                    onDispatchWorkflow = { workflowId, ref ->
+                        viewModel.dispatchWorkflow(workflowId, ref) { result ->
+                            coroutineScope.launch {
+                                result.onSuccess {
+                                    snackbarHostState.showSnackbar("Dispatched workflow on $ref")
+                                }.onFailure { error ->
+                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                }
+                            }
+                        }
+                    },
+                    onViewWorkflowYaml = { path ->
+                        val cleanPath = path.trim().trimStart('/')
+                        if (cleanPath.isNotEmpty()) {
+                            val branch = repo?.defaultBranch?.ifBlank { activeBranch }
+                                ?: activeBranch
+                            if (onOpenUrl !== DefaultOpenUrl && branch.isNotBlank()) {
+                                openUrl(
+                                    GitHubUrlBuilder.blobUrl(
+                                        owner = resolvedOwner,
+                                        repo = resolvedName,
+                                        ref = branch,
+                                        path = cleanPath,
+                                    ),
+                                )
+                            } else {
+                                viewModel.openWorkflowYaml(cleanPath)
+                            }
+                        }
+                    },
+                    onDownloadArtifact = { artifact ->
+                        viewModel.resolveArtifactDownloadUrl(artifact) { result ->
+                            coroutineScope.launch {
+                                result.onSuccess { resolvedUrl ->
+                                    val fileName = if (artifact.name.endsWith(".zip", ignoreCase = true)) {
+                                        artifact.name
+                                    } else {
+                                        "${artifact.name}.zip"
+                                    }
+                                    startManagedDownload(
+                                        resolvedUrl,
+                                        fileName,
+                                        artifact.sizeInBytes,
+                                        null,
+                                        DownloadConflictStrategy.ASK,
+                                    )
+                                }.onFailure { error ->
+                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                }
+                            }
+                        }
+                    },
+                    directRunId = directWorkflowRunId,
+                    onNavigateUp = {
+                        if (isAtActionsExit) {
+                            onBack()
+                        } else {
+                            viewModel.navigateUpInActions()
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepoReleasesSubpageHost(
+    viewModel: RepoViewModel,
+    resolvedOwner: String,
+    resolvedName: String,
+    activeBranch: String,
+    canManageActions: Boolean,
+    isDirectReleases: Boolean,
+    isAtReleasesExit: Boolean,
+    onBack: () -> Unit,
+    onOpenCodeBrowser: (owner: String, repo: String, ref: String) -> Unit,
+    onUserClick: (String) -> Unit,
+    openUrl: (String) -> Unit,
+    startManagedDownload: (
+        url: String,
+        fileName: String,
+        expectedSizeBytes: Long,
+        expectedSha256: String?,
+        conflictStrategy: DownloadConflictStrategy,
+    ) -> Unit,
+    snackbarHostState: SnackbarHostState,
+    coroutineScope: CoroutineScope,
+) {
+    val context = LocalContext.current
+    val releasesState by viewModel.releasesState.collectAsStateWithLifecycle()
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f)) {
+                RepoReleasesScreen(
+                    owner = resolvedOwner,
+                    repoName = resolvedName,
+                    branch = activeBranch,
+                    state = releasesState,
+                    canManageReleases = canManageActions,
+                    downloadsByUrlFlow = viewModel.downloadsByUrl,
+                    onRetry = viewModel::loadReleases,
+                    onRefresh = viewModel::refreshReleases,
+                    onLoadMore = viewModel::loadMoreReleases,
+                    onDownloadAsset = { asset ->
+                        startManagedDownload(
+                            asset.downloadUrl,
+                            asset.name,
+                            asset.sizeBytes,
+                            asset.sha256Digest,
+                            DownloadConflictStrategy.ASK,
+                        )
+                    },
+                    onPauseDownload = viewModel::pauseDownload,
+                    onResumeDownload = viewModel::resumeDownload,
+                    onRetryDownload = viewModel::retryDownload,
+                    onCancelDownload = viewModel::cancelDownload,
+                    onOpenUrl = openUrl,
+                    onTagClick = { tag ->
+                        val trimmedTag = tag.trim()
+                        if (trimmedTag.isNotEmpty()) {
+                            onOpenCodeBrowser(resolvedOwner, resolvedName, trimmedTag)
+                        }
+                    },
+                    onUserClick = { login ->
+                        if (!isDirectReleases) {
+                            viewModel.dismissReleasesSheet()
+                        }
+                        onUserClick(login)
+                    },
+                    onSelectRelease = viewModel::openReleaseDetail,
+                    onDismissReleaseDetail = {
+                        if (isAtReleasesExit) {
+                            onBack()
+                        } else {
+                            viewModel.dismissReleaseDetail()
+                        }
+                    },
+                    onOpenCreateRelease = { viewModel.openReleaseComposer(null) },
+                    onOpenEditRelease = { release -> viewModel.openReleaseComposer(release) },
+                    onDismissReleaseComposer = viewModel::dismissReleaseComposer,
+                    onGenerateReleaseNotes = { tagName, onGenerated ->
+                        viewModel.generateReleaseNotes(tagName) { result ->
+                            result.onSuccess { notes ->
+                                onGenerated(notes)
+                            }.onFailure { error ->
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                }
+                            }
+                        }
+                    },
+                    onSaveRelease = { editing, tagName, releaseName, body, draft, prerelease ->
+                        if (editing == null) {
+                            viewModel.createRelease(tagName, releaseName, body, draft, prerelease) { result ->
+                                coroutineScope.launch {
+                                    result.onSuccess { created ->
+                                        snackbarHostState.showSnackbar("Published release ${created.tagName}")
+                                    }.onFailure { error ->
+                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                    }
+                                }
+                            }
+                        } else {
+                            viewModel.updateRelease(editing, tagName, releaseName, body, draft, prerelease) { result ->
+                                coroutineScope.launch {
+                                    result.onSuccess { updated ->
+                                        snackbarHostState.showSnackbar("Updated release ${updated.tagName}")
+                                    }.onFailure { error ->
+                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    onDeleteRelease = { release ->
+                        viewModel.deleteRelease(release) { result ->
+                            coroutineScope.launch {
+                                result.onSuccess {
+                                    snackbarHostState.showSnackbar("Deleted release ${release.tagName}")
+                                }.onFailure { error ->
+                                    snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                }
+                            }
+                        }
+                    },
+                    onDismiss = {
+                        if (isDirectReleases) {
+                            onBack()
+                        } else {
+                            viewModel.dismissReleasesSheet()
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepoPeopleSubpageHost(
+    viewModel: RepoViewModel,
+    resolvedOwner: String,
+    resolvedName: String,
+    isDirectPeople: Boolean,
+    onBack: () -> Unit,
+    onUserClick: (String) -> Unit,
+) {
+    val peopleState by viewModel.peopleState.collectAsStateWithLifecycle()
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        RepoPeopleScreen(
+            repoFullName = "$resolvedOwner/$resolvedName",
+            state = peopleState,
+            onSelectTab = viewModel::selectPeopleTab,
+            onRetry = {
+                if (peopleState.selectedTab == 0) {
+                    viewModel.loadContributors()
+                } else {
+                    viewModel.loadStargazers()
+                }
+            },
+            onRefresh = viewModel::refreshPeople,
+            onUserClick = { login ->
+                if (!isDirectPeople) {
+                    viewModel.dismissPeopleSheet()
+                }
+                onUserClick(login)
+            },
+            onDismiss = {
+                if (isDirectPeople) onBack() else viewModel.dismissPeopleSheet()
+            },
+        )
+    }
+}
+
+@Composable
+private fun RepoForksSubpageHost(
+    viewModel: RepoViewModel,
+    resolvedOwner: String,
+    resolvedName: String,
+    isDirectForks: Boolean,
+    onBack: () -> Unit,
+    onOpenRepo: (owner: String, name: String) -> Unit,
+    onUserClick: (String) -> Unit,
+) {
+    val forksState by viewModel.forksState.collectAsStateWithLifecycle()
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f)) {
+                RepoForksScreen(
+                    repoFullName = "$resolvedOwner/$resolvedName",
+                    state = forksState,
+                    onSelectSort = viewModel::selectForksSort,
+                    onRetry = { viewModel.loadForks() },
+                    onRefresh = viewModel::refreshForks,
+                    onLoadMore = viewModel::loadMoreForks,
+                    onRepoClick = onOpenRepo,
+                    onUserClick = onUserClick,
+                    onDismiss = {
+                        if (isDirectForks) onBack() else viewModel.dismissForksSheet()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StarListsSheetHost(
+    viewModel: RepoViewModel,
+    repo: RepoSummary?,
+    snackbarHostState: SnackbarHostState,
+    coroutineScope: CoroutineScope,
+) {
+    val starSheet by viewModel.starSheetState.collectAsStateWithLifecycle()
+    if (!starSheet.isOpen || repo == null) return
+    val context = LocalContext.current
+    val haptics = rememberLitHubHaptics()
+    StarListsSheet(
+        repoFullName = repo.fullName,
+        state = starSheet,
+        onToggleList = viewModel::toggleStarListSelection,
+        onCreateList = { name, description, isPrivate ->
+            viewModel.createStarList(name, description, isPrivate) { result ->
+                result.onSuccess { created ->
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar("Created list \"${created.name}\"")
+                    }
+                }
+            }
+        },
+        onDeleteList = { listId ->
+            viewModel.deleteStarList(listId) { result ->
+                coroutineScope.launch {
+                    result.onSuccess {
+                        snackbarHostState.showSnackbar("Deleted star list")
+                    }.onFailure { error ->
+                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                    }
+                }
+            }
+        },
+        onSave = {
+            haptics.confirm()
+            viewModel.saveStarLists { result ->
+                coroutineScope.launch {
+                    result.onSuccess { count ->
+                        val msg = if (count == 0) {
+                            "Removed ${repo.fullName} from lists"
+                        } else {
+                            "Saved ${repo.fullName} to $count ${if (count == 1) "list" else "lists"}"
+                        }
+                        snackbarHostState.showSnackbar(msg)
+                    }.onFailure { error ->
+                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                    }
+                }
+            }
+        },
+        onUnstar = {
+            val offerUndo = !starSheet.requiresUnstarConfirmation
+            haptics.toggleOff()
+            viewModel.unstarRepo { result ->
+                coroutineScope.launch {
+                    result.onSuccess {
+                        if (offerUndo) {
+                            val action = snackbarHostState.showSnackbar(
+                                message = "Removed star from ${repo.fullName}",
+                                actionLabel = "Undo",
+                                duration = SnackbarDuration.Long,
+                            )
+                            if (action == SnackbarResult.ActionPerformed) {
+                                haptics.toggleOn()
+                                viewModel.undoUnstarRepo { undoResult ->
+                                    undoResult.onFailure { error ->
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                error.toLocalizedErrorMessage(context),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            snackbarHostState.showSnackbar("Removed star from ${repo.fullName}")
+                        }
+                    }.onFailure { error ->
+                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                    }
+                }
+            }
+        },
+        onRetry = viewModel::loadStarLists,
+        onDismiss = viewModel::dismissStarSheet,
+    )
+}
+
+@Composable
+private fun BranchTagSwitcherSheetHost(
+    viewModel: RepoViewModel,
+    activeBranch: String,
+    defaultBranch: String,
+    canManageBranches: Boolean,
+    snackbarHostState: SnackbarHostState,
+    coroutineScope: CoroutineScope,
+) {
+    val branchSheet by viewModel.branchSheetState.collectAsStateWithLifecycle()
+    if (!branchSheet.isOpen) return
+    val context = LocalContext.current
+    val haptics = rememberLitHubHaptics()
+    BranchTagSwitcherSheet(
+        state = branchSheet,
+        activeBranch = activeBranch,
+        defaultBranch = defaultBranch,
+        canManageBranches = canManageBranches,
+        onSelectTab = viewModel::selectBranchSheetTab,
+        onSelectRef = { ref ->
+            haptics.segmentTick()
+            viewModel.selectBranch(ref)
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar("Switched to $ref")
+            }
+        },
+        onCreateBranch = { newBranchName, fromBranch ->
+            viewModel.createBranch(newBranchName, fromBranch) { result ->
+                coroutineScope.launch {
+                    result.onSuccess {
+                        snackbarHostState.showSnackbar("Created branch $newBranchName")
+                    }.onFailure { error ->
+                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                    }
+                }
+            }
+        },
+        onDeleteBranch = { branchName ->
+            viewModel.deleteBranch(branchName) { result ->
+                coroutineScope.launch {
+                    result.onSuccess {
+                        snackbarHostState.showSnackbar("Deleted branch $branchName")
+                    }.onFailure { error ->
+                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                    }
+                }
+            }
+        },
+        onCompareRefs = { viewModel.openCompare() },
+        onRetry = viewModel::loadBranchesAndTags,
+        onDismiss = viewModel::dismissBranchSheet,
+    )
+}
+
 internal fun shouldDismissRepoSubpageOnBack(
     activeSubpage: RepoActiveSubpage,
-    uiState: RepoUiState,
+    backState: RepoSubpageBackState,
     hasNestedDiscussionsLayer: Boolean,
 ): Boolean = when (activeSubpage) {
     RepoActiveSubpage.NONE -> false
     RepoActiveSubpage.CODE ->
-        uiState.codeBrowser.selectedFile == null && uiState.codeBrowser.currentPath.isEmpty()
-    RepoActiveSubpage.ISSUES -> !uiState.issuesSheet.isComposerOpen
-    RepoActiveSubpage.PULL_REQUESTS -> !uiState.pullRequestsSheet.isComposerOpen
-    RepoActiveSubpage.COMMITS -> uiState.commitsSheet.selectedCommitSha == null
+        !backState.hasSelectedCodeFile && backState.codeCurrentPath.isEmpty()
+    RepoActiveSubpage.ISSUES -> !backState.isIssueComposerOpen
+    RepoActiveSubpage.PULL_REQUESTS -> !backState.isPrComposerOpen
+    RepoActiveSubpage.COMMITS -> !backState.hasSelectedCommit
     RepoActiveSubpage.ACTIONS ->
-        uiState.actionsSheet.selectedJob == null && uiState.actionsSheet.selectedRun == null
+        !backState.hasSelectedActionJob && !backState.hasSelectedActionRun
     RepoActiveSubpage.RELEASES ->
-        !uiState.releasesSheet.isComposerOpen && uiState.releasesSheet.selectedRelease == null
+        !backState.isReleaseComposerOpen && backState.selectedReleaseId == null
     RepoActiveSubpage.DISCUSSIONS -> !hasNestedDiscussionsLayer
     else -> true
 }
+
+internal fun shouldDismissRepoSubpageOnBack(
+    activeSubpage: RepoActiveSubpage,
+    uiState: RepoUiState,
+    hasNestedDiscussionsLayer: Boolean,
+): Boolean = shouldDismissRepoSubpageOnBack(
+    activeSubpage = activeSubpage,
+    backState = RepoSubpageBackState(
+        hasSelectedCommit = uiState.commitsSheet.selectedCommitSha != null,
+        isIssueComposerOpen = uiState.issuesSheet.isComposerOpen,
+        isPrComposerOpen = uiState.pullRequestsSheet.isComposerOpen,
+        hasSelectedCodeFile = uiState.codeBrowser.selectedFile != null,
+        codeCurrentPath = uiState.codeBrowser.currentPath,
+        codeResolvedInitialPath = uiState.codeBrowser.resolvedInitialPath,
+        hasSelectedActionJob = uiState.actionsSheet.selectedJob != null,
+        hasSelectedActionRun = uiState.actionsSheet.selectedRun != null,
+        isReleaseComposerOpen = uiState.releasesSheet.isComposerOpen,
+        selectedReleaseId = uiState.releasesSheet.selectedRelease?.id,
+        autoSelectedLatestReleaseId = uiState.releasesSheet.autoSelectedLatestReleaseId,
+    ),
+    hasNestedDiscussionsLayer = hasNestedDiscussionsLayer,
+)
