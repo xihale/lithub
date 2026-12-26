@@ -1698,6 +1698,7 @@ internal fun PrTimelineEventRow(
     onUserClick: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
+    pageWebUrl: String? = null,
     isPullRequest: Boolean = true,
     currentRepoFullName: String? = null,
     fallbackCloseReason: String? = null,
@@ -2093,6 +2094,7 @@ internal fun PrTimelineEventRow(
                             stateKey = "pr-event-body-${event.id}",
                             baseRawImageUrl = baseRawImageUrl,
                             baseWebUrl = baseWebUrl,
+                            pageWebUrl = pageWebUrl,
                             contentHorizontalPadding = 10.dp,
                             onLinkClick = onOpenUrl,
                             onUserClick = onUserClick,
@@ -2756,6 +2758,7 @@ internal fun DetailCommentCard(
     onToggleReaction: (String) -> Unit,
     onTaskCheckboxToggle: ((Int, Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
+    pageWebUrl: String? = null,
     codeSnippetContent: (@Composable (String) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -2871,6 +2874,7 @@ internal fun DetailCommentCard(
                 stateKey = "$stateKeyPrefix-${comment.id}",
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
+                pageWebUrl = pageWebUrl,
                 contentHorizontalPadding = 16.dp,
                 onLinkClick = onOpenUrl,
                 onUserClick = onUserClick,

@@ -1240,7 +1240,8 @@ private fun CodeFileViewer(
                 onLinkClick = onOpenInBrowser,
                 onAnchorClick = onMarkdownAnchorClick,
                 baseRawImageUrl = baseRawImageUrl,
-                baseWebUrl = fileBlobUrl,
+                baseWebUrl = baseWebUrl,
+                pageWebUrl = fileBlobUrl,
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 detailsState = detailsState,
             )

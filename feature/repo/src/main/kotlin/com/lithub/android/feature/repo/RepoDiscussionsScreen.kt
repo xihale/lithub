@@ -1347,6 +1347,9 @@ private fun DiscussionDetailBody(
 
         detail != null -> {
             val baseWebUrl = remember(owner, repo) { "https://github.com/$owner/$repo/blob/HEAD/" }
+            val pageWebUrl = remember(owner, repo, uiState.activeDiscussionNumber) {
+                uiState.activeDiscussionNumber?.let { "https://github.com/$owner/$repo/discussions/$it" }
+            }
             val bodyBlocks = rememberParsedMarkdown(
                 markdown = detail.body,
                 baseWebUrl = baseWebUrl,
@@ -1389,6 +1392,7 @@ private fun DiscussionDetailBody(
                             blocks = bodyBlocks,
                             keyPrefix = discussionKeyPrefix,
                             baseWebUrl = baseWebUrl,
+                            pageWebUrl = pageWebUrl,
                             onLinkClick = onLinkClick,
                             onUserClick = onUserClick,
                             onAnchorClick = onDiscussionAnchorClick,
@@ -1435,6 +1439,7 @@ private fun DiscussionDetailBody(
                                 comment = comment,
                                 canToggleAnswer = isCategoryAnswerable || comment.isAnswer,
                                 isMarkingAnswer = uiState.markingCommentId == comment.id,
+                                pageWebUrl = pageWebUrl,
                                 onReply = {
                                     onReplyTo(comment)
                                     commentFocusRequester.requestFocus()
@@ -1478,6 +1483,7 @@ private fun CollapsibleDiscussionMarkdown(
     itemKey: String,
     markdown: String,
     baseWebUrl: String,
+    pageWebUrl: String? = null,
     onLinkClick: (String) -> Unit,
 ) {
     val isLong = markdown.length > DISCUSSION_COMMENT_COLLAPSE_THRESHOLD
@@ -1494,6 +1500,7 @@ private fun CollapsibleDiscussionMarkdown(
     LitHubMarkdown(
         markdown = displayMarkdown,
         baseWebUrl = baseWebUrl,
+        pageWebUrl = pageWebUrl,
         onLinkClick = onLinkClick,
     )
     if (isLong) {
@@ -1609,6 +1616,7 @@ internal fun DiscussionCommentItem(
     onToggleAnswer: () -> Unit,
     onUserClick: (String) -> Unit = {},
     onLinkClick: (String) -> Unit,
+    pageWebUrl: String? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val clickableAuthor = clickableDiscussionAuthorLogin(comment.authorLogin)
@@ -1694,6 +1702,7 @@ internal fun DiscussionCommentItem(
                 itemKey = comment.id,
                 markdown = comment.body,
                 baseWebUrl = "https://github.com/$owner/$repo/blob/HEAD/",
+                pageWebUrl = pageWebUrl,
                 onLinkClick = onLinkClick,
             )
         }
@@ -1763,6 +1772,7 @@ internal fun DiscussionCommentItem(
                         owner = owner,
                         repo = repo,
                         reply = reply,
+                        pageWebUrl = pageWebUrl,
                         onUserClick = onUserClick,
                         onLinkClick = onLinkClick,
                     )
@@ -1779,6 +1789,7 @@ internal fun DiscussionReplyItem(
     reply: DiscussionComment,
     onUserClick: (String) -> Unit = {},
     onLinkClick: (String) -> Unit,
+    pageWebUrl: String? = null,
 ) {
     val clickableAuthor = clickableDiscussionAuthorLogin(reply.authorLogin)
     val createdLabel = rememberFormattedRelativeTime(reply.createdAt)
@@ -1826,6 +1837,7 @@ internal fun DiscussionReplyItem(
                 itemKey = reply.id,
                 markdown = reply.body,
                 baseWebUrl = "https://github.com/$owner/$repo/blob/HEAD/",
+                pageWebUrl = pageWebUrl,
                 onLinkClick = onLinkClick,
             )
         }

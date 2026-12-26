@@ -1698,7 +1698,7 @@ class LitHubMarkdownParserTest {
     }
 
     @Test
-    fun `isAllowedMarkdownUri and createMarkdownUriHandler dispatch anchors and fall back to baseWebUrl`() {
+    fun `isAllowedMarkdownUri and createMarkdownUriHandler dispatch anchors via external fallback and pageWebUrl`() {
         assertTrue(isAllowedMarkdownUri("#installation"))
         assertFalse(isAllowedMarkdownUri("#"))
         assertFalse(isAllowedMarkdownUri("javascript:alert(1)"))
@@ -1708,6 +1708,7 @@ class LitHubMarkdownParserTest {
 
         val handledAnchors = mutableListOf<String>()
         val openedLinks = mutableListOf<String>()
+        val openedAnchorFallbacks = mutableListOf<String>()
         val fallbackOpened = mutableListOf<String>()
         val fallbackHandler = object : UriHandler {
             override fun openUri(uri: String) {
@@ -1715,7 +1716,7 @@ class LitHubMarkdownParserTest {
             }
         }
 
-        val handlerWithBase = createMarkdownUriHandler(
+        val handlerWithPageUrl = createMarkdownUriHandler(
             onLinkClick = { openedLinks += it },
             onUserClick = null,
             fallbackUriHandler = fallbackHandler,
@@ -1723,35 +1724,99 @@ class LitHubMarkdownParserTest {
                 handledAnchors += slug
                 slug == "installation"
             },
-            baseWebUrl = "https://github.com/xihale/lithub/blob/main/README.md",
+            onAnchorFallbackClick = { openedAnchorFallbacks += it },
+            baseWebUrl = "https://github.com/xihale/lithub/blob/main/",
+            pageWebUrl = "https://github.com/xihale/lithub/tree/main",
         )
 
         // Matched local anchor: handled locally, no external link opened.
-        handlerWithBase.openUri("#installation")
+        handlerWithPageUrl.openUri("#installation")
         assertEquals(listOf("installation"), handledAnchors)
         assertTrue(openedLinks.isEmpty())
+        assertTrue(openedAnchorFallbacks.isEmpty())
+        assertTrue(fallbackOpened.isEmpty())
 
-        // Unmatched anchor with baseWebUrl: resolves against baseWebUrl and invokes onLinkClick.
-        handlerWithBase.openUri("#custom-id")
+        // Unmatched anchor with pageWebUrl: resolves against pageWebUrl and invokes onAnchorFallbackClick.
+        handlerWithPageUrl.openUri("#custom-id")
         assertEquals(listOf("installation", "custom-id"), handledAnchors)
+        assertTrue(openedLinks.isEmpty())
         assertEquals(
-            listOf("https://github.com/xihale/lithub/blob/main/README.md#custom-id"),
+            listOf("https://github.com/xihale/lithub/tree/main#custom-id"),
+            openedAnchorFallbacks,
+        )
+        assertTrue(fallbackOpened.isEmpty())
+
+        // Regular link still dispatches through onLinkClick rather than onAnchorFallbackClick.
+        handlerWithPageUrl.openUri("https://github.com/xihale/lithub/blob/main/docs/guide.md")
+        assertEquals(
+            listOf("https://github.com/xihale/lithub/blob/main/docs/guide.md"),
             openedLinks,
         )
+        assertEquals(1, openedAnchorFallbacks.size)
+    }
 
-        // Unmatched anchor without baseWebUrl: dropped safely without passing bare #anchor.
+    @Test
+    fun `createMarkdownUriHandler falls back to baseWebUrl and fallbackUriHandler when optional hooks are null`() {
+        val fallbackOpened = mutableListOf<String>()
+        val fallbackHandler = object : UriHandler {
+            override fun openUri(uri: String) {
+                fallbackOpened += uri
+            }
+        }
+
+        // Backward compatibility: when pageWebUrl is null, falls back to baseWebUrl via onAnchorFallbackClick.
+        val baseOnlyAnchorFallbacks = mutableListOf<String>()
+        val baseOnlyLinks = mutableListOf<String>()
+        val handlerWithBaseOnly = createMarkdownUriHandler(
+            onLinkClick = { baseOnlyLinks += it },
+            onUserClick = null,
+            fallbackUriHandler = fallbackHandler,
+            onAnchorClick = { false },
+            onAnchorFallbackClick = { baseOnlyAnchorFallbacks += it },
+            baseWebUrl = "https://github.com/xihale/lithub/blob/main/README.md",
+        )
+        handlerWithBaseOnly.openUri("#legacy-anchor")
+        assertTrue(baseOnlyLinks.isEmpty())
+        assertEquals(
+            listOf("https://github.com/xihale/lithub/blob/main/README.md#legacy-anchor"),
+            baseOnlyAnchorFallbacks,
+        )
+
+        // When onAnchorFallbackClick is null, falls back to fallbackUriHandler and still bypasses onLinkClick.
+        val linksWithoutExternalOpener = mutableListOf<String>()
+        val handlerWithoutExternalOpener = createMarkdownUriHandler(
+            onLinkClick = { linksWithoutExternalOpener += it },
+            onUserClick = null,
+            fallbackUriHandler = fallbackHandler,
+            onAnchorClick = { false },
+            onAnchorFallbackClick = null,
+            baseWebUrl = "https://github.com/xihale/lithub/blob/HEAD/",
+            pageWebUrl = "https://github.com/xihale/lithub/issues/42",
+        )
+        handlerWithoutExternalOpener.openUri("#issue-footnote")
+        assertTrue(linksWithoutExternalOpener.isEmpty())
+        assertEquals(
+            listOf("https://github.com/xihale/lithub/issues/42#issue-footnote"),
+            fallbackOpened,
+        )
+
+        // Unmatched anchor without pageWebUrl or baseWebUrl: dropped safely without passing bare #anchor.
         val openedWithoutBase = mutableListOf<String>()
+        val fallbacksWithoutBase = mutableListOf<String>()
         val handlerWithoutBase = createMarkdownUriHandler(
             onLinkClick = { openedWithoutBase += it },
             onUserClick = null,
             fallbackUriHandler = fallbackHandler,
             onAnchorClick = { false },
+            onAnchorFallbackClick = { fallbacksWithoutBase += it },
             baseWebUrl = null,
+            pageWebUrl = null,
         )
         handlerWithoutBase.openUri("#missing")
         handlerWithoutBase.openUri("#")
         assertTrue(openedWithoutBase.isEmpty())
-        assertTrue(fallbackOpened.isEmpty())
+        assertTrue(fallbacksWithoutBase.isEmpty())
+        assertEquals(1, fallbackOpened.size)
     }
 
     @Test

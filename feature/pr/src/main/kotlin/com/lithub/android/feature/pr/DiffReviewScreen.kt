@@ -221,6 +221,11 @@ fun DiffReviewScreen(
             "https://github.com/$it/blob/HEAD/"
         }
     }
+    val pageWebUrl = remember(repoFullName, prNumber) {
+        repoFullName.takeIf { it.contains("/") }?.let {
+            "https://github.com/$it/pull/$prNumber"
+        }
+    }
     val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Box(
@@ -532,6 +537,7 @@ fun DiffReviewScreen(
                                         resolvingThreadIds = uiState.resolvingThreadIds,
                                         baseRawImageUrl = baseRawImageUrl,
                                         baseWebUrl = baseWebUrl,
+                                        pageWebUrl = pageWebUrl,
                                         onLineClick = viewModel::onDiffLineClicked,
                                         onCopyFeedback = { message ->
                                             coroutineScope.launch {
@@ -586,6 +592,7 @@ fun DiffReviewScreen(
                                         isResolving = thread.threadId in uiState.resolvingThreadIds,
                                         baseRawImageUrl = baseRawImageUrl,
                                         baseWebUrl = baseWebUrl,
+                                        pageWebUrl = pageWebUrl,
                                         onOpenReply = { viewModel.openThreadReply(thread.threadId) },
                                         onDismissReply = viewModel::dismissThreadReply,
                                         onReplyDraftChange = viewModel::updateReplyDraft,
@@ -1358,6 +1365,7 @@ private fun DiffHunkCard(
     resolvingThreadIds: ImmutableSet<String>,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
+    pageWebUrl: String? = null,
     onLineClick: (Int, String) -> Unit,
     onCopyFeedback: (String) -> Unit,
     onOpenThreadReply: (String) -> Unit,
@@ -1558,6 +1566,7 @@ private fun DiffHunkCard(
                                 isResolving = thread.threadId in resolvingThreadIds,
                                 baseRawImageUrl = baseRawImageUrl,
                                 baseWebUrl = baseWebUrl,
+                                pageWebUrl = pageWebUrl,
                                 onOpenReply = { onOpenThreadReply(thread.threadId) },
                                 onDismissReply = onDismissThreadReply,
                                 onReplyDraftChange = onReplyDraftChange,
@@ -1951,6 +1960,7 @@ private fun ReviewThreadCard(
     isResolving: Boolean,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
+    pageWebUrl: String? = null,
     onOpenReply: () -> Unit,
     onDismissReply: () -> Unit,
     onReplyDraftChange: (String) -> Unit,
@@ -2026,6 +2036,7 @@ private fun ReviewThreadCard(
                 comment = comment,
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
+                pageWebUrl = pageWebUrl,
                 onUserClick = onUserClick,
                 onOpenUrl = onOpenUrl,
             )
@@ -2167,6 +2178,7 @@ private fun ReviewThreadCommentRow(
     comment: PrReviewThreadComment,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
+    pageWebUrl: String? = null,
     onUserClick: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
@@ -2218,6 +2230,7 @@ private fun ReviewThreadCommentRow(
             markdown = comment.body,
             baseRawImageUrl = baseRawImageUrl,
             baseWebUrl = baseWebUrl,
+            pageWebUrl = pageWebUrl,
             onLinkClick = onOpenUrl,
             onUserClick = onUserClick,
         )

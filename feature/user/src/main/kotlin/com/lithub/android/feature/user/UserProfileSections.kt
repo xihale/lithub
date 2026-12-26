@@ -2190,6 +2190,17 @@ internal fun GistDetailScreen(
     ) { innerPadding ->
         val hasLoadedContent = gist.files.any { it.content != null }
         val gistErrorText = errorMessage?.asString()
+        val gistPageWebUrl = remember(gist.htmlUrl, gist.ownerLogin, gist.id) {
+            gist.htmlUrl.trim().takeIf { it.isNotEmpty() }
+                ?: gist.id.trim().takeIf { it.isNotEmpty() }?.let { id ->
+                    val owner = gist.ownerLogin.trim()
+                    if (owner.isNotEmpty()) {
+                        "https://gist.github.com/$owner/$id"
+                    } else {
+                        "https://gist.github.com/$id"
+                    }
+                }
+        }
         val gistSectionState = resolveLoadableSectionState(
             isLoading = isLoading,
             isEmpty = !hasLoadedContent && (isLoading || errorMessage != null || gist.files.isEmpty()),
@@ -2376,6 +2387,7 @@ internal fun GistDetailScreen(
                                     ) { index, comment ->
                                         GistCommentTimelineRow(
                                             comment = comment,
+                                            pageWebUrl = gistPageWebUrl,
                                             onLinkClick = { url ->
                                                 runCatching { uriHandler.openUri(url) }
                                                     .fold(onSuccess = {}, onFailure = {})
@@ -2441,6 +2453,7 @@ private fun GistCommentTimelineRow(
     comment: GistCommentItem,
     onLinkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    pageWebUrl: String? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val author = comment.authorLogin.ifBlank { "ghost" }
@@ -2491,6 +2504,7 @@ private fun GistCommentTimelineRow(
             }
             LitHubMarkdown(
                 markdown = comment.body.trim(),
+                pageWebUrl = pageWebUrl,
                 onLinkClick = onLinkClick,
             )
         }

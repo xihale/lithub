@@ -442,6 +442,9 @@ fun IssueDetailScreen(
                         val baseWebUrl = remember(owner, repo) {
                             "https://github.com/$owner/$repo/blob/HEAD/"
                         }
+                        val pageWebUrl = remember(owner, repo, issueNumber) {
+                            "https://github.com/$owner/$repo/issues/$issueNumber"
+                        }
                         val issueBodyBlocks = rememberParsedMarkdown(
                             markdown = issue.body,
                             baseRawImageUrl = baseRawImageUrl,
@@ -538,6 +541,7 @@ fun IssueDetailScreen(
                                     onAnchorClick = onIssueBodyAnchorClick,
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
+                                    pageWebUrl = pageWebUrl,
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     detailsState = issueBodyDetailsState,
                                     onTaskCheckboxToggle = if (issue.viewerCanEdit) {
@@ -586,6 +590,7 @@ fun IssueDetailScreen(
                                 currentRepoFullName = "$owner/$repo",
                                 baseRawImageUrl = baseRawImageUrl,
                                 baseWebUrl = baseWebUrl,
+                                pageWebUrl = pageWebUrl,
                                 highlightedCommentId = highlightedCommentId,
                                 timelineEventsExpanded = timelineEventsExpanded,
                                 timelineHasMore = uiState.timelineHasMore,
