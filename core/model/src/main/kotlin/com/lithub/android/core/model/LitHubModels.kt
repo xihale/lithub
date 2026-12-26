@@ -307,6 +307,7 @@ data class PullRequestDetail(
     val milestone: String? = null,
     val milestoneNumber: Int? = null,
     val requestedReviewers: List<String> = emptyList(),
+    val requestedTeamReviewers: List<String> = emptyList(),
     val isDraft: Boolean = false,
     val locked: Boolean = false,
     val activeLockReason: String? = null,
@@ -316,6 +317,8 @@ data class PullRequestDetail(
     val autoMergeEnabled: Boolean = false,
     val headRepoFullName: String? = null,
     val viewerCanWrite: Boolean = false,
+    val mergeableState: String? = null,
+    val headSha: String? = null,
 ) {
     val pullRequestNodeId: String? get() = nodeId.takeIf { it.isNotBlank() }
 }

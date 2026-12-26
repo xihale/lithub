@@ -1565,6 +1565,7 @@ private class FakeSearchRepository : LitHubRepository {
         repo: String,
         pullNumber: Int,
         reviewers: List<String>,
+        teamReviewers: List<String>,
     ): Result<Unit> = TODO()
 
     override suspend fun removePullRequestReviewers(
@@ -1572,6 +1573,7 @@ private class FakeSearchRepository : LitHubRepository {
         repo: String,
         pullNumber: Int,
         reviewers: List<String>,
+        teamReviewers: List<String>,
     ): Result<Unit> = TODO()
 
     override suspend fun markPullRequestReadyForReview(pullRequestNodeId: String): Result<Unit> = TODO()
