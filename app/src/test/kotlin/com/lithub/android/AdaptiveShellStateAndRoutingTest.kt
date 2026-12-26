@@ -281,7 +281,9 @@ class AdaptiveShellStateAndRoutingTest {
                     navLabelStyle = MaterialTheme.typography.labelSmall,
                     topSafeInsets = WindowInsets(0, 0, 0, 0),
                     bottomBarPadding = 0.dp,
-                    onRailTabClick = { tab -> onSelectPrimaryTab(tab) },
+                    onRailTabClick = { tab ->
+                        if (onSelectPrimaryTab(tab)) Unit
+                    },
                     tabsPaneContent = tabsPaneContent,
                     detailNavDisplay = detailNavDisplay,
                     startCutoutInsets = WindowInsets(0, 0, 0, 0),
@@ -292,7 +294,9 @@ class AdaptiveShellStateAndRoutingTest {
 
         val callbacks = ShellKeyShortcutCallbacks(
             onOpenSearch = {},
-            onSelectTab = { tab -> onSelectPrimaryTabRef?.invoke(tab) },
+            onSelectTab = { tab ->
+                if (onSelectPrimaryTabRef?.invoke(tab) == true) Unit
+            },
             onPopBack = {},
         )
 

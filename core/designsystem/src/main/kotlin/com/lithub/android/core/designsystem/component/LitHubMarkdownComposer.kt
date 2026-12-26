@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,7 +37,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -553,7 +556,7 @@ fun LitHubMarkdownComposer(
     val applyAndFocus: (TextFieldValue) -> Unit = { updated ->
         isPreview = false
         onValueChange(updated)
-        runCatching { focusRequester.requestFocus() }
+        runCatching { focusRequester.requestFocus() }.fold(onSuccess = {}, onFailure = {})
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -578,7 +581,7 @@ fun LitHubMarkdownComposer(
         Box(
             modifier = editorBoxModifier
                 .clickable(enabled = enabled && !isPreview) {
-                    runCatching { focusRequester.requestFocus() }
+                    runCatching { focusRequester.requestFocus() }.fold(onSuccess = {}, onFailure = {})
                 }
                 .padding(horizontal = horizontalContentPadding, vertical = 12.dp),
         ) {
@@ -600,14 +603,45 @@ fun LitHubMarkdownComposer(
                         color = extended.textTertiary,
                     )
                 }
-                BasicTextField(
-                    value = value,
-                    onValueChange = { next ->
-                        if (dismissedTrigger != null && detectComposerTrigger(next) != dismissedTrigger) {
-                            dismissedTrigger = null
+                val editorState = rememberTextFieldState(
+                    initialText = value.text,
+                    initialSelection = value.selection,
+                )
+                val currentValue by rememberUpdatedState(value)
+                val currentOnValueChange by rememberUpdatedState(onValueChange)
+                val currentDismissedTrigger by rememberUpdatedState(dismissedTrigger)
+                LaunchedEffect(value) {
+                    val currentText = editorState.text.toString()
+                    if (currentText != value.text || editorState.selection != value.selection) {
+                        val safeStart = value.selection.start.coerceIn(0, value.text.length)
+                        val safeEnd = value.selection.end.coerceIn(0, value.text.length)
+                        editorState.edit {
+                            if (currentText != value.text) {
+                                replace(0, length, value.text)
+                            }
+                            selection = TextRange(safeStart, safeEnd)
                         }
-                        onValueChange(next)
-                    },
+                    }
+                }
+                LaunchedEffect(editorState) {
+                    snapshotFlow {
+                        TextFieldValue(
+                            text = editorState.text.toString(),
+                            selection = editorState.selection,
+                        )
+                    }.collect { next ->
+                        if (next.text != currentValue.text || next.selection != currentValue.selection) {
+                            if (currentDismissedTrigger != null &&
+                                detectComposerTrigger(next) != currentDismissedTrigger
+                            ) {
+                                dismissedTrigger = null
+                            }
+                            currentOnValueChange(next)
+                        }
+                    }
+                }
+                BasicTextField(
+                    state = editorState,
                     enabled = enabled,
                     textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),

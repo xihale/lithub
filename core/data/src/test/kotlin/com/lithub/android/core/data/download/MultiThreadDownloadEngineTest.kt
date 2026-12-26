@@ -597,7 +597,7 @@ class MultiThreadDownloadEngineTest {
 
         override fun close() {
             running.set(false)
-            runCatching { socket.close() }
+            runCatching { socket.close() }.getOrElse { }
             pool.shutdownNow()
         }
     }
@@ -713,7 +713,7 @@ class MultiThreadDownloadEngineTest {
             assertTrue("Corrupted file must never be exported", !exported.get())
         } finally {
             running.set(false)
-            runCatching { server.close() }
+            runCatching { server.close() }.getOrElse { }
             executor.shutdownNow()
         }
     }

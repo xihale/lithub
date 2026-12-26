@@ -82,7 +82,7 @@ class RepoSpotlightWidget : GlanceAppWidget() {
                     LitHubWidgetEntryPoint::class.java,
                 )
             entryPoint.preferences().clearWidgetRepo(appWidgetId)
-        }
+        }.getOrElse { }
     }
 
     private suspend fun loadSnapshot(context: Context, id: GlanceId): RepoSpotlightSnapshot {
@@ -144,6 +144,7 @@ class RepoSpotlightWidget : GlanceAppWidget() {
                             }.getOrNull()
                         if (fetched != null) {
                             runCatching { prefs.saveWidgetSpotlightCache(appWidgetId, accountKey, fetched) }
+                                .getOrElse { }
                             fetched
                         } else {
                             cachedSpotlight?.repo ?: cachedFromRoom

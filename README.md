@@ -38,5 +38,5 @@ A native Android GitHub client built with Jetpack Compose and Material 3 Express
 
 ## Requirements
 
-- Android SDK (`minSdk 26`, `targetSdk 36`, `compileSdk 37`)
+- Android SDK (`minSdk 26`, `targetSdk 36`, `compileSdk 37.2`)
 - Architecture: `arm64-v8a`

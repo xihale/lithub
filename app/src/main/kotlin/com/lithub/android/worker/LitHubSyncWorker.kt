@@ -187,17 +187,22 @@ class LitHubSyncWorker @AssistedInject constructor(
             // Best-effort replay of queued offline actions whenever background sync runs
             runCatching {
                 repository.replayPendingActions()
-                    .onSuccess { replayedCount ->
-                        if (replayedCount > 0) {
-                            Timber.d("LitHubSyncWorker replayed %d pending offline actions", replayedCount)
-                        }
-                    }
-                    .onFailure { error ->
-                        Timber.w(error, "LitHubSyncWorker replayPendingActions failed (non-fatal)")
-                    }
-            }.onFailure { error ->
-                Timber.w(error, "LitHubSyncWorker replayPendingActions threw (non-fatal)")
-            }
+                    .fold(
+                        onSuccess = { replayedCount ->
+                            if (replayedCount > 0) {
+                                Timber.d("LitHubSyncWorker replayed %d pending offline actions", replayedCount)
+                            }
+                        },
+                        onFailure = { error ->
+                            Timber.w(error, "LitHubSyncWorker replayPendingActions failed (non-fatal)")
+                        },
+                    )
+            }.fold(
+                onSuccess = {},
+                onFailure = { error ->
+                    Timber.w(error, "LitHubSyncWorker replayPendingActions threw (non-fatal)")
+                },
+            )
 
             if (!preferences.getBackgroundSyncEnabled()) {
                 return Result.success()

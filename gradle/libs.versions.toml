@@ -1,7 +1,8 @@
 [versions]
 compileSdk = "37"
+compileSdkMinor = "2"
 agp = "9.5.3"
-kotlin = "2.3.20"
+kotlin = "2.5.0"
 ksp = "2.3.16"
 hilt = "2.61"
 
@@ -19,7 +20,7 @@ androidxWork = "2.12.0"
 
 # Jetpack Compose & Material 3 Expressive
 composeBom = "2026.05.01"
-material3 = "1.5.0-alpha17"
+material3 = "1.6.0-alpha03"
 
 # Navigation 3
 navigation3 = "1.2.2"
@@ -41,11 +42,11 @@ kotlinxCoroutines = "1.11.0"
 kotlinxCollectionsImmutable = "0.4.0"
 
 # Media & Logging
-coil = "3.4.0"
+coil = "3.7.0"
 timber = "5.0.1"
 
 # Markdown & Syntax Highlighting
-markdownRenderer = "0.40.0"
+markdownRenderer = "0.46.0"
 highlights = "1.2.0"
 
 # Testing

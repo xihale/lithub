@@ -148,10 +148,13 @@ class FileDownloadService : Service() {
         runCatching {
             ServiceCompat.startForeground(this, task.notificationId, notification, serviceType)
             foregroundNotificationId = task.notificationId
-        }.onFailure { error ->
-            Timber.e(error, "Failed to start foreground for download %s", task.id)
-            notificationManager.notifyTask(task)
-        }
+        }.fold(
+            onSuccess = {},
+            onFailure = { error ->
+                Timber.e(error, "Failed to start foreground for download %s", task.id)
+                notificationManager.notifyTask(task)
+            },
+        )
     }
 
     companion object {

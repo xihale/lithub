@@ -20,6 +20,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -32,6 +36,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,9 +48,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.R
@@ -232,7 +241,7 @@ fun LitHubOutlinedTextField(
     suffix: (@Composable () -> Unit)? = null,
     supportingText: (@Composable () -> Unit)? = null,
     isError: Boolean = false,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
+    outputTransformation: OutputTransformation? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     singleLine: Boolean = false,
@@ -250,14 +259,21 @@ fun LitHubOutlinedTextField(
         } else {
             extended.cardBorder
         }
+    val textFieldState = rememberSyncedOutlinedTextFieldState(value = value, onValueChange = onValueChange)
+    val lineLimits =
+        if (singleLine) {
+            TextFieldLineLimits.SingleLine
+        } else {
+            TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines)
+        }
+    val onKeyboardAction = buildKeyboardActionHandler(keyboardOptions, keyboardActions)
     OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
+        state = textFieldState,
         modifier = modifier,
         enabled = enabled,
         readOnly = readOnly,
         textStyle = textStyle,
-        label = label,
+        label = label?.let { labelContent -> { labelContent() } },
         placeholder = placeholder,
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
@@ -265,41 +281,102 @@ fun LitHubOutlinedTextField(
         suffix = suffix,
         supportingText = supportingText,
         isError = isError,
-        visualTransformation = visualTransformation,
+        outputTransformation = outputTransformation,
         keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        singleLine = singleLine,
-        maxLines = maxLines,
-        minLines = minLines,
+        onKeyboardAction = onKeyboardAction,
+        lineLimits = lineLimits,
         interactionSource = interactionSource,
         shape = shape,
-        colors =
-        OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = extended.codeWell,
-            unfocusedContainerColor = extended.codeWell,
-            disabledContainerColor = extended.codeWell.copy(alpha = 0.6f),
-            errorContainerColor = extended.codeWell,
-            focusedBorderColor = colorScheme.primary,
-            unfocusedBorderColor = unfocusedBorder,
-            disabledBorderColor = unfocusedBorder.copy(alpha = 0.5f),
-            errorBorderColor = extended.coral,
-            focusedTextColor = colorScheme.onSurface,
-            unfocusedTextColor = colorScheme.onSurface,
-            disabledTextColor = colorScheme.onSurface.copy(alpha = 0.45f),
-            errorTextColor = colorScheme.onSurface,
-            cursorColor = colorScheme.primary,
-            errorCursorColor = extended.coral,
-            focusedLabelColor = colorScheme.primary,
-            unfocusedLabelColor = colorScheme.onSurfaceVariant,
-            errorLabelColor = extended.coral,
-            focusedPlaceholderColor = colorScheme.outline,
-            unfocusedPlaceholderColor = colorScheme.outline,
-            focusedLeadingIconColor = colorScheme.onSurfaceVariant,
-            unfocusedLeadingIconColor = colorScheme.onSurfaceVariant,
-            focusedTrailingIconColor = colorScheme.onSurfaceVariant,
-            unfocusedTrailingIconColor = colorScheme.onSurfaceVariant,
-        ),
+        colors = litHubOutlinedTextFieldColors(colorScheme, extended, unfocusedBorder),
     )
+}
+
+@Composable
+private fun litHubOutlinedTextFieldColors(
+    colorScheme: androidx.compose.material3.ColorScheme,
+    extended: com.lithub.android.core.designsystem.theme.LitHubExtendedColors,
+    unfocusedBorder: Color,
+) = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = extended.codeWell,
+    unfocusedContainerColor = extended.codeWell,
+    disabledContainerColor = extended.codeWell.copy(alpha = 0.6f),
+    errorContainerColor = extended.codeWell,
+    focusedBorderColor = colorScheme.primary,
+    unfocusedBorderColor = unfocusedBorder,
+    disabledBorderColor = unfocusedBorder.copy(alpha = 0.5f),
+    errorBorderColor = extended.coral,
+    focusedTextColor = colorScheme.onSurface,
+    unfocusedTextColor = colorScheme.onSurface,
+    disabledTextColor = colorScheme.onSurface.copy(alpha = 0.45f),
+    errorTextColor = colorScheme.onSurface,
+    cursorColor = colorScheme.primary,
+    errorCursorColor = extended.coral,
+    focusedLabelColor = colorScheme.primary,
+    unfocusedLabelColor = colorScheme.onSurfaceVariant,
+    errorLabelColor = extended.coral,
+    focusedPlaceholderColor = colorScheme.outline,
+    unfocusedPlaceholderColor = colorScheme.outline,
+    focusedLeadingIconColor = colorScheme.onSurfaceVariant,
+    unfocusedLeadingIconColor = colorScheme.onSurfaceVariant,
+    focusedTrailingIconColor = colorScheme.onSurfaceVariant,
+    unfocusedTrailingIconColor = colorScheme.onSurfaceVariant,
+)
+
+@Composable
+private fun rememberSyncedOutlinedTextFieldState(
+    value: String,
+    onValueChange: (String) -> Unit,
+): androidx.compose.foundation.text.input.TextFieldState {
+    val textFieldState = rememberTextFieldState(initialText = value)
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentValue by rememberUpdatedState(value)
+    LaunchedEffect(value) {
+        if (textFieldState.text.toString() != value) {
+            textFieldState.edit {
+                replace(0, length, value)
+                selection = TextRange(value.length)
+            }
+        }
+    }
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }
+            .collect { updated ->
+                if (updated != currentValue) {
+                    currentOnValueChange(updated)
+                }
+            }
+    }
+    return textFieldState
+}
+
+private fun buildKeyboardActionHandler(
+    keyboardOptions: KeyboardOptions,
+    keyboardActions: KeyboardActions,
+): KeyboardActionHandler? {
+    if (keyboardActions == KeyboardActions.Default) return null
+    return KeyboardActionHandler { performDefaultAction ->
+        val handler =
+            when (keyboardOptions.imeAction) {
+                ImeAction.Done -> keyboardActions.onDone
+                ImeAction.Go -> keyboardActions.onGo
+                ImeAction.Next -> keyboardActions.onNext
+                ImeAction.Previous -> keyboardActions.onPrevious
+                ImeAction.Search -> keyboardActions.onSearch
+                ImeAction.Send -> keyboardActions.onSend
+                else -> null
+            }
+        if (handler != null) {
+            val scope =
+                object : androidx.compose.foundation.text.KeyboardActionScope {
+                    override fun defaultKeyboardAction(imeAction: ImeAction) {
+                        performDefaultAction()
+                    }
+                }
+            scope.handler()
+        } else {
+            performDefaultAction()
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

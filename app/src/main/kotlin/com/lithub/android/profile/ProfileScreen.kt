@@ -267,7 +267,7 @@ fun ProfileScreen(
                                         onClick = {
                                             overflowExpanded = false
                                             externalUrlOpener?.invoke(profileUrl)
-                                                ?: runCatching { uriHandler.openUri(profileUrl) }
+                                                ?: runCatching { uriHandler.openUri(profileUrl) }.getOrElse { }
                                         },
                                     )
                                 }

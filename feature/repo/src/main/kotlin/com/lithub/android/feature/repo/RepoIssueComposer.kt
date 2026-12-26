@@ -29,8 +29,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -43,16 +44,19 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -458,11 +462,28 @@ internal fun NewIssueComposerFlow(
                         color = extended.textTertiary,
                     )
                 }
+                val titleFieldState = rememberTextFieldState(initialText = title)
+                val currentTitle by rememberUpdatedState(title)
+                LaunchedEffect(title) {
+                    if (titleFieldState.text.toString() != title) {
+                        titleFieldState.edit {
+                            replace(0, length, title)
+                            selection = TextRange(title.length)
+                        }
+                    }
+                }
+                LaunchedEffect(titleFieldState) {
+                    snapshotFlow { titleFieldState.text.toString() }
+                        .collect { updated ->
+                            if (updated != currentTitle) {
+                                title = updated
+                            }
+                        }
+                }
                 BasicTextField(
-                    value = title,
-                    onValueChange = { title = it },
+                    state = titleFieldState,
                     enabled = !state.isCreatingIssue,
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = MaterialTheme.typography.titleLarge.copy(
                         fontSize = 20.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -473,13 +494,11 @@ internal fun NewIssueComposerFlow(
                         capitalization = KeyboardCapitalization.Sentences,
                         imeAction = ImeAction.Next,
                     ),
-                    keyboardActions = KeyboardActions(
-                        onNext = {
-                            if (activeYamlForm == null) {
-                                bodyFocusRequester.requestFocus()
-                            }
-                        },
-                    ),
+                    onKeyboardAction = {
+                        if (activeYamlForm == null) {
+                            bodyFocusRequester.requestFocus()
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -578,9 +597,34 @@ internal fun NewIssueComposerFlow(
                             color = extended.textTertiary,
                         )
                     }
+                    val bodyFieldState = rememberTextFieldState(
+                        initialText = bodyValue.text,
+                        initialSelection = bodyValue.selection,
+                    )
+                    val currentBodyValue by rememberUpdatedState(bodyValue)
+                    LaunchedEffect(bodyValue) {
+                        if (bodyFieldState.text.toString() != bodyValue.text ||
+                            bodyFieldState.selection != bodyValue.selection
+                        ) {
+                            bodyFieldState.edit {
+                                replace(0, length, bodyValue.text)
+                                selection = TextRange(
+                                    bodyValue.selection.start.coerceIn(0, length),
+                                    bodyValue.selection.end.coerceIn(0, length),
+                                )
+                            }
+                        }
+                    }
+                    LaunchedEffect(bodyFieldState) {
+                        snapshotFlow { bodyFieldState.text.toString() to bodyFieldState.selection }
+                            .collect { (text, selection) ->
+                                if (text != currentBodyValue.text || selection != currentBodyValue.selection) {
+                                    bodyValue = TextFieldValue(text = text, selection = selection)
+                                }
+                            }
+                    }
                     BasicTextField(
-                        value = bodyValue,
-                        onValueChange = { bodyValue = it },
+                        state = bodyFieldState,
                         enabled = !state.isCreatingIssue,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(
                             color = MaterialTheme.colorScheme.onSurface,
@@ -1437,7 +1481,10 @@ private fun IssueComposerTriagePickerSheet(
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        SheetValue.Hidden,
+        setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
     val isLoading = when (kind) {
         IssueComposerTriageKind.LABELS -> state.isLoadingLabels
         IssueComposerTriageKind.ASSIGNEES -> state.isLoadingAssignees

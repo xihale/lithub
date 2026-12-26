@@ -40,6 +40,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,11 +52,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -83,8 +85,6 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -110,6 +110,13 @@ import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubError
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private val PasswordOutputTransformation =
+    OutputTransformation {
+        if (length > 0) {
+            replace(0, length, "\u2022".repeat(length))
+        }
+    }
 
 private enum class ClientIdSheetIntent {
     DEVICE_FLOW,
@@ -558,10 +565,10 @@ fun SignInScreen(
                                                                     }
                                                                 },
                                                             ),
-                                                            visualTransformation = if (enterpriseTokenVisible) {
-                                                                VisualTransformation.None
+                                                            outputTransformation = if (enterpriseTokenVisible) {
+                                                                null
                                                             } else {
-                                                                PasswordVisualTransformation()
+                                                                PasswordOutputTransformation
                                                             },
                                                             trailingIcon = {
                                                                 IconButton(
@@ -1009,7 +1016,10 @@ private fun MoreSignInOptionsSheet(
     onPersonalAccessToken: () -> Unit,
     onEnterpriseServer: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        SheetValue.Hidden,
+        setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
 
     LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1166,7 +1176,7 @@ private fun PersonalAccessTokenDialog(onDismiss: () -> Unit, onSubmit: (String) 
                     keyboardType = KeyboardType.Password,
                     autoCorrectEnabled = false,
                 ),
-                visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+                outputTransformation = if (visible) null else PasswordOutputTransformation,
                 trailingIcon = {
                     IconButton(onClick = { visible = !visible }) {
                         Icon(

@@ -25,6 +25,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -36,7 +39,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -310,7 +315,7 @@ fun LitHubCommentComposerBar(
         if (updated.text != draft) {
             onDraftChange(updated.text)
         }
-        runCatching { effectiveFocusRequester.requestFocus() }
+        runCatching { effectiveFocusRequester.requestFocus() }.fold(onSuccess = {}, onFailure = {})
     }
 
     val reducedMotion = LitHubTheme.reducedMotion
@@ -456,19 +461,55 @@ fun LitHubCommentComposerBar(
                             }
                         }
                     } else {
+                        val composerState = rememberTextFieldState(
+                            initialText = textFieldValue.text,
+                            initialSelection = textFieldValue.selection,
+                        )
+                        val currentTextFieldValue by rememberUpdatedState(textFieldValue)
+                        val currentDraft by rememberUpdatedState(draft)
+                        val currentOnDraftChange by rememberUpdatedState(onDraftChange)
+                        val currentDismissedTrigger by rememberUpdatedState(dismissedTrigger)
+                        LaunchedEffect(textFieldValue) {
+                            val currentText = composerState.text.toString()
+                            if (currentText != textFieldValue.text ||
+                                composerState.selection != textFieldValue.selection
+                            ) {
+                                val safeStart = textFieldValue.selection.start.coerceIn(0, textFieldValue.text.length)
+                                val safeEnd = textFieldValue.selection.end.coerceIn(0, textFieldValue.text.length)
+                                composerState.edit {
+                                    if (currentText != textFieldValue.text) {
+                                        replace(0, length, textFieldValue.text)
+                                    }
+                                    selection = TextRange(safeStart, safeEnd)
+                                }
+                            }
+                        }
+                        LaunchedEffect(composerState) {
+                            snapshotFlow {
+                                TextFieldValue(
+                                    text = composerState.text.toString(),
+                                    selection = composerState.selection,
+                                )
+                            }.collect { next ->
+                                if (next.text != currentTextFieldValue.text ||
+                                    next.selection != currentTextFieldValue.selection
+                                ) {
+                                    if (currentDismissedTrigger != null &&
+                                        detectComposerTrigger(next) != currentDismissedTrigger
+                                    ) {
+                                        dismissedTrigger = null
+                                    }
+                                    textFieldValue = next
+                                    if (next.text != currentDraft) {
+                                        currentOnDraftChange(next.text)
+                                    }
+                                }
+                            }
+                        }
                         BasicTextField(
-                            value = textFieldValue,
-                            onValueChange = { next ->
-                                if (dismissedTrigger != null && detectComposerTrigger(next) != dismissedTrigger) {
-                                    dismissedTrigger = null
-                                }
-                                textFieldValue = next
-                                if (next.text != draft) {
-                                    onDraftChange(next.text)
-                                }
-                            },
+                            state = composerState,
                             enabled = !isPosting,
-                            maxLines = maxLines,
+                            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = maxLines),
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                 color = MaterialTheme.colorScheme.onSurface,
                             ),
@@ -491,7 +532,7 @@ fun LitHubCommentComposerBar(
                                         false
                                     }
                                 },
-                            decorationBox = { innerTextField ->
+                            decorator = TextFieldDecorator { innerTextField ->
                                 if (draft.isEmpty()) {
                                     Text(
                                         text = placeholder,
@@ -626,12 +667,11 @@ fun LitHubCommentTextArea(
             )
             .onFocusChanged { isFocused = it.isFocused }
 
+        val editState = rememberSyncedCommentTextFieldState(value = value, onValueChange = onValueChange)
         BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
+            state = editState,
             enabled = enabled,
-            minLines = minLines,
-            maxLines = maxLines,
+            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines),
             textStyle = MaterialTheme.typography.bodyMedium.copy(
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.5f),
             ),
@@ -640,7 +680,7 @@ fun LitHubCommentTextArea(
                 capitalization = KeyboardCapitalization.Sentences,
             ),
             modifier = fieldModifier,
-            decorationBox = { innerTextField ->
+            decorator = TextFieldDecorator { innerTextField ->
                 if (value.isEmpty()) {
                     Text(
                         text = placeholder,
@@ -652,4 +692,31 @@ fun LitHubCommentTextArea(
             },
         )
     }
+}
+
+@Composable
+private fun rememberSyncedCommentTextFieldState(
+    value: String,
+    onValueChange: (String) -> Unit,
+): androidx.compose.foundation.text.input.TextFieldState {
+    val editState = rememberTextFieldState(initialText = value)
+    val currentValue by rememberUpdatedState(value)
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    LaunchedEffect(value) {
+        if (editState.text.toString() != value) {
+            editState.edit {
+                replace(0, length, value)
+                selection = TextRange(value.length)
+            }
+        }
+    }
+    LaunchedEffect(editState) {
+        snapshotFlow { editState.text.toString() }
+            .collect { updated ->
+                if (updated != currentValue) {
+                    currentOnValueChange(updated)
+                }
+            }
+    }
+    return editState
 }

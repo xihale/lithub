@@ -205,7 +205,7 @@ class RepositoryMemoryCacheTest {
                     allowFinish.await()
                     emptyList()
                 }
-            }
+            }.fold(onSuccess = {}, onFailure = {})
         }
 
         fetchStarted.await()

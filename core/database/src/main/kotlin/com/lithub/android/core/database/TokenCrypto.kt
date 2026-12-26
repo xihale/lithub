@@ -89,7 +89,7 @@ private class AndroidKeyStoreKeyProvider : TokenKeyProvider {
                 if (keyStore.containsAlias(KEY_ALIAS)) {
                     keyStore.deleteEntry(KEY_ALIAS)
                 }
-            }
+            }.getOrElse { }
         }
     }
 
