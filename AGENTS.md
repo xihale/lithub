@@ -42,14 +42,14 @@ This sets `git config core.hooksPath .githooks` and ensures all scripts under `.
 - **`.githooks/pre-commit`**: Runs fast checks on staged files in strict mode (`set -euo pipefail`). It rejects:
   - Unresolved Git merge conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`).
   - Blocked sensitive files (`local.properties`, `*.jks`, `*.keystore`).
-- **`.githooks/pre-push`**: Runs Spotless, Detekt, the full unit test suite, Android Lint, and the hardcoded Compose UI string check in strict mode before pushing:
+- **`.githooks/pre-push`**: Runs Spotless, Detekt, touch-target and hardcoded Compose string guardrails, the full unit test suite across all 13 modules, and Android Lint in strict mode before pushing:
   ```bash
-  ./gradlew spotlessCheck detekt testDebugUnitTest :core:model:test :app:lintDebug checkHardcodedComposeStrings
+  ./gradlew spotlessCheck detekt detektTouchTargets checkHardcodedComposeStrings testDebugUnitTest :core:model:test :detekt-rules:test :app:lintDebug
   ```
 
 ## 3. Repository Modules
 
-`settings.gradle.kts` defines **12 Gradle modules** plus an included `build-logic` build (`build-logic:convention`):
+`settings.gradle.kts` defines **13 Gradle modules** plus an included `build-logic` build (`build-logic:convention`):
 
 | Module | Type | Unit Test Task |
 | --- | --- | --- |
@@ -68,7 +68,7 @@ This sets `git config core.hooksPath .githooks` and ensures all scripts under `.
 | `:detekt-rules` | Pure Kotlin JVM Library | `:detekt-rules:test` |
 | `build-logic:convention` | Included Gradle build | Convention plugins |
 
-> **Important**: `:core:model` is a pure Kotlin JVM module, so `testDebugUnitTest` does **not** run `:core:model` tests. Always include `:core:model:test` when running the full test suite.
+> **Important**: `:core:model` and `:detekt-rules` are pure Kotlin JVM modules, so `testDebugUnitTest` does **not** run their tests. Always include `:core:model:test` and `:detekt-rules:test` when running the full test suite.
 
 ## 4. Compiler & Lint Guardrails
 
@@ -218,7 +218,7 @@ Run these exact commands before opening or updating a pull request. They match t
 
 - **`build`**: installs Android SDK licenses and `platforms;android-37.2`, then runs `./gradlew :app:assembleDebug`.
 - **`release-build`**: installs the same SDK platform, then runs `./gradlew :app:assembleRelease -Plithub.allowDebugReleaseSigning=true` to verify R8 full-mode shrinking, optimized resource shrinking, and `app/proguard-rules.pro` without production signing secrets.
-- **`unit-tests`**: installs the same SDK platform, then runs `./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`.
+- **`unit-tests`**: installs the same SDK platform, restores `~/.m2/repository/org/robolectric` via SHA-pinned `actions/cache` (keyed by runner OS, `robolectric` version in `gradle/libs.versions.toml`, and configured `@Config(sdk = ...)` levels), pre-warms SDK jars with `./gradlew :core:designsystem:testDebugUnitTest --rerun --max-workers=1` on cache miss to avoid parallel Maven Central contention, and runs `./gradlew :core:model:test :detekt-rules:test testDebugUnitTest` (passing `-Drobolectric.offline=true` on an exact cache hit).
 - **`lint`**: installs the same SDK platform, runs fast Compose guardrails via `./gradlew detektTouchTargets checkHardcodedComposeStrings --continue`, and then runs `./gradlew :app:lintDebug` in an isolated step (gated on `!cancelled() && steps.setup_gradle.outcome == 'success'`) so neither failure skips the other.
 - **`static-analysis`**: runs `./gradlew spotlessCheck detekt` across the root project and all modules.
 
@@ -229,19 +229,29 @@ Obsolete `pull_request` runs are cancelled via per-PR concurrency groups (`cance
 - **Android Lint reports**: `app/build/reports/lint-results-debug.html` and `app/build/reports/lint-results-debug.xml` (`lint-reports`).
 - **Static analysis reports**: `build/reports/detekt/detekt.html`, `build/reports/detekt/detekt.xml`, and `build/reports/detekt/detekt.sarif` (`static-analysis-reports`).
 
-`.github/workflows/release.yml` is tag-triggered (`v*`) and runs three sequential jobs (`verify` → `build` → `publish`). Both Gradle jobs (`verify` and `build`) configure `gradle/actions/setup-gradle` with `cache-read-only: true` so tag-triggered releases restore warm `main` caches without writing tag-scoped cache entries:
+`.github/workflows/release.yml` is tag-triggered (`v*`) and runs four parallel pre-release verification jobs (`verify-tag-ancestry`, `verify-unit-tests`, `verify-lint`, `verify-static-analysis`) → `build` → `publish`. All Gradle jobs configure `gradle/actions/setup-gradle` with `cache-read-only: true` so tag-triggered releases restore warm `main` caches without writing tag-scoped cache entries, and all four verification jobs run with `contents: read` permissions only (no `release` environment or signing secrets):
 
-- **`verify`**: runs first (`timeout-minutes: 30`) with `contents: read` permissions only (no `release` environment or signing secrets). It clones full history, fetches `origin/main`, and enforces that the tagged commit is an ancestor of `origin/main` (`git merge-base --is-ancestor HEAD origin/main`). It then installs JDK 21 and Android SDK platform 37.2 and runs unit tests (`./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`), Android Lint (`./gradlew :app:lintDebug`), and formatting/static analysis (`./gradlew spotlessCheck detekt`) in strict mode. On failure, it uploads `unit-test-reports` and `lint-reports` with a 14-day retention period and blocks `build` and `publish`.
-- **`build`**: depends on `verify`, runs in the `release` environment (`timeout-minutes: 30`) with `contents: read`, derives `LITHUB_VERSION_NAME` from the validated `v`-prefixed SemVer tag and `LITHUB_VERSION_CODE` from `github.run_number`, validates that `LITHUB_GITHUB_CLIENT_ID` and all four `LITHUB_RELEASE_*` secrets are non-empty before decoding the keystore or compiling, installs Android SDK platform 37.2 and licenses, verifies version metadata via `:app:verifyReleaseVersion`, and builds/signs the release APK and AAB.
+- **`verify-tag-ancestry`** (`timeout-minutes: 10`): clones full history (`fetch-depth: 0`), fetches `origin/main`, and enforces that the tagged commit is an ancestor of `origin/main` (`git merge-base --is-ancestor HEAD origin/main`).
+- **`verify-unit-tests`** (`timeout-minutes: 30`): sets up JDK 21, Android SDK platform 37.2, and Gradle, restores `~/.m2/repository/org/robolectric` via SHA-pinned `actions/cache` (with `--max-workers=1` warm-up on cache miss and `-Drobolectric.offline=true` on cache hit), then runs `./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`. On failure, uploads `unit-test-reports` with 14-day retention.
+- **`verify-lint`** (`timeout-minutes: 30`): sets up JDK 21, Android SDK platform 37.2, and Gradle, then runs `./gradlew detektTouchTargets :app:lintDebug` and `./gradlew checkHardcodedComposeStrings`. On failure, uploads `lint-reports` with 14-day retention.
+- **`verify-static-analysis`** (`timeout-minutes: 30`): sets up JDK 21 and Gradle (without installing Android SDK platform 37.2), then runs `./gradlew spotlessCheck detekt`. On failure, uploads `static-analysis-reports` (`build/reports/detekt/detekt.html`, `build/reports/detekt/detekt.xml`, and `build/reports/detekt/detekt.sarif`) with 14-day retention.
+- **`build`**: depends on `[verify-tag-ancestry, verify-unit-tests, verify-lint, verify-static-analysis]`, runs in the `release` environment (`timeout-minutes: 30`) with `contents: read`, derives `LITHUB_VERSION_NAME` from the validated `v`-prefixed SemVer tag and `LITHUB_VERSION_CODE` from `github.run_number`, validates that `LITHUB_GITHUB_CLIENT_ID` and all four `LITHUB_RELEASE_*` secrets are non-empty before decoding the keystore or compiling, installs Android SDK platform 37.2 and licenses, verifies version metadata via `:app:verifyReleaseVersion`, builds/signs the release APK and AAB, and always removes the temporary release keystore before uploading `r8-release-diagnostics` on failure with 14-day retention.
 - **`publish`**: depends on `build` (`timeout-minutes: 15`), verifies SHA-256 checksums, attests SLSA build provenance, and publishes the GitHub Release.
 
-Local parity commands matching the pre-release `verify` gate:
+Local parity commands matching the pre-release verification gates:
 
 ```bash
 git merge-base --is-ancestor HEAD origin/main
 ./gradlew :core:model:test :detekt-rules:test testDebugUnitTest
-./gradlew :app:lintDebug
+./gradlew detektTouchTargets :app:lintDebug
+./gradlew checkHardcodedComposeStrings
 ./gradlew spotlessCheck detekt
+```
+
+Once `~/.m2/repository/org/robolectric` is populated locally, run the full unit test suite offline without contacting Maven Central:
+
+```bash
+./gradlew :core:model:test :detekt-rules:test testDebugUnitTest -Drobolectric.offline=true
 ```
 
 ## 8. Mandatory Rules for Contributors & Coding Agents

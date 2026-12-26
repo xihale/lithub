@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pre-push guardrail: run Spotless, Detekt, unit tests across all modules, Android Lint, and hardcoded Compose UI string checks before pushing.
+# Pre-push guardrail: run Spotless, Detekt, touch-target and Compose string guardrails, unit tests across all modules, and Android Lint before pushing.
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
-printf 'Running pre-push verification: ./gradlew spotlessCheck detekt testDebugUnitTest :core:model:test :app:lintDebug checkHardcodedComposeStrings\n'
-./gradlew spotlessCheck detekt testDebugUnitTest :core:model:test :app:lintDebug checkHardcodedComposeStrings
+printf 'Running pre-push verification: ./gradlew spotlessCheck detekt detektTouchTargets checkHardcodedComposeStrings testDebugUnitTest :core:model:test :detekt-rules:test :app:lintDebug\n'
+./gradlew spotlessCheck detekt detektTouchTargets checkHardcodedComposeStrings testDebugUnitTest :core:model:test :detekt-rules:test :app:lintDebug

@@ -30,7 +30,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Ensure Android SDK platform 37.0 and licenses
+      - name: Ensure Android SDK platform 37.2 and licenses
         run: |
           SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
@@ -63,7 +63,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Ensure Android SDK platform 37.0 and licenses
+      - name: Ensure Android SDK platform 37.2 and licenses
         run: |
           SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
@@ -109,7 +109,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Ensure Android SDK platform 37.0 and licenses
+      - name: Ensure Android SDK platform 37.2 and licenses
         run: |
           SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
@@ -126,8 +126,70 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
           cache-cleanup: always
 
+      - name: Compute Robolectric cache key
+        id: robolectric-cache-key
+        run: |
+          set -euo pipefail
+          ROBOLECTRIC_VERSION="$(sed -nE 's/^[[:space:]]*robolectric[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' gradle/libs.versions.toml | head -n 1)"
+          if [[ -z "${ROBOLECTRIC_VERSION}" ]]; then
+            echo "::error::Failed to parse robolectric version from gradle/libs.versions.toml"
+            exit 1
+          fi
+          ROBOLECTRIC_SDKS="$(python3 - <<'PY'
+          import pathlib, re
+
+          sdks = set()
+          for path in pathlib.Path('.').glob('**/src/test/**/*.kt'):
+              text = path.read_text(encoding='utf-8')
+              for match in re.finditer(r'@Config\s*\(([^)]*)\)', text, re.S):
+                  body = match.group(1)
+                  for sdk_list in re.finditer(r'\bsdk\s*=\s*\[([^\]]+)\]', body):
+                      for item in sdk_list.group(1).split(','):
+                          token = item.strip()
+                          if token:
+                              sdks.add(token)
+                  for bound in re.finditer(r'\b(?:minSdk|maxSdk)\s*=\s*([A-Za-z0-9_.]+)', body):
+                      sdks.add(bound.group(1))
+          for prop_file in pathlib.Path('.').glob('**/src/test/**/robolectric.properties'):
+              for line in prop_file.read_text(encoding='utf-8').splitlines():
+                  m = re.match(r'^\s*sdk\s*=\s*(.+)$', line)
+                  if m:
+                      for item in m.group(1).split(','):
+                          token = item.strip()
+                          if token:
+                              sdks.add(token)
+          print('-'.join(sorted(sdks)) or 'default')
+          PY
+          )"
+          {
+            echo "version=${ROBOLECTRIC_VERSION}"
+            echo "sdks=${ROBOLECTRIC_SDKS}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Cache Robolectric Maven jars
+        id: robolectric-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-${{ steps.robolectric-cache-key.outputs.version }}-sdk-${{ steps.robolectric-cache-key.outputs.sdks }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-${{ steps.robolectric-cache-key.outputs.version }}-sdk-
+            ${{ runner.os }}-robolectric-
+
+      - name: Warm up Robolectric Maven cache on cache miss
+        if: steps.robolectric-cache.outputs.cache-hit != 'true'
+        run: ./gradlew :core:designsystem:testDebugUnitTest --rerun --max-workers=1
+
       - name: Run unit tests
-        run: ./gradlew :core:model:test :detekt-rules:test testDebugUnitTest
+        env:
+          ROBOLECTRIC_CACHE_HIT: ${{ steps.robolectric-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          if [[ "${ROBOLECTRIC_CACHE_HIT}" == "true" ]]; then
+            ./gradlew :core:model:test :detekt-rules:test testDebugUnitTest -Drobolectric.offline=true
+          else
+            ./gradlew :core:model:test :detekt-rules:test testDebugUnitTest
+          fi
 
       - name: Upload unit test reports on failure
         if: failure()
@@ -153,7 +215,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Ensure Android SDK platform 37.0 and licenses
+      - name: Ensure Android SDK platform 37.2 and licenses
         run: |
           SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
