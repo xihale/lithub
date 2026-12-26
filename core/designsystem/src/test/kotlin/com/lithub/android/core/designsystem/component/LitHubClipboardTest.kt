@@ -116,4 +116,134 @@ class LitHubClipboardTest {
 
         assertEquals(ClipboardCopyResult(copied = false, truncated = true), result)
     }
+
+    @Test
+    fun `buildShareTextUrlSpec trims url, title, and subject and rejects blank urls`() {
+        assertEquals(null, buildShareTextUrlSpec("   ", title = "Share", subject = "Subject"))
+
+        val spec =
+            buildShareTextUrlSpec(
+                url = "  https://github.com/xihale/lithub  ",
+                title = "  Share repo  ",
+                subject = "   ",
+            )
+        assertEquals(
+            ShareTextUrlSpec(
+                url = "https://github.com/xihale/lithub",
+                title = "Share repo",
+                subject = null,
+            ),
+            spec,
+        )
+    }
+
+    @Test
+    fun `shareTextUrlInternal invokes launcher and returns true on success`() {
+        var launched: ShareTextUrlSpec? = null
+
+        val result =
+            shareTextUrlInternal(
+                url = "https://github.com/xihale/lithub/pull/42",
+                title = "Share xihale/lithub#42",
+                subject = "xihale/lithub#42",
+            ) { spec ->
+                launched = spec
+            }
+
+        assertTrue(result)
+        assertEquals(
+            ShareTextUrlSpec(
+                url = "https://github.com/xihale/lithub/pull/42",
+                title = "Share xihale/lithub#42",
+                subject = "xihale/lithub#42",
+            ),
+            launched,
+        )
+    }
+
+    @Test
+    fun `shareTextUrlInternal returns false for blank url without invoking launcher`() {
+        var launched = false
+
+        val result =
+            shareTextUrlInternal(url = "") {
+                launched = true
+            }
+
+        assertFalse(result)
+        assertFalse(launched)
+    }
+
+    @Test
+    fun `shareTextUrlInternal catches activity launch exceptions safely`() {
+        val result =
+            shareTextUrlInternal(url = "https://github.com/xihale/lithub") {
+                throw IllegalStateException("No activity found")
+            }
+
+        assertFalse(result)
+    }
+
+    @Test
+    fun `deliverClipboardFeedback triggers haptic and copied message on success`() {
+        var hapticCount = 0
+        val messages = mutableListOf<String>()
+
+        deliverClipboardFeedback(
+            result = ClipboardCopyResult(copied = true, truncated = false),
+            messages =
+            ClipboardFeedbackMessages(
+                copied = "Copied URL",
+                truncated = "Copied URL (truncated)",
+                failed = "Failed to copy",
+            ),
+            onSuccessHaptic = { hapticCount++ },
+            onShowMessage = { messages += it },
+        )
+
+        assertEquals(1, hapticCount)
+        assertEquals(listOf("Copied URL"), messages)
+    }
+
+    @Test
+    fun `deliverClipboardFeedback triggers haptic and truncated message when payload clamped`() {
+        var hapticCount = 0
+        val messages = mutableListOf<String>()
+
+        deliverClipboardFeedback(
+            result = ClipboardCopyResult(copied = true, truncated = true),
+            messages =
+            ClipboardFeedbackMessages(
+                copied = "Copied job logs",
+                truncated = "Copied job logs (truncated to 256 KB)",
+                failed = "Failed to copy job logs",
+            ),
+            onSuccessHaptic = { hapticCount++ },
+            onShowMessage = { messages += it },
+        )
+
+        assertEquals(1, hapticCount)
+        assertEquals(listOf("Copied job logs (truncated to 256 KB)"), messages)
+    }
+
+    @Test
+    fun `deliverClipboardFeedback skips confirm haptic and emits failure message when copy fails`() {
+        var hapticCount = 0
+        val messages = mutableListOf<String>()
+
+        deliverClipboardFeedback(
+            result = ClipboardCopyResult(copied = false, truncated = false),
+            messages =
+            ClipboardFeedbackMessages(
+                copied = "Copied URL",
+                truncated = "Copied URL (truncated)",
+                failed = "Failed to copy to clipboard",
+            ),
+            onSuccessHaptic = { hapticCount++ },
+            onShowMessage = { messages += it },
+        )
+
+        assertEquals(0, hapticCount)
+        assertEquals(listOf("Failed to copy to clipboard"), messages)
+    }
 }

@@ -15,6 +15,13 @@ naming:
     constantPattern: '[A-Z][_A-Z0-9]*|[A-Z][A-Za-z0-9]*'
 
 style:
+  ForbiddenMethodCall:
+    active: true
+    methods:
+      - value: 'android.content.ClipboardManager.setPrimaryClip'
+        reason: 'Use LitHubClipboard helpers (copyTextToClipboard / copySensitiveTextToClipboard) instead of calling ClipboardManager.setPrimaryClip directly.'
+    excludes:
+      - '**/LitHubClipboard.kt'
   MagicNumber:
     ignorePropertyDeclaration: true
     ignoreCompanionObjectPropertyDeclaration: true

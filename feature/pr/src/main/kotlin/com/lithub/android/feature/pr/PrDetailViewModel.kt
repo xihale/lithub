@@ -1170,8 +1170,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         }
     }
 
-    fun onCheckLogsCopied() {
-        localState.update { it.copy(snackbar = plainSnackbar("Job logs copied to clipboard")) }
+    fun onCheckLogsCopied(copied: Boolean = true, truncated: Boolean = false) {
+        val message = when {
+            !copied -> "Failed to copy job logs"
+            truncated -> "Copied job logs (truncated to 256 KB)"
+            else -> "Copied job logs"
+        }
+        localState.update { it.copy(snackbar = plainSnackbar(message)) }
     }
 
     fun rerunCheckWorkflow(runId: Long, failedJobsOnly: Boolean) {
