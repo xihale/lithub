@@ -42,14 +42,14 @@ This sets `git config core.hooksPath .githooks` and ensures all scripts under `.
 - **`.githooks/pre-commit`**: Runs fast checks on staged files in strict mode (`set -euo pipefail`). It rejects:
   - Unresolved Git merge conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`).
   - Blocked sensitive files (`local.properties`, `*.jks`, `*.keystore`).
-- **`.githooks/pre-push`**: Runs Spotless, Detekt, the full unit test suite, and Android Lint in strict mode before pushing:
+- **`.githooks/pre-push`**: Runs Spotless, Detekt, touch-target and hardcoded Compose string guardrails, the full unit test suite across all 13 modules, and Android Lint in strict mode before pushing:
   ```bash
-  ./gradlew spotlessCheck detekt testDebugUnitTest :core:model:test :app:lintDebug
+  ./gradlew spotlessCheck detekt detektTouchTargets checkHardcodedComposeStrings testDebugUnitTest :core:model:test :detekt-rules:test :app:lintDebug
   ```
 
 ## 3. Repository Modules
 
-`settings.gradle.kts` defines **12 Gradle modules** plus an included `build-logic` build (`build-logic:convention`):
+`settings.gradle.kts` defines **13 Gradle modules** plus an included `build-logic` build (`build-logic:convention`):
 
 | Module | Type | Unit Test Task |
 | --- | --- | --- |
@@ -68,13 +68,13 @@ This sets `git config core.hooksPath .githooks` and ensures all scripts under `.
 | `:detekt-rules` | Pure Kotlin JVM Library | `:detekt-rules:test` |
 | `build-logic:convention` | Included Gradle build | Convention plugins |
 
-> **Important**: `:core:model` is a pure Kotlin JVM module, so `testDebugUnitTest` does **not** run `:core:model` tests. Always include `:core:model:test` when running the full test suite.
+> **Important**: `:core:model` and `:detekt-rules` are pure Kotlin JVM modules, so `testDebugUnitTest` does **not** run their tests. Always include `:core:model:test` and `:detekt-rules:test` when running the full test suite.
 
 ## 4. Compiler & Lint Guardrails
 
 All modules enforce strict compiler and Android Lint rules via `build-logic` convention plugins:
 
-- **`lithub.kotlin.strict`** (`libs.plugins.lithub.kotlin.strict`): Applied to all 12 modules (`:core:model` and all 11 Android modules). Enables `allWarningsAsErrors = true` on all Kotlin compilation tasks (main and test).
+- **`lithub.kotlin.strict`** (`libs.plugins.lithub.kotlin.strict`): Applied to all 13 modules (`:core:model`, `:detekt-rules`, and all 11 Android modules). Enables `allWarningsAsErrors = true` on all Kotlin compilation tasks (main and test).
 - **`build-logic:convention`**: `build-logic/convention/build.gradle.kts` also enforces `allWarningsAsErrors = true` in `kotlin.compilerOptions` so convention plugin sources follow the same strict compiler policy.
 - **`lithub.android.lint`** (`libs.plugins.lithub.android.lint`): Applied to all 11 Android modules (`:app`, `:core:designsystem`, `:core:network`, `:core:database`, `:core:data`, and all 6 `:feature:*` modules). Points every Android module at the shared root `lint.xml` and a module-local `lint-baseline.xml` with `abortOnError = true` and `warningsAsErrors = true`. `:app` additionally keeps `checkDependencies = true`.
 - **Root `lint.xml`**: Shared Android Lint policy across the repository (enforces `MissingTranslation` as an error).
@@ -122,7 +122,7 @@ When adding a new module:
 Run these exact commands before opening or updating a pull request. They match the parallel jobs in `.github/workflows/ci.yml`:
 
 ### Debug Builds
-- Assemble the debug APK (verifies all 12 modules and AAR metadata):
+- Assemble the debug APK (verifies `:app`, its 11 library dependencies, and AAR metadata; excludes `:detekt-rules`):
   ```bash
   ./gradlew :app:assembleDebug
   ```
@@ -131,10 +131,10 @@ Run these exact commands before opening or updating a pull request. They match t
   ./gradlew :app:compileDebugKotlin
   ```
 
-### Unit Tests (All 12 Modules)
-- Run all unit tests across all 12 modules:
+### Unit Tests (All 13 Modules)
+- Run all unit tests across all 13 modules:
   ```bash
-  ./gradlew testDebugUnitTest :core:model:test
+  ./gradlew :core:model:test :detekt-rules:test testDebugUnitTest
   ```
 - Run tests for individual modules:
   ```bash
@@ -150,6 +150,7 @@ Run these exact commands before opening or updating a pull request. They match t
   ./gradlew :feature:pr:testDebugUnitTest
   ./gradlew :feature:search:testDebugUnitTest
   ./gradlew :feature:user:testDebugUnitTest
+  ./gradlew :detekt-rules:test
   ```
 
 ### Android Lint & Localization Guardrails
@@ -181,7 +182,7 @@ Run these exact commands before opening or updating a pull request. They match t
 ### Full Pre-Push Verification
 - Matches `.githooks/pre-push` exactly:
   ```bash
-  ./gradlew spotlessCheck detekt testDebugUnitTest :core:model:test :app:lintDebug
+  ./gradlew spotlessCheck detekt detektTouchTargets checkHardcodedComposeStrings testDebugUnitTest :core:model:test :detekt-rules:test :app:lintDebug
   ```
 
 ### Local Release Versioning, Signing & Release Builds
