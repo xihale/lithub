@@ -720,6 +720,66 @@ class GitHubDeepLinkParserTest {
     }
 
     @Test
+    fun `normalizes unencoded characters in allowed fallback urls while preserving valid escapes`() {
+        assertEquals(
+            "https://github.com/orgs/my%20org/projects/1?query=a%20b%7Cc&filter=%5Bopen%5D",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                "https://github.com/orgs/my org/projects/1?query=a b|c&filter=[open]",
+            ),
+        )
+        assertEquals(
+            "https://github.com/settings/tokens?note=100%25%20ready#sec%232",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                "http://github.com/settings/tokens?note=100% ready#sec#2",
+            ),
+        )
+        assertEquals(
+            "https://github.com/marketplace/actions/my%20action%2F100%25?q=already%20encoded%20and%20raw",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                "https://github.com/marketplace/actions/my%20action%2F100%?q=already%20encoded and raw",
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/settings/tokens?q=team%20%5Bcore%5D%7Cv1#part%232",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                rawUrl = "https://git.corp.example:8443/settings/tokens?q=team [core]|v1#part#2",
+                configuredWebBaseUrl = "https://git.corp.example:8443/",
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example/orgs/core%20team/discussions?q=100%25%20done",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                rawUrl = "http://git.corp.example/orgs/core team/discussions?q=100% done",
+                configuredWebBaseUrl = "https://git.corp.example/",
+            ),
+        )
+        assertTrue(
+            GitHubDeepLinkParser.isAllowedFallbackUrl(
+                "https://github.com/orgs/my org/projects/1?filter=[open]|100%#sec#2",
+            ),
+        )
+    }
+
+    @Test
+    fun `rejects malicious authority inputs even when path or query contains unencoded characters`() {
+        val disallowedUrls =
+            listOf(
+                "https://github.com@example.invalid/settings/my tokens",
+                "https://user:pass@github.com/settings/my tokens?q=[a]|b",
+                "https://github.com\\example.invalid/settings/my tokens",
+                "https://example.invalid\\@github.com/settings/my tokens",
+                "https://github.com /settings/my tokens",
+                "https://example.invalid/settings/my tokens?q=100%#a#b",
+                "https://github.com:8443/settings/my tokens",
+                "http://github.com:80/settings/my tokens",
+            )
+        for (url in disallowedUrls) {
+            assertNull("Expected null for fallback URL: $url", GitHubDeepLinkParser.resolveAllowedFallbackUrl(url))
+            assertFalse("Expected false for fallback URL: $url", GitHubDeepLinkParser.isAllowedFallbackUrl(url))
+        }
+    }
+
+    @Test
     fun `allows fallback urls for configured enterprise webBaseUrl host only when configured with https`() {
         val enterpriseBase = "https://git.corp.example/"
         assertEquals(

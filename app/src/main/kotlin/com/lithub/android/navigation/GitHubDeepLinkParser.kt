@@ -33,7 +33,8 @@ object GitHubDeepLinkParser {
     fun resolveAllowedFallbackUrl(rawUrl: String?, configuredWebBaseUrl: String? = null): String? {
         val trimmed = rawUrl?.trim()?.takeIf { it.isNotEmpty() }
         val prefix = trimmed?.let(::matchingHttpSchemePrefix)
-        val uri = if (prefix != null) parseSupportedUri(trimmed) else null
+        val normalized = if (trimmed != null && prefix != null) normalizeRawUrl(trimmed) else null
+        val uri = normalized?.let(::parseSupportedUri)
         val allowedPort =
             uri?.let {
                 resolveAllowedFallbackPort(
@@ -42,14 +43,12 @@ object GitHubDeepLinkParser {
                     configuredWebBaseUrl = configuredWebBaseUrl,
                 )
             }
-        return if (
-            trimmed != null &&
-            prefix != null &&
+        val hasAllowedPort =
             uri != null &&
-            allowedPort != null &&
-            isAllowedFallbackPort(uri, uri.scheme.lowercase(Locale.ROOT), allowedPort)
-        ) {
-            HTTPS_SCHEME_PREFIX + trimmed.substring(prefix.length)
+                allowedPort != null &&
+                isAllowedFallbackPort(uri, uri.scheme.lowercase(Locale.ROOT), allowedPort)
+        return if (normalized != null && prefix != null && hasAllowedPort) {
+            HTTPS_SCHEME_PREFIX + normalized.substring(prefix.length)
         } else {
             null
         }
