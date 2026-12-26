@@ -33,7 +33,7 @@ room = "2.8.5"
 # Networking & Serialization
 okhttp = "5.4.0"
 retrofit = "3.0.0"
-kotlinxSerialization = "1.11.0"
+kotlinxSerialization = "1.13.0"
 snakeyamlEngine = "3.2"
 
 # Async & Collections
