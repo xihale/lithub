@@ -364,13 +364,21 @@ interface LitHubRepository {
         repo: String,
         pullNumber: Int,
         reviewers: List<String>,
+        teamReviewers: List<String> = emptyList(),
     ): Result<Unit>
     suspend fun removePullRequestReviewers(
         owner: String,
         repo: String,
         pullNumber: Int,
         reviewers: List<String>,
+        teamReviewers: List<String> = emptyList(),
     ): Result<Unit>
+    suspend fun updatePullRequestBranch(
+        owner: String,
+        repo: String,
+        pullNumber: Int,
+        expectedHeadSha: String? = null,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("Update pull request branch not supported"))
     suspend fun markPullRequestReadyForReview(pullRequestNodeId: String): Result<Unit>
     suspend fun convertPullRequestToDraft(pullRequestNodeId: String): Result<Unit>
     suspend fun getPullRequestReviewThreads(

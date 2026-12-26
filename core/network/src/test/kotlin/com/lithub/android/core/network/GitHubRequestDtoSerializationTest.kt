@@ -196,6 +196,51 @@ class GitHubRequestDtoSerializationTest {
     }
 
     @Test
+    fun `requested reviewers encodes team_reviewers alongside reviewers`() {
+        val raw = json.encodeToString(
+            GitHubRequestedReviewersRequestDto(
+                reviewers = listOf("maya"),
+                teamReviewers = listOf("android-core", "security-review"),
+            ),
+        )
+        val obj = json.decodeFromString<JsonObject>(raw)
+        assertEquals(listOf("maya"), obj.getValue("reviewers").jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(
+            listOf("android-core", "security-review"),
+            obj.getValue("team_reviewers").jsonArray.map { it.jsonPrimitive.content },
+        )
+    }
+
+    @Test
+    fun `update branch request encodes expected_head_sha`() {
+        val raw = json.encodeToString(GitHubUpdateBranchRequestDto(expectedHeadSha = "abc123def"))
+        val obj = json.decodeFromString<JsonObject>(raw)
+        assertEquals("abc123def", obj.getValue("expected_head_sha").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `pull request dto deserializes mergeable_state and requested_teams`() {
+        val payload = """
+            {
+              "id": 418,
+              "number": 418,
+              "title": "Add OAuth token refresh interceptor",
+              "state": "open",
+              "mergeable_state": "behind",
+              "head": { "ref": "feat/token-refresh", "sha": "deadbeef123" },
+              "base": { "ref": "main", "sha": "cafebabe456" },
+              "requested_teams": [
+                { "id": 10, "name": "Android Core", "slug": "android-core" }
+              ]
+            }
+        """.trimIndent()
+        val dto = json.decodeFromString<GitHubPullRequestDto>(payload)
+        assertEquals("behind", dto.mergeableState)
+        assertEquals("deadbeef123", dto.head.sha)
+        assertEquals(listOf("android-core"), dto.requestedTeams.map { it.slug })
+    }
+
+    @Test
     fun `update comment always encodes body`() {
         val raw = json.encodeToString(GitHubUpdateCommentRequestDto(body = "Updated comment"))
         val obj = json.decodeFromString<JsonObject>(raw)

@@ -16,6 +16,7 @@ import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.ComposerTriggerKind
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
+import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrReviewSummary
@@ -155,6 +156,7 @@ data class PrDetailUiState(
     val isDeleteBranchDialogOpen: Boolean = false,
     val isDeletingHeadBranch: Boolean = false,
     val isHeadBranchDeleted: Boolean = false,
+    val isUpdatingBranch: Boolean = false,
     val isCommitsSheetOpen: Boolean = false,
     val commits: ImmutableList<CommitSummary> = persistentListOf(),
     val isLoadingCommits: Boolean = false,
@@ -169,9 +171,11 @@ data class PrDetailUiState(
     val isSavingTriage: Boolean = false,
     val repoLabels: ImmutableList<RepoLabel> = persistentListOf(),
     val repoAssignees: ImmutableList<SimpleUser> = persistentListOf(),
+    val repoOrgTeams: ImmutableList<OrgTeamSummary> = persistentListOf(),
     val repoMilestones: ImmutableList<RepoMilestone> = persistentListOf(),
     val triageSelectedLabels: ImmutableSet<String> = persistentSetOf(),
     val triageSelectedUsers: ImmutableSet<String> = persistentSetOf(),
+    val triageSelectedTeams: ImmutableSet<String> = persistentSetOf(),
     val triageSelectedMilestoneNumber: Int? = null,
     // PR title & body edit state
     val isEditPrSheetOpen: Boolean = false,
@@ -224,6 +228,13 @@ data class PrDetailUiState(
             isLoadingRepoSettings = isLoadingRepoSettings,
             isHeadBranchDeleted = isHeadBranchDeleted,
         )
+
+    val isBranchOutOfDate: Boolean
+        get() = (effectivePrState == PrState.OPEN || effectivePrState == PrState.DRAFT) &&
+            pr?.mergeableState.equals("behind", ignoreCase = true)
+
+    val canUpdateBranch: Boolean
+        get() = isBranchOutOfDate && pr?.let { it.viewerCanWrite || it.isViewerAuthor } == true
 }
 
 internal fun allowedMergeMethodsFor(settings: RepoSettings?): List<PrMergeMethod> {
@@ -274,6 +285,7 @@ private data class PrLocalOverrides(
     val assigneesOverride: List<String>? = null,
     val milestoneOverride: Pair<String?, Int?>? = null,
     val requestedReviewersOverride: List<String>? = null,
+    val requestedTeamReviewersOverride: List<String>? = null,
     val reviewDecision: PrReviewAction? = null,
     val checksExpanded: Boolean = false,
     val timelineEvents: List<PrTimelineEvent> = emptyList(),
@@ -318,6 +330,7 @@ private data class PrLocalOverrides(
     val isDeleteBranchDialogOpen: Boolean = false,
     val isDeletingHeadBranch: Boolean = false,
     val isHeadBranchDeleted: Boolean = false,
+    val isUpdatingBranch: Boolean = false,
     val isCommitsSheetOpen: Boolean = false,
     val commits: List<CommitSummary> = emptyList(),
     val isLoadingCommits: Boolean = false,
@@ -331,9 +344,12 @@ private data class PrLocalOverrides(
     val isSavingTriage: Boolean = false,
     val repoLabels: List<RepoLabel> = emptyList(),
     val repoAssignees: List<SimpleUser> = emptyList(),
+    val repoOrgTeams: List<OrgTeamSummary> = emptyList(),
+    val orgTeamsLoaded: Boolean = false,
     val repoMilestones: List<RepoMilestone> = emptyList(),
     val triageSelectedLabels: Set<String> = emptySet(),
     val triageSelectedUsers: Set<String> = emptySet(),
+    val triageSelectedTeams: Set<String> = emptySet(),
     val triageSelectedMilestoneNumber: Int? = null,
     val isEditPrSheetOpen: Boolean = false,
     val showEditPrDiscardDialog: Boolean = false,
@@ -514,6 +530,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     loaded.milestoneNumber
                 },
                 requestedReviewers = local.requestedReviewersOverride ?: loaded.requestedReviewers,
+                requestedTeamReviewers = local.requestedTeamReviewersOverride ?: loaded.requestedTeamReviewers,
                 isDraft = local.isDraftOverride ?: loaded.isDraft,
                 locked = local.lockedOverride?.first ?: loaded.locked,
                 activeLockReason = if (local.lockedOverride != null) {
@@ -595,6 +612,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             isDeleteBranchDialogOpen = local.isDeleteBranchDialogOpen,
             isDeletingHeadBranch = local.isDeletingHeadBranch,
             isHeadBranchDeleted = local.isHeadBranchDeleted,
+            isUpdatingBranch = local.isUpdatingBranch,
             isCommitsSheetOpen = local.isCommitsSheetOpen,
             commits = local.commits.toImmutableList(),
             isLoadingCommits = local.isLoadingCommits,
@@ -608,9 +626,11 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             isSavingTriage = local.isSavingTriage,
             repoLabels = local.repoLabels.toImmutableList(),
             repoAssignees = local.repoAssignees.toImmutableList(),
+            repoOrgTeams = local.repoOrgTeams.toImmutableList(),
             repoMilestones = local.repoMilestones.toImmutableList(),
             triageSelectedLabels = local.triageSelectedLabels.toImmutableSet(),
             triageSelectedUsers = local.triageSelectedUsers.toImmutableSet(),
+            triageSelectedTeams = local.triageSelectedTeams.toImmutableSet(),
             triageSelectedMilestoneNumber = local.triageSelectedMilestoneNumber,
             isEditPrSheetOpen = local.isEditPrSheetOpen,
             showEditPrDiscardDialog = local.showEditPrDiscardDialog,
@@ -836,6 +856,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                             assigneesOverride = null,
                             milestoneOverride = null,
                             requestedReviewersOverride = null,
+                            requestedTeamReviewersOverride = null,
                             commentReactionOverrides = emptyMap(),
                             editedCommentBodies = emptyMap(),
                             deletedCommentIds = emptySet(),
@@ -1783,6 +1804,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                     TriagePickerKind.REVIEWERS -> pr.requestedReviewers.toSet()
                     else -> pr.assignees.toSet()
                 },
+                triageSelectedTeams = pr.requestedTeamReviewers.toSet(),
                 triageSelectedMilestoneNumber = pr.milestoneNumber,
             )
         }
@@ -1808,7 +1830,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     private fun loadTriageOptionsIfNeeded(kind: TriagePickerKind, force: Boolean) {
         val (owner, repo) = repoOwnerAndName() ?: return
         val local = localState.value
-        val alreadyLoaded = hasLoadedTriageOptions(kind, local.repoLabels, local.repoAssignees, local.repoMilestones)
+        val alreadyLoaded = hasLoadedTriageOptions(
+            kind = kind,
+            labels = local.repoLabels,
+            assignees = local.repoAssignees,
+            milestones = local.repoMilestones,
+            orgTeamsLoaded = local.orgTeamsLoaded,
+        )
         if (alreadyLoaded && !force) return
         val expectedKey = prKey.value ?: return
 
@@ -1826,6 +1854,13 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
 
                     is TriageOptionsFetchResult.Assignees -> it.copy(
                         repoAssignees = result.items,
+                        isLoadingTriageOptions = false,
+                    )
+
+                    is TriageOptionsFetchResult.Reviewers -> it.copy(
+                        repoAssignees = result.users,
+                        repoOrgTeams = result.teams,
+                        orgTeamsLoaded = true,
                         isLoadingTriageOptions = false,
                     )
 
@@ -1862,6 +1897,17 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 state.triageSelectedUsers + login
             }
             state.copy(triageSelectedUsers = next)
+        }
+    }
+
+    fun toggleTriageTeam(slug: String) {
+        localState.update { state ->
+            val next = if (slug in state.triageSelectedTeams) {
+                state.triageSelectedTeams - slug
+            } else {
+                state.triageSelectedTeams + slug
+            }
+            state.copy(triageSelectedTeams = next)
         }
     }
 
@@ -1976,28 +2022,37 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             }
 
             TriagePickerKind.REVIEWERS -> {
-                val previousSet = pr.requestedReviewers.toSet()
-                val nextSet = localState.value.triageSelectedUsers
-                val toAdd = (nextSet - previousSet).toList()
-                val toRemove = (previousSet - nextSet).toList()
-                if (toAdd.isEmpty() && toRemove.isEmpty()) {
+                val previousUsers = pr.requestedReviewers.toSet()
+                val nextUsers = localState.value.triageSelectedUsers
+                val previousTeams = pr.requestedTeamReviewers.toSet()
+                val nextTeams = localState.value.triageSelectedTeams
+                val usersToAdd = (nextUsers - previousUsers).toList()
+                val usersToRemove = (previousUsers - nextUsers).toList()
+                val teamsToAdd = (nextTeams - previousTeams).toList()
+                val teamsToRemove = (previousTeams - nextTeams).toList()
+                val hasUserChanges = usersToAdd.isNotEmpty() || usersToRemove.isNotEmpty()
+                val hasTeamChanges = teamsToAdd.isNotEmpty() || teamsToRemove.isNotEmpty()
+                if (!hasUserChanges && !hasTeamChanges) {
                     dismissTriagePicker()
                     return
                 }
                 localState.update {
                     it.copy(
-                        requestedReviewersOverride = nextSet.toList(),
+                        requestedReviewersOverride = nextUsers.toList(),
+                        requestedTeamReviewersOverride = nextTeams.toList(),
                         isSavingTriage = true,
                     )
                 }
                 scope.launch {
-                    val addResult = if (toAdd.isNotEmpty()) {
-                        repository.requestPullRequestReviewers(owner, repo, number, toAdd)
+                    val addResult = if (usersToAdd.isNotEmpty() || teamsToAdd.isNotEmpty()) {
+                        repository.requestPullRequestReviewers(owner, repo, number, usersToAdd, teamsToAdd)
                     } else {
                         Result.success(Unit)
                     }
-                    val removeResult = if (addResult.isSuccess && toRemove.isNotEmpty()) {
-                        repository.removePullRequestReviewers(owner, repo, number, toRemove)
+                    val removeResult = if (
+                        addResult.isSuccess && (usersToRemove.isNotEmpty() || teamsToRemove.isNotEmpty())
+                    ) {
+                        repository.removePullRequestReviewers(owner, repo, number, usersToRemove, teamsToRemove)
                     } else {
                         Result.success(Unit)
                     }
@@ -2014,6 +2069,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                         localState.update {
                             it.copy(
                                 requestedReviewersOverride = pr.requestedReviewers,
+                                requestedTeamReviewersOverride = pr.requestedTeamReviewers,
                                 isSavingTriage = false,
                                 snackbarError = GitHubErrorFormatter.classify(failure),
                                 snackbar = null,
@@ -2232,6 +2288,65 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 localState.update {
                     it.copy(
                         isMerging = false,
+                        snackbarError = GitHubErrorFormatter.classify(error),
+                        snackbar = null,
+                    )
+                }
+            }
+        }
+    }
+
+    private data class BranchUpdateTarget(
+        val owner: String,
+        val repo: String,
+        val pullNumber: Int,
+        val headSha: String?,
+        val expectedKey: PrKey,
+    )
+
+    private fun resolveBranchUpdateTarget(): BranchUpdateTarget? {
+        val state = uiState.value
+        val pr = state.pr?.takeIf { !localState.value.isUpdatingBranch && state.canUpdateBranch }
+        val ownerAndRepo = repoOwnerAndName()
+        val expectedKey = prKey.value
+        return if (pr != null && ownerAndRepo != null && expectedKey != null) {
+            BranchUpdateTarget(
+                owner = ownerAndRepo.first,
+                repo = ownerAndRepo.second,
+                pullNumber = pr.number,
+                headSha = pr.headSha,
+                expectedKey = expectedKey,
+            )
+        } else {
+            null
+        }
+    }
+
+    fun updatePullRequestBranch() {
+        val target = resolveBranchUpdateTarget() ?: return
+
+        scope.launch {
+            localState.update { it.copy(isUpdatingBranch = true) }
+            repository.updatePullRequestBranch(
+                owner = target.owner,
+                repo = target.repo,
+                pullNumber = target.pullNumber,
+                expectedHeadSha = target.headSha,
+            ).onSuccess {
+                if (prKey.value != target.expectedKey) return@onSuccess
+                localState.update {
+                    it.copy(
+                        isUpdatingBranch = false,
+                        snackbar = plainSnackbar("Branch updated"),
+                        snackbarError = null,
+                    )
+                }
+                refresh()
+            }.onFailure { error ->
+                if (prKey.value != target.expectedKey) return@onFailure
+                localState.update {
+                    it.copy(
+                        isUpdatingBranch = false,
                         snackbarError = GitHubErrorFormatter.classify(error),
                         snackbar = null,
                     )

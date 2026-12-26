@@ -145,4 +145,10 @@
     <string name="pr_diff_empty_unavailable_body">GitHub omitted the patch for this file because it is binary, too large, or truncated.</string>
     <string name="pr_commit_suggestion">Commit suggestion</string>
     <string name="pr_suggestion_committed">Committed</string>
+    <string name="pr_branch_out_of_date_title">Branch is out of date</string>
+    <string name="pr_branch_out_of_date_body">Update %1$s with the latest changes from %2$s.</string>
+    <string name="pr_action_update_branch">Update branch</string>
+    <string name="pr_reviewers_section_teams">Teams</string>
+    <string name="pr_reviewers_section_people">People</string>
+    <string name="pr_no_reviewers_found">No assignable users or teams found.</string>
 </resources>

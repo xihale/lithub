@@ -1056,6 +1056,11 @@ class IssueDetailViewModel internal constructor(
                         isLoadingTriageOptions = false,
                     )
 
+                    is TriageOptionsFetchResult.Reviewers -> it.copy(
+                        repoAssignees = result.users.toImmutableList(),
+                        isLoadingTriageOptions = false,
+                    )
+
                     is TriageOptionsFetchResult.Milestones -> it.copy(
                         repoMilestones = result.items.toImmutableList(),
                         isLoadingTriageOptions = false,

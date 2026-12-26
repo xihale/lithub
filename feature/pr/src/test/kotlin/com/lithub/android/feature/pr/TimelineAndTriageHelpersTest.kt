@@ -19,6 +19,7 @@ import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.NotificationItem
+import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PrReviewSummary
 import com.lithub.android.core.model.PrTimelineEvent
@@ -46,6 +47,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import retrofit2.HttpException
+import retrofit2.Response
 import java.io.IOException
 
 class TimelineAndTriageHelpersTest {
@@ -148,7 +153,16 @@ class TimelineAndTriageHelpersTest {
         assertFalse(hasLoadedTriageOptions(TriagePickerKind.LABELS, emptyList(), users, milestones))
 
         assertTrue(hasLoadedTriageOptions(TriagePickerKind.ASSIGNEES, emptyList(), users, emptyList()))
-        assertTrue(hasLoadedTriageOptions(TriagePickerKind.REVIEWERS, emptyList(), users, emptyList()))
+        assertFalse(hasLoadedTriageOptions(TriagePickerKind.REVIEWERS, emptyList(), users, emptyList()))
+        assertTrue(
+            hasLoadedTriageOptions(
+                kind = TriagePickerKind.REVIEWERS,
+                labels = emptyList(),
+                assignees = users,
+                milestones = emptyList(),
+                orgTeamsLoaded = true,
+            ),
+        )
         assertFalse(hasLoadedTriageOptions(TriagePickerKind.REVIEWERS, labels, emptyList(), milestones))
 
         assertTrue(hasLoadedTriageOptions(TriagePickerKind.MILESTONE, emptyList(), emptyList(), milestones))
@@ -166,7 +180,7 @@ class TimelineAndTriageHelpersTest {
         assertEquals(TriageOptionsFetchResult.Assignees(repo.assignees), assigneesResult)
 
         val reviewersResult = fetchTriageOptions(repo, "octocat", "hello", TriagePickerKind.REVIEWERS)
-        assertEquals(TriageOptionsFetchResult.Assignees(repo.assignees), reviewersResult)
+        assertEquals(TriageOptionsFetchResult.Reviewers(repo.assignees, repo.orgTeams), reviewersResult)
 
         val milestoneResult = fetchTriageOptions(repo, "octocat", "hello", TriagePickerKind.MILESTONE)
         assertEquals(TriageOptionsFetchResult.Milestones(repo.milestones), milestoneResult)
@@ -192,12 +206,29 @@ class TimelineAndTriageHelpersTest {
             fetchTriageOptions(repo, "octocat", "hello", TriagePickerKind.MILESTONE),
         )
     }
+
+    @Test
+    fun fetchTriageOptions_reviewersTreats403And404OrgTeamsAsEmptyList() = runBlocking {
+        val repo = FakeTriageAndTailRepository()
+        for (statusCode in listOf(403, 404)) {
+            repo.orgTeamsError = HttpException(
+                Response.error<Any>(
+                    statusCode,
+                    """{"message":"Not Found"}""".toResponseBody("application/json".toMediaType()),
+                ),
+            )
+            val result = fetchTriageOptions(repo, "octocat", "hello", TriagePickerKind.REVIEWERS)
+            assertEquals(TriageOptionsFetchResult.Reviewers(repo.assignees, emptyList()), result)
+        }
+    }
 }
 
 private class FakeTriageAndTailRepository : LitHubRepository {
     var forceRefreshDepth = 0
     val tailCalls = mutableListOf<Triple<String, Int, Boolean>>()
     val labels = listOf(RepoLabel(name = "bug", colorHex = "d73a4a"))
+    val orgTeams = listOf(OrgTeamSummary(id = 1L, name = "Android Core", slug = "android-core"))
+    var orgTeamsError: Throwable? = null
     val assignees = listOf(SimpleUser(login = "octocat", avatarUrl = ""))
     val milestones = listOf(RepoMilestone(number = 7, title = "Q4"))
     var failureToThrow: Throwable? = null
@@ -400,13 +431,17 @@ private class FakeTriageAndTailRepository : LitHubRepository {
         repo: String,
         pullNumber: Int,
         reviewers: List<String>,
+        teamReviewers: List<String>,
     ): Result<Unit> = TODO()
     override suspend fun removePullRequestReviewers(
         owner: String,
         repo: String,
         pullNumber: Int,
         reviewers: List<String>,
+        teamReviewers: List<String>,
     ): Result<Unit> = TODO()
+    override suspend fun getOrgTeams(org: String): Result<List<OrgTeamSummary>> =
+        (failureToThrow ?: orgTeamsError)?.let { Result.failure(it) } ?: Result.success(orgTeams)
     override suspend fun markPullRequestReadyForReview(pullRequestNodeId: String): Result<Unit> = TODO()
     override suspend fun convertPullRequestToDraft(pullRequestNodeId: String): Result<Unit> = TODO()
     override suspend fun lockIssue(owner: String, repo: String, number: Int, lockReason: String?): Result<Unit> = TODO()

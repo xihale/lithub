@@ -167,6 +167,8 @@ data class GitHubPullRequestDto(
     val assignees: List<GitHubOwnerDto> = emptyList(),
     val milestone: GitHubMilestoneDto? = null,
     @SerialName("requested_reviewers") val requestedReviewers: List<GitHubUserDto> = emptyList(),
+    @SerialName("requested_teams") val requestedTeams: List<GitHubOrgTeamDto> = emptyList(),
+    @SerialName("mergeable_state") val mergeableState: String? = null,
     @SerialName("closed_at") val closedAt: String? = null,
     @SerialName("merged_at") val mergedAt: String? = null,
     @SerialName("merged_by") val mergedBy: GitHubOwnerDto? = null,
@@ -660,7 +662,16 @@ data class GitHubUpdateIssueAssigneesRequestDto(val assignees: List<String>)
 data class GitHubUpdateIssueMilestoneRequestDto(val milestone: Int?)
 
 @Serializable
-data class GitHubRequestedReviewersRequestDto(val reviewers: List<String>)
+data class GitHubRequestedReviewersRequestDto(
+    val reviewers: List<String> = emptyList(),
+    @SerialName("team_reviewers") val teamReviewers: List<String> = emptyList(),
+)
+
+@Serializable
+data class GitHubUpdateBranchRequestDto(@SerialName("expected_head_sha") val expectedHeadSha: String? = null)
+
+@Serializable
+data class GitHubUpdateBranchResponseDto(val message: String = "", val url: String = "")
 
 @Serializable
 data class GitHubUpdateCommentRequestDto(val body: String)
@@ -1128,6 +1139,14 @@ interface GitHubApiService {
         @Path("pull_number") pullNumber: Int,
         @Body request: GitHubMergePullRequestRequestDto = GitHubMergePullRequestRequestDto(mergeMethod = "squash"),
     ): GitHubMergePullRequestResponseDto
+
+    @PUT("repos/{owner}/{repo}/pulls/{pull_number}/update-branch")
+    suspend fun updatePullRequestBranch(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("pull_number") pullNumber: Int,
+        @Body request: GitHubUpdateBranchRequestDto = GitHubUpdateBranchRequestDto(),
+    ): GitHubUpdateBranchResponseDto
 
     @POST("repos/{owner}/{repo}/issues")
     suspend fun createIssue(

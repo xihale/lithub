@@ -137,6 +137,7 @@ import com.lithub.android.core.network.GitHubRepoSubscriptionRequestDto
 import com.lithub.android.core.network.GitHubRequestedReviewersRequestDto
 import com.lithub.android.core.network.GitHubSetLabelsRequestDto
 import com.lithub.android.core.network.GitHubThreadSubscriptionRequestDto
+import com.lithub.android.core.network.GitHubUpdateBranchRequestDto
 import com.lithub.android.core.network.GitHubUpdateCommentRequestDto
 import com.lithub.android.core.network.GitHubUpdateGistRequestDto
 import com.lithub.android.core.network.GitHubUpdateIssueAssigneesRequestDto
@@ -3240,15 +3241,20 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         pullNumber: Int,
         reviewers: List<String>,
+        teamReviewers: List<String>,
     ): Result<Unit> = runCatchingLogged("Failed to request reviewers on #%d", pullNumber) {
         requireSignedIn("request reviewers")
-        val cleaned = reviewers.map { it.trim() }.filter { it.isNotEmpty() }
-        if (cleaned.isEmpty()) return@runCatchingLogged
+        val cleanedReviewers = reviewers.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val cleanedTeams = teamReviewers.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (cleanedReviewers.isEmpty() && cleanedTeams.isEmpty()) return@runCatchingLogged
         apiService.requestPullRequestReviewers(
             owner = owner,
             repo = repo,
             pullNumber = pullNumber,
-            request = GitHubRequestedReviewersRequestDto(reviewers = cleaned),
+            request = GitHubRequestedReviewersRequestDto(
+                reviewers = cleanedReviewers,
+                teamReviewers = cleanedTeams,
+            ),
         )
     }
 
@@ -3257,15 +3263,36 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         pullNumber: Int,
         reviewers: List<String>,
+        teamReviewers: List<String>,
     ): Result<Unit> = runCatchingLogged("Failed to remove reviewers on #%d", pullNumber) {
         requireSignedIn("remove reviewers")
-        val cleaned = reviewers.map { it.trim() }.filter { it.isNotEmpty() }
-        if (cleaned.isEmpty()) return@runCatchingLogged
+        val cleanedReviewers = reviewers.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val cleanedTeams = teamReviewers.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (cleanedReviewers.isEmpty() && cleanedTeams.isEmpty()) return@runCatchingLogged
         apiService.removePullRequestReviewers(
             owner = owner,
             repo = repo,
             pullNumber = pullNumber,
-            request = GitHubRequestedReviewersRequestDto(reviewers = cleaned),
+            request = GitHubRequestedReviewersRequestDto(
+                reviewers = cleanedReviewers,
+                teamReviewers = cleanedTeams,
+            ),
+        )
+    }
+
+    override suspend fun updatePullRequestBranch(
+        owner: String,
+        repo: String,
+        pullNumber: Int,
+        expectedHeadSha: String?,
+    ): Result<Unit> = runCatchingLogged("Failed to update branch on #%d", pullNumber) {
+        requireSignedIn("update pull request branch")
+        val cleanSha = expectedHeadSha?.trim()?.takeIf { it.isNotEmpty() }
+        apiService.updatePullRequestBranch(
+            owner = owner,
+            repo = repo,
+            pullNumber = pullNumber,
+            request = GitHubUpdateBranchRequestDto(expectedHeadSha = cleanSha),
         )
     }
 
