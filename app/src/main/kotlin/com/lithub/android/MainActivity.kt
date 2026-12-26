@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,6 +59,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -80,11 +82,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -1394,16 +1398,29 @@ private fun LitHubAppShell(
 
     val isExpandedWidth = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.width.toDp()
-    } >= 840.dp
+    } >= EXPANDED_WIDTH_BREAKPOINT
     val showBottomBar = !isExpandedWidth && !isShowingDetail
     val onBackPressedDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-    val keyShortcutCallbacks = remember(pushDetail, clearDetailStack, selectTab, popBack) {
+    val onSelectPrimaryTab: (TopLevelTab) -> Boolean = remember(
+        detailBackStack,
+        onBackPressedDispatcher,
+        clearDetailStack,
+        selectTab,
+    ) {
+        { tab ->
+            selectPrimaryTabWithGuard(
+                tab = tab,
+                detailStackSize = { detailBackStack.size },
+                backDispatcher = onBackPressedDispatcher,
+                clearDetailStack = clearDetailStack,
+                selectTab = selectTab,
+            )
+        }
+    }
+    val keyShortcutCallbacks = remember(pushDetail, onSelectPrimaryTab, popBack) {
         ShellKeyShortcutCallbacks(
             onOpenSearch = { pushDetail(LitHubRoute.Search()) },
-            onSelectTab = { tab ->
-                clearDetailStack()
-                selectTab(tab)
-            },
+            onSelectTab = { tab -> onSelectPrimaryTab(tab) },
             onPopBack = popBack,
         )
     }
@@ -1501,9 +1518,11 @@ private fun LitHubAppShell(
                                                 .selectable(
                                                     selected = selected,
                                                     onClick = {
-                                                        if (!selected) {
-                                                            if (hapticFeedbackEnabled) haptics.segmentTick()
-                                                            selectTab(tab)
+                                                        if (!selected &&
+                                                            onSelectPrimaryTab(tab) &&
+                                                            hapticFeedbackEnabled
+                                                        ) {
+                                                            haptics.segmentTick()
                                                         }
                                                     },
                                                     interactionSource = interactionSource,
@@ -1537,664 +1556,743 @@ private fun LitHubAppShell(
             ) { innerPadding ->
                 val bottomBarPadding = innerPadding.calculateBottomPadding()
                 val navTransitionKindHolder = remember { NavTransitionKindHolder() }
+                val currentSelectedTab by rememberUpdatedState(selectedTab)
+                val currentIsExpandedWidth by rememberUpdatedState(isExpandedWidth)
+                val currentIsShowingDetail by rememberUpdatedState(isShowingDetail)
+                val currentOnOpenUrl by rememberUpdatedState(onOpenUrl)
+                val currentOnAddAccount by rememberUpdatedState(onAddAccount)
 
-                val tabsPaneContent: @Composable (Modifier) -> Unit = { paneModifier ->
-                    KeepAliveTopLevelTabs(
-                        selectedTab = selectedTab,
-                        saveableStateHolder = saveableStateHolder,
-                        isObscured = !isExpandedWidth && isShowingDetail,
-                        modifier = paneModifier,
-                    ) { tab ->
-                        when (tab) {
-                            TopLevelTab.TODAY -> TodayScreen(
-                                onOpenRepo = onOpenRepo,
-                                onOpenPr = onOpenPr,
-                                onOpenPrComment = onOpenPrComment,
-                                onOpenIssue = onOpenIssue,
-                                onOpenIssueComment = onOpenIssueComment,
-                                onOpenRelease = onOpenRelease,
-                                onOpenCommit = onOpenCommit,
-                                onOpenDiscussions = onOpenDiscussions,
-                                onOpenSearch = onOpenSearch,
-                                onUserClick = onOpenUser,
-                            )
-                            TopLevelTab.INBOX -> InboxScreen(
-                                onOpenPr = onOpenPr,
-                                onOpenPrComment = onOpenPrComment,
-                                onOpenRepo = onOpenRepo,
-                                onOpenRelease = { owner, repo, releaseId ->
-                                    onOpenRelease(owner, repo, null, releaseId)
-                                },
-                                onOpenCommit = onOpenCommit,
-                                onOpenActions = { owner, repo ->
-                                    pushDetail(LitHubRoute.RepoActions(owner, repo))
-                                },
-                                onOpenWorkflowRun = { owner, repo, runId ->
-                                    pushDetail(LitHubRoute.WorkflowRunDetail(owner, repo, runId))
-                                },
-                                onOpenDiscussion = { owner, repo, number ->
-                                    pushDetail(
-                                        LitHubRoute.RepoDiscussions(
-                                            owner = owner,
-                                            repo = repo,
-                                            discussionNumber = number,
-                                        ),
-                                    )
-                                },
-                                onOpenUrl = onOpenUrl,
-                                onIssueClick = onOpenIssue,
-                                onIssueCommentClick = onOpenIssueComment,
-                                onOpenSyncSettings = onOpenSyncSettings,
-                            )
-                            TopLevelTab.EXPLORE -> SearchScreen(
-                                onOpenRepo = onOpenRepo,
-                                onOpenPr = onOpenPr,
-                                onUserClick = onOpenUser,
-                                onIssueClick = onOpenIssue,
-                                onOpenCommit = onOpenCommit,
-                                onOpenCodeViewer = onOpenCodeViewer,
-                                onOpenCodeFile = onOpenCodeFile,
-                            )
-                            TopLevelTab.PROFILE -> ProfileScreen(
-                                onOpenUserProfile = onOpenUserProfile,
-                                onOpenRepo = onOpenRepo,
-                                onOpenPr = onOpenPr,
-                                onOpenPrComment = onOpenPrComment,
-                                onOpenIssue = onOpenIssueComment,
-                                onOpenRelease = onOpenRelease,
-                                onOpenCommit = onOpenCommit,
-                                onOpenDiscussions = onOpenDiscussions,
-                                onOpenInbox = onOpenInbox,
-                                onOpenUrl = onOpenUrl,
-                                onAddAccount = onAddAccount,
-                                onOpenSettings = onOpenSettings,
-                            )
+                val tabsPaneContent = remember {
+                    movableContentOf<Modifier> { paneModifier ->
+                        KeepAliveTopLevelTabs(
+                            selectedTab = currentSelectedTab,
+                            saveableStateHolder = saveableStateHolder,
+                            isObscured = !currentIsExpandedWidth && currentIsShowingDetail,
+                            modifier = paneModifier,
+                        ) { tab ->
+                            when (tab) {
+                                TopLevelTab.TODAY -> TodayScreen(
+                                    onOpenRepo = onOpenRepo,
+                                    onOpenPr = onOpenPr,
+                                    onOpenPrComment = onOpenPrComment,
+                                    onOpenIssue = onOpenIssue,
+                                    onOpenIssueComment = onOpenIssueComment,
+                                    onOpenRelease = onOpenRelease,
+                                    onOpenCommit = onOpenCommit,
+                                    onOpenDiscussions = onOpenDiscussions,
+                                    onOpenSearch = onOpenSearch,
+                                    onUserClick = onOpenUser,
+                                )
+                                TopLevelTab.INBOX -> InboxScreen(
+                                    onOpenPr = onOpenPr,
+                                    onOpenPrComment = onOpenPrComment,
+                                    onOpenRepo = onOpenRepo,
+                                    onOpenRelease = { owner, repo, releaseId ->
+                                        onOpenRelease(owner, repo, null, releaseId)
+                                    },
+                                    onOpenCommit = onOpenCommit,
+                                    onOpenActions = { owner, repo ->
+                                        pushDetail(LitHubRoute.RepoActions(owner, repo))
+                                    },
+                                    onOpenWorkflowRun = { owner, repo, runId ->
+                                        pushDetail(LitHubRoute.WorkflowRunDetail(owner, repo, runId))
+                                    },
+                                    onOpenDiscussion = { owner, repo, number ->
+                                        pushDetail(
+                                            LitHubRoute.RepoDiscussions(
+                                                owner = owner,
+                                                repo = repo,
+                                                discussionNumber = number,
+                                            ),
+                                        )
+                                    },
+                                    onOpenUrl = currentOnOpenUrl,
+                                    onIssueClick = onOpenIssue,
+                                    onIssueCommentClick = onOpenIssueComment,
+                                    onOpenSyncSettings = onOpenSyncSettings,
+                                )
+                                TopLevelTab.EXPLORE -> SearchScreen(
+                                    onOpenRepo = onOpenRepo,
+                                    onOpenPr = onOpenPr,
+                                    onUserClick = onOpenUser,
+                                    onIssueClick = onOpenIssue,
+                                    onOpenCommit = onOpenCommit,
+                                    onOpenCodeViewer = onOpenCodeViewer,
+                                    onOpenCodeFile = onOpenCodeFile,
+                                )
+                                TopLevelTab.PROFILE -> ProfileScreen(
+                                    onOpenUserProfile = onOpenUserProfile,
+                                    onOpenRepo = onOpenRepo,
+                                    onOpenPr = onOpenPr,
+                                    onOpenPrComment = onOpenPrComment,
+                                    onOpenIssue = onOpenIssueComment,
+                                    onOpenRelease = onOpenRelease,
+                                    onOpenCommit = onOpenCommit,
+                                    onOpenDiscussions = onOpenDiscussions,
+                                    onOpenInbox = onOpenInbox,
+                                    onOpenUrl = currentOnOpenUrl,
+                                    onAddAccount = currentOnAddAccount,
+                                    onOpenSettings = onOpenSettings,
+                                )
+                            }
                         }
                     }
                 }
 
                 val topSafeInsets = defaultLitHubTopAppBarWindowInsets()
 
-                val detailNavDisplay: @Composable (Modifier) -> Unit = { navModifier ->
-                    CompositionLocalProvider(
-                        LocalNavTransitionKindHolder provides navTransitionKindHolder,
-                    ) {
-                        NavDisplay(
-                            backStack = detailBackStack,
-                            onBack = popBack,
-                            modifier = navModifier,
-                            entryDecorators = listOf(
-                                rememberSaveableStateHolderNavEntryDecorator(),
-                                rememberViewModelStoreNavEntryDecorator(),
-                            ),
-                            transitionSpec = {
-                                navTransitionKindHolder.kind = NavTransitionKind.PUSH
-                                LitHubMotion.screenPushTransform(
-                                    fromTabsHost = initialState.isTabsHost(),
-                                    reducedMotion = reducedMotion,
-                                )
-                            },
-                            popTransitionSpec = {
-                                navTransitionKindHolder.kind = NavTransitionKind.POP
-                                LitHubMotion.screenPopTransform(
-                                    toTabsHost = targetState.isTabsHost(),
-                                    reducedMotion = reducedMotion,
-                                )
-                            },
-                            predictivePopTransitionSpec = { swipeEdge ->
-                                navTransitionKindHolder.kind = NavTransitionKind.PREDICTIVE_POP
-                                LitHubMotion.predictivePopTransform(
-                                    isLeftEdge = swipeEdge == BackEventCompat.EDGE_LEFT,
-                                    toTabsHost = targetState.isTabsHost(),
-                                    reducedMotion = reducedMotion,
-                                )
-                            },
-                            entryProvider = entryProvider {
-                                entry<TabsHostKey> {
-                                    // Transparent root so the tab content behind NavDisplay stays mounted and interactive,
-                                    // with a 1:1 synchronized scrim rendered during detail -> tabs pop/predictive pop.
-                                    TabsHostPopScrim(reducedMotion = reducedMotion)
-                                }
-                                entry<LitHubRoute.Repo> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        RepoScreen(
-                                            owner = route.owner,
-                                            name = route.name,
-                                            onBack = popBack,
-                                            onOpenPr = onOpenPr,
-                                            onOpenCode = onOpenCode,
-                                            onOpenCodeBrowser = onOpenCodeBrowser,
-                                            onOpenTopic = onOpenTopic,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                            onOpenSavedReplies = onOpenSavedReplies,
-                                        )
+                val detailNavDisplay = remember {
+                    movableContentOf<Modifier> { navModifier ->
+                        val detailReducedMotion = LitHubTheme.reducedMotion
+                        val detailTopSafeInsets = defaultLitHubTopAppBarWindowInsets()
+                        CompositionLocalProvider(
+                            LocalNavTransitionKindHolder provides navTransitionKindHolder,
+                        ) {
+                            NavDisplay(
+                                backStack = detailBackStack,
+                                onBack = popBack,
+                                modifier = navModifier,
+                                entryDecorators = listOf(
+                                    rememberSaveableStateHolderNavEntryDecorator(),
+                                    rememberViewModelStoreNavEntryDecorator(),
+                                ),
+                                transitionSpec = {
+                                    navTransitionKindHolder.kind = NavTransitionKind.PUSH
+                                    LitHubMotion.screenPushTransform(
+                                        fromTabsHost = initialState.isTabsHost(),
+                                        reducedMotion = detailReducedMotion,
+                                    )
+                                },
+                                popTransitionSpec = {
+                                    navTransitionKindHolder.kind = NavTransitionKind.POP
+                                    LitHubMotion.screenPopTransform(
+                                        toTabsHost = targetState.isTabsHost(),
+                                        reducedMotion = detailReducedMotion,
+                                    )
+                                },
+                                predictivePopTransitionSpec = { swipeEdge ->
+                                    navTransitionKindHolder.kind = NavTransitionKind.PREDICTIVE_POP
+                                    LitHubMotion.predictivePopTransform(
+                                        isLeftEdge = swipeEdge == BackEventCompat.EDGE_LEFT,
+                                        toTabsHost = targetState.isTabsHost(),
+                                        reducedMotion = detailReducedMotion,
+                                    )
+                                },
+                                entryProvider = entryProvider {
+                                    entry<TabsHostKey> {
+                                        // Transparent root so the tab content behind NavDisplay stays mounted
+                                        // and interactive, with a 1:1 synchronized scrim rendered during
+                                        // detail -> tabs pop and predictive pop.
+                                        TabsHostPopScrim(reducedMotion = detailReducedMotion)
                                     }
-                                }
-                                entry<LitHubRoute.CommitDetail> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        RepoScreen(
-                                            owner = route.owner,
-                                            name = route.repo,
-                                            initialDestination = RepoInitialDestination.CommitDetail(sha = route.sha),
-                                            onBack = popBack,
-                                            onOpenPr = onOpenPr,
-                                            onOpenCode = onOpenCode,
-                                            onOpenCodeBrowser = onOpenCodeBrowser,
-                                            onOpenTopic = onOpenTopic,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                            onOpenSavedReplies = onOpenSavedReplies,
-                                        )
+                                    entry<LitHubRoute.Repo> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            RepoScreen(
+                                                owner = route.owner,
+                                                name = route.name,
+                                                onBack = popBack,
+                                                onOpenPr = onOpenPr,
+                                                onOpenCode = onOpenCode,
+                                                onOpenCodeBrowser = onOpenCodeBrowser,
+                                                onOpenTopic = onOpenTopic,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                                onOpenSavedReplies = onOpenSavedReplies,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.CodeViewer> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        RepoScreen(
-                                            owner = route.owner,
-                                            name = route.repo,
-                                            initialDestination = RepoInitialDestination.CodeViewer(
-                                                ref = route.ref,
-                                                path = route.path,
-                                                startLine = route.startLine,
-                                                endLine = route.endLine,
-                                                refAndPath = route.refAndPath.takeIf { it.isNotBlank() },
-                                            ),
-                                            onBack = popBack,
-                                            onOpenPr = onOpenPr,
-                                            onOpenCode = onOpenCode,
-                                            onOpenCodeBrowser = onOpenCodeBrowser,
-                                            onOpenTopic = onOpenTopic,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                            onOpenSavedReplies = onOpenSavedReplies,
-                                        )
+                                    entry<LitHubRoute.CommitDetail> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            RepoScreen(
+                                                owner = route.owner,
+                                                name = route.repo,
+                                                initialDestination = RepoInitialDestination.CommitDetail(
+                                                    sha = route.sha,
+                                                ),
+                                                onBack = popBack,
+                                                onOpenPr = onOpenPr,
+                                                onOpenCode = onOpenCode,
+                                                onOpenCodeBrowser = onOpenCodeBrowser,
+                                                onOpenTopic = onOpenTopic,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                                onOpenSavedReplies = onOpenSavedReplies,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.CodeBrowser> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        RepoScreen(
-                                            owner = route.owner,
-                                            name = route.repo,
-                                            initialDestination = RepoInitialDestination.CodeBrowser(
-                                                ref = route.ref.takeIf { it.isNotBlank() },
-                                                path = route.path.takeIf { it.isNotBlank() },
-                                                refAndPath = route.refAndPath.takeIf { it.isNotBlank() },
-                                            ),
-                                            onBack = popBack,
-                                            onOpenPr = onOpenPr,
-                                            onOpenCode = onOpenCode,
-                                            onOpenCodeBrowser = onOpenCodeBrowser,
-                                            onOpenTopic = onOpenTopic,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                            onOpenSavedReplies = onOpenSavedReplies,
-                                        )
+                                    entry<LitHubRoute.CodeViewer> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            RepoScreen(
+                                                owner = route.owner,
+                                                name = route.repo,
+                                                initialDestination = RepoInitialDestination.CodeViewer(
+                                                    ref = route.ref,
+                                                    path = route.path,
+                                                    startLine = route.startLine,
+                                                    endLine = route.endLine,
+                                                    refAndPath = route.refAndPath.takeIf { it.isNotBlank() },
+                                                ),
+                                                onBack = popBack,
+                                                onOpenPr = onOpenPr,
+                                                onOpenCode = onOpenCode,
+                                                onOpenCodeBrowser = onOpenCodeBrowser,
+                                                onOpenTopic = onOpenTopic,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                                onOpenSavedReplies = onOpenSavedReplies,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.WorkflowRunDetail> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        RepoScreen(
-                                            owner = route.owner,
-                                            name = route.repo,
-                                            initialDestination = RepoInitialDestination.Actions(runId = route.runId),
-                                            onBack = popBack,
-                                            onOpenPr = onOpenPr,
-                                            onOpenCode = onOpenCode,
-                                            onOpenCodeBrowser = onOpenCodeBrowser,
-                                            onOpenTopic = onOpenTopic,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                            onOpenSavedReplies = onOpenSavedReplies,
-                                        )
+                                    entry<LitHubRoute.CodeBrowser> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            RepoScreen(
+                                                owner = route.owner,
+                                                name = route.repo,
+                                                initialDestination = RepoInitialDestination.CodeBrowser(
+                                                    ref = route.ref.takeIf { it.isNotBlank() },
+                                                    path = route.path.takeIf { it.isNotBlank() },
+                                                    refAndPath = route.refAndPath.takeIf { it.isNotBlank() },
+                                                ),
+                                                onBack = popBack,
+                                                onOpenPr = onOpenPr,
+                                                onOpenCode = onOpenCode,
+                                                onOpenCodeBrowser = onOpenCodeBrowser,
+                                                onOpenTopic = onOpenTopic,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                                onOpenSavedReplies = onOpenSavedReplies,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.RepoActions> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        RepoScreen(
-                                            owner = route.owner,
-                                            name = route.repo,
-                                            initialDestination = RepoInitialDestination.Actions(),
-                                            onBack = popBack,
-                                            onOpenPr = onOpenPr,
-                                            onOpenCode = onOpenCode,
-                                            onOpenCodeBrowser = onOpenCodeBrowser,
-                                            onOpenTopic = onOpenTopic,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                            onOpenSavedReplies = onOpenSavedReplies,
-                                        )
+                                    entry<LitHubRoute.WorkflowRunDetail> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            RepoScreen(
+                                                owner = route.owner,
+                                                name = route.repo,
+                                                initialDestination = RepoInitialDestination.Actions(
+                                                    runId = route.runId,
+                                                ),
+                                                onBack = popBack,
+                                                onOpenPr = onOpenPr,
+                                                onOpenCode = onOpenCode,
+                                                onOpenCodeBrowser = onOpenCodeBrowser,
+                                                onOpenTopic = onOpenTopic,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                                onOpenSavedReplies = onOpenSavedReplies,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.RepoIssues> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        RepoScreen(
-                                            owner = route.owner,
-                                            name = route.repo,
-                                            initialDestination = RepoInitialDestination.Issues,
-                                            onBack = popBack,
-                                            onOpenPr = onOpenPr,
-                                            onOpenCode = onOpenCode,
-                                            onOpenCodeBrowser = onOpenCodeBrowser,
-                                            onOpenTopic = onOpenTopic,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                            onOpenSavedReplies = onOpenSavedReplies,
-                                        )
+                                    entry<LitHubRoute.RepoActions> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            RepoScreen(
+                                                owner = route.owner,
+                                                name = route.repo,
+                                                initialDestination = RepoInitialDestination.Actions(),
+                                                onBack = popBack,
+                                                onOpenPr = onOpenPr,
+                                                onOpenCode = onOpenCode,
+                                                onOpenCodeBrowser = onOpenCodeBrowser,
+                                                onOpenTopic = onOpenTopic,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                                onOpenSavedReplies = onOpenSavedReplies,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.RepoPullRequests> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        RepoScreen(
-                                            owner = route.owner,
-                                            name = route.repo,
-                                            initialDestination = RepoInitialDestination.PullRequests,
-                                            onBack = popBack,
-                                            onOpenPr = onOpenPr,
-                                            onOpenCode = onOpenCode,
-                                            onOpenCodeBrowser = onOpenCodeBrowser,
-                                            onOpenTopic = onOpenTopic,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                            onOpenSavedReplies = onOpenSavedReplies,
-                                        )
+                                    entry<LitHubRoute.RepoIssues> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            RepoScreen(
+                                                owner = route.owner,
+                                                name = route.repo,
+                                                initialDestination = RepoInitialDestination.Issues,
+                                                onBack = popBack,
+                                                onOpenPr = onOpenPr,
+                                                onOpenCode = onOpenCode,
+                                                onOpenCodeBrowser = onOpenCodeBrowser,
+                                                onOpenTopic = onOpenTopic,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                                onOpenSavedReplies = onOpenSavedReplies,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.RepoCommits> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        RepoScreen(
-                                            owner = route.owner,
-                                            name = route.repo,
-                                            initialDestination = RepoInitialDestination.Commits(branch = route.branch),
-                                            onBack = popBack,
-                                            onOpenPr = onOpenPr,
-                                            onOpenCode = onOpenCode,
-                                            onOpenCodeBrowser = onOpenCodeBrowser,
-                                            onOpenTopic = onOpenTopic,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                            onOpenSavedReplies = onOpenSavedReplies,
-                                        )
+                                    entry<LitHubRoute.RepoPullRequests> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            RepoScreen(
+                                                owner = route.owner,
+                                                name = route.repo,
+                                                initialDestination = RepoInitialDestination.PullRequests,
+                                                onBack = popBack,
+                                                onOpenPr = onOpenPr,
+                                                onOpenCode = onOpenCode,
+                                                onOpenCodeBrowser = onOpenCodeBrowser,
+                                                onOpenTopic = onOpenTopic,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                                onOpenSavedReplies = onOpenSavedReplies,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.RepoCompare> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        RepoScreen(
-                                            owner = route.owner,
-                                            name = route.repo,
-                                            initialDestination = RepoInitialDestination.Compare(
-                                                base = route.base,
-                                                head = route.head,
-                                            ),
-                                            onBack = popBack,
-                                            onOpenPr = onOpenPr,
-                                            onOpenCode = onOpenCode,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                        )
+                                    entry<LitHubRoute.RepoCommits> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            RepoScreen(
+                                                owner = route.owner,
+                                                name = route.repo,
+                                                initialDestination = RepoInitialDestination.Commits(
+                                                    branch = route.branch,
+                                                ),
+                                                onBack = popBack,
+                                                onOpenPr = onOpenPr,
+                                                onOpenCode = onOpenCode,
+                                                onOpenCodeBrowser = onOpenCodeBrowser,
+                                                onOpenTopic = onOpenTopic,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                                onOpenSavedReplies = onOpenSavedReplies,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.RepoDiscussions> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        RepoScreen(
-                                            owner = route.owner,
-                                            name = route.repo,
-                                            initialDestination = RepoInitialDestination.Discussions(
-                                                discussionNumber = route.discussionNumber,
-                                            ),
-                                            onBack = popBack,
-                                            onOpenPr = onOpenPr,
-                                            onOpenCode = onOpenCode,
-                                            onOpenCodeBrowser = onOpenCodeBrowser,
-                                            onOpenTopic = onOpenTopic,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                            onOpenSavedReplies = onOpenSavedReplies,
-                                        )
+                                    entry<LitHubRoute.RepoCompare> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            RepoScreen(
+                                                owner = route.owner,
+                                                name = route.repo,
+                                                initialDestination = RepoInitialDestination.Compare(
+                                                    base = route.base,
+                                                    head = route.head,
+                                                ),
+                                                onBack = popBack,
+                                                onOpenPr = onOpenPr,
+                                                onOpenCode = onOpenCode,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.RepoReleases> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        RepoScreen(
-                                            owner = route.owner,
-                                            name = route.repo,
-                                            initialDestination = RepoInitialDestination.Releases(
-                                                tag = route.tag,
-                                                releaseId = route.releaseId,
-                                                selectLatest = route.selectLatest,
-                                            ),
-                                            onBack = popBack,
-                                            onOpenPr = onOpenPr,
-                                            onOpenCode = onOpenCode,
-                                            onOpenCodeBrowser = onOpenCodeBrowser,
-                                            onOpenTopic = onOpenTopic,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                        )
+                                    entry<LitHubRoute.RepoDiscussions> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            RepoScreen(
+                                                owner = route.owner,
+                                                name = route.repo,
+                                                initialDestination = RepoInitialDestination.Discussions(
+                                                    discussionNumber = route.discussionNumber,
+                                                ),
+                                                onBack = popBack,
+                                                onOpenPr = onOpenPr,
+                                                onOpenCode = onOpenCode,
+                                                onOpenCodeBrowser = onOpenCodeBrowser,
+                                                onOpenTopic = onOpenTopic,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                                onOpenSavedReplies = onOpenSavedReplies,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.RepoSecurity> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        RepoScreen(
-                                            owner = route.owner,
-                                            name = route.repo,
-                                            initialDestination = RepoInitialDestination.Security,
-                                            onBack = popBack,
-                                            onOpenPr = onOpenPr,
-                                            onOpenCode = onOpenCode,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                        )
+                                    entry<LitHubRoute.RepoReleases> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            RepoScreen(
+                                                owner = route.owner,
+                                                name = route.repo,
+                                                initialDestination = RepoInitialDestination.Releases(
+                                                    tag = route.tag,
+                                                    releaseId = route.releaseId,
+                                                    selectLatest = route.selectLatest,
+                                                ),
+                                                onBack = popBack,
+                                                onOpenPr = onOpenPr,
+                                                onOpenCode = onOpenCode,
+                                                onOpenCodeBrowser = onOpenCodeBrowser,
+                                                onOpenTopic = onOpenTopic,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.RepoSettings> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        RepoScreen(
-                                            owner = route.owner,
-                                            name = route.repo,
-                                            initialDestination = RepoInitialDestination.Settings,
-                                            onBack = popBack,
-                                            onOpenPr = onOpenPr,
-                                            onOpenCode = onOpenCode,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                        )
+                                    entry<LitHubRoute.RepoSecurity> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            RepoScreen(
+                                                owner = route.owner,
+                                                name = route.repo,
+                                                initialDestination = RepoInitialDestination.Security,
+                                                onBack = popBack,
+                                                onOpenPr = onOpenPr,
+                                                onOpenCode = onOpenCode,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.RepoForks> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        RepoScreen(
-                                            owner = route.owner,
-                                            name = route.repo,
-                                            initialDestination = RepoInitialDestination.Forks,
-                                            onBack = popBack,
-                                            onOpenPr = onOpenPr,
-                                            onOpenCode = onOpenCode,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                        )
+                                    entry<LitHubRoute.RepoSettings> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            RepoScreen(
+                                                owner = route.owner,
+                                                name = route.repo,
+                                                initialDestination = RepoInitialDestination.Settings,
+                                                onBack = popBack,
+                                                onOpenPr = onOpenPr,
+                                                onOpenCode = onOpenCode,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.RepoPeople> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        RepoScreen(
-                                            owner = route.owner,
-                                            name = route.repo,
-                                            initialDestination = RepoInitialDestination.People(
-                                                initialTab = route.initialTab,
-                                            ),
-                                            onBack = popBack,
-                                            onOpenPr = onOpenPr,
-                                            onOpenCode = onOpenCode,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                            onOpenSavedReplies = onOpenSavedReplies,
-                                        )
+                                    entry<LitHubRoute.RepoForks> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            RepoScreen(
+                                                owner = route.owner,
+                                                name = route.repo,
+                                                initialDestination = RepoInitialDestination.Forks,
+                                                onBack = popBack,
+                                                onOpenPr = onOpenPr,
+                                                onOpenCode = onOpenCode,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.PrDetail> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        PrDetailScreen(
-                                            repoFullName = route.repoFullName,
-                                            prNumber = route.number,
-                                            targetCommentId = route.targetCommentId,
-                                            initialSection = when (route.initialSection) {
-                                                PrInitialSection.CONVERSATION -> PrDetailInitialSection.CONVERSATION
-                                                PrInitialSection.COMMITS -> PrDetailInitialSection.COMMITS
-                                                PrInitialSection.CHECKS -> PrDetailInitialSection.CHECKS
-                                            },
-                                            onBack = popBack,
-                                            onRepoClick = onOpenRepo,
-                                            onOpenDiff = onOpenDiff,
-                                            onCommitClick = onOpenCommit,
-                                            onUserClick = onOpenUser,
-                                            onOpenUrl = onOpenUrl,
-                                            onOpenSavedReplies = onOpenSavedReplies,
-                                        )
+                                    entry<LitHubRoute.RepoPeople> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            RepoScreen(
+                                                owner = route.owner,
+                                                name = route.repo,
+                                                initialDestination = RepoInitialDestination.People(
+                                                    initialTab = route.initialTab,
+                                                ),
+                                                onBack = popBack,
+                                                onOpenPr = onOpenPr,
+                                                onOpenCode = onOpenCode,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                                onOpenSavedReplies = onOpenSavedReplies,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.DiffReview> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        DiffReviewScreen(
-                                            repoFullName = route.repoFullName,
-                                            prNumber = route.number,
-                                            baseSha = route.baseSha,
-                                            headSha = route.headSha,
-                                            onBack = popBack,
-                                            onUserClick = onOpenUser,
-                                            onOpenUrl = onOpenUrl,
-                                        )
+                                    entry<LitHubRoute.PrDetail> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            PrDetailScreen(
+                                                repoFullName = route.repoFullName,
+                                                prNumber = route.number,
+                                                targetCommentId = route.targetCommentId,
+                                                initialSection = when (route.initialSection) {
+                                                    PrInitialSection.CONVERSATION -> PrDetailInitialSection.CONVERSATION
+                                                    PrInitialSection.COMMITS -> PrDetailInitialSection.COMMITS
+                                                    PrInitialSection.CHECKS -> PrDetailInitialSection.CHECKS
+                                                },
+                                                onBack = popBack,
+                                                onRepoClick = onOpenRepo,
+                                                onOpenDiff = onOpenDiff,
+                                                onCommitClick = onOpenCommit,
+                                                onUserClick = onOpenUser,
+                                                onOpenUrl = currentOnOpenUrl,
+                                                onOpenSavedReplies = onOpenSavedReplies,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<IssueDetailRoute> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        IssueDetailScreen(
-                                            owner = route.owner,
-                                            repo = route.repo,
-                                            issueNumber = route.number,
-                                            targetCommentId = route.targetCommentId,
-                                            onBack = popBack,
-                                            onUserClick = onOpenUser,
-                                            onRepoClick = onOpenRepo,
-                                            onOpenUrl = onOpenUrl,
-                                            onOpenSyncSettings = onOpenSyncSettings,
-                                            onOpenSavedReplies = onOpenSavedReplies,
-                                            onRedirectToPullRequest = { repoFullName, number, commentId ->
-                                                val prRoute = LitHubRoute.PrDetail(
-                                                    repoFullName = repoFullName,
-                                                    number = number,
-                                                    targetCommentId = commentId,
-                                                )
-                                                val currentTop = detailBackStack.lastOrNull()
-                                                if (currentTop == route && detailBackStack.isNotEmpty()) {
-                                                    detailBackStack[detailBackStack.lastIndex] = prRoute
-                                                } else {
-                                                    pushDetail(prRoute)
-                                                }
-                                            },
-                                        )
+                                    entry<LitHubRoute.DiffReview> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            DiffReviewScreen(
+                                                repoFullName = route.repoFullName,
+                                                prNumber = route.number,
+                                                baseSha = route.baseSha,
+                                                headSha = route.headSha,
+                                                onBack = popBack,
+                                                onUserClick = onOpenUser,
+                                                onOpenUrl = currentOnOpenUrl,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<UserProfileRoute> { route ->
-                                    val initialTab = UserProfileTab.entries.getOrElse(route.initialTab) {
-                                        UserProfileTab.OVERVIEW
+                                    entry<IssueDetailRoute> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            IssueDetailScreen(
+                                                owner = route.owner,
+                                                repo = route.repo,
+                                                issueNumber = route.number,
+                                                targetCommentId = route.targetCommentId,
+                                                onBack = popBack,
+                                                onUserClick = onOpenUser,
+                                                onRepoClick = onOpenRepo,
+                                                onOpenUrl = currentOnOpenUrl,
+                                                onOpenSyncSettings = onOpenSyncSettings,
+                                                onOpenSavedReplies = onOpenSavedReplies,
+                                            )
+                                        }
                                     }
-                                    val initialSegment = UserSocialSegment.entries.getOrElse(
-                                        route.initialSocialSegment,
-                                    ) {
-                                        UserSocialSegment.FOLLOWERS
+                                    entry<UserProfileRoute> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            UserProfileScreen(
+                                                username = route.username,
+                                                initialTab = UserProfileTab.entries.getOrElse(route.initialTab) {
+                                                    UserProfileTab.OVERVIEW
+                                                },
+                                                initialSocialSegment = UserSocialSegment.entries.getOrElse(
+                                                    route.initialSocialSegment,
+                                                ) {
+                                                    UserSocialSegment.FOLLOWERS
+                                                },
+                                                onBack = popBack,
+                                                onRepoClick = onOpenRepo,
+                                                onOpenPr = onOpenPrComment,
+                                                onOpenIssue = onOpenIssueComment,
+                                                onOpenRelease = onOpenRelease,
+                                                onOpenCommit = onOpenCommit,
+                                                onOpenDiscussions = onOpenDiscussions,
+                                                onUserClick = { username ->
+                                                    if (username.isNotBlank() &&
+                                                        !username.equals(route.username, ignoreCase = true)
+                                                    ) {
+                                                        pushDetail(UserProfileRoute(username))
+                                                    }
+                                                },
+                                                onOpenUrl = currentOnOpenUrl,
+                                            )
+                                        }
                                     }
-                                    DetailScreenContainer(routeKey = route) {
-                                        UserProfileScreen(
-                                            username = route.username,
-                                            initialTab = initialTab,
-                                            initialSocialSegment = initialSegment,
-                                            onBack = popBack,
-                                            onRepoClick = onOpenRepo,
-                                            onOpenPr = onOpenPrComment,
-                                            onOpenIssue = onOpenIssueComment,
-                                            onOpenRelease = onOpenRelease,
-                                            onOpenCommit = onOpenCommit,
-                                            onOpenDiscussions = onOpenDiscussions,
-                                            onUserClick = { username ->
-                                                val isDifferentUser = username.isNotBlank() &&
-                                                    !username.equals(route.username, ignoreCase = true)
-                                                if (isDifferentUser) {
-                                                    pushDetail(UserProfileRoute(username))
-                                                }
-                                            },
-                                            onOpenUrl = onOpenUrl,
-                                        )
+                                    entry<GistDetailRoute> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            GistDetailScreen(
+                                                gistId = route.gistId,
+                                                owner = route.owner,
+                                                onBack = popBack,
+                                                onOpenUrl = currentOnOpenUrl,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<GistDetailRoute> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        GistDetailScreen(
-                                            gistId = route.gistId,
-                                            owner = route.owner,
-                                            onBack = popBack,
-                                            onOpenUrl = onOpenUrl,
-                                        )
+                                    entry<LitHubRoute.Search> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            SearchScreen(
+                                                initialQuery = route.query,
+                                                autoFocusSearch = route.query.isNullOrBlank(),
+                                                isStandaloneSearch = true,
+                                                onBack = popBack,
+                                                onOpenRepo = onOpenRepo,
+                                                onOpenPr = onOpenPr,
+                                                onUserClick = onOpenUser,
+                                                onIssueClick = onOpenIssue,
+                                                onOpenCommit = onOpenCommit,
+                                                onOpenCodeViewer = onOpenCodeViewer,
+                                                onOpenCodeFile = onOpenCodeFile,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .windowInsetsPadding(detailTopSafeInsets)
+                                                    .navigationBarsPadding()
+                                                    .imePadding(),
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.Search> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        SearchScreen(
-                                            initialQuery = route.query,
-                                            autoFocusSearch = route.query.isNullOrBlank(),
-                                            isStandaloneSearch = true,
-                                            onBack = popBack,
-                                            onOpenRepo = onOpenRepo,
-                                            onOpenPr = onOpenPr,
-                                            onUserClick = onOpenUser,
-                                            onIssueClick = onOpenIssue,
-                                            onOpenCommit = onOpenCommit,
-                                            onOpenCodeViewer = onOpenCodeViewer,
-                                            onOpenCodeFile = onOpenCodeFile,
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .windowInsetsPadding(topSafeInsets)
-                                                .navigationBarsPadding()
-                                                .imePadding(),
-                                        )
+                                    entry<LitHubRoute.Settings> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            SettingsRouteScreen(
+                                                onBack = popBack,
+                                                onOpenSavedReplies = onOpenSavedReplies,
+                                                onOpenUrl = currentOnOpenUrl,
+                                                onAddAccount = currentOnAddAccount,
+                                                initialCategory = settingsInitialCategory,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .windowInsetsPadding(detailTopSafeInsets)
+                                                    .navigationBarsPadding(),
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.Settings> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        SettingsRouteScreen(
-                                            onBack = popBack,
-                                            onOpenSavedReplies = onOpenSavedReplies,
-                                            onOpenUrl = onOpenUrl,
-                                            onAddAccount = onAddAccount,
-                                            initialCategory = settingsInitialCategory,
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .windowInsetsPadding(topSafeInsets)
-                                                .navigationBarsPadding(),
-                                        )
+                                    entry<LitHubRoute.SavedReplies> { route ->
+                                        DetailScreenContainer(routeKey = route) {
+                                            SavedRepliesScreen(
+                                                onBack = popBack,
+                                            )
+                                        }
                                     }
-                                }
-                                entry<LitHubRoute.SavedReplies> { route ->
-                                    DetailScreenContainer(routeKey = route) {
-                                        SavedRepliesScreen(
-                                            onBack = popBack,
-                                        )
-                                    }
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
                 }
 
-                if (isExpandedWidth) {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        NavigationRail(
-                            containerColor = extended.cardSurface,
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .windowInsetsPadding(topSafeInsets)
-                                .navigationBarsPadding(),
-                        ) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            TopLevelTab.entries.forEach { tab ->
-                                val selected = selectedTab == tab
-                                NavigationRailItem(
-                                    selected = selected,
-                                    onClick = {
-                                        if (!selected) {
-                                            if (hapticFeedbackEnabled) haptics.segmentTick()
-                                            selectTab(tab)
-                                        }
-                                    },
-                                    icon = {
-                                        NavTabIconWithBadge(
-                                            tab = tab,
-                                            tint = null,
-                                            unreadCount = unreadNotificationCount,
-                                            hideSocialMetrics = zenMode.isHideSocialMetricsActive,
-                                            cutoutColor = extended.cardSurface,
-                                            accessibilityLabel = navTabContentDescription(
-                                                tab = tab,
-                                                unreadCount = unreadNotificationCount,
-                                                hideSocialMetrics = zenMode.isHideSocialMetricsActive,
-                                            ),
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = androidx.compose.ui.res.stringResource(tab.labelRes),
-                                            style = navLabelStyle,
-                                            maxLines = 1,
-                                        )
-                                    },
-                                )
-                            }
+                AdaptiveShellBody(
+                    isExpandedWidth = isExpandedWidth,
+                    isShowingDetail = isShowingDetail,
+                    isNavReady = isNavReady,
+                    selectedTab = selectedTab,
+                    unreadNotificationCount = unreadNotificationCount,
+                    hideSocialMetrics = zenMode.isHideSocialMetricsActive,
+                    navLabelStyle = navLabelStyle,
+                    topSafeInsets = topSafeInsets,
+                    bottomBarPadding = bottomBarPadding,
+                    onRailTabClick = { tab ->
+                        val switched = onSelectPrimaryTab(tab)
+                        if (switched && selectedTab != tab && hapticFeedbackEnabled) {
+                            haptics.segmentTick()
                         }
-                        tabsPaneContent(
-                            Modifier
-                                .weight(if (isShowingDetail) 0.42f else 1f)
-                                .fillMaxHeight()
-                                .windowInsetsPadding(topSafeInsets)
-                                .navigationBarsPadding(),
-                        )
-                        if (isShowingDetail) {
-                            VerticalDivider(
-                                thickness = 0.5.dp,
-                                color = extended.hairline,
+                    },
+                    tabsPaneContent = tabsPaneContent,
+                    detailNavDisplay = detailNavDisplay,
+                )
+            }
+        }
+    }
+}
+
+internal val EXPANDED_WIDTH_BREAKPOINT = 840.dp
+internal val EXPANDED_SINGLE_PANE_MAX_WIDTH = 840.dp
+private const val EXPANDED_LIST_PANE_WEIGHT = 0.42f
+private const val EXPANDED_DETAIL_PANE_WEIGHT = 0.58f
+private val RAIL_TOP_SPACER_HEIGHT = 12.dp
+private val PANE_DIVIDER_THICKNESS = 0.5.dp
+
+internal fun selectPrimaryTabWithGuard(
+    tab: TopLevelTab,
+    detailStackSize: () -> Int,
+    backDispatcher: OnBackPressedDispatcher?,
+    clearDetailStack: () -> Unit,
+    selectTab: (TopLevelTab) -> Unit,
+): Boolean {
+    val sizeBefore = detailStackSize()
+    if (sizeBefore <= 1) {
+        selectTab(tab)
+        return true
+    }
+    if (backDispatcher?.hasEnabledCallbacks() == true) {
+        backDispatcher.onBackPressed()
+        if (detailStackSize() >= sizeBefore) {
+            return false
+        }
+    }
+    clearDetailStack()
+    selectTab(tab)
+    return true
+}
+
+@Composable
+internal fun AdaptiveShellBody(
+    isExpandedWidth: Boolean,
+    isShowingDetail: Boolean,
+    isNavReady: Boolean,
+    selectedTab: TopLevelTab,
+    unreadNotificationCount: Int,
+    hideSocialMetrics: Boolean,
+    navLabelStyle: androidx.compose.ui.text.TextStyle,
+    topSafeInsets: WindowInsets,
+    bottomBarPadding: androidx.compose.ui.unit.Dp,
+    onRailTabClick: (TopLevelTab) -> Unit,
+    tabsPaneContent: @Composable (Modifier) -> Unit,
+    detailNavDisplay: @Composable (Modifier) -> Unit,
+    startCutoutInsets: WindowInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Start),
+) {
+    val extended = LitHubTheme.extendedColors
+    if (isExpandedWidth) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            NavigationRail(
+                containerColor = extended.cardSurface,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .windowInsetsPadding(topSafeInsets)
+                    .windowInsetsPadding(startCutoutInsets)
+                    .navigationBarsPadding(),
+            ) {
+                Spacer(modifier = Modifier.height(RAIL_TOP_SPACER_HEIGHT))
+                TopLevelTab.entries.forEach { tab ->
+                    val selected = selectedTab == tab
+                    NavigationRailItem(
+                        selected = selected,
+                        onClick = { onRailTabClick(tab) },
+                        icon = {
+                            NavTabIconWithBadge(
+                                tab = tab,
+                                tint = null,
+                                unreadCount = unreadNotificationCount,
+                                hideSocialMetrics = hideSocialMetrics,
+                                cutoutColor = extended.cardSurface,
+                                accessibilityLabel = navTabContentDescription(
+                                    tab = tab,
+                                    unreadCount = unreadNotificationCount,
+                                    hideSocialMetrics = hideSocialMetrics,
+                                ),
                             )
-                            detailNavDisplay(
-                                Modifier
-                                    .weight(0.58f)
-                                    .fillMaxHeight(),
+                        },
+                        label = {
+                            Text(
+                                text = androidx.compose.ui.res.stringResource(tab.labelRes),
+                                style = navLabelStyle,
+                                maxLines = 1,
                             )
-                        }
-                    }
-                } else {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        tabsPaneContent(
-                            Modifier
-                                .fillMaxSize()
-                                .windowInsetsPadding(topSafeInsets)
-                                .padding(bottom = bottomBarPadding)
-                                .consumeWindowInsets(PaddingValues(bottom = bottomBarPadding)),
-                        )
-                        if (isNavReady || isShowingDetail) {
-                            detailNavDisplay(Modifier.fillMaxSize())
-                        }
-                    }
+                        },
+                    )
                 }
+            }
+            Box(
+                modifier = Modifier
+                    .weight(if (isShowingDetail) EXPANDED_LIST_PANE_WEIGHT else 1f)
+                    .fillMaxHeight()
+                    .windowInsetsPadding(topSafeInsets)
+                    .navigationBarsPadding(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                tabsPaneContent(
+                    if (isShowingDetail) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier
+                            .fillMaxHeight()
+                            .widthIn(max = EXPANDED_SINGLE_PANE_MAX_WIDTH)
+                            .fillMaxWidth()
+                    },
+                )
+            }
+            if (isShowingDetail) {
+                VerticalDivider(
+                    thickness = PANE_DIVIDER_THICKNESS,
+                    color = extended.hairline,
+                )
+                detailNavDisplay(
+                    Modifier
+                        .weight(EXPANDED_DETAIL_PANE_WEIGHT)
+                        .fillMaxHeight(),
+                )
+            }
+        }
+    } else {
+        Box(modifier = Modifier.fillMaxSize()) {
+            tabsPaneContent(
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(topSafeInsets)
+                    .padding(bottom = bottomBarPadding)
+                    .consumeWindowInsets(PaddingValues(bottom = bottomBarPadding)),
+            )
+            if (isNavReady || isShowingDetail) {
+                detailNavDisplay(Modifier.fillMaxSize())
             }
         }
     }
