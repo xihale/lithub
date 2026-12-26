@@ -12,10 +12,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  verify:
-    name: Verify release commit
+  verify-tag-ancestry:
+    name: Verify tagged commit is on main
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -35,6 +35,16 @@ jobs:
             exit 1
           fi
           echo "Verified tag '${RELEASE_TAG}' ($(git rev-parse HEAD)) is an ancestor of origin/main ($(git rev-parse origin/main))."
+
+  verify-unit-tests:
+    name: Verify unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up JDK 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -61,16 +71,6 @@ jobs:
           set -euo pipefail
           ./gradlew :core:model:test :detekt-rules:test testDebugUnitTest
 
-      - name: Run Android Lint
-        run: |
-          set -euo pipefail
-          ./gradlew :app:lintDebug
-
-      - name: Run Spotless and Detekt
-        run: |
-          set -euo pipefail
-          ./gradlew spotlessCheck detekt
-
       - name: Upload unit test reports on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -81,6 +81,46 @@ jobs:
             **/build/reports/tests/**
           if-no-files-found: ignore
           retention-days: 14
+
+  verify-lint:
+    name: Verify lint and guardrails
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Ensure Android SDK platform 37.0 and licenses
+        run: |
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install "platforms;android-37.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Run touch-target Detekt guardrail and Android Lint
+        run: |
+          set -euo pipefail
+          ./gradlew detektTouchTargets :app:lintDebug
+
+      - name: Check for new hardcoded Compose UI strings
+        run: |
+          set -euo pipefail
+          ./gradlew checkHardcodedComposeStrings
 
       - name: Upload Android Lint reports on failure
         if: failure()
@@ -93,9 +133,45 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  verify-static-analysis:
+    name: Verify formatting and static analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Run Spotless and Detekt
+        run: |
+          set -euo pipefail
+          ./gradlew spotlessCheck detekt
+
+      - name: Upload Detekt reports on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: static-analysis-reports
+          path: |
+            build/reports/detekt/detekt.html
+            build/reports/detekt/detekt.xml
+            build/reports/detekt/detekt.sarif
+          if-no-files-found: ignore
+          retention-days: 14
+
   build:
     name: Build signed release artifacts
-    needs: verify
+    needs: [verify-tag-ancestry, verify-unit-tests, verify-lint, verify-static-analysis]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
@@ -227,6 +303,19 @@ jobs:
         if: always()
         run: |
           rm -f "${RUNNER_TEMP}/release.keystore"
+
+      - name: Upload R8 diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: r8-release-diagnostics
+          path: |
+            app/build/outputs/mapping/release/missing_rules.txt
+            app/build/outputs/mapping/release/configuration.txt
+            app/build/outputs/mapping/release/usage.txt
+            app/build/outputs/mapping/release/seeds.txt
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Stage release artifacts and generate SHA256SUMS.txt
         env:

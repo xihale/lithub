@@ -229,18 +229,22 @@ Obsolete `pull_request` runs are cancelled via concurrency groups; `push` runs a
 - **Android Lint reports**: `app/build/reports/lint-results-debug.html` and `app/build/reports/lint-results-debug.xml` (`lint-reports`).
 - **Static analysis reports**: `build/reports/detekt/detekt.html`, `build/reports/detekt/detekt.xml`, and `build/reports/detekt/detekt.sarif` (`static-analysis-reports`).
 
-`.github/workflows/release.yml` is tag-triggered (`v*`) and runs three sequential jobs (`verify` → `build` → `publish`):
+`.github/workflows/release.yml` is tag-triggered (`v*`) and runs four parallel pre-release verification jobs (`verify-tag-ancestry`, `verify-unit-tests`, `verify-lint`, `verify-static-analysis`) → `build` → `publish`. All four verification jobs run with `contents: read` permissions only (no `release` environment or signing secrets) and block `build` and `publish` if any check fails:
 
-- **`verify`**: runs first (`timeout-minutes: 30`) with `contents: read` permissions only (no `release` environment or signing secrets). It clones full history, fetches `origin/main`, and enforces that the tagged commit is an ancestor of `origin/main` (`git merge-base --is-ancestor HEAD origin/main`). It then installs JDK 21 and Android SDK platform 37.0 and runs unit tests (`./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`), Android Lint (`./gradlew :app:lintDebug`), and formatting/static analysis (`./gradlew spotlessCheck detekt`) in strict mode. On failure, it uploads `unit-test-reports` and `lint-reports` with a 14-day retention period and blocks `build` and `publish`.
-- **`build`**: depends on `verify`, runs in the `release` environment (`timeout-minutes: 30`) with `contents: read`, derives `LITHUB_VERSION_NAME` from the validated `v`-prefixed SemVer tag and `LITHUB_VERSION_CODE` from `github.run_number`, validates that `LITHUB_GITHUB_CLIENT_ID` and all four `LITHUB_RELEASE_*` secrets are non-empty before decoding the keystore or compiling, installs Android SDK platform 37.0 and licenses, verifies version metadata via `:app:verifyReleaseVersion`, and builds/signs the release APK and AAB.
+- **`verify-tag-ancestry`** (`timeout-minutes: 10`): clones full history (`fetch-depth: 0`), fetches `origin/main`, and enforces that the tagged commit is an ancestor of `origin/main` (`git merge-base --is-ancestor HEAD origin/main`).
+- **`verify-unit-tests`** (`timeout-minutes: 30`): sets up JDK 21, Android SDK platform 37.0, and Gradle, then runs `./gradlew :core:model:test :detekt-rules:test testDebugUnitTest`. On failure, uploads `unit-test-reports` with 14-day retention.
+- **`verify-lint`** (`timeout-minutes: 30`): sets up JDK 21, Android SDK platform 37.0, and Gradle, then runs `./gradlew detektTouchTargets :app:lintDebug` and `./gradlew checkHardcodedComposeStrings`. On failure, uploads `lint-reports` with 14-day retention.
+- **`verify-static-analysis`** (`timeout-minutes: 30`): sets up JDK 21 and Gradle (without installing Android SDK platform 37.0), then runs `./gradlew spotlessCheck detekt`. On failure, uploads `static-analysis-reports` (`build/reports/detekt/detekt.html`, `build/reports/detekt/detekt.xml`, and `build/reports/detekt/detekt.sarif`) with 14-day retention.
+- **`build`**: depends on `[verify-tag-ancestry, verify-unit-tests, verify-lint, verify-static-analysis]`, runs in the `release` environment (`timeout-minutes: 30`) with `contents: read`, derives `LITHUB_VERSION_NAME` from the validated `v`-prefixed SemVer tag and `LITHUB_VERSION_CODE` from `github.run_number`, validates that `LITHUB_GITHUB_CLIENT_ID` and all four `LITHUB_RELEASE_*` secrets are non-empty before decoding the keystore or compiling, installs Android SDK platform 37.0 and licenses, verifies version metadata via `:app:verifyReleaseVersion`, builds/signs the release APK and AAB, and always removes the temporary release keystore before uploading `r8-release-diagnostics` (`app/build/outputs/mapping/release/missing_rules.txt`, `configuration.txt`, `usage.txt`, and `seeds.txt`) on failure with 14-day retention.
 - **`publish`**: depends on `build` (`timeout-minutes: 15`), verifies SHA-256 checksums, attests SLSA build provenance, and publishes the GitHub Release.
 
-Local parity commands matching the pre-release `verify` gate:
+Local parity commands matching the pre-release verification gates:
 
 ```bash
 git merge-base --is-ancestor HEAD origin/main
 ./gradlew :core:model:test :detekt-rules:test testDebugUnitTest
-./gradlew :app:lintDebug
+./gradlew detektTouchTargets :app:lintDebug
+./gradlew checkHardcodedComposeStrings
 ./gradlew spotlessCheck detekt
 ```
 
