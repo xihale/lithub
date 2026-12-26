@@ -955,7 +955,10 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
-    override suspend fun getRepoOverview(owner: String, name: String): RepoSummary? {
+    override suspend fun getRepoOverview(owner: String, name: String): RepoSummary? =
+        getRepoOverview(owner = owner, name = name, includeReadme = true)
+
+    override suspend fun getRepoOverview(owner: String, name: String, includeReadme: Boolean): RepoSummary? {
         if (owner.isBlank() || name.isBlank()) return null
         val cacheKey = "${owner.lowercase()}/${name.lowercase()}"
         return memoryCache.getOrFetchNullable(
@@ -964,83 +967,79 @@ class DefaultLitHubRepository private constructor(
             key = cacheKey,
             forceRefresh = httpCacheController.isForceRefreshActive,
         ) {
-            fetchRepoOverviewFromNetwork(owner, name)
+            fetchRepoOverviewFromNetwork(owner, name, includeReadme = includeReadme)
         }
     }
 
-    private suspend fun fetchRepoOverviewFromNetwork(owner: String, name: String): RepoSummary? {
+    override suspend fun getRepoReadme(owner: String, name: String, ref: String?): Result<String?> =
+        fetchReadmeContent(owner = owner, name = name, ref = ref)
+
+    private suspend fun fetchReadmeContent(owner: String, name: String, ref: String? = null): Result<String?> {
+        val cleanOwner = owner.trim()
+        val cleanName = name.trim()
+        val cleanRef = ref?.trim()?.ifBlank { null }
+        if (cleanOwner.isBlank() || cleanName.isBlank()) {
+            return Result.success(null)
+        }
+        return runCatching {
+            val dto = apiService.getRepoReadme(cleanOwner, cleanName, ref = cleanRef)
+            withContext(Dispatchers.Default) {
+                decodeGitHubBase64(dto.content, dto.encoding)
+            }
+        }.recoverCatching { error ->
+            if (error is CancellationException) throw error
+            if (error is HttpException && error.code() == 404) {
+                Timber.d(error, "No README available")
+                null
+            } else {
+                Timber.w(error, "Failed to fetch README")
+                throw error
+            }
+        }
+    }
+
+    private suspend fun fetchRepoOverviewFromNetwork(
+        owner: String,
+        name: String,
+        includeReadme: Boolean = true,
+    ): RepoSummary? {
         val cacheKey = "${owner.lowercase()}/${name.lowercase()}"
         return coroutineScope {
             val hasTokenDeferred = async { !preferences.getAccessToken().isNullOrBlank() }
-            val existingDeferred = async(Dispatchers.IO) {
-                repoDao.getByFullName(owner, name)
-            }
+            val existingDeferred = async(Dispatchers.IO) { repoDao.getByFullName(owner, name) }
             val repoDeferred = async {
                 runCatchingLogged("Failed to fetch repo overview") { apiService.getRepo(owner, name) }
                     .getOrNull()
             }
-            val readmeDeferred = async {
-                runCatching {
-                    val dto = apiService.getRepoReadme(owner, name)
-                    val decoded = withContext(Dispatchers.Default) {
-                        decodeGitHubBase64(dto.content, dto.encoding)
-                    }
-                    decoded to (null as GitHubError?)
-                }.getOrElse { error ->
-                    if (error is CancellationException) throw error
-                    if (error is HttpException && error.code() == 404) {
-                        Timber.d(error, "No README available")
-                        null to null
-                    } else {
-                        Timber.w(error, "Failed to fetch README")
-                        null to GitHubErrorFormatter.classify(error)
-                    }
+            val readmeDeferred = if (includeReadme) {
+                async {
+                    fetchReadmeContent(owner, name).fold(
+                        onSuccess = { decoded -> decoded to (null as GitHubError?) },
+                        onFailure = { error -> null to GitHubErrorFormatter.classify(error) },
+                    )
                 }
+            } else {
+                null
             }
             val subscriptionDeferred = async {
-                if (!hasTokenDeferred.await()) {
-                    RepoWatchState.NOT_WATCHING
-                } else {
-                    runCatchingCancellable {
-                        val response = apiService.getRepoSubscription(owner, name)
-                        when {
-                            response.code() == 404 -> RepoWatchState.NOT_WATCHING
-                            response.isSuccessful -> response.body()?.toWatchState() ?: RepoWatchState.NOT_WATCHING
-                            else -> RepoWatchState.NOT_WATCHING
-                        }
-                    }.onFailureCancellable { error ->
-                        Timber.d(error, "No subscription info")
-                    }.getOrDefault(RepoWatchState.NOT_WATCHING)
-                }
+                if (hasTokenDeferred.await()) fetchRepoSubscriptionState(owner, name) else RepoWatchState.NOT_WATCHING
             }
             val starredDeferred = async {
-                if (!hasTokenDeferred.await()) {
-                    null
-                } else {
-                    runCatchingCancellable {
-                        when (apiService.isRepoStarred(owner, name).code()) {
-                            204 -> true
-                            404 -> false
-                            else -> null
-                        }
-                    }.onFailureCancellable { error ->
-                        Timber.d(error, "Unable to query star status")
-                    }.getOrNull()
-                }
+                if (hasTokenDeferred.await()) fetchRepoStarredState(owner, name) else null
             }
 
             val remoteRepo = repoDeferred.await()
             val existing = existingDeferred.await()
             if (remoteRepo == null) {
                 hasTokenDeferred.cancel()
-                readmeDeferred.cancel()
+                readmeDeferred?.cancel()
                 subscriptionDeferred.cancel()
                 starredDeferred.cancel()
                 return@coroutineScope existing?.toModel()
             }
             remoteRepo.permissions?.let { repoPermissionsCache[cacheKey] = it }
                 ?: repoPermissionsCache.remove(cacheKey)
-            val (fetchedReadme, fetchedReadmeError) = readmeDeferred.await()
+            val (fetchedReadme, fetchedReadmeError) = readmeDeferred?.await() ?: (null to null)
             val readmeText = fetchedReadme ?: existing?.readmePreview.orEmpty()
             val readmeError = if (readmeText.isBlank()) fetchedReadmeError else null
             val watchState = subscriptionDeferred.await()
@@ -1057,6 +1056,28 @@ class DefaultLitHubRepository private constructor(
             summary
         }
     }
+
+    private suspend fun fetchRepoSubscriptionState(owner: String, name: String): RepoWatchState =
+        runCatchingCancellable {
+            val response = apiService.getRepoSubscription(owner, name)
+            when {
+                response.code() == 404 -> RepoWatchState.NOT_WATCHING
+                response.isSuccessful -> response.body()?.toWatchState() ?: RepoWatchState.NOT_WATCHING
+                else -> RepoWatchState.NOT_WATCHING
+            }
+        }.onFailureCancellable { error ->
+            Timber.d(error, "No subscription info")
+        }.getOrDefault(RepoWatchState.NOT_WATCHING)
+
+    private suspend fun fetchRepoStarredState(owner: String, name: String): Boolean? = runCatchingCancellable {
+        when (apiService.isRepoStarred(owner, name).code()) {
+            204 -> true
+            404 -> false
+            else -> null
+        }
+    }.onFailureCancellable { error ->
+        Timber.d(error, "Unable to query star status")
+    }.getOrNull()
 
     override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail? =
         getPullRequestDetailResult(repoFullName, number).getOrElse {

@@ -929,7 +929,11 @@ interface GitHubApiService {
     ): GitHubRepoDto
 
     @GET("repos/{owner}/{repo}/readme")
-    suspend fun getRepoReadme(@Path("owner") owner: String, @Path("repo") repo: String): GitHubReadmeDto
+    suspend fun getRepoReadme(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("ref") ref: String? = null,
+    ): GitHubReadmeDto
 
     @GET("repos/{owner}/{repo}/pulls")
     suspend fun getPullRequestsPaged(

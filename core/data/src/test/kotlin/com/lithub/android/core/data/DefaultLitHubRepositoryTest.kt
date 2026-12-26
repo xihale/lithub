@@ -3562,6 +3562,121 @@ class DefaultLitHubRepositoryTest {
     }
 
     @Test
+    fun `getRepoReadme passes ref decodes Base64 and returns null on HTTP 404`() = runBlocking {
+        val capturedRefs = mutableListOf<String?>()
+        val encodedReadme = java.util.Base64.getEncoder()
+            .encodeToString("# Release Notes\nHello from feature branch".toByteArray())
+        val api = fakeApi { methodName, args ->
+            when (methodName) {
+                "getRepoReadme" -> {
+                    val ref = args?.get(2) as String?
+                    capturedRefs += ref
+                    when (ref) {
+                        "feature/readme-v2" -> GitHubReadmeDto(content = encodedReadme, encoding = "base64")
+                        "no-readme" -> throw HttpException(
+                            Response.error<GitHubReadmeDto>(
+                                404,
+                                """{"message":"Not Found"}""".toResponseBody("application/json".toMediaType()),
+                            ),
+                        )
+                        "server-error" -> throw HttpException(
+                            Response.error<GitHubReadmeDto>(
+                                500,
+                                """{"message":"Internal Server Error"}""".toResponseBody(
+                                    "application/json".toMediaType(),
+                                ),
+                            ),
+                        )
+                        else -> GitHubReadmeDto(content = "", encoding = "base64")
+                    }
+                }
+                else -> error("Unexpected API call: $methodName")
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        val branchResult = repository.getRepoReadme("xihale", "lithub", ref = "feature/readme-v2")
+        assertTrue(branchResult.isSuccess)
+        assertEquals("# Release Notes\nHello from feature branch", branchResult.getOrNull())
+
+        val missingResult = repository.getRepoReadme("xihale", "lithub", ref = "no-readme")
+        assertTrue(missingResult.isSuccess)
+        assertNull(missingResult.getOrNull())
+
+        val failureResult = repository.getRepoReadme("xihale", "lithub", ref = "server-error")
+        assertTrue(failureResult.isFailure)
+
+        assertEquals(listOf("feature/readme-v2", "no-readme", "server-error"), capturedRefs)
+    }
+
+    @Test
+    fun `getRepoOverview with includeReadme false skips getRepoReadme and preserves cached default README`() =
+        runBlocking {
+            val repoDao = InMemoryRepoDao()
+            repoDao.upsertAll(
+                listOf(
+                    RepoEntity(
+                        id = "200",
+                        owner = "square",
+                        name = "okhttp",
+                        description = "HTTP client",
+                        primaryLanguage = "Kotlin",
+                        languageColorHex = 0xFFA97BFF,
+                        starsCount = 42,
+                        forksCount = 10,
+                        openIssuesCount = 3,
+                        openPrsCount = 0,
+                        defaultBranch = "main",
+                        isStarred = false,
+                        isPinned = false,
+                        isPrivate = false,
+                        updatedAtRelative = "1d ago",
+                        readmePreview = "# Cached Default README",
+                    ),
+                ),
+            )
+            val readmeCalls = AtomicInteger(0)
+            val api = fakeApi { methodName, _ ->
+                when (methodName) {
+                    "getRepo" -> sampleRepoDto(id = 200L, owner = "square", name = "okhttp", stars = 99)
+                    "getRepoReadme" -> {
+                        readmeCalls.incrementAndGet()
+                        GitHubReadmeDto(content = "", encoding = "base64")
+                    }
+                    "getRepoSubscription" -> Response.success(GitHubRepoSubscriptionDto(subscribed = false))
+                    "isRepoStarred" -> Response.success(204, Unit)
+                    else -> error("Unexpected API call: $methodName")
+                }
+            }
+
+            val repository = DefaultLitHubRepository(
+                repoDao = repoDao,
+                notificationDao = InMemoryNotificationDao(),
+                preferences = FakeUserPreferencesStore(),
+                apiService = api,
+            )
+
+            val summary = repository.withForceRefresh {
+                repository.getRepoOverview("square", "okhttp", includeReadme = false)
+            }
+            assertNotNull(summary)
+            assertEquals(0, readmeCalls.get())
+            assertEquals(99, summary!!.starsCount)
+            assertEquals("# Cached Default README", summary.readmePreview)
+            assertNull(summary.readmeError)
+
+            val persisted = repoDao.getByFullName("square", "okhttp")
+            assertNotNull(persisted)
+            assertEquals("# Cached Default README", persisted!!.readmePreview)
+        }
+
+    @Test
     fun `notification sync callers query only incoming flag projections and never invoke getAllOnce`() = runBlocking {
         val state = MutableStateFlow(
             listOf(
