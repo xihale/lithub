@@ -1,28 +1,21 @@
 package com.lithub.android.feature.pr
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
-import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
+import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
+import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubSectionErrorRow
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubError
@@ -31,7 +24,6 @@ import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 internal fun DetailTimelineEffects(
@@ -78,29 +70,18 @@ internal fun DetailTimelineEffects(
         onHighlightedCommentChange = onHighlightedCommentChange,
         getHighlightedCommentId = getHighlightedCommentId,
     )
-    LaunchedEffect(
-        listState,
-        timelineHasMore,
-        isLoadingMoreTimeline,
-        isLoadingTimeline,
-        timelineLoadMoreError,
-    ) {
-        if (!timelineHasMore || isLoadingMoreTimeline || isLoadingTimeline || timelineLoadMoreError != null) {
-            return@LaunchedEffect
-        }
-        snapshotFlow {
-            val layoutInfo = listState.layoutInfo
-            val totalItems = layoutInfo.totalItemsCount
-            val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            totalItems > 0 && lastVisibleIndex >= (totalItems - 5).coerceAtLeast(0)
-        }
-            .distinctUntilChanged()
-            .collect { nearEnd ->
-                if (nearEnd) {
-                    onLoadNextTimelinePage()
-                }
-            }
-    }
+    LitHubPaginationEffect(
+        listState = listState,
+        itemCount = if (useTimelineBranch) timelinePartition.displayEvents.size else comments.size,
+        state = LitHubPaginationState(
+            hasMore = timelineHasMore,
+            isLoading = isLoadingTimeline,
+            isLoadingMore = isLoadingMoreTimeline,
+            loadMoreError = timelineLoadMoreError,
+        ),
+        onLoadMore = onLoadNextTimelinePage,
+        prefetchDistance = 5,
+    )
 }
 
 internal data class DetailTimelineKeys(
@@ -319,29 +300,16 @@ internal fun LazyListScope.detailTimelineItems(
             }
         }
 
-        if (isLoadingMoreTimeline) {
-            item(key = keys.loadingMoreKey, contentType = keys.loadingContentType) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                    )
-                }
-            }
-        } else if (timelineLoadMoreError != null) {
-            item(key = keys.loadMoreErrorKey, contentType = keys.errorContentType) {
-                LitHubInlineStatusPill(
-                    message = timelineLoadMoreError.asString(),
-                    onRetry = onLoadNextTimelinePage,
-                    retryLabel = stringResource(R.string.pr_action_retry),
-                )
-            }
-        }
+        litHubPaginationFooter(
+            state = LitHubPaginationState(
+                hasMore = timelineHasMore,
+                isLoadingMore = isLoadingMoreTimeline,
+                loadMoreError = timelineLoadMoreError,
+            ),
+            onRetry = onLoadNextTimelinePage,
+            key = keys.loadingMoreKey,
+            contentType = if (isLoadingMoreTimeline) keys.loadingContentType else keys.errorContentType,
+        )
     } else {
         if (timelineError != null) {
             item(key = keys.timelineErrorKey, contentType = keys.errorContentType) {

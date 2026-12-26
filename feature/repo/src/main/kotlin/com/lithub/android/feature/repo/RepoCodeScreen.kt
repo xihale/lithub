@@ -1,5 +1,4 @@
 package com.lithub.android.feature.repo
-
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -83,7 +82,8 @@ import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
-import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
+import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
+import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
@@ -100,6 +100,7 @@ import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.isMarkdownFilePath
 import com.lithub.android.core.designsystem.component.isSvgFilePath
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
@@ -125,7 +126,6 @@ import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.RepoContentItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1931,32 +1931,18 @@ private fun FileCommitHistorySheet(
                     }
                     else -> {
                         val historyListState = rememberLazyListState()
-                        LaunchedEffect(
-                            historyListState,
-                            state.fileHistoryCommits.size,
-                            state.fileHistoryHasMore,
-                            state.isLoadingFileHistory,
-                            state.isLoadingMoreFileHistory,
-                        ) {
-                            if (
-                                !state.fileHistoryHasMore ||
-                                state.isLoadingFileHistory ||
-                                state.isLoadingMoreFileHistory ||
-                                state.fileHistoryCommits.isEmpty()
-                            ) {
-                                return@LaunchedEffect
-                            }
-                            snapshotFlow {
-                                val lastVisible = historyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                                lastVisible >= (state.fileHistoryCommits.size - 4).coerceAtLeast(0)
-                            }
-                                .distinctUntilChanged()
-                                .collect { nearBottom ->
-                                    if (nearBottom) {
-                                        onLoadMore()
-                                    }
-                                }
-                        }
+                        val historyPaginationState = LitHubPaginationState(
+                            hasMore = state.fileHistoryHasMore,
+                            isLoading = state.isLoadingFileHistory,
+                            isLoadingMore = state.isLoadingMoreFileHistory,
+                            loadMoreError = state.fileHistoryLoadMoreError,
+                        )
+                        LitHubPaginationEffect(
+                            listState = historyListState,
+                            itemCount = state.fileHistoryCommits.size,
+                            state = historyPaginationState,
+                            onLoadMore = onLoadMore,
+                        )
                         LazyColumn(
                             state = historyListState,
                             modifier = Modifier
@@ -1984,11 +1970,12 @@ private fun FileCommitHistorySheet(
                                     LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                 }
                             }
-                            if (state.isLoadingMoreFileHistory) {
-                                item(key = "load_more_file_history") {
-                                    LitHubPaginationLoadingFooter(verticalPadding = 12.dp)
-                                }
-                            }
+                            litHubPaginationFooter(
+                                state = historyPaginationState,
+                                onRetry = onLoadMore,
+                                key = "load_more_file_history",
+                                verticalPadding = 12.dp,
+                            )
                         }
                     }
                 }

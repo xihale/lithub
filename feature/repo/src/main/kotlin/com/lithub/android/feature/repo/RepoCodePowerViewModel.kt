@@ -105,6 +105,7 @@ internal data class RepoCodePowerUiState(
     val fileHistoryCommits: ImmutableList<CommitSummary> = persistentListOf(),
     val isLoadingFileHistory: Boolean = false,
     val fileHistoryError: GitHubError? = null,
+    val fileHistoryLoadMoreError: GitHubError? = null,
     val fileHistoryPage: Int = 1,
     val fileHistoryHasMore: Boolean = false,
     val isLoadingMoreFileHistory: Boolean = false,
@@ -667,6 +668,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                 fileHistoryCommits = persistentListOf(),
                 isLoadingFileHistory = true,
                 fileHistoryError = null,
+                fileHistoryLoadMoreError = null,
                 fileHistoryPage = 1,
                 fileHistoryHasMore = false,
                 isLoadingMoreFileHistory = false,
@@ -679,7 +681,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
         val state = mutableUiState.value
         if (state.isLoadingFileHistory || state.isLoadingMoreFileHistory || !state.fileHistoryHasMore) return
         val nextPage = state.fileHistoryPage + 1
-        mutableUiState.update { it.copy(isLoadingMoreFileHistory = true) }
+        mutableUiState.update { it.copy(isLoadingMoreFileHistory = true, fileHistoryLoadMoreError = null) }
         loadFileHistoryPage(
             owner = owner,
             repo = repo,
@@ -709,7 +711,7 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
         append: Boolean,
     ) {
         fileHistoryJob?.cancel()
-        fileHistoryJob = viewModelScope.launch {
+        fileHistoryJob = scope.launch {
             repository.getRepoFileCommitsPaged(
                 owner = owner,
                 repo = repo,
@@ -728,17 +730,28 @@ class RepoCodePowerViewModel @VisibleForTesting internal constructor(
                         isLoadingFileHistory = false,
                         isLoadingMoreFileHistory = false,
                         fileHistoryError = null,
+                        fileHistoryLoadMoreError = null,
                         fileHistoryPage = page,
                         fileHistoryHasMore = paged.hasNextPage,
                     )
                 }
             }.onFailure { error ->
+                val classified = GitHubErrorFormatter.classify(error)
                 mutableUiState.update { state ->
-                    state.copy(
-                        isLoadingFileHistory = false,
-                        isLoadingMoreFileHistory = false,
-                        fileHistoryError = GitHubErrorFormatter.classify(error),
-                    )
+                    if (append) {
+                        state.copy(
+                            isLoadingFileHistory = false,
+                            isLoadingMoreFileHistory = false,
+                            fileHistoryLoadMoreError = classified,
+                        )
+                    } else {
+                        state.copy(
+                            isLoadingFileHistory = false,
+                            isLoadingMoreFileHistory = false,
+                            fileHistoryError = classified,
+                            fileHistoryLoadMoreError = null,
+                        )
+                    }
                 }
             }
         }

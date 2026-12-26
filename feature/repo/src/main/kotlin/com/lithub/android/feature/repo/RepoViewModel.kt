@@ -128,6 +128,7 @@ data class RepoActionsSheetState(
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
+    val loadMoreError: GitHubError? = null,
     val artifacts: ImmutableList<WorkflowArtifact> = persistentListOf(),
     val isLoadingArtifacts: Boolean = false,
     val artifactsError: GitHubError? = null,
@@ -4628,6 +4629,7 @@ class RepoViewModel internal constructor(
                 page = 1,
                 hasMore = false,
                 isLoadingMore = false,
+                loadMoreError = null,
                 errorMessage = null,
             )
         }
@@ -4643,6 +4645,7 @@ class RepoViewModel internal constructor(
                     isLoading = !isRefresh,
                     isRefreshing = isRefresh,
                     isLoadingMore = false,
+                    loadMoreError = null,
                     errorMessage = if (isRefresh) it.errorMessage else null,
                 )
             }
@@ -4674,6 +4677,7 @@ class RepoViewModel internal constructor(
                             page = paged.page,
                             hasMore = paged.hasNextPage,
                             isLoadingMore = false,
+                            loadMoreError = null,
                             errorMessage = null,
                         )
                     }
@@ -4696,6 +4700,7 @@ class RepoViewModel internal constructor(
                             isRefreshing = false,
                             hasMore = hasMore,
                             isLoadingMore = false,
+                            loadMoreError = null,
                             errorMessage = errorMessage,
                         )
                     }
@@ -4710,7 +4715,7 @@ class RepoViewModel internal constructor(
         val nextPage = current.page + 1
         launchLatest("workflowRunsMore") {
             _actionsState.update {
-                it.copy(isLoadingMore = true)
+                it.copy(isLoadingMore = true, loadMoreError = null)
             }
             repository.getRepoWorkflowRunsPaged(
                 owner = key.owner,
@@ -4739,15 +4744,19 @@ class RepoViewModel internal constructor(
                             page = paged.page,
                             hasMore = paged.hasNextPage,
                             isLoadingMore = false,
+                            loadMoreError = null,
                         )
                     }
                 }
-                .onFailure {
+                .onFailure { error ->
                     if (repoKey.value != key || !_actionsState.value.matchesFilters(current)) {
                         return@onFailure
                     }
                     _actionsState.update {
-                        it.copy(isLoadingMore = false)
+                        it.copy(
+                            isLoadingMore = false,
+                            loadMoreError = GitHubErrorFormatter.classify(error),
+                        )
                     }
                 }
         }

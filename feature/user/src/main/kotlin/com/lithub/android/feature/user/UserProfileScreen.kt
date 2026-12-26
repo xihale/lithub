@@ -27,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +46,8 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
+import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
@@ -66,7 +67,6 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.dispatchTarget
-import kotlinx.coroutines.flow.distinctUntilChanged
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
 @OptIn(
@@ -132,104 +132,44 @@ fun UserProfileScreen(
         viewModel.clearSnackbar()
     }
 
-    LaunchedEffect(
-        listState,
-        uiState.selectedTab,
-        uiState.starredRepos.size,
-        uiState.hasMoreStarred,
-        uiState.isLoadingStarred,
-        uiState.isLoadingMoreStarred,
-        uiState.starredLoadMoreError,
-    ) {
-        if (
-            uiState.selectedTab != UserProfileTab.STARRED ||
-            !uiState.hasMoreStarred ||
-            uiState.isLoadingStarred ||
-            uiState.isLoadingMoreStarred ||
-            uiState.starredLoadMoreError != null ||
-            uiState.starredRepos.isEmpty()
-        ) {
-            return@LaunchedEffect
-        }
-        snapshotFlow {
-            val layoutInfo = listState.layoutInfo
-            val totalItems = layoutInfo.totalItemsCount
-            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            totalItems > 0 && lastVisible >= (totalItems - 4).coerceAtLeast(0)
-        }
-            .distinctUntilChanged()
-            .collect { nearBottom ->
-                if (nearBottom) {
-                    viewModel.loadMoreStarred()
-                }
-            }
-    }
+    LitHubPaginationEffect(
+        listState = listState,
+        itemCount = uiState.starredRepos.size,
+        state = LitHubPaginationState(
+            hasMore = uiState.hasMoreStarred,
+            isLoading = uiState.isLoadingStarred,
+            isLoadingMore = uiState.isLoadingMoreStarred,
+            loadMoreError = uiState.starredLoadMoreError,
+        ),
+        onLoadMore = viewModel::loadMoreStarred,
+        enabled = uiState.selectedTab == UserProfileTab.STARRED,
+    )
 
-    LaunchedEffect(
-        listState,
-        uiState.selectedTab,
-        uiState.repos.size,
-        uiState.hasMoreRepos,
-        uiState.isLoadingRepos,
-        uiState.isLoadingMoreRepos,
-        uiState.reposLoadMoreError,
-    ) {
-        if (
-            uiState.selectedTab != UserProfileTab.REPOSITORIES ||
-            !uiState.hasMoreRepos ||
-            uiState.isLoadingRepos ||
-            uiState.isLoadingMoreRepos ||
-            uiState.reposLoadMoreError != null ||
-            uiState.repos.isEmpty()
-        ) {
-            return@LaunchedEffect
-        }
-        snapshotFlow {
-            val layoutInfo = listState.layoutInfo
-            val totalItems = layoutInfo.totalItemsCount
-            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            totalItems > 0 && lastVisible >= (totalItems - 4).coerceAtLeast(0)
-        }
-            .distinctUntilChanged()
-            .collect { nearBottom ->
-                if (nearBottom) {
-                    viewModel.loadMoreRepos()
-                }
-            }
-    }
+    LitHubPaginationEffect(
+        listState = listState,
+        itemCount = uiState.repos.size,
+        state = LitHubPaginationState(
+            hasMore = uiState.hasMoreRepos,
+            isLoading = uiState.isLoadingRepos,
+            isLoadingMore = uiState.isLoadingMoreRepos,
+            loadMoreError = uiState.reposLoadMoreError,
+        ),
+        onLoadMore = viewModel::loadMoreRepos,
+        enabled = uiState.selectedTab == UserProfileTab.REPOSITORIES,
+    )
 
-    LaunchedEffect(
-        listState,
-        uiState.selectedTab,
-        uiState.orgMembers.size,
-        uiState.hasMoreOrgMembers,
-        uiState.isLoadingOrgMembers,
-        uiState.isLoadingMoreOrgMembers,
-        uiState.orgMembersLoadMoreError,
-    ) {
-        if (
-            uiState.selectedTab != UserProfileTab.MEMBERS ||
-            !uiState.hasMoreOrgMembers ||
-            uiState.isLoadingOrgMembers ||
-            uiState.isLoadingMoreOrgMembers ||
-            uiState.orgMembersLoadMoreError != null ||
-            uiState.orgMembers.isEmpty()
-        ) {
-            return@LaunchedEffect
-        }
-        snapshotFlow {
-            val layoutInfo = listState.layoutInfo
-            val totalItems = layoutInfo.totalItemsCount
-            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            totalItems > 0 && lastVisible >= (totalItems - 4).coerceAtLeast(0)
-        }
-            .distinctUntilChanged()
-            .collect { nearBottom ->
-                if (nearBottom) {
-                    viewModel.loadMoreOrgMembers()
-                }
-            }
-    }
+    LitHubPaginationEffect(
+        listState = listState,
+        itemCount = uiState.orgMembers.size,
+        state = LitHubPaginationState(
+            hasMore = uiState.hasMoreOrgMembers,
+            isLoading = uiState.isLoadingOrgMembers,
+            isLoadingMore = uiState.isLoadingMoreOrgMembers,
+            loadMoreError = uiState.orgMembersLoadMoreError,
+        ),
+        onLoadMore = viewModel::loadMoreOrgMembers,
+        enabled = uiState.selectedTab == UserProfileTab.MEMBERS,
+    )
 
     val showTopBarTitle by remember {
         derivedStateOf {
@@ -451,8 +391,10 @@ fun UserProfileScreen(
                                 onUserClick = onUserClick,
                                 hasMoreFollowers = uiState.hasMoreFollowers,
                                 isLoadingMoreFollowers = uiState.isLoadingMoreFollowers,
+                                followersLoadMoreError = uiState.followersLoadMoreError,
                                 hasMoreFollowing = uiState.hasMoreFollowing,
                                 isLoadingMoreFollowing = uiState.isLoadingMoreFollowing,
+                                followingLoadMoreError = uiState.followingLoadMoreError,
                                 onLoadMore = viewModel::loadMoreSocial,
                             )
                         }

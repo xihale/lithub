@@ -307,6 +307,135 @@ class UserProfileViewModelTest {
         }
     }
 
+    @Test
+    fun loadMoreFollowersAndFollowing_failureSetsLoadMoreError_andRetryRecovers() {
+        val repo = FakeUserProfileRepository(
+            profile = sampleUserProfile(login = "octocat", type = "User"),
+            followersPages = mapOf(
+                1 to
+                    Result.success(
+                        PagedResult(listOf(UserSummary(login = "f1", name = "F1")), page = 1, hasNextPage = true),
+                    ),
+                2 to
+                    Result.success(
+                        PagedResult(listOf(UserSummary(login = "f2", name = "F2")), page = 2, hasNextPage = false),
+                    ),
+            ),
+            followingPages = mapOf(
+                1 to
+                    Result.success(
+                        PagedResult(listOf(UserSummary(login = "g1", name = "G1")), page = 1, hasNextPage = true),
+                    ),
+                2 to
+                    Result.success(
+                        PagedResult(listOf(UserSummary(login = "g2", name = "G2")), page = 2, hasNextPage = false),
+                    ),
+            ),
+        )
+        val scope = createScope()
+        try {
+            val vm = UserProfileViewModel(repo, scope)
+            vm.load("octocat", initialTab = UserProfileTab.SOCIAL, initialSocialSegment = UserSocialSegment.FOLLOWERS)
+
+            assertEquals(listOf("f1"), vm.uiState.value.followers.map { it.login })
+            assertNull(vm.uiState.value.followersLoadMoreError)
+
+            // Followers page 2 fails -> sets followersLoadMoreError
+            repo.failNextFollowersPage = true
+            vm.loadMoreSocial()
+            assertFalse(vm.uiState.value.isLoadingMoreFollowers)
+            assertNotNull(vm.uiState.value.followersLoadMoreError)
+            assertEquals(listOf("f1"), vm.uiState.value.followers.map { it.login })
+
+            // Followers retry recovers
+            vm.loadMoreSocial()
+            assertNull(vm.uiState.value.followersLoadMoreError)
+            assertEquals(listOf("f1", "f2"), vm.uiState.value.followers.map { it.login })
+
+            // Switch to following
+            vm.selectSocialSegment(UserSocialSegment.FOLLOWING)
+            assertEquals(listOf("g1"), vm.uiState.value.following.map { it.login })
+            assertNull(vm.uiState.value.followingLoadMoreError)
+
+            // Following page 2 fails -> sets followingLoadMoreError
+            repo.failNextFollowingPage = true
+            vm.loadMoreSocial()
+            assertFalse(vm.uiState.value.isLoadingMoreFollowing)
+            assertNotNull(vm.uiState.value.followingLoadMoreError)
+            assertEquals(listOf("g1"), vm.uiState.value.following.map { it.login })
+
+            // Following retry recovers
+            vm.loadMoreSocial()
+            assertNull(vm.uiState.value.followingLoadMoreError)
+            assertEquals(listOf("g1", "g2"), vm.uiState.value.following.map { it.login })
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun selectRepoSort_resetsPaginationAndFetchesPage1WithNewApiSort() {
+        val repo = FakeUserProfileRepository(
+            profile = sampleUserProfile(login = "octocat", type = "User"),
+            reposPagesBySort = mapOf(
+                ("updated" to 1) to Result.success(
+                    PagedResult(
+                        listOf(sampleRepo(id = "u1", owner = "octocat", name = "zebra")),
+                        page = 1,
+                        hasNextPage = true,
+                    ),
+                ),
+                ("updated" to 2) to Result.success(
+                    PagedResult(
+                        listOf(sampleRepo(id = "u2", owner = "octocat", name = "middle")),
+                        page = 2,
+                        hasNextPage = true,
+                    ),
+                ),
+                ("full_name" to 1) to Result.success(
+                    PagedResult(
+                        listOf(sampleRepo(id = "n1", owner = "octocat", name = "alpha")),
+                        page = 1,
+                        hasNextPage = true,
+                    ),
+                ),
+                ("full_name" to 2) to Result.success(
+                    PagedResult(
+                        listOf(sampleRepo(id = "n2", owner = "octocat", name = "beta")),
+                        page = 2,
+                        hasNextPage = false,
+                    ),
+                ),
+            ),
+        )
+        val scope = createScope()
+        try {
+            val vm = UserProfileViewModel(repo, scope)
+            vm.load("octocat", initialTab = UserProfileTab.REPOSITORIES)
+            vm.loadMoreRepos()
+
+            assertEquals(2, vm.uiState.value.reposPage)
+            assertEquals(listOf("u1", "u2"), vm.uiState.value.repos.map { it.id })
+
+            // Switching from UPDATED to NAME resets reposPage to 1 and fetches page 1 with apiSort="full_name"
+            vm.selectRepoSort(UserRepoSort.NAME)
+            assertEquals(UserRepoSort.NAME, vm.uiState.value.repoSort)
+            assertEquals(1, vm.uiState.value.reposPage)
+            assertEquals(listOf("n1"), vm.uiState.value.repos.map { it.id })
+
+            // Subsequent loadMoreRepos fetches page 2 with "full_name" instead of mixing sorts
+            vm.loadMoreRepos()
+            assertEquals(2, vm.uiState.value.reposPage)
+            assertEquals(listOf("n1", "n2"), vm.uiState.value.repos.map { it.id })
+            assertEquals(
+                listOf("updated" to 1, "updated" to 2, "full_name" to 1, "full_name" to 2),
+                repo.repoPageRequests,
+            )
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private fun sampleUserProfile(
         login: String,
         type: String,
@@ -337,6 +466,9 @@ class UserProfileViewModelTest {
     private class FakeUserProfileRepository(
         private val profile: UserProfileDetail,
         private val reposPages: Map<Int, Result<PagedResult<RepoSummary>>> = emptyMap(),
+        private val reposPagesBySort: Map<Pair<String, Int>, Result<PagedResult<RepoSummary>>> = emptyMap(),
+        private val followersPages: Map<Int, Result<PagedResult<UserSummary>>> = emptyMap(),
+        private val followingPages: Map<Int, Result<PagedResult<UserSummary>>> = emptyMap(),
         private val orgMembersPages: Map<Int, Result<PagedResult<UserSummary>>> = emptyMap(),
         private val orgTeamsResult: Result<List<OrgTeamSummary>> = Result.success(emptyList()),
         private val gists: List<GistSummary> = emptyList(),
@@ -344,9 +476,12 @@ class UserProfileViewModelTest {
         var addGistCommentResult: Result<GistCommentItem> = Result.failure(IOException("Not configured")),
     ) : LitHubRepository by unimplementedRepo {
         var failNextReposPage: Boolean = false
+        var failNextFollowersPage: Boolean = false
+        var failNextFollowingPage: Boolean = false
         var failNextOrgMembersPage: Boolean = false
         val followCalls = mutableListOf<String>()
         val unfollowCalls = mutableListOf<String>()
+        val repoPageRequests = mutableListOf<Pair<String, Int>>()
 
         override suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
 
@@ -358,11 +493,38 @@ class UserProfileViewModelTest {
             page: Int,
             perPage: Int,
         ): Result<PagedResult<RepoSummary>> {
+            repoPageRequests += sort to page
             if (failNextReposPage) {
                 failNextReposPage = false
                 return Result.failure(IOException("Failed to load more repos"))
             }
-            return reposPages[page] ?: Result.success(PagedResult(emptyList(), page = page, hasNextPage = false))
+            return reposPagesBySort[sort to page]
+                ?: reposPages[page]
+                ?: Result.success(PagedResult(emptyList(), page = page, hasNextPage = false))
+        }
+
+        override suspend fun getUserFollowersPaged(
+            username: String,
+            page: Int,
+            perPage: Int,
+        ): Result<PagedResult<UserSummary>> {
+            if (failNextFollowersPage) {
+                failNextFollowersPage = false
+                return Result.failure(IOException("Failed to load more followers"))
+            }
+            return followersPages[page] ?: Result.success(PagedResult(emptyList(), page = page, hasNextPage = false))
+        }
+
+        override suspend fun getUserFollowingPaged(
+            username: String,
+            page: Int,
+            perPage: Int,
+        ): Result<PagedResult<UserSummary>> {
+            if (failNextFollowingPage) {
+                failNextFollowingPage = false
+                return Result.failure(IOException("Failed to load more following"))
+            }
+            return followingPages[page] ?: Result.success(PagedResult(emptyList(), page = page, hasNextPage = false))
         }
 
         override suspend fun getOrgMembersPaged(org: String, page: Int): Result<PagedResult<UserSummary>> {

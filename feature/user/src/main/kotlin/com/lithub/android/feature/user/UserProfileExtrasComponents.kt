@@ -1,5 +1,4 @@
 package com.lithub.android.feature.user
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,8 +45,10 @@ import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.formatCompactCount
+import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -317,12 +318,16 @@ internal fun LazyListScope.orgMembersTabItems(
                     }
                 }
             }
-            userListLoadMoreFooter(
+            litHubPaginationFooter(
+                state = LitHubPaginationState(
+                    hasMore = hasMore,
+                    isLoading = isLoading,
+                    isLoadingMore = isLoadingMore,
+                    loadMoreError = loadMoreError,
+                ),
+                onRetry = onLoadMore,
                 key = "org_members_load_more",
-                hasMore = hasMore,
-                isLoadingMore = isLoadingMore,
-                onLoadMore = onLoadMore,
-                showButton = loadMoreError != null,
+                contentType = "load_more",
             )
         }
     }

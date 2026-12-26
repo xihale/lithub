@@ -53,7 +53,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,11 +82,13 @@ import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
-import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
+import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
+import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -104,7 +105,6 @@ import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowStepItem
 import com.lithub.android.core.model.WorkflowSummary
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -656,32 +656,18 @@ internal fun RepoActionsScreen(
                                 LitHubLoadableSectionState.CONTENT_WITH_ERROR,
                                 -> {
                                     val runsListState = rememberLazyListState()
-                                    LaunchedEffect(
-                                        runsListState,
-                                        state.runs.size,
-                                        state.hasMore,
-                                        state.isLoading,
-                                        state.isLoadingMore,
-                                    ) {
-                                        if (!state.hasMore ||
-                                            state.isLoading ||
-                                            state.isLoadingMore ||
-                                            state.runs.isEmpty()
-                                        ) {
-                                            return@LaunchedEffect
-                                        }
-                                        snapshotFlow {
-                                            val lastVisible =
-                                                runsListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                                            lastVisible >= (state.runs.size - 4).coerceAtLeast(0)
-                                        }
-                                            .distinctUntilChanged()
-                                            .collect { nearBottom ->
-                                                if (nearBottom) {
-                                                    onLoadMore()
-                                                }
-                                            }
-                                    }
+                                    val runsPaginationState = LitHubPaginationState(
+                                        hasMore = state.hasMore,
+                                        isLoading = state.isLoading,
+                                        isLoadingMore = state.isLoadingMore,
+                                        loadMoreError = state.loadMoreError,
+                                    )
+                                    LitHubPaginationEffect(
+                                        listState = runsListState,
+                                        itemCount = state.runs.size,
+                                        state = runsPaginationState,
+                                        onLoadMore = onLoadMore,
+                                    )
                                     LazyColumn(
                                         state = runsListState,
                                         modifier = Modifier
@@ -709,11 +695,11 @@ internal fun RepoActionsScreen(
                                                 LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                             }
                                         }
-                                        if (state.isLoadingMore) {
-                                            item(key = "runs_loading_more") {
-                                                LitHubPaginationLoadingFooter()
-                                            }
-                                        }
+                                        litHubPaginationFooter(
+                                            state = runsPaginationState,
+                                            onRetry = onLoadMore,
+                                            key = "runs_loading_more",
+                                        )
                                     }
                                 }
                             }

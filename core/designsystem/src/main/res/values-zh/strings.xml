@@ -65,6 +65,8 @@
     <string name="designsystem_action_close">关闭</string>
     <string name="designsystem_action_collapse">收起</string>
     <string name="designsystem_action_expand">展开</string>
+    <string name="designsystem_pagination_loading_more">正在加载更多…</string>
+    <string name="designsystem_pagination_retry">重试</string>
     <string name="designsystem_action_share">分享</string>
     <string name="designsystem_action_copy_url">复制链接</string>
     <string name="designsystem_action_open_in_browser">在浏览器中打开</string>

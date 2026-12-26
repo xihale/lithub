@@ -1,5 +1,4 @@
 package com.lithub.android.feature.repo
-
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,7 +61,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -101,7 +99,8 @@ import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
-import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
+import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
+import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
@@ -115,6 +114,7 @@ import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
@@ -147,7 +147,6 @@ import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
 @Composable
@@ -2393,34 +2392,19 @@ internal fun RepoReleasesScreen(
         state.releases.firstOrNull { !it.isPrerelease && !it.isDraft }?.id
     }
 
-    LaunchedEffect(
-        listState,
-        state.releases.size,
-        state.hasMore,
-        state.isLoading,
-        state.isLoadingMore,
-        state.loadMoreError,
-    ) {
-        if (
-            !state.hasMore ||
-            state.isLoading ||
-            state.isLoadingMore ||
-            state.loadMoreError != null ||
-            state.releases.isEmpty()
-        ) {
-            return@LaunchedEffect
-        }
-        snapshotFlow {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            lastVisible >= (state.releases.size - 3).coerceAtLeast(0)
-        }
-            .distinctUntilChanged()
-            .collect { nearBottom ->
-                if (nearBottom) {
-                    onLoadMore()
-                }
-            }
-    }
+    val releasesPaginationState = LitHubPaginationState(
+        hasMore = state.hasMore,
+        isLoading = state.isLoading,
+        isLoadingMore = state.isLoadingMore,
+        loadMoreError = state.loadMoreError,
+    )
+    LitHubPaginationEffect(
+        listState = listState,
+        itemCount = state.releases.size,
+        state = releasesPaginationState,
+        onLoadMore = onLoadMore,
+        prefetchDistance = 3,
+    )
 
     RepoSubpageScaffold(
         title = "Releases",
@@ -2513,49 +2497,12 @@ internal fun RepoReleasesScreen(
                                 LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                             }
                         }
-                        if (state.isLoadingMore || state.loadMoreError != null) {
-                            item(key = "releases-pagination-footer", contentType = "pagination-footer") {
-                                if (state.isLoadingMore) {
-                                    LitHubPaginationLoadingFooter(
-                                        textStyle = MaterialTheme.typography.labelMedium,
-                                        indicatorColor = MaterialTheme.colorScheme.primary,
-                                    )
-                                } else if (state.loadMoreError != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            Text(
-                                                text = state.loadMoreError.asString(),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.error,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false),
-                                            )
-                                            TextButton(
-                                                onClick = onLoadMore,
-                                                shape = LitHubControlShape,
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                            ) {
-                                                Text(
-                                                    text = "Retry",
-                                                    style = MaterialTheme.typography.labelMedium.copy(
-                                                        fontWeight = FontWeight.SemiBold,
-                                                    ),
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        litHubPaginationFooter(
+                            state = releasesPaginationState,
+                            onRetry = onLoadMore,
+                            key = "releases-pagination-footer",
+                            contentType = "pagination-footer",
+                        )
                     }
                 }
             }
@@ -3816,27 +3763,18 @@ internal fun RepoForksScreen(
                 }
                 else -> {
                     val forksListState = rememberLazyListState()
-                    LaunchedEffect(
-                        forksListState,
-                        state.forks.size,
-                        state.hasMore,
-                        state.isLoading,
-                        state.isLoadingMore,
-                    ) {
-                        if (!state.hasMore || state.isLoading || state.isLoadingMore || state.forks.isEmpty()) {
-                            return@LaunchedEffect
-                        }
-                        snapshotFlow {
-                            val lastVisible = forksListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                            lastVisible >= (state.forks.size - 4).coerceAtLeast(0)
-                        }
-                            .distinctUntilChanged()
-                            .collect { nearBottom ->
-                                if (nearBottom) {
-                                    onLoadMore()
-                                }
-                            }
-                    }
+                    val forksPaginationState = LitHubPaginationState(
+                        hasMore = state.hasMore,
+                        isLoading = state.isLoading,
+                        isLoadingMore = state.isLoadingMore,
+                        loadMoreError = state.loadMoreError,
+                    )
+                    LitHubPaginationEffect(
+                        listState = forksListState,
+                        itemCount = state.forks.size,
+                        state = forksPaginationState,
+                        onLoadMore = onLoadMore,
+                    )
                     LazyColumn(
                         state = forksListState,
                         modifier = Modifier
@@ -3865,11 +3803,11 @@ internal fun RepoForksScreen(
                                 LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                             }
                         }
-                        if (state.isLoadingMore) {
-                            item(key = "forks_loading_more") {
-                                LitHubPaginationLoadingFooter()
-                            }
-                        }
+                        litHubPaginationFooter(
+                            state = forksPaginationState,
+                            onRetry = onLoadMore,
+                            key = "forks_loading_more",
+                        )
                     }
                 }
             }

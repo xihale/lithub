@@ -669,6 +669,55 @@ class DiffReviewViewModelTest {
             }
         }
 
+    @Test
+    fun loadMoreFiles_failureSetsLoadMoreFilesError_preservesLoadedFiles_andRetryRecovers() {
+        val page1File = sampleFiles()[0]
+        val page2File = sampleFiles()[1]
+        val repo = FakeDiffReviewRepository(files = emptyList(), threads = emptyList()).apply {
+            pagedResultForPage = { page ->
+                when (page) {
+                    1 -> Result.success(PagedResult(items = listOf(page1File), page = 1, hasNextPage = true))
+                    else -> Result.failure(SocketTimeoutException("page 2 timeout"))
+                }
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(
+            repository = repo,
+            customScope = scope,
+            computeDispatcher = Dispatchers.Unconfined,
+        )
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            vm.bind("xihale/lithub", 512)
+            assertEquals(listOf(page1File), vm.uiState.value.files)
+            assertTrue(vm.uiState.value.hasMoreFiles)
+            assertNull(vm.uiState.value.loadMoreFilesError)
+
+            // Page 2 fails -> sets loadMoreFilesError while keeping page 1 files intact
+            vm.loadMoreFiles()
+            val failed = vm.uiState.value
+            assertFalse(failed.isLoadingMoreFiles)
+            assertTrue(failed.hasMoreFiles)
+            assertEquals(GitHubError.Timeout, failed.loadMoreFilesError)
+            assertEquals(listOf(page1File), failed.files)
+
+            // Retry recovers -> clears loadMoreFilesError and appends page 2
+            repo.pagedResultForPage = { page ->
+                Result.success(PagedResult(items = listOf(page2File), page = page, hasNextPage = false))
+            }
+            vm.loadMoreFiles()
+            val recovered = vm.uiState.value
+            assertFalse(recovered.isLoadingMoreFiles)
+            assertFalse(recovered.hasMoreFiles)
+            assertNull(recovered.loadMoreFilesError)
+            assertEquals(listOf(page1File, page2File), recovered.files)
+        } finally {
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
     private class TestHarness(
         val repo: FakeDiffReviewRepository,
         val viewModel: DiffReviewViewModel,
@@ -699,6 +748,7 @@ class DiffReviewViewModelTest {
         var pagedResult: Result<PagedResult<DiffFile>> = Result.success(
             PagedResult(items = files, page = 1, hasNextPage = false),
         )
+        var pagedResultForPage: ((Int) -> Result<PagedResult<DiffFile>>)? = null
         var fallbackFiles: List<DiffFile> = emptyList()
 
         override fun observeDiffFiles(repoFullName: String, prNumber: Int): Flow<List<DiffFile>> = filesFlow
@@ -745,7 +795,17 @@ class DiffReviewViewModelTest {
             prNumber: Int,
             page: Int,
             perPage: Int,
-        ): Result<PagedResult<DiffFile>> = pagedResult
+        ): Result<PagedResult<DiffFile>> {
+            val result = pagedResultForPage?.invoke(page) ?: pagedResult
+            result.onSuccess { paged ->
+                if (page == 1) {
+                    filesFlow.value = paged.items
+                } else {
+                    filesFlow.value = filesFlow.value + paged.items
+                }
+            }
+            return result
+        }
 
         override suspend fun getDiffFiles(repoFullName: String, number: Int): List<DiffFile> = fallbackFiles
 
