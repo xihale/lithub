@@ -1,4 +1,5 @@
 package com.lithub.android.feature.repo
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,7 +39,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,16 +73,17 @@ import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
-import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
-import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
+import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
+import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
+import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -107,7 +108,6 @@ import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLineType
 import com.lithub.android.core.model.GitHubError
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Locale
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
@@ -509,33 +509,18 @@ internal fun RepoCommitsScreen(
                         )
                     }
                     else -> {
-                        LaunchedEffect(
-                            commitsListState,
-                            state.commits.size,
-                            state.hasMore,
-                            state.isLoading,
-                            state.isLoadingMore,
-                            state.loadMoreError,
-                        ) {
-                            if (!state.hasMore ||
-                                state.isLoading ||
-                                state.isLoadingMore ||
-                                state.loadMoreError != null ||
-                                state.commits.isEmpty()
-                            ) {
-                                return@LaunchedEffect
-                            }
-                            snapshotFlow {
-                                val lastVisible = commitsListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                                lastVisible >= (state.commits.size - 4).coerceAtLeast(0)
-                            }
-                                .distinctUntilChanged()
-                                .collect { nearBottom ->
-                                    if (nearBottom) {
-                                        onLoadMore()
-                                    }
-                                }
-                        }
+                        val paginationState = LitHubPaginationState(
+                            hasMore = state.hasMore,
+                            isLoading = state.isLoading,
+                            isLoadingMore = state.isLoadingMore,
+                            loadMoreError = state.loadMoreError,
+                        )
+                        LitHubPaginationEffect(
+                            listState = commitsListState,
+                            itemCount = state.commits.size,
+                            state = paginationState,
+                            onLoadMore = onLoadMore,
+                        )
                         LazyColumn(
                             state = commitsListState,
                             modifier = Modifier
@@ -560,19 +545,11 @@ internal fun RepoCommitsScreen(
                                     LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                 }
                             }
-                            if (state.isLoadingMore) {
-                                item(key = "commits_loading_more") {
-                                    LitHubPaginationLoadingFooter()
-                                }
-                            } else if (state.loadMoreError != null) {
-                                item(key = "commits_load_more_error") {
-                                    LitHubInlineStatusPill(
-                                        message = state.loadMoreError.asString(),
-                                        onRetry = onLoadMore,
-                                        retryLabel = stringResource(R.string.repo_action_retry),
-                                    )
-                                }
-                            }
+                            litHubPaginationFooter(
+                                state = paginationState,
+                                onRetry = onLoadMore,
+                                key = "commits_loading_more",
+                            )
                         }
                     }
                 }

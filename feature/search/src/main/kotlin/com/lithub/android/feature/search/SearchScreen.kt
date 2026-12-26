@@ -1,5 +1,4 @@
 package com.lithub.android.feature.search
-
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -38,7 +37,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,7 +53,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,7 +103,8 @@ import com.lithub.android.core.designsystem.component.LitHubLanguageColors
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
-import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
+import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
+import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
@@ -120,6 +118,7 @@ import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -140,7 +139,6 @@ import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SearchHistoryEntry
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @Composable
@@ -1949,21 +1947,18 @@ internal fun ExploreTopicPickerSheet(
                     }
                     else -> {
                         val topicsListState = rememberLazyListState()
-                        LaunchedEffect(topicsListState, topics.size, hasMore, isLoadingMore, error) {
-                            if (!hasMore || isLoadingMore || error != null || topics.isEmpty()) return@LaunchedEffect
-                            snapshotFlow {
-                                val layoutInfo = topicsListState.layoutInfo
-                                val totalItems = layoutInfo.totalItemsCount
-                                val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                                totalItems > 0 && lastVisible >= (totalItems - 4).coerceAtLeast(0)
-                            }
-                                .distinctUntilChanged()
-                                .collect { nearBottom ->
-                                    if (nearBottom) {
-                                        onLoadMore()
-                                    }
-                                }
-                        }
+                        val topicsPaginationState = LitHubPaginationState(
+                            hasMore = hasMore,
+                            isLoading = isLoading,
+                            isLoadingMore = isLoadingMore,
+                            loadMoreError = error.takeIf { topics.isNotEmpty() },
+                        )
+                        LitHubPaginationEffect(
+                            listState = topicsListState,
+                            itemCount = topics.size,
+                            state = topicsPaginationState,
+                            onLoadMore = onLoadMore,
+                        )
                         LazyColumn(
                             state = topicsListState,
                             modifier = Modifier
@@ -2140,30 +2135,12 @@ internal fun ExploreTopicPickerSheet(
                                 }
                             }
 
-                            if (isLoadingMore) {
-                                item(key = "sheet-load-more") {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 12.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(20.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                }
-                            } else if (error != null && topics.isNotEmpty()) {
-                                item(key = "sheet-topics-error", contentType = "error") {
-                                    LitHubInlineStatusPill(
-                                        message = error.asString(),
-                                        retryLabel = stringResource(R.string.search_action_retry),
-                                        onRetry = onRetry,
-                                    )
-                                }
-                            }
+                            litHubPaginationFooter(
+                                state = topicsPaginationState,
+                                onRetry = onRetry,
+                                key = "sheet-load-more",
+                                verticalPadding = 12.dp,
+                            )
                         }
                     }
                 }
@@ -3283,90 +3260,30 @@ private fun AutoPaginateEffect(
     pagination: ScopePaginationState,
     onLoadMore: () -> Unit,
 ) {
-    LaunchedEffect(
-        listState,
-        itemCount,
-        pagination.hasNextPage,
-        pagination.isLoadingMore,
-        pagination.loadMoreError,
-    ) {
-        if (!pagination.hasNextPage || pagination.isLoadingMore || pagination.loadMoreError != null || itemCount == 0) {
-            return@LaunchedEffect
-        }
-        snapshotFlow {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            lastVisible >= (itemCount - 3).coerceAtLeast(0)
-        }
-            .distinctUntilChanged()
-            .collect { nearBottom ->
-                if (nearBottom) {
-                    onLoadMore()
-                }
-            }
-    }
+    LitHubPaginationEffect(
+        listState = listState,
+        itemCount = itemCount,
+        state = LitHubPaginationState(
+            hasMore = pagination.hasNextPage,
+            isLoadingMore = pagination.isLoadingMore,
+            loadMoreError = pagination.loadMoreError,
+        ),
+        onLoadMore = onLoadMore,
+        prefetchDistance = 3,
+    )
 }
 
 internal fun LazyListScope.paginationFooterItem(pagination: ScopePaginationState, onLoadMore: () -> Unit) {
-    if (!pagination.isLoadingMore && pagination.loadMoreError == null) {
-        return
-    }
-    item(key = "pagination-footer", contentType = "pagination-footer") {
-        val extended = LitHubTheme.extendedColors
-        when {
-            pagination.isLoadingMore -> {
-                LitHubPaginationLoadingFooter(
-                    textStyle = MaterialTheme.typography.labelMedium,
-                    textColor = extended.textTertiary,
-                    indicatorColor = MaterialTheme.colorScheme.primary,
-                )
-            }
-            pagination.loadMoreError != null -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            text = pagination.loadMoreError.asString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        LitHubTouchTarget(
-                            onClick = onLoadMore,
-                            role = Role.Button,
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(0.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.height(28.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.search_action_retry),
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    litHubPaginationFooter(
+        state = LitHubPaginationState(
+            hasMore = pagination.hasNextPage,
+            isLoadingMore = pagination.isLoadingMore,
+            loadMoreError = pagination.loadMoreError,
+        ),
+        onRetry = onLoadMore,
+        key = "pagination-footer",
+        contentType = "pagination-footer",
+    )
 }
 
 @Composable

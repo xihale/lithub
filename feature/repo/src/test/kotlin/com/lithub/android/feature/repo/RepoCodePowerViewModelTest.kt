@@ -1,6 +1,9 @@
 package com.lithub.android.feature.repo
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.model.CommitSummary
+import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.PagedResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -10,8 +13,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.lang.reflect.Proxy
 import kotlin.system.measureNanoTime
 
@@ -192,6 +197,66 @@ class RepoCodePowerViewModelTest {
             assertEquals("octocat/hello@main", loadedState.treeLoadedKey)
             assertEquals(repoPaths, loadedState.allFilePaths)
             assertEquals(indexFilePaths(repoPaths), loadedState.indexedFilePaths)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun loadMoreFileHistory_failurePreservesCommitsAndSetsLoadMoreError_retryRecovers() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val commit1 = CommitSummary(
+                sha = "sha1",
+                shortSha = "sha1",
+                messageHeadline = "Initial commit",
+                authorName = "Alice",
+                authorLogin = "alice",
+                authoredAt = "2026-01-01T00:00:00Z",
+            )
+            val commit2 = CommitSummary(
+                sha = "sha2",
+                shortSha = "sha2",
+                messageHeadline = "Follow-up commit",
+                authorName = "Bob",
+                authorLogin = "bob",
+                authoredAt = "2026-01-02T00:00:00Z",
+            )
+            val repo = FakeRepoPowerRepository(
+                fileCommitsHandler = { page ->
+                    when (page) {
+                        1 -> Result.success(PagedResult(listOf(commit1), page = 1, hasNextPage = true))
+                        else -> Result.failure(IOException("page 2 network drop"))
+                    }
+                },
+            )
+            val vm = RepoCodePowerViewModel(repo, customScope = scope)
+
+            vm.openFileHistory(owner = "octocat", repo = "hello", path = "README.md", ref = "main")
+            assertEquals(listOf(commit1), vm.uiState.value.fileHistoryCommits)
+            assertTrue(vm.uiState.value.fileHistoryHasMore)
+            assertNull(vm.uiState.value.fileHistoryError)
+            assertNull(vm.uiState.value.fileHistoryLoadMoreError)
+
+            // Page 2 fails: must keep page 1 commits and leave fileHistoryError null
+            vm.loadMoreFileHistory(owner = "octocat", repo = "hello", ref = "main")
+            val failed = vm.uiState.value
+            assertFalse(failed.isLoadingMoreFileHistory)
+            assertEquals(listOf(commit1), failed.fileHistoryCommits)
+            assertNull(failed.fileHistoryError)
+            assertEquals(GitHubError.NetworkError, failed.fileHistoryLoadMoreError)
+
+            // Retry recovers and appends page 2
+            repo.fileCommitsHandler = { page ->
+                Result.success(PagedResult(listOf(commit2), page = page, hasNextPage = false))
+            }
+            vm.loadMoreFileHistory(owner = "octocat", repo = "hello", ref = "main")
+            val recovered = vm.uiState.value
+            assertFalse(recovered.isLoadingMoreFileHistory)
+            assertNull(recovered.fileHistoryError)
+            assertNull(recovered.fileHistoryLoadMoreError)
+            assertEquals(listOf(commit1, commit2), recovered.fileHistoryCommits)
+            assertFalse(recovered.fileHistoryHasMore)
         } finally {
             scope.cancel()
         }
@@ -429,9 +494,20 @@ class RepoCodePowerViewModelTest {
     private class FakeRepoPowerRepository(
         private val upsertDeferred: CompletableDeferred<Result<String>>? = null,
         private val fileTreePaths: List<String> = emptyList(),
+        var fileCommitsHandler: (page: Int) -> Result<PagedResult<CommitSummary>> = { page ->
+            Result.success(PagedResult(emptyList(), page = page, hasNextPage = false))
+        },
     ) : LitHubRepository by unimplementedRepo {
         override suspend fun getRepoFileTree(owner: String, repo: String, ref: String): Result<List<String>> =
             Result.success(fileTreePaths)
+
+        override suspend fun getRepoFileCommitsPaged(
+            owner: String,
+            repo: String,
+            path: String,
+            ref: String?,
+            page: Int,
+        ): Result<PagedResult<CommitSummary>> = fileCommitsHandler(page)
 
         override suspend fun upsertRepoFile(
             owner: String,

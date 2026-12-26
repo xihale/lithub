@@ -172,6 +172,7 @@ data class DiffReviewUiState(
     val loadState: LoadState<ImmutableList<DiffFile>> = LoadState.Loading,
     val hasMoreFiles: Boolean = false,
     val isLoadingMoreFiles: Boolean = false,
+    val loadMoreFilesError: GitHubError? = null,
     val showDiscardDialog: Boolean = false,
     val prDetail: PullRequestDetail? = null,
     val committedSuggestionKeys: ImmutableSet<String> = persistentSetOf(),
@@ -293,6 +294,7 @@ private data class DiffLocalState(
     val filesPage: Int = 1,
     val hasMoreFiles: Boolean = false,
     val isLoadingMoreFiles: Boolean = false,
+    val loadMoreFilesError: GitHubError? = null,
     val isRangeFallback: Boolean = false,
     val pendingDiscardAction: PendingDiffDiscardAction? = null,
     val prDetail: PullRequestDetail? = null,
@@ -561,6 +563,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
             loadState = loadState,
             hasMoreFiles = local.hasMoreFiles,
             isLoadingMoreFiles = local.isLoadingMoreFiles,
+            loadMoreFilesError = local.loadMoreFilesError,
             showDiscardDialog = local.pendingDiscardAction != null,
             prDetail = local.prDetail,
             committedSuggestionKeys = local.committedSuggestionKeys.toImmutableSet(),
@@ -611,6 +614,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                     filesPage = 1,
                     hasMoreFiles = false,
                     isLoadingMoreFiles = false,
+                    loadMoreFilesError = null,
                     isRangeFallback = false,
                     headCommitSha = snapshot?.headCommitSha,
                     reviewThreads = seededThreads,
@@ -653,6 +657,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 filesPage = 1,
                 hasMoreFiles = false,
                 isLoadingMoreFiles = false,
+                loadMoreFilesError = null,
                 isRangeFallback = false,
             )
         }
@@ -694,6 +699,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                                 filesPage = 1,
                                 hasMoreFiles = false,
                                 isLoadingMoreFiles = false,
+                                loadMoreFilesError = null,
                                 isRangeFallback = false,
                             )
                         }
@@ -809,6 +815,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                             filesPage = paged.page,
                             hasMoreFiles = paged.hasNextPage,
                             isLoadingMoreFiles = false,
+                            loadMoreFilesError = null,
                         )
                     }
                     rememberDiffSnapshot(expectedKey)
@@ -831,6 +838,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                             filesPage = 1,
                             hasMoreFiles = false,
                             isLoadingMoreFiles = false,
+                            loadMoreFilesError = null,
                         )
                     }
                     rememberDiffSnapshot(expectedKey)
@@ -960,7 +968,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
         if (!state.hasMoreFiles || state.isLoadingMoreFiles) return
         val nextPage = state.filesPage + 1
         val previousLastIndex = uiState.value.files.lastIndex
-        localState.update { it.copy(isLoadingMoreFiles = true) }
+        localState.update { it.copy(isLoadingMoreFiles = true, loadMoreFilesError = null) }
         scope.launch {
             repository.getPullRequestFilesPaged(
                 repoFullName = key.repoFullName,
@@ -984,6 +992,7 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                         filesPage = paged.page,
                         hasMoreFiles = paged.hasNextPage,
                         isLoadingMoreFiles = false,
+                        loadMoreFilesError = null,
                         activeComposerLine = if (advanceToNextAfterLoad && paged.items.isNotEmpty()) {
                             null
                         } else {
@@ -1003,10 +1012,12 @@ class DiffReviewViewModel @VisibleForTesting internal constructor(
                 }
             }.onFailure { error ->
                 if (diffKey.value != key) return@launch
+                val classified = GitHubErrorFormatter.classify(error)
                 localState.update {
                     it.copy(
                         isLoadingMoreFiles = false,
-                        snackbarError = GitHubErrorFormatter.classify(error),
+                        loadMoreFilesError = classified,
+                        snackbarError = classified,
                         snackbarMessage = null,
                     )
                 }

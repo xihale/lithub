@@ -40,7 +40,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -55,7 +54,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,7 +94,8 @@ import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
-import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
+import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
+import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
@@ -111,6 +110,7 @@ import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextToClipboard
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.formatCompactCount
+import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -137,7 +137,6 @@ import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
 // ---------------------------------------------------------------------------
@@ -1268,12 +1267,16 @@ internal fun LazyListScope.repositoriesTabItems(
                     }
                 }
             }
-            userListLoadMoreFooter(
+            litHubPaginationFooter(
+                state = LitHubPaginationState(
+                    hasMore = hasMore,
+                    isLoading = isLoading,
+                    isLoadingMore = isLoadingMore,
+                    loadMoreError = loadMoreError,
+                ),
+                onRetry = onLoadMore,
                 key = "repos_load_more",
-                hasMore = hasMore,
-                isLoadingMore = isLoadingMore,
-                onLoadMore = onLoadMore,
-                showButton = loadMoreError != null,
+                contentType = "load_more",
             )
         }
     }
@@ -1364,12 +1367,16 @@ internal fun LazyListScope.starredTabItems(
                     }
                 }
             }
-            userListLoadMoreFooter(
+            litHubPaginationFooter(
+                state = LitHubPaginationState(
+                    hasMore = hasMore,
+                    isLoading = isLoading,
+                    isLoadingMore = isLoadingMore,
+                    loadMoreError = loadMoreError,
+                ),
+                onRetry = onLoadMore,
                 key = "starred_load_more",
-                hasMore = hasMore,
-                isLoadingMore = isLoadingMore,
-                onLoadMore = onLoadMore,
-                showButton = loadMoreError != null,
+                contentType = "load_more",
             )
         }
     }
@@ -1396,8 +1403,10 @@ internal fun SocialTabContent(
     modifier: Modifier = Modifier,
     hasMoreFollowers: Boolean = false,
     isLoadingMoreFollowers: Boolean = false,
+    followersLoadMoreError: GitHubError? = null,
     hasMoreFollowing: Boolean = false,
     isLoadingMoreFollowing: Boolean = false,
+    followingLoadMoreError: GitHubError? = null,
     onLoadMore: () -> Unit = {},
 ) {
     val extended = LitHubTheme.extendedColors
@@ -1408,6 +1417,13 @@ internal fun SocialTabContent(
     val error = if (segment == UserSocialSegment.FOLLOWERS) followersError else followingError
     val hasMore = if (segment == UserSocialSegment.FOLLOWERS) hasMoreFollowers else hasMoreFollowing
     val isLoadingMore = if (segment == UserSocialSegment.FOLLOWERS) isLoadingMoreFollowers else isLoadingMoreFollowing
+    val loadMoreError = if (segment == UserSocialSegment.FOLLOWERS) followersLoadMoreError else followingLoadMoreError
+    val paginationState = LitHubPaginationState(
+        hasMore = hasMore,
+        isLoading = isLoading,
+        isLoadingMore = isLoadingMore,
+        loadMoreError = loadMoreError,
+    )
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -1492,28 +1508,12 @@ internal fun SocialTabContent(
         }
 
         val socialListState = rememberLazyListState()
-        LaunchedEffect(
-            socialListState,
-            segment,
-            users.size,
-            hasMore,
-            isLoading,
-            isLoadingMore,
-        ) {
-            if (!hasMore || isLoading || isLoadingMore || users.isEmpty()) return@LaunchedEffect
-            snapshotFlow {
-                val layoutInfo = socialListState.layoutInfo
-                val totalItems = layoutInfo.totalItemsCount
-                val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                totalItems > 0 && lastVisible >= (totalItems - 4).coerceAtLeast(0)
-            }
-                .distinctUntilChanged()
-                .collect { nearBottom ->
-                    if (nearBottom) {
-                        onLoadMore()
-                    }
-                }
-        }
+        LitHubPaginationEffect(
+            listState = socialListState,
+            itemCount = users.size,
+            state = paginationState,
+            onLoadMore = onLoadMore,
+        )
         LazyColumn(
             state = socialListState,
             modifier = Modifier
@@ -1589,38 +1589,12 @@ internal fun SocialTabContent(
                             }
                         }
                     }
-                    userListLoadMoreFooter(
+                    litHubPaginationFooter(
+                        state = paginationState,
+                        onRetry = onLoadMore,
                         key = "social_${segment.name}_load_more",
-                        hasMore = hasMore,
-                        isLoadingMore = isLoadingMore,
-                        onLoadMore = onLoadMore,
+                        contentType = "load_more",
                     )
-                }
-            }
-        }
-    }
-}
-
-internal fun LazyListScope.userListLoadMoreFooter(
-    key: String,
-    hasMore: Boolean,
-    isLoadingMore: Boolean,
-    onLoadMore: () -> Unit,
-    showButton: Boolean = false,
-) {
-    if (!isLoadingMore && (!hasMore || !showButton)) return
-    item(key = key, contentType = "load_more") {
-        if (isLoadingMore) {
-            LitHubPaginationLoadingFooter()
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                OutlinedButton(onClick = onLoadMore) {
-                    Text(stringResource(R.string.user_action_retry))
                 }
             }
         }

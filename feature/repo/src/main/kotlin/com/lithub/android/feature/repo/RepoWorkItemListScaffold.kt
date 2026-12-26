@@ -43,12 +43,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,9 +70,11 @@ import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
-import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
+import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
+import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -84,7 +84,6 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.RepoLabel
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Shared scaffold for repository work-item list screens (Issues and Pull Requests) in `:feature:repo`.
@@ -249,28 +248,18 @@ internal fun <T> RepoWorkItemListScaffold(
                     LitHubLoadableSectionState.CONTENT_WITH_ERROR,
                     -> {
                         val listState = rememberLazyListState()
-                        LaunchedEffect(
-                            listState,
-                            items.size,
-                            hasMore,
-                            isLoading,
-                            isLoadingMore,
-                            loadMoreError,
-                        ) {
-                            if (!hasMore || isLoading || isLoadingMore || loadMoreError != null || items.isEmpty()) {
-                                return@LaunchedEffect
-                            }
-                            snapshotFlow {
-                                val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                                lastVisible >= (items.size - 4).coerceAtLeast(0)
-                            }
-                                .distinctUntilChanged()
-                                .collect { nearBottom ->
-                                    if (nearBottom) {
-                                        onLoadMore()
-                                    }
-                                }
-                        }
+                        val paginationState = LitHubPaginationState(
+                            hasMore = hasMore,
+                            isLoading = isLoading,
+                            isLoadingMore = isLoadingMore,
+                            loadMoreError = loadMoreError,
+                        )
+                        LitHubPaginationEffect(
+                            listState = listState,
+                            itemCount = items.size,
+                            state = paginationState,
+                            onLoadMore = onLoadMore,
+                        )
                         LazyColumn(
                             state = listState,
                             modifier = Modifier
@@ -288,19 +277,11 @@ internal fun <T> RepoWorkItemListScaffold(
                                     LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                 }
                             }
-                            if (isLoadingMore) {
-                                item(key = loadingMoreKey) {
-                                    LitHubPaginationLoadingFooter()
-                                }
-                            } else if (loadMoreError != null) {
-                                item(key = "${loadingMoreKey}_error") {
-                                    LitHubInlineStatusPill(
-                                        message = loadMoreError.asString(),
-                                        onRetry = onLoadMore,
-                                        retryLabel = stringResource(R.string.repo_action_retry),
-                                    )
-                                }
-                            }
+                            litHubPaginationFooter(
+                                state = paginationState,
+                                onRetry = onLoadMore,
+                                key = loadingMoreKey,
+                            )
                         }
                     }
                 }

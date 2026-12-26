@@ -16,6 +16,7 @@ import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.WorkflowRunItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -87,6 +88,15 @@ class RepoViewModelErrorAndPaginationTest {
             Result.success(
                 PagedResult(
                     items = listOf(sampleFork(sort, page)),
+                    page = page,
+                    hasNextPage = page == 1,
+                ),
+            )
+        },
+        var workflowRunsPagedHandler: (page: Int) -> Result<PagedResult<WorkflowRunItem>> = { page ->
+            Result.success(
+                PagedResult(
+                    items = listOf(sampleWorkflowRun(page)),
                     page = page,
                     hasNextPage = page == 1,
                 ),
@@ -177,6 +187,10 @@ class RepoViewModelErrorAndPaginationTest {
                     val sort = args[2] as String
                     val page = args[3] as Int
                     unboxResult(forksPagedHandler(sort, page))
+                }
+                name.startsWith("getRepoWorkflowRunsPaged") -> {
+                    val page = args[2] as Int
+                    unboxResult(workflowRunsPagedHandler(page))
                 }
                 else -> when (method.returnType) {
                     Flow::class.java -> flowOf<Any>()
@@ -464,6 +478,60 @@ class RepoViewModelErrorAndPaginationTest {
         }
     }
 
+    @Test
+    fun `loadMoreWorkflowRuns records loadMoreError, recovers on retry, and clears on filter reset`() = runBlocking {
+        val harness = TestHarness()
+        try {
+            harness.viewModel.loadRepo("xihale", "lithub")
+            harness.awaitState { it.repo != null }
+
+            harness.viewModel.openActionsSheet()
+            harness.awaitState { it.actionsSheet.runs.size == 1 && it.actionsSheet.hasMore }
+
+            // Page 2 fails -> sets loadMoreError and preserves page 1 runs
+            harness.workflowRunsPagedHandler = { page ->
+                if (page == 2) {
+                    Result.failure(IOException("actions page 2 failed"))
+                } else {
+                    Result.success(PagedResult(listOf(sampleWorkflowRun(page)), page, true))
+                }
+            }
+            harness.viewModel.loadMoreWorkflowRuns()
+            harness.awaitState { !it.actionsSheet.isLoadingMore && it.actionsSheet.loadMoreError != null }
+            assertEquals(GitHubError.NetworkError, harness.viewModel.uiState.value.actionsSheet.loadMoreError)
+            assertEquals(1, harness.viewModel.uiState.value.actionsSheet.runs.size)
+
+            // Retry recovers
+            harness.workflowRunsPagedHandler = { page ->
+                Result.success(PagedResult(listOf(sampleWorkflowRun(page)), page, false))
+            }
+            harness.viewModel.loadMoreWorkflowRuns()
+            harness.awaitState { !it.actionsSheet.isLoadingMore && it.actionsSheet.runs.size == 2 }
+            assertNull(harness.viewModel.uiState.value.actionsSheet.loadMoreError)
+
+            // Reload clears loadMoreError
+            harness.workflowRunsPagedHandler = { page ->
+                if (page == 1) {
+                    Result.success(PagedResult(listOf(sampleWorkflowRun(10)), 1, true))
+                } else {
+                    Result.failure(IOException("fail again"))
+                }
+            }
+            harness.viewModel.loadWorkflowRuns(isRefresh = true)
+            harness.awaitState { it.actionsSheet.runs.firstOrNull()?.id == "run-10" }
+            harness.viewModel.loadMoreWorkflowRuns()
+            harness.awaitState { it.actionsSheet.loadMoreError != null }
+
+            harness.viewModel.updateActionsStatusFilter("completed")
+            harness.awaitState {
+                it.actionsSheet.statusFilter == "completed" &&
+                    it.actionsSheet.loadMoreError == null
+            }
+        } finally {
+            harness.close()
+        }
+    }
+
     private companion object {
         fun sampleIssue(number: Int): IssueSummary = IssueSummary(
             id = "issue-$number",
@@ -514,6 +582,16 @@ class RepoViewModelErrorAndPaginationTest {
             forksCount = 0,
             openIssuesCount = 0,
             openPrsCount = 0,
+        )
+
+        fun sampleWorkflowRun(page: Int): WorkflowRunItem = WorkflowRunItem(
+            id = "run-$page",
+            name = "CI #$page",
+            displayTitle = "Build $page",
+            runNumber = page,
+            branch = "main",
+            event = "push",
+            status = CheckStatus.PASSING,
         )
     }
 }

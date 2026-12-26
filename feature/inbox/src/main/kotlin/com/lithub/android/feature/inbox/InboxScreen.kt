@@ -60,7 +60,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -83,7 +82,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -105,7 +103,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -131,11 +128,12 @@ import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
+import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
+import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
-import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.RelativeTimeStyle
@@ -144,6 +142,7 @@ import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.litHubFloatingBarContainerColor
 import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
+import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -167,7 +166,6 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 fun InboxScreen(
@@ -1793,30 +1791,17 @@ private fun InboxAutoPaginateEffect(
     loadMoreError: GitHubError?,
     onLoadMore: () -> Unit,
 ) {
-    LaunchedEffect(
-        listState,
-        visibleCount,
-        hasMorePages,
-        isLoadingMore,
-        isRefreshing,
-        loadMoreError,
-    ) {
-        if (!hasMorePages || isLoadingMore || isRefreshing || loadMoreError != null || visibleCount == 0) {
-            return@LaunchedEffect
-        }
-        snapshotFlow {
-            val layoutInfo = listState.layoutInfo
-            val totalItems = layoutInfo.totalItemsCount
-            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            totalItems > 0 && lastVisible >= (totalItems - 4).coerceAtLeast(0)
-        }
-            .distinctUntilChanged()
-            .collect { nearBottom ->
-                if (nearBottom) {
-                    onLoadMore()
-                }
-            }
-    }
+    LitHubPaginationEffect(
+        listState = listState,
+        itemCount = visibleCount,
+        state = LitHubPaginationState(
+            hasMore = hasMorePages,
+            isLoading = isRefreshing,
+            isLoadingMore = isLoadingMore,
+            loadMoreError = loadMoreError,
+        ),
+        onLoadMore = onLoadMore,
+    )
 }
 
 private fun LazyListScope.inboxPaginationFooter(
@@ -1827,85 +1812,19 @@ private fun LazyListScope.inboxPaginationFooter(
     loadMoreError: GitHubError?,
     onRetry: () -> Unit,
 ) {
-    val showEndOfList = !hasMorePages && hasLoadedAdditionalPage && hasVisibleItems
-    if (!isLoadingMore && loadMoreError == null && !showEndOfList) {
-        return
-    }
-    item(key = "inbox-pagination-footer", contentType = "pagination-footer") {
-        val extended = LitHubTheme.extendedColors
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                isLoadingMore -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = "Loading more notifications…",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = extended.textTertiary,
-                        )
-                    }
-                }
-                loadMoreError != null -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                    ) {
-                        Text(
-                            text = loadMoreError.asString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = extended.coral,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        LitHubTouchTarget(
-                            onClick = onRetry,
-                            role = Role.Button,
-                        ) {
-                            Surface(
-                                shape = LitHubControlShape,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.height(30.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.inbox_action_retry),
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                showEndOfList -> {
-                    Text(
-                        text = "You've reached the end of your inbox",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = extended.textTertiary,
-                    )
-                }
-            }
-        }
-    }
+    litHubPaginationFooter(
+        state = LitHubPaginationState(
+            hasMore = hasMorePages,
+            isLoadingMore = isLoadingMore,
+            loadMoreError = loadMoreError,
+            hasLoadedAdditionalPage = hasLoadedAdditionalPage && hasVisibleItems,
+        ),
+        onRetry = onRetry,
+        key = "inbox-pagination-footer",
+        contentType = "pagination-footer",
+        loadingLabel = "Loading more notifications…",
+        endOfListLabel = "You've reached the end of your inbox",
+    )
 }
 
 @Composable
@@ -2699,7 +2618,9 @@ private fun InboxAllClearState(
             }
         }
 
-        if (hasMorePages && !isLoadingMore && hasOtherNotifications &&
+        if (hasMorePages &&
+            !isLoadingMore &&
+            hasOtherNotifications &&
             (hasActiveFilters || selectedFilter != InboxFilter.ALL)
         ) {
             TextButton(onClick = onLoadMore) {

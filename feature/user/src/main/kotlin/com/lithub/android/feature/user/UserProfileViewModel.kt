@@ -98,6 +98,7 @@ data class UserProfileUiState(
     val followersPage: Int = 1,
     val hasMoreFollowers: Boolean = false,
     val isLoadingMoreFollowers: Boolean = false,
+    val followersLoadMoreError: GitHubError? = null,
     val following: ImmutableList<UserSummary> = persistentListOf(),
     val isLoadingFollowing: Boolean = false,
     val followingLoaded: Boolean = false,
@@ -105,6 +106,7 @@ data class UserProfileUiState(
     val followingPage: Int = 1,
     val hasMoreFollowing: Boolean = false,
     val isLoadingMoreFollowing: Boolean = false,
+    val followingLoadMoreError: GitHubError? = null,
 
     // Gists & Gist detail sheet (B5)
     val gists: ImmutableList<GistSummary> = persistentListOf(),
@@ -187,6 +189,7 @@ class UserProfileViewModel : ViewModel {
     private var refreshJob: Job? = null
     private var profileJob: Job? = null
     private var reposJob: Job? = null
+    private var loadMoreReposJob: Job? = null
     private var eventsJob: Job? = null
     private var starredJob: Job? = null
     private var followersJob: Job? = null
@@ -427,13 +430,40 @@ class UserProfileViewModel : ViewModel {
     }
 
     fun selectRepoSort(sort: UserRepoSort) {
-        if (_uiState.value.repoSort == sort) return
-        _uiState.update { current ->
-            current.copy(
+        val current = _uiState.value
+        if (current.repoSort == sort) return
+        val currentApiSort = if (current.repoSort == UserRepoSort.NAME) "full_name" else "updated"
+        val nextApiSort = if (sort == UserRepoSort.NAME) "full_name" else "updated"
+        val needsServerRefetch = current.hasMoreRepos || currentApiSort != nextApiSort
+
+        if (!needsServerRefetch) {
+            _uiState.update { state ->
+                state.copy(
+                    repoSort = sort,
+                    sortedRepos = computeSortedRepos(state.repos, sort),
+                    reposLoadMoreError = null,
+                )
+            }
+            return
+        }
+
+        val username = activeUsername
+        loadMoreReposJob?.cancel()
+        _uiState.update { state ->
+            state.copy(
                 repoSort = sort,
-                sortedRepos = computeSortedRepos(current.repos, sort),
+                sortedRepos = computeSortedRepos(state.repos, sort),
+                reposPage = 1,
+                hasMoreRepos = false,
+                isLoadingMoreRepos = false,
                 reposLoadMoreError = null,
             )
+        }
+        if (username.isNotEmpty()) {
+            reposJob?.cancel()
+            reposJob = viewModelScope.launch {
+                fetchRepos(username, sort = sort, force = true)
+            }
         }
     }
 
@@ -1031,12 +1061,18 @@ class UserProfileViewModel : ViewModel {
         val state = _uiState.value
         if (username.isEmpty() || !state.hasMoreRepos || state.isLoadingMoreRepos || state.isLoadingRepos) return
         val nextPage = state.reposPage + 1
-        val apiSort = if (state.repoSort == UserRepoSort.NAME) "full_name" else "updated"
+        val expectedSort = state.repoSort
+        val apiSort = if (expectedSort == UserRepoSort.NAME) "full_name" else "updated"
         _uiState.update { it.copy(isLoadingMoreRepos = true, reposLoadMoreError = null) }
-        viewModelScope.launch {
+        loadMoreReposJob?.cancel()
+        loadMoreReposJob = viewModelScope.launch {
             repository.getUserReposPaged(username, sort = apiSort, page = nextPage).fold(
                 onSuccess = { paged ->
-                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
+                    if (!activeUsername.equals(username, ignoreCase = true) ||
+                        _uiState.value.repoSort != expectedSort
+                    ) {
+                        return@fold
+                    }
                     _uiState.update { current ->
                         val existingIds = current.repos.mapTo(HashSet()) { it.id }
                         val appended = paged.items.filterNot { it.id in existingIds }
@@ -1054,12 +1090,17 @@ class UserProfileViewModel : ViewModel {
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
-                    if (!activeUsername.equals(username, ignoreCase = true)) return@fold
+                    if (!activeUsername.equals(username, ignoreCase = true) ||
+                        _uiState.value.repoSort != expectedSort
+                    ) {
+                        return@fold
+                    }
+                    val classified = GitHubErrorFormatter.classify(error)
                     _uiState.update {
                         it.copy(
                             isLoadingMoreRepos = false,
-                            reposLoadMoreError = GitHubErrorFormatter.classify(error),
-                            snackbarError = GitHubErrorFormatter.classify(error),
+                            reposLoadMoreError = classified,
+                            snackbarError = classified,
                             snackbarMessage = null,
                         )
                     }
@@ -1124,7 +1165,7 @@ class UserProfileViewModel : ViewModel {
             return
         }
         val nextPage = state.followersPage + 1
-        _uiState.update { it.copy(isLoadingMoreFollowers = true) }
+        _uiState.update { it.copy(isLoadingMoreFollowers = true, followersLoadMoreError = null) }
         viewModelScope.launch {
             repository.getUserFollowersPaged(username, page = nextPage).fold(
                 onSuccess = { paged ->
@@ -1137,16 +1178,19 @@ class UserProfileViewModel : ViewModel {
                             followersPage = paged.page,
                             hasMoreFollowers = paged.hasNextPage,
                             isLoadingMoreFollowers = false,
+                            followersLoadMoreError = null,
                         )
                     }
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     if (!activeUsername.equals(username, ignoreCase = true)) return@fold
+                    val classified = GitHubErrorFormatter.classify(error)
                     _uiState.update {
                         it.copy(
                             isLoadingMoreFollowers = false,
-                            snackbarError = GitHubErrorFormatter.classify(error),
+                            followersLoadMoreError = classified,
+                            snackbarError = classified,
                             snackbarMessage = null,
                         )
                     }
@@ -1166,7 +1210,7 @@ class UserProfileViewModel : ViewModel {
             return
         }
         val nextPage = state.followingPage + 1
-        _uiState.update { it.copy(isLoadingMoreFollowing = true) }
+        _uiState.update { it.copy(isLoadingMoreFollowing = true, followingLoadMoreError = null) }
         viewModelScope.launch {
             repository.getUserFollowingPaged(username, page = nextPage).fold(
                 onSuccess = { paged ->
@@ -1179,16 +1223,19 @@ class UserProfileViewModel : ViewModel {
                             followingPage = paged.page,
                             hasMoreFollowing = paged.hasNextPage,
                             isLoadingMoreFollowing = false,
+                            followingLoadMoreError = null,
                         )
                     }
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     if (!activeUsername.equals(username, ignoreCase = true)) return@fold
+                    val classified = GitHubErrorFormatter.classify(error)
                     _uiState.update {
                         it.copy(
                             isLoadingMoreFollowing = false,
-                            snackbarError = GitHubErrorFormatter.classify(error),
+                            followingLoadMoreError = classified,
+                            snackbarError = classified,
                             snackbarMessage = null,
                         )
                     }
@@ -1462,7 +1509,14 @@ class UserProfileViewModel : ViewModel {
 
     private suspend fun fetchFollowers(username: String, force: Boolean) {
         if (!force && _uiState.value.followersLoaded) return
-        _uiState.update { it.copy(isLoadingFollowers = true, followersError = null, isLoadingMoreFollowers = false) }
+        _uiState.update {
+            it.copy(
+                isLoadingFollowers = true,
+                followersError = null,
+                isLoadingMoreFollowers = false,
+                followersLoadMoreError = null,
+            )
+        }
         repository.getUserFollowersPaged(username, page = 1).fold(
             onSuccess = { paged ->
                 if (!activeUsername.equals(username, ignoreCase = true)) return
@@ -1475,6 +1529,7 @@ class UserProfileViewModel : ViewModel {
                         followersPage = paged.page,
                         hasMoreFollowers = paged.hasNextPage,
                         isLoadingMoreFollowers = false,
+                        followersLoadMoreError = null,
                     )
                 }
             },
@@ -1487,6 +1542,7 @@ class UserProfileViewModel : ViewModel {
                         followersError = GitHubErrorFormatter.classify(error),
                         hasMoreFollowers = false,
                         isLoadingMoreFollowers = false,
+                        followersLoadMoreError = null,
                     )
                 }
             },
@@ -1495,7 +1551,14 @@ class UserProfileViewModel : ViewModel {
 
     private suspend fun fetchFollowing(username: String, force: Boolean) {
         if (!force && _uiState.value.followingLoaded) return
-        _uiState.update { it.copy(isLoadingFollowing = true, followingError = null, isLoadingMoreFollowing = false) }
+        _uiState.update {
+            it.copy(
+                isLoadingFollowing = true,
+                followingError = null,
+                isLoadingMoreFollowing = false,
+                followingLoadMoreError = null,
+            )
+        }
         repository.getUserFollowingPaged(username, page = 1).fold(
             onSuccess = { paged ->
                 if (!activeUsername.equals(username, ignoreCase = true)) return
@@ -1508,6 +1571,7 @@ class UserProfileViewModel : ViewModel {
                         followingPage = paged.page,
                         hasMoreFollowing = paged.hasNextPage,
                         isLoadingMoreFollowing = false,
+                        followingLoadMoreError = null,
                     )
                 }
             },
@@ -1520,6 +1584,7 @@ class UserProfileViewModel : ViewModel {
                         followingError = GitHubErrorFormatter.classify(error),
                         hasMoreFollowing = false,
                         isLoadingMoreFollowing = false,
+                        followingLoadMoreError = null,
                     )
                 }
             },

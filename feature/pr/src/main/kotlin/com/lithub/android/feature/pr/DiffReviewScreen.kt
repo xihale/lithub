@@ -59,7 +59,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,7 +92,8 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
-import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
+import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
+import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
@@ -104,6 +104,7 @@ import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
+import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -123,6 +124,7 @@ import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLine
 import com.lithub.android.core.model.DiffLineType
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrReviewThreadComment
@@ -134,7 +136,6 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -372,33 +373,21 @@ fun DiffReviewScreen(
                             sharedHorizontalScroll.scrollTo(0)
                             scrollChromeState.show()
                         }
-                        LaunchedEffect(
-                            listState,
-                            uiState.selectedFileIndex,
-                            uiState.files.size,
-                            uiState.hasMoreFiles,
-                            uiState.isLoadingMoreFiles,
-                        ) {
-                            if (
-                                uiState.selectedFileIndex != uiState.files.lastIndex ||
-                                !uiState.hasMoreFiles ||
-                                uiState.isLoadingMoreFiles
-                            ) {
-                                return@LaunchedEffect
-                            }
-                            snapshotFlow {
-                                val layoutInfo = listState.layoutInfo
-                                val totalItems = layoutInfo.totalItemsCount
-                                val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                                totalItems > 0 && lastVisible >= (totalItems - 3).coerceAtLeast(0)
-                            }
-                                .distinctUntilChanged()
-                                .collect { nearBottom ->
-                                    if (nearBottom) {
-                                        viewModel.loadMoreFiles()
-                                    }
-                                }
-                        }
+                        val loadingMoreFilesLabel = stringResource(R.string.pr_loading_more_files)
+                        val filesPaginationState = LitHubPaginationState(
+                            hasMore = uiState.hasMoreFiles,
+                            isLoading = uiState.isLoading,
+                            isLoadingMore = uiState.isLoadingMoreFiles,
+                            loadMoreError = uiState.loadMoreFilesError,
+                        )
+                        LitHubPaginationEffect(
+                            listState = listState,
+                            itemCount = uiState.files.size,
+                            state = filesPaginationState,
+                            onLoadMore = { viewModel.loadMoreFiles() },
+                            prefetchDistance = 3,
+                            enabled = uiState.selectedFileIndex == uiState.files.lastIndex,
+                        )
                         val pan2dModifier = if (uiState.wrapLines) {
                             Modifier
                         } else {
@@ -607,16 +596,14 @@ fun DiffReviewScreen(
                                 }
                             }
 
-                            if (
-                                uiState.selectedFileIndex == uiState.files.lastIndex &&
-                                uiState.isLoadingMoreFiles
-                            ) {
-                                item(key = "diff-load-more-files-footer") {
-                                    LitHubPaginationLoadingFooter(
-                                        label = stringResource(R.string.pr_loading_more_files),
-                                        verticalPadding = 12.dp,
-                                    )
-                                }
+                            if (uiState.selectedFileIndex == uiState.files.lastIndex) {
+                                litHubPaginationFooter(
+                                    state = filesPaginationState,
+                                    onRetry = { viewModel.loadMoreFiles() },
+                                    key = "diff-load-more-files-footer",
+                                    loadingLabel = loadingMoreFilesLabel,
+                                    verticalPadding = 12.dp,
+                                )
                             }
                         }
                     }
@@ -663,6 +650,7 @@ fun DiffReviewScreen(
             viewedCount = uiState.viewedCount,
             hasMoreFiles = uiState.hasMoreFiles,
             isLoadingMoreFiles = uiState.isLoadingMoreFiles,
+            loadMoreFilesError = uiState.loadMoreFilesError,
             onSelectFile = viewModel::selectFile,
             onToggleFileViewed = viewModel::toggleFileViewed,
             onLoadMoreFiles = { viewModel.loadMoreFiles() },
@@ -2548,6 +2536,7 @@ private fun FileTreeBottomSheet(
     viewedCount: Int,
     hasMoreFiles: Boolean,
     isLoadingMoreFiles: Boolean,
+    loadMoreFilesError: GitHubError?,
     onSelectFile: (Int) -> Unit,
     onToggleFileViewed: (String) -> Unit,
     onLoadMoreFiles: () -> Unit,
@@ -2593,26 +2582,18 @@ private fun FileTreeBottomSheet(
             }
 
             val fileTreeListState = rememberLazyListState()
-            LaunchedEffect(
-                fileTreeListState,
-                files.size,
-                hasMoreFiles,
-                isLoadingMoreFiles,
-            ) {
-                if (!hasMoreFiles || isLoadingMoreFiles || files.isEmpty()) {
-                    return@LaunchedEffect
-                }
-                snapshotFlow {
-                    val lastVisible = fileTreeListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                    lastVisible >= (files.size - 4).coerceAtLeast(0)
-                }
-                    .distinctUntilChanged()
-                    .collect { nearBottom ->
-                        if (nearBottom) {
-                            onLoadMoreFiles()
-                        }
-                    }
-            }
+            val loadingMoreFilesLabel = stringResource(R.string.pr_loading_more_files)
+            val fileTreePaginationState = LitHubPaginationState(
+                hasMore = hasMoreFiles,
+                isLoadingMore = isLoadingMoreFiles,
+                loadMoreError = loadMoreFilesError,
+            )
+            LitHubPaginationEffect(
+                listState = fileTreeListState,
+                itemCount = files.size,
+                state = fileTreePaginationState,
+                onLoadMore = onLoadMoreFiles,
+            )
 
             LazyColumn(
                 state = fileTreeListState,
@@ -2695,14 +2676,13 @@ private fun FileTreeBottomSheet(
                     }
                 }
 
-                if (isLoadingMoreFiles) {
-                    item(key = "file-tree-load-more") {
-                        LitHubPaginationLoadingFooter(
-                            label = stringResource(R.string.pr_loading_more_files),
-                            verticalPadding = 12.dp,
-                        )
-                    }
-                }
+                litHubPaginationFooter(
+                    state = fileTreePaginationState,
+                    onRetry = onLoadMoreFiles,
+                    key = "file-tree-load-more",
+                    loadingLabel = loadingMoreFilesLabel,
+                    verticalPadding = 12.dp,
+                )
             }
         }
     }
