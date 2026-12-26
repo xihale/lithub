@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pre-push guardrail: run unit tests across all modules and Android Lint before pushing.
+# Pre-push guardrail: run Spotless, Detekt, unit tests across all modules, and Android Lint before pushing.
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
-printf 'Running pre-push verification: ./gradlew testDebugUnitTest :core:model:test :app:lintDebug\n'
-./gradlew testDebugUnitTest :core:model:test :app:lintDebug
+printf 'Running pre-push verification: ./gradlew spotlessCheck detekt testDebugUnitTest :core:model:test :app:lintDebug\n'
+./gradlew spotlessCheck detekt testDebugUnitTest :core:model:test :app:lintDebug
