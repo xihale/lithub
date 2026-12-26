@@ -48,12 +48,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,8 +82,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -211,7 +212,7 @@ fun SearchCodeScreen(
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
@@ -826,13 +827,13 @@ fun SearchCodeScreen(
                                 saveSearchDraft = null
                                 coroutineScope.launch {
                                     snackbarHostState.showSnackbar(
-                                        context.getString(R.string.search_saved_feedback, saved.name),
+                                        resources.getString(R.string.search_saved_feedback, saved.name),
                                     )
                                 }
                             }.onFailure {
                                 coroutineScope.launch {
                                     snackbarHostState.showSnackbar(
-                                        context.getString(R.string.search_saved_error_generic),
+                                        resources.getString(R.string.search_saved_error_generic),
                                     )
                                 }
                             }
@@ -3848,7 +3849,11 @@ private fun SaveSearchSheet(
     onDelete: (() -> Unit)?,
 ) {
     val extended = LitHubTheme.extendedColors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState =
+        rememberBottomSheetState(
+            SheetValue.Hidden,
+            setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
     var name by remember(draft.id, draft.initialName) { mutableStateOf(draft.initialName) }
     var pinnedToHome by remember(draft.id, draft.initialPinnedToHome) { mutableStateOf(draft.initialPinnedToHome) }
     var showEmptyNameError by remember(draft.id) { mutableStateOf(false) }

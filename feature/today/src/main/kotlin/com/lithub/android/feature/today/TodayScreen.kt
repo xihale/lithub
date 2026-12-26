@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -1685,7 +1686,11 @@ private fun TodaySheetsHost(
     }
 
     if (sheetState.isShortcutsSheetOpen) {
-        val modalState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val modalState =
+            rememberBottomSheetState(
+                SheetValue.Hidden,
+                setOf(SheetValue.Hidden, SheetValue.Expanded),
+            )
         LitHubModalBottomSheet(
             onDismissRequest = viewModel::dismissShortcutsSheet,
             sheetState = modalState,
@@ -4074,7 +4079,7 @@ private fun SavedSearchShortcutRow(
 @Composable
 private fun ShortcutMatchCountPill(count: Int) {
     val extended = LitHubTheme.extendedColors
-    val countCd = stringResource(R.string.today_shortcut_count_cd, count)
+    val countCd = pluralStringResource(R.plurals.today_shortcut_count_cd, count, count)
     Surface(
         color = extended.subtlePill,
         shape = RoundedCornerShape(999.dp),

@@ -145,5 +145,8 @@
     <string name="today_shortcuts_sheet_subtitle">Reorder or unpin saved searches shown on Today.</string>
     <string name="today_shortcuts_empty">No pinned shortcuts yet. Save any search and toggle \"Pin to Today\" to add one.</string>
     <string name="today_more_saved_searches">SAVED SEARCHES</string>
-    <string name="today_shortcut_count_cd">%1$d results</string>
+    <plurals name="today_shortcut_count_cd">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
 </resources>

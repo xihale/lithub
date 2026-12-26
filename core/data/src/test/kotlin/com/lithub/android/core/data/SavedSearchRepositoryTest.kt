@@ -335,13 +335,15 @@ class SavedSearchRepositoryTest {
                         pinnedToHome = true,
                     ).getOrThrow()
             // Unpinned should not be queried
-            repo
-                .saveSearch(
-                    name = "Unpinned",
-                    query = "topic:rust",
-                    scope = SearchScope.REPOSITORIES,
-                    pinnedToHome = false,
-                ).getOrThrow()
+            assertTrue(
+                repo
+                    .saveSearch(
+                        name = "Unpinned",
+                        query = "topic:rust",
+                        scope = SearchScope.REPOSITORIES,
+                        pinnedToHome = false,
+                    ).isSuccess,
+            )
 
             val counts = repo.refreshPinnedSavedSearchCounts().getOrThrow()
             assertEquals(17, counts[prShortcut.id])
@@ -389,13 +391,15 @@ class SavedSearchRepositoryTest {
                 }
             val repo = createRepository(apiService = api)
             repeat(4) { index ->
-                repo
-                    .saveSearch(
-                        name = "Repo $index",
-                        query = "topic:repo$index",
-                        scope = SearchScope.REPOSITORIES,
-                        pinnedToHome = true,
-                    ).getOrThrow()
+                assertTrue(
+                    repo
+                        .saveSearch(
+                            name = "Repo $index",
+                            query = "topic:repo$index",
+                            scope = SearchScope.REPOSITORIES,
+                            pinnedToHome = true,
+                        ).isSuccess,
+                )
             }
 
             val result = repo.refreshPinnedSavedSearchCounts().getOrThrow()

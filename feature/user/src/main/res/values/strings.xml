@@ -19,7 +19,6 @@
     <string name="user_empty_repos_subtitle">This account hasn\'t published any public repositories yet.</string>
     <string name="user_empty_starred_title">No starred repositories</string>
     <string name="user_empty_starred_subtitle">Repositories starred by this user will appear here.</string>
-    <string name="user_action_retry">Retry</string>
     <string name="user_gist_count_one">%1$d gist</string>
     <string name="user_gist_count_many">%1$d gists</string>
     <string name="user_empty_gists_title">No public gists</string>

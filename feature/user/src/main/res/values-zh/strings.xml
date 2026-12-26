@@ -19,7 +19,6 @@
     <string name="user_empty_repos_subtitle">该账号尚未发布任何公开仓库。</string>
     <string name="user_empty_starred_title">暂无星标仓库</string>
     <string name="user_empty_starred_subtitle">该用户星标的仓库会显示在这里。</string>
-    <string name="user_action_retry">重试</string>
     <string name="user_gist_count_one">%1$d 个 Gist</string>
     <string name="user_gist_count_many">%1$d 个 Gist</string>
     <string name="user_empty_gists_title">暂无公开 Gist</string>
