@@ -25,6 +25,8 @@ import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.InboxFilterSelection
 import com.lithub.android.core.model.IssueDetail
+import com.lithub.android.core.model.IssuePrSortOption
+import com.lithub.android.core.model.IssuePrStateFilter
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.NotificationItem
@@ -55,7 +57,9 @@ import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.RepoWatchState
 import com.lithub.android.core.model.SavedInboxFilter
 import com.lithub.android.core.model.SavedReply
+import com.lithub.android.core.model.SavedSearch
 import com.lithub.android.core.model.SearchHistoryEntry
+import com.lithub.android.core.model.SearchScope
 import com.lithub.android.core.model.SecurityAlertItem
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.ThemeMode
@@ -117,6 +121,27 @@ interface LitHubRepository {
         Result.failure(UnsupportedOperationException("Saved inbox filters not supported"))
     fun observeLastSelectedInboxFilter(): Flow<InboxFilterSelection?> = flowOf(null)
     suspend fun setLastSelectedInboxFilter(selection: InboxFilterSelection?) {}
+    fun observeSavedSearches(): Flow<List<SavedSearch>> = flowOf(emptyList())
+    fun observePinnedSavedSearches(): Flow<List<SavedSearch>> = flowOf(emptyList())
+    suspend fun saveSearch(
+        name: String,
+        query: String,
+        scope: SearchScope,
+        issuePrStateFilter: IssuePrStateFilter? = null,
+        issuePrSort: IssuePrSortOption? = null,
+        pinnedToHome: Boolean = false,
+        id: Long = 0L,
+    ): Result<SavedSearch> = Result.failure(UnsupportedOperationException("Saved searches not supported"))
+    suspend fun setSavedSearchPinnedToHome(id: Long, pinnedToHome: Boolean): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Saved searches not supported"))
+    suspend fun reorderSavedSearches(orderedIds: List<Long>): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Saved searches not supported"))
+    suspend fun deleteSavedSearch(id: Long): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Saved searches not supported"))
+    suspend fun refreshPinnedSavedSearchCounts(
+        forceRefresh: Boolean = false,
+        ttlMs: Long = SavedSearch.COUNT_REFRESH_TTL_MS,
+    ): Result<Map<Long, Int>> = Result.success(emptyMap())
     fun observeTrackedKind(): Flow<TrackedItemKind> = flowOf(TrackedItemKind.ALL)
     suspend fun setTrackedKind(kind: TrackedItemKind) {}
     fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = flowOf(emptyList())

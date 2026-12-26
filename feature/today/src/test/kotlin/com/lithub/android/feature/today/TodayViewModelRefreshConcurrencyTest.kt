@@ -475,6 +475,11 @@ class TodayViewModelRefreshConcurrencyTest {
         override fun observePinnedRepoIds(): Flow<List<String>> = flowOf(emptyList())
         override fun observeAllRepos(): Flow<List<RepoSummary>> = MutableStateFlow(emptyList())
         override fun observeActivityEvents(): Flow<List<ActivityEvent>> = MutableStateFlow(emptyList())
+        override fun observeSavedSearches() = MutableStateFlow(emptyList<com.lithub.android.core.model.SavedSearch>())
+        override fun observePinnedSavedSearches() =
+            MutableStateFlow(emptyList<com.lithub.android.core.model.SavedSearch>())
+        override suspend fun refreshPinnedSavedSearchCounts(forceRefresh: Boolean, ttlMs: Long) =
+            Result.success(emptyMap<Long, Int>())
         override fun observeFollowingEvents(): Flow<List<GitHubEventItem>> = MutableStateFlow(emptyList())
         override fun observeFollowingFeedPreferences(): Flow<FollowingFeedPreferences> =
             MutableStateFlow(FollowingFeedPreferences())

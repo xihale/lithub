@@ -140,4 +140,10 @@
     <string name="today_watching_count">WATCHING (%1$d)</string>
     <string name="today_no_maintained_found">No maintained repositories found. Add any owner/repo above.</string>
     <string name="today_create_repo_action">Create Repository</string>
+    <string name="today_section_shortcuts">SHORTCUTS</string>
+    <string name="today_shortcuts_sheet_title">Shortcuts</string>
+    <string name="today_shortcuts_sheet_subtitle">Reorder or unpin saved searches shown on Today.</string>
+    <string name="today_shortcuts_empty">No pinned shortcuts yet. Save any search and toggle \"Pin to Today\" to add one.</string>
+    <string name="today_more_saved_searches">SAVED SEARCHES</string>
+    <string name="today_shortcut_count_cd">%1$d results</string>
 </resources>

@@ -54,6 +54,9 @@ class TodayWatchedReposSubscriptionTest {
                 "observeAllRepos" -> emptyRepos
                 "observePinnedRepoIds" -> flowOf(emptyList<String>())
                 "observeActivityEvents" -> emptyActivity
+                "observeSavedSearches" -> flowOf(emptyList<com.lithub.android.core.model.SavedSearch>())
+                "observePinnedSavedSearches" -> flowOf(emptyList<com.lithub.android.core.model.SavedSearch>())
+                "refreshPinnedSavedSearchCounts" -> Result.success(emptyMap<Long, Int>())
                 "observeFollowingEvents" -> emptyFollowing
                 "observeFollowingFeedPreferences" -> defaultFeedPrefs
                 "observeTrackedWatchedRepos" -> trackedWatched

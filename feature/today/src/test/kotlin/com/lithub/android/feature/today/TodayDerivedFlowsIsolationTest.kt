@@ -252,6 +252,11 @@ class TodayDerivedFlowsIsolationTest {
         override fun observeAllRepos(): Flow<List<RepoSummary>> = allReposFlow
         override fun observePinnedRepoIds(): Flow<List<String>> = pinnedIdsFlow
         override fun observeActivityEvents(): Flow<List<ActivityEvent>> = activityFlow
+        override fun observeSavedSearches() = MutableStateFlow(emptyList<com.lithub.android.core.model.SavedSearch>())
+        override fun observePinnedSavedSearches() =
+            MutableStateFlow(emptyList<com.lithub.android.core.model.SavedSearch>())
+        override suspend fun refreshPinnedSavedSearchCounts(forceRefresh: Boolean, ttlMs: Long) =
+            Result.success(emptyMap<Long, Int>())
         override fun observeFollowingEvents(): Flow<List<GitHubEventItem>> = followingFlow
         override fun observeFollowingFeedPreferences(): Flow<FollowingFeedPreferences> = followingPrefsFlow
         override fun observeTrackedFilter(): Flow<TrackedFilter> = trackedFilterFlow

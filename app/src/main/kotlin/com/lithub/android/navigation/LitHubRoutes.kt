@@ -1,6 +1,9 @@
 package com.lithub.android.navigation
 
 import androidx.navigation3.runtime.NavKey
+import com.lithub.android.core.model.IssuePrSortOption
+import com.lithub.android.core.model.IssuePrStateFilter
+import com.lithub.android.core.model.SearchScope
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -113,7 +116,12 @@ sealed interface LitHubRoute : NavKey {
     data class RepoPeople(val owner: String, val repo: String, val initialTab: Int = 0) : LitHubRoute
 
     @Serializable
-    data class Search(val query: String? = null) : LitHubRoute
+    data class Search(
+        val query: String? = null,
+        val scope: SearchScope? = null,
+        val issuePrStateFilter: IssuePrStateFilter? = null,
+        val issuePrSort: IssuePrSortOption? = null,
+    ) : LitHubRoute
 
     @Serializable
     data object Settings : LitHubRoute

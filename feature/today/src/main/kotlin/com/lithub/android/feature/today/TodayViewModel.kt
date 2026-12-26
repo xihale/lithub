@@ -18,6 +18,7 @@ import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.SavedSearch
 import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
@@ -107,6 +108,8 @@ data class TodayUiState(
     val displayRepos: ImmutableList<RepoSummary> = persistentListOf(),
     val isUsingPinnedRepos: Boolean = false,
     val allRepos: ImmutableList<RepoSummary> = persistentListOf(),
+    val pinnedShortcuts: ImmutableList<SavedSearch> = persistentListOf(),
+    val allSavedSearches: ImmutableList<SavedSearch> = persistentListOf(),
     val recentActivity: ImmutableList<ActivityEvent> = persistentListOf(),
     val followingEvents: ImmutableList<FollowingEventDisplayItem> = persistentListOf(),
     val rawFollowingEventCount: Int = 0,
@@ -151,6 +154,7 @@ data class TodaySheetState(
     val createRepoError: GitHubError? = null,
     val isFollowingFilterSheetOpen: Boolean = false,
     val isPinnedReposSheetOpen: Boolean = false,
+    val isShortcutsSheetOpen: Boolean = false,
     val isTrackedMaintainedReposSheetOpen: Boolean = false,
     val muteSheetEvent: GitHubEventItem? = null,
 )
@@ -190,6 +194,11 @@ private data class RepoUiSlice(
     val displayRepos: ImmutableList<RepoSummary>,
     val isUsingPinnedRepos: Boolean,
     val allRepos: ImmutableList<RepoSummary>,
+)
+
+private data class SavedSearchesUiSlice(
+    val pinnedShortcuts: ImmutableList<SavedSearch>,
+    val allSavedSearches: ImmutableList<SavedSearch>,
 )
 
 private data class ProcessedFollowingSlice(
@@ -339,6 +348,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
     private var loadMoreFollowingJob: Job? = null
     private var followingEventsRetryJob: Job? = null
     private var deferredFollowingJob: Job? = null
+    private var shortcutCountsRefreshJob: Job? = null
     private val followingEventsGeneration = AtomicLong(0L)
 
     private val openPullRequestsFlow: Flow<ImmutableList<PullRequestDetail>> =
@@ -396,9 +406,20 @@ class TodayViewModel @VisibleForTesting internal constructor(
             .distinctUntilChanged()
             .map { it.toImmutableList() }
 
-    private val repoAndActivityFlow: Flow<Pair<RepoUiSlice, ImmutableList<ActivityEvent>>> =
-        combine(repoPairFlow, recentActivityFlow) { repos, activity ->
-            repos to activity
+    private val savedSearchesSliceFlow: Flow<SavedSearchesUiSlice> =
+        repository.observeSavedSearches()
+            .distinctUntilChanged()
+            .map { saved ->
+                SavedSearchesUiSlice(
+                    pinnedShortcuts = saved.filter { it.pinnedToHome }.toImmutableList(),
+                    allSavedSearches = saved.toImmutableList(),
+                )
+            }
+            .distinctUntilChanged()
+
+    private val repoAndActivityFlow: Flow<Triple<RepoUiSlice, ImmutableList<ActivityEvent>, SavedSearchesUiSlice>> =
+        combine(repoPairFlow, recentActivityFlow, savedSearchesSliceFlow) { repos, activity, savedSearches ->
+            Triple(repos, activity, savedSearches)
         }
 
     private val followingFeedSliceFlow: Flow<ProcessedFollowingSlice> = combine(
@@ -519,12 +540,13 @@ class TodayViewModel @VisibleForTesting internal constructor(
         followingFeedSliceFlow,
         feedStatusFlow,
         trackedCombinedFlow,
-    ) { prs, (repos, activity), following, feedStatus, tracked ->
+    ) { prs, (repos, activity, savedSearches), following, feedStatus, tracked ->
         val hasAnyContent = prs.activePullRequests.isNotEmpty() ||
             repos.allRepos.isNotEmpty() ||
             activity.isNotEmpty() ||
             following.rawCount > 0 ||
-            tracked.items.isNotEmpty()
+            tracked.items.isNotEmpty() ||
+            savedSearches.pinnedShortcuts.isNotEmpty()
         val feedError = feedStatus.error ?: if (!hasAnyContent) feedStatus.followingEventsError else null
         val isLoading = !hasAnyContent &&
             (feedStatus.isRefreshing || !feedStatus.hasResolvedInitialFollowing) &&
@@ -555,6 +577,8 @@ class TodayViewModel @VisibleForTesting internal constructor(
             displayRepos = repos.displayRepos,
             isUsingPinnedRepos = repos.isUsingPinnedRepos,
             allRepos = repos.allRepos,
+            pinnedShortcuts = savedSearches.pinnedShortcuts,
+            allSavedSearches = savedSearches.allSavedSearches,
             recentActivity = activity,
             followingEvents = following.events,
             rawFollowingEventCount = following.rawCount,
@@ -597,6 +621,16 @@ class TodayViewModel @VisibleForTesting internal constructor(
         // Defer network fetch past cold-start first frame so OkHttp/Auth init
         // never competes with first-frame composition or local DB cache emission.
         loadFollowingEventsDeferred()
+        scope.launch {
+            repository.observePinnedSavedSearches()
+                .map { pinned -> pinned.map { Triple(it.id, it.query, it.scope) } }
+                .distinctUntilChanged()
+                .collect { pinnedKeys ->
+                    if (pinnedKeys.isNotEmpty()) {
+                        refreshShortcutCounts(forceRefresh = false)
+                    }
+                }
+        }
         scope.launch {
             trackedWatchedReposSharedFlow.collect { watchedRepos ->
                 if (localWatchedReposOverride.value == null) {
@@ -971,6 +1005,7 @@ class TodayViewModel @VisibleForTesting internal constructor(
                 delayMs = 0L,
                 forceRefresh = true,
             )
+            refreshShortcutCounts(forceRefresh = true)
             val refreshResult = coroutineScope {
                 val refreshDeferred = async {
                     try {
@@ -1236,6 +1271,56 @@ class TodayViewModel @VisibleForTesting internal constructor(
 
     fun dismissPinnedReposSheet() {
         _sheetState.update { it.copy(isPinnedReposSheetOpen = false) }
+    }
+
+    fun openShortcutsSheet() {
+        _sheetState.update { it.copy(isShortcutsSheetOpen = true) }
+    }
+
+    fun dismissShortcutsSheet() {
+        _sheetState.update { it.copy(isShortcutsSheetOpen = false) }
+    }
+
+    fun setShortcutPinned(id: Long, pinnedToHome: Boolean) {
+        scope.launch {
+            repository.setSavedSearchPinnedToHome(id = id, pinnedToHome = pinnedToHome)
+        }
+    }
+
+    fun moveShortcutUp(id: Long) {
+        moveShortcut(id = id, direction = -1)
+    }
+
+    fun moveShortcutDown(id: Long) {
+        moveShortcut(id = id, direction = 1)
+    }
+
+    private fun moveShortcut(id: Long, direction: Int) {
+        val all = uiState.value.allSavedSearches
+        val pinned = all.filter { it.pinnedToHome }.toMutableList()
+        val index = pinned.indexOfFirst { it.id == id }
+        val targetIndex = index + direction
+        if (index < 0 || targetIndex !in pinned.indices) return
+        val item = pinned.removeAt(index)
+        pinned.add(targetIndex, item)
+        val unpinned = all.filterNot { it.pinnedToHome }
+        val orderedIds = (pinned + unpinned).map { it.id }
+        scope.launch {
+            repository.reorderSavedSearches(orderedIds)
+        }
+    }
+
+    private fun refreshShortcutCounts(forceRefresh: Boolean) {
+        shortcutCountsRefreshJob?.cancel()
+        shortcutCountsRefreshJob = scope.launch(ioDispatcher) {
+            try {
+                repository.refreshPinnedSavedSearchCounts(forceRefresh = forceRefresh)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Best-effort refresh; retain cached count or omit gracefully.
+            }
+        }
     }
 
     fun pinRepo(repoId: String) {

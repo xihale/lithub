@@ -648,6 +648,77 @@ interface SavedInboxFilterDao {
 }
 
 @Entity(
+    tableName = "saved_searches",
+    indices = [
+        Index(value = ["sortOrder", "id"]),
+        Index(value = ["pinnedToHome", "sortOrder", "id"]),
+    ],
+)
+data class SavedSearchEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val query: String,
+    val scope: String,
+    val issuePrStateFilter: String?,
+    val issuePrSort: String?,
+    val pinnedToHome: Boolean,
+    val sortOrder: Int,
+    val lastMatchCount: Int?,
+    val lastCountUpdatedAtMs: Long?,
+    val createdAtMs: Long,
+    val updatedAtMs: Long,
+)
+
+@Dao
+interface SavedSearchDao {
+    @Query("SELECT * FROM saved_searches ORDER BY sortOrder ASC, id ASC")
+    fun observeAll(): Flow<List<SavedSearchEntity>>
+
+    @Query("SELECT * FROM saved_searches WHERE pinnedToHome = 1 ORDER BY sortOrder ASC, id ASC")
+    fun observePinnedToHome(): Flow<List<SavedSearchEntity>>
+
+    @Query("SELECT * FROM saved_searches ORDER BY sortOrder ASC, id ASC")
+    suspend fun getAllOnce(): List<SavedSearchEntity>
+
+    @Query("SELECT * FROM saved_searches WHERE pinnedToHome = 1 ORDER BY sortOrder ASC, id ASC")
+    suspend fun getPinnedToHomeOnce(): List<SavedSearchEntity>
+
+    @Query("SELECT * FROM saved_searches WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): SavedSearchEntity?
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM saved_searches")
+    suspend fun getMaxSortOrder(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: SavedSearchEntity): Long
+
+    @Query("UPDATE saved_searches SET sortOrder = :sortOrder, updatedAtMs = :updatedAtMs WHERE id = :id")
+    suspend fun updateSortOrder(id: Long, sortOrder: Int, updatedAtMs: Long)
+
+    @Transaction
+    suspend fun reorder(orderedIds: List<Long>, updatedAtMs: Long) {
+        orderedIds.distinct().forEachIndexed { index, id ->
+            updateSortOrder(id = id, sortOrder = index, updatedAtMs = updatedAtMs)
+        }
+    }
+
+    @Query("UPDATE saved_searches SET pinnedToHome = :pinnedToHome, updatedAtMs = :updatedAtMs WHERE id = :id")
+    suspend fun setPinnedToHome(id: Long, pinnedToHome: Boolean, updatedAtMs: Long)
+
+    @Query(
+        "UPDATE saved_searches SET lastMatchCount = :lastMatchCount, " +
+            "lastCountUpdatedAtMs = :lastCountUpdatedAtMs WHERE id = :id",
+    )
+    suspend fun updateMatchCount(id: Long, lastMatchCount: Int, lastCountUpdatedAtMs: Long)
+
+    @Query("DELETE FROM saved_searches WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM saved_searches")
+    suspend fun deleteAll()
+}
+
+@Entity(
     tableName = "offline_pending_actions",
     indices = [
         Index(value = ["accountLogin", "status", "createdAtMs"]),
@@ -750,11 +821,12 @@ fun interface DatabaseCleaner {
         SearchHistoryEntity::class,
         SavedReplyEntity::class,
         SavedInboxFilterEntity::class,
+        SavedSearchEntity::class,
         OfflinePendingActionEntity::class,
         DownloadTaskEntity::class,
         DownloadChunkEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = true,
 )
 abstract class LitHubDatabase :
@@ -766,6 +838,7 @@ abstract class LitHubDatabase :
     abstract fun searchHistoryDao(): SearchHistoryDao
     abstract fun savedReplyDao(): SavedReplyDao
     abstract fun savedInboxFilterDao(): SavedInboxFilterDao
+    abstract fun savedSearchDao(): SavedSearchDao
     abstract fun offlinePendingActionDao(): OfflinePendingActionDao
     abstract fun downloadDao(): DownloadDao
 
@@ -810,6 +883,7 @@ abstract class LitHubDatabase :
             "cache_metadata",
             "offline_pending_actions",
             "saved_inbox_filters",
+            "saved_searches",
         )
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -1173,6 +1247,37 @@ abstract class LitHubDatabase :
         val MIGRATION_11_12: Migration = object : Migration(11, 12) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `following_events` ADD COLUMN `targetJson` TEXT")
+            }
+        }
+
+        val MIGRATION_12_13: Migration = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_searches` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `query` TEXT NOT NULL,
+                        `scope` TEXT NOT NULL,
+                        `issuePrStateFilter` TEXT,
+                        `issuePrSort` TEXT,
+                        `pinnedToHome` INTEGER NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `lastMatchCount` INTEGER,
+                        `lastCountUpdatedAtMs` INTEGER,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_saved_searches_sortOrder_id` " +
+                        "ON `saved_searches` (`sortOrder`, `id`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_saved_searches_pinnedToHome_sortOrder_id` " +
+                        "ON `saved_searches` (`pinnedToHome`, `sortOrder`, `id`)",
+                )
             }
         }
     }

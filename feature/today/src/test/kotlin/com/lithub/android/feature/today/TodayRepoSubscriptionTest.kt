@@ -67,6 +67,9 @@ class TodayRepoSubscriptionTest {
                 "observePinnedRepoIds" -> pinnedIdsState
                 "observeActivePullRequests" -> flowOf(emptyList<PullRequestDetail>())
                 "observeActivityEvents" -> flowOf(emptyList<ActivityEvent>())
+                "observeSavedSearches" -> flowOf(emptyList<com.lithub.android.core.model.SavedSearch>())
+                "observePinnedSavedSearches" -> flowOf(emptyList<com.lithub.android.core.model.SavedSearch>())
+                "refreshPinnedSavedSearchCounts" -> Result.success(emptyMap<Long, Int>())
                 "observeFollowingEvents" -> flowOf(emptyList<GitHubEventItem>())
                 "observeFollowingFeedPreferences" -> flowOf(FollowingFeedPreferences())
                 "observeTrackedWatchedRepos" -> flowOf(emptyList<String>())

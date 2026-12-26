@@ -48,4 +48,25 @@
     <string name="search_scope_prs">PRs</string>
     <string name="search_scope_code">Code</string>
     <string name="search_scope_commits">Commits</string>
+    <string name="search_saved_searches">Saved Searches</string>
+    <string name="search_save_cd">Save search</string>
+    <string name="search_save_history_cd">Save %1$s</string>
+    <string name="search_saved_edit_cd">Edit %1$s</string>
+    <string name="search_saved_move_up_cd">Move %1$s up</string>
+    <string name="search_saved_move_down_cd">Move %1$s down</string>
+    <string name="search_saved_delete_cd">Delete %1$s</string>
+    <string name="search_saved_pinned_badge">Today</string>
+    <string name="search_save_sheet_title">Save Search</string>
+    <string name="search_edit_sheet_title">Edit Saved Search</string>
+    <string name="search_save_name_label">Label</string>
+    <string name="search_save_name_placeholder">e.g. Urgent PR Reviews</string>
+    <string name="search_save_name_counter">%1$d / %2$d</string>
+    <string name="search_save_query_label">Query</string>
+    <string name="search_save_pin_to_today">Pin to Today Shortcuts</string>
+    <string name="search_save_pin_to_today_desc">Show this saved search on Today with live match count</string>
+    <string name="search_action_save">Save</string>
+    <string name="search_action_delete">Delete</string>
+    <string name="search_saved_feedback">Saved \"%1$s\"</string>
+    <string name="search_saved_error_empty_name">Enter a label to save this search.</string>
+    <string name="search_saved_error_generic">Couldn\'t save search.</string>
 </resources>
