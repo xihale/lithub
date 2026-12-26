@@ -62,6 +62,61 @@ class PrTouchTargetTest {
     }
 
     @Test
+    fun threadDetailTopBar_subscribeBellIs48dpNonOverlappingAndRespectsVisibility() {
+        var subscribeClicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                ThreadDetailTopBar(
+                    repoFullName = "xihale/lithub",
+                    number = 248,
+                    hasEntity = true,
+                    entityLabel = "issue",
+                    isTracked = false,
+                    showSubscriptionToggle = true,
+                    isSubscribed = true,
+                    onBack = {},
+                    onRepoClick = {},
+                    onToggleSubscription = { subscribeClicks++ },
+                )
+            }
+        }
+
+        val bellNode = composeRule.onNodeWithContentDescription("Unsubscribe from GitHub notifications")
+        val pinNode = composeRule.onNodeWithContentDescription("Track issue")
+
+        bellNode.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        assertFalse(
+            "Subscribe bell button and local pin button must not overlap",
+            bellNode.fetchSemanticsNode().touchBoundsInRoot
+                .overlaps(pinNode.fetchSemanticsNode().touchBoundsInRoot),
+        )
+
+        bellNode.performClick()
+        assertEquals(1, subscribeClicks)
+    }
+
+    @Test
+    fun threadDetailTopBar_hidesSubscribeBellWhenNotAllowed() {
+        composeRule.setContent {
+            LitHubTheme {
+                ThreadDetailTopBar(
+                    repoFullName = "xihale/lithub",
+                    number = 248,
+                    hasEntity = true,
+                    entityLabel = "issue",
+                    showSubscriptionToggle = false,
+                    onBack = {},
+                    onRepoClick = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Subscribe to GitHub notifications").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Unsubscribe from GitHub notifications").assertDoesNotExist()
+    }
+
+    @Test
     fun commentOverflowMenu_triggerIs48dpAndOpensMenu() {
         var quoteClicks = 0
 

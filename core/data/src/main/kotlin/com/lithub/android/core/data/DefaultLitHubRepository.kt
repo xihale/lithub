@@ -94,6 +94,8 @@ import com.lithub.android.core.model.SearchHistoryEntry
 import com.lithub.android.core.model.SecurityAlertItem
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.ThemeMode
+import com.lithub.android.core.model.ThreadSubscriptionState
+import com.lithub.android.core.model.ThreadSubscriptionStatus
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.TopicSearchItem
 import com.lithub.android.core.model.TrackedFilter
@@ -3359,6 +3361,45 @@ class DefaultLitHubRepository private constructor(
             )
         }
 
+    override suspend fun getThreadSubscription(
+        owner: String,
+        repo: String,
+        number: Int,
+        isPullRequest: Boolean,
+    ): Result<ThreadSubscriptionStatus> =
+        runCatchingLogged("Failed to fetch thread subscription for %s/%s#%d", owner, repo, number) {
+            requireSignedIn("load thread subscription")
+            require(owner.isNotBlank() && repo.isNotBlank() && number > 0) {
+                "Valid repository and thread number are required"
+            }
+            val response = executeGraphQlChecked(
+                query = if (isPullRequest) GRAPHQL_FETCH_PR_SUBSCRIPTION else GRAPHQL_FETCH_ISSUE_SUBSCRIPTION,
+                variables = buildJsonObject {
+                    put("owner", owner)
+                    put("repo", repo)
+                    put("number", number)
+                },
+            )
+            response.parseThreadSubscriptionStatus(isPullRequest = isPullRequest)
+        }
+
+    override suspend fun updateThreadSubscription(
+        subscribableId: String,
+        state: ThreadSubscriptionState,
+    ): Result<ThreadSubscriptionState> =
+        runCatchingLogged("Failed to update thread subscription %s to %s", subscribableId, state.name) {
+            requireSignedIn("update thread subscription")
+            require(subscribableId.isNotBlank()) { "Subscribable node ID is required" }
+            val response = executeGraphQlChecked(
+                query = GRAPHQL_UPDATE_THREAD_SUBSCRIPTION,
+                variables = buildJsonObject {
+                    put("subscribableId", subscribableId)
+                    put("state", state.name)
+                },
+            )
+            response.parseUpdatedThreadSubscriptionState() ?: state
+        }
+
     // --- Comment Edit, Delete & Per-Comment Reactions ---
 
     override suspend fun updateIssueComment(
@@ -6543,6 +6584,68 @@ mutation(${'$'}pullRequestId: ID!) {
   }
 }
 """
+
+private const val GRAPHQL_FETCH_ISSUE_SUBSCRIPTION = """
+query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
+  repository(owner: ${'$'}owner, name: ${'$'}repo) {
+    issue(number: ${'$'}number) {
+      viewerSubscription
+      viewerCanSubscribe
+    }
+  }
+}
+"""
+
+private const val GRAPHQL_FETCH_PR_SUBSCRIPTION = """
+query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
+  repository(owner: ${'$'}owner, name: ${'$'}repo) {
+    pullRequest(number: ${'$'}number) {
+      viewerSubscription
+      viewerCanSubscribe
+    }
+  }
+}
+"""
+
+private const val GRAPHQL_UPDATE_THREAD_SUBSCRIPTION = """
+mutation(${'$'}subscribableId: ID!, ${'$'}state: SubscriptionState!) {
+  updateSubscription(input: { subscribableId: ${'$'}subscribableId, state: ${'$'}state }) {
+    subscribable {
+      viewerSubscription
+    }
+  }
+}
+"""
+
+internal fun parseThreadSubscriptionState(raw: String?): ThreadSubscriptionState? =
+    when (raw?.trim()?.uppercase(Locale.ROOT)) {
+        "SUBSCRIBED" -> ThreadSubscriptionState.SUBSCRIBED
+        "UNSUBSCRIBED" -> ThreadSubscriptionState.UNSUBSCRIBED
+        "IGNORED" -> ThreadSubscriptionState.IGNORED
+        else -> null
+    }
+
+internal fun JsonObject.parseThreadSubscriptionStatus(isPullRequest: Boolean): ThreadSubscriptionStatus {
+    val data = this["data"] as? JsonObject
+    val repoObj = data?.get("repository") as? JsonObject
+    val fieldName = if (isPullRequest) "pullRequest" else "issue"
+    val threadObj = repoObj?.get(fieldName) as? JsonObject
+        ?: error("Missing $fieldName subscription payload")
+    val state = parseThreadSubscriptionState(threadObj["viewerSubscription"]?.jsonPrimitive?.contentOrNull)
+        ?: ThreadSubscriptionState.UNSUBSCRIBED
+    val viewerCanSubscribe = threadObj["viewerCanSubscribe"]?.jsonPrimitive?.booleanOrNull ?: false
+    return ThreadSubscriptionStatus(
+        state = state,
+        viewerCanSubscribe = viewerCanSubscribe,
+    )
+}
+
+internal fun JsonObject.parseUpdatedThreadSubscriptionState(): ThreadSubscriptionState? {
+    val data = this["data"] as? JsonObject
+    val payload = data?.get("updateSubscription") as? JsonObject
+    val subscribable = payload?.get("subscribable") as? JsonObject
+    return parseThreadSubscriptionState(subscribable?.get("viewerSubscription")?.jsonPrimitive?.contentOrNull)
+}
 
 private const val GRAPHQL_FETCH_PENDING_PR_REVIEW = """
 query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {

@@ -273,6 +273,10 @@ fun IssueDetailScreen(
                                 val issueUrl = "https://github.com/$owner/$repo/issues/$issueNumber"
                                 externalUrlOpener?.invoke(issueUrl) ?: onOpenUrl(issueUrl)
                             },
+                            showSubscriptionToggle = uiState.canToggleSubscription,
+                            isSubscribed = uiState.isSubscribed,
+                            isUpdatingSubscription = uiState.isUpdatingSubscription,
+                            onToggleSubscription = viewModel::toggleSubscription,
                             onToggleTracked = viewModel::toggleTracked,
                         ) { dismiss ->
                             if (viewerCanEdit) {

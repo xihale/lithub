@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -923,6 +924,8 @@ object LitHubIcons {
         }
 
     val MoreVert: ImageVector get() = Icons.Rounded.MoreVert
+
+    val Notifications: ImageVector get() = Icons.Rounded.Notifications
 
     private var notificationsNoneCache: ImageVector? = null
     val NotificationsNone: ImageVector
