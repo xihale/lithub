@@ -23,7 +23,9 @@ import com.lithub.android.core.network.GitHubIssueCommentDto
 import com.lithub.android.core.network.GitHubOwnerDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Request
@@ -222,10 +225,13 @@ class OfflinePendingActionReplayTest {
         }
     }
 
-    private class RecordingSyncTrigger : OfflineSyncTrigger {
+    private class RecordingSyncTrigger(
+        private val onTrigger: () -> Unit = {},
+    ) : OfflineSyncTrigger {
         var triggerCount = 0
         override fun triggerImmediateSync() {
             triggerCount++
+            onTrigger()
         }
     }
 
@@ -1044,4 +1050,165 @@ class OfflinePendingActionReplayTest {
         assertEquals(1, discardedCount)
         assertEquals(listOf(otherAccountFailed), dao.items.value.map { it.id })
     }
+
+    private fun issueCommentAction(
+        targetKey: String,
+        body: String,
+        status: String = OfflinePendingAction.STATUS_PENDING,
+        retryCount: Int = 0,
+        createdAtMs: Long = 1L,
+    ): OfflinePendingActionEntity = OfflinePendingActionEntity(
+        accountLogin = "octocat",
+        actionType = OfflinePendingAction.ACTION_ISSUE_COMMENT,
+        targetKey = targetKey,
+        payloadJson = """{"body":"$body"}""",
+        status = status,
+        retryCount = retryCount,
+        createdAtMs = createdAtMs,
+    )
+
+    private fun testIssueCommentDto(id: Long, body: String): GitHubIssueCommentDto = GitHubIssueCommentDto(
+        id = id,
+        body = body,
+        user = GitHubOwnerDto(login = "octocat", avatarUrl = ""),
+        createdAt = "2026-01-01T00:00:00Z",
+    )
+
+    @Test
+    fun `overlapping replayPendingActions calls serialize and post createIssueComment once per row`() =
+        runBlocking(Dispatchers.Default) {
+            val dao = RecordingOfflinePendingActionDao()
+            val commentCalls = AtomicInteger(0)
+            val firstStarted = CompletableDeferred<Unit>()
+            val releaseFirst = CompletableDeferred<Unit>()
+            val api = suspendingApi(
+                onCreateIssueComment = { _, _, _, body ->
+                    commentCalls.incrementAndGet()
+                    firstStarted.complete(Unit)
+                    releaseFirst.await()
+                    testIssueCommentDto(id = 1L, body = body)
+                },
+            )
+            val repo = DefaultLitHubRepository(
+                repoDao = StubRepoDao(),
+                notificationDao = StubNotificationDao(),
+                preferences = FakePreferences(activeLogin = "octocat"),
+                apiService = api,
+                offlinePendingActionDao = dao,
+            )
+            dao.insert(issueCommentAction(targetKey = "acme/app#42", body = "post once"))
+
+            val firstReplay = async { repo.replayPendingActions().getOrThrow() }
+            withTimeout(5_000L) { firstStarted.await() }
+
+            val secondReplay = async { repo.replayPendingActions().getOrThrow() }
+            delay(100L)
+            assertEquals("Concurrent replay must wait for mutex before calling API", 1, commentCalls.get())
+
+            releaseFirst.complete(Unit)
+
+            assertEquals(1, withTimeout(5_000L) { firstReplay.await() })
+            assertEquals(0, withTimeout(5_000L) { secondReplay.await() })
+            assertEquals(1, commentCalls.get())
+            assertTrue(dao.items.value.isEmpty())
+        }
+
+    @Test
+    fun `retry methods with concurrent trigger replay post createIssueComment once per row`() =
+        runBlocking(Dispatchers.Default) {
+            val dao = RecordingOfflinePendingActionDao()
+            val postedBodies = Collections.synchronizedList(mutableListOf<String>())
+            val workerJobs = Collections.synchronizedList(mutableListOf<Deferred<Int>>())
+            lateinit var repo: DefaultLitHubRepository
+
+            val trigger = RecordingSyncTrigger(
+                onTrigger = { workerJobs.add(async { repo.replayPendingActions().getOrThrow() }) },
+            )
+            val api = suspendingApi(
+                onCreateIssueComment = { _, _, _, body ->
+                    delay(50L)
+                    postedBodies.add(body)
+                    testIssueCommentDto(id = postedBodies.size.toLong(), body = body)
+                },
+            )
+            repo = DefaultLitHubRepository(
+                repoDao = StubRepoDao(),
+                notificationDao = StubNotificationDao(),
+                preferences = FakePreferences(activeLogin = "octocat"),
+                apiService = api,
+                offlinePendingActionDao = dao,
+                offlineSyncTrigger = trigger,
+            )
+
+            val failedSingle = dao.insert(
+                issueCommentAction("acme/app#10", "single retry", OfflinePendingAction.STATUS_FAILED, 5, 1L),
+            )
+            val failedBatch1 = dao.insert(
+                issueCommentAction("acme/app#11", "batch retry 1", OfflinePendingAction.STATUS_FAILED, 5, 2L),
+            )
+            val failedBatch2 = dao.insert(
+                issueCommentAction("acme/app#12", "batch retry 2", OfflinePendingAction.STATUS_FAILED, 5, 3L),
+            )
+
+            assertEquals(1, repo.retryFailedAction(failedSingle).getOrThrow())
+            assertEquals(1, trigger.triggerCount)
+            assertEquals(0, withTimeout(5_000L) { workerJobs.first().await() })
+
+            assertEquals(2, repo.retryAllFailedActions().getOrThrow())
+            assertEquals(2, trigger.triggerCount)
+            assertEquals(0, withTimeout(5_000L) { workerJobs.last().await() })
+
+            assertEquals(setOf("single retry", "batch retry 1", "batch retry 2"), postedBodies.toSet())
+            assertEquals(3, postedBodies.size)
+            assertTrue(dao.items.value.none { it.id in setOf(failedSingle, failedBatch1, failedBatch2) })
+        }
+
+    @Test
+    fun `cancelled replay reconciles succeeded rows before unlocking mutex for waiting caller`() =
+        runBlocking(Dispatchers.Default) {
+            val dao = RecordingOfflinePendingActionDao()
+            val postedBodies = Collections.synchronizedList(mutableListOf<String>())
+            val secondCommentStarted = CompletableDeferred<Unit>()
+            val holdSecondComment = CompletableDeferred<Unit>()
+            val secondCommentAttempts = AtomicInteger(0)
+
+            val api = suspendingApi(
+                onCreateIssueComment = { _, _, _, body ->
+                    if (body == "comment-2" && secondCommentAttempts.incrementAndGet() == 1) {
+                        secondCommentStarted.complete(Unit)
+                        holdSecondComment.await()
+                    }
+                    postedBodies.add(body)
+                    testIssueCommentDto(id = postedBodies.size.toLong(), body = body)
+                },
+            )
+            val trigger = RecordingSyncTrigger()
+            val repo = DefaultLitHubRepository(
+                repoDao = StubRepoDao(),
+                notificationDao = StubNotificationDao(),
+                preferences = FakePreferences(activeLogin = "octocat"),
+                apiService = api,
+                offlinePendingActionDao = dao,
+                offlineSyncTrigger = trigger,
+            )
+
+            val firstId = dao.insert(
+                issueCommentAction("acme/app#99", "comment-1", OfflinePendingAction.STATUS_FAILED, 5, 1L),
+            )
+            dao.insert(issueCommentAction("acme/app#99", "comment-2", createdAtMs = 2L))
+
+            val cancelledForegroundJob = launch { repo.retryFailedAction(firstId) }
+            withTimeout(5_000L) { secondCommentStarted.await() }
+
+            val waitingWorker = async { repo.replayPendingActions().getOrThrow() }
+            delay(100L)
+
+            cancelledForegroundJob.cancel()
+            cancelledForegroundJob.join()
+
+            assertEquals(1, withTimeout(5_000L) { waitingWorker.await() })
+            assertEquals("Cancelled foreground retry must schedule immediate sync fallback", 1, trigger.triggerCount)
+            assertEquals(listOf("comment-1", "comment-2"), postedBodies)
+            assertTrue(dao.items.value.isEmpty())
+        }
 }
