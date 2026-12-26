@@ -28,16 +28,9 @@ import java.lang.reflect.Proxy
 
 class RepoTieredSafetyTest {
 
-    private data class StarCall(
-        val owner: String,
-        val repo: String,
-        val starred: Boolean,
-    )
+    private data class StarCall(val owner: String, val repo: String, val starred: Boolean)
 
-    private class TestHarness(
-        initialStarred: Boolean = true,
-        initialStarsCount: Int = 10,
-    ) {
+    private class TestHarness(initialStarred: Boolean = true, initialStarsCount: Int = 10) {
         val sampleRepo = RepoSummary(
             id = "1",
             owner = "xihale",

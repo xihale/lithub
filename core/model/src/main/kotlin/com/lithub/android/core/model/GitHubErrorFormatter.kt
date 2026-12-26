@@ -55,14 +55,11 @@ sealed interface GitHubError {
     data object Unknown : GitHubError
 }
 
-class GitHubErrorException(
-    val githubError: GitHubError,
-    message: String? = null,
-    cause: Throwable? = null,
-) : IllegalStateException(
-    message ?: GitHubErrorFormatter.run { githubError.defaultEnglish() },
-    cause,
-)
+class GitHubErrorException(val githubError: GitHubError, message: String? = null, cause: Throwable? = null) :
+    IllegalStateException(
+        message ?: GitHubErrorFormatter.run { githubError.defaultEnglish() },
+        cause,
+    )
 
 object GitHubErrorFormatter {
     private val rawHttpRegex = Regex("""(?i)\bHTTP\s+(\d{3})\b""")

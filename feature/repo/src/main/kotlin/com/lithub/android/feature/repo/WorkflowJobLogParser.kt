@@ -170,21 +170,16 @@ internal fun parseJobLog(rawLogs: String): ParsedJobLog {
     )
 }
 
-internal fun isLogErrorContent(content: String): Boolean =
-    content.contains("##[error]", ignoreCase = true) ||
-        content.contains("Error:", ignoreCase = true) ||
-        content.contains("FAILED") ||
-        content.contains("FAILURE:", ignoreCase = true)
+internal fun isLogErrorContent(content: String): Boolean = content.contains("##[error]", ignoreCase = true) ||
+    content.contains("Error:", ignoreCase = true) ||
+    content.contains("FAILED") ||
+    content.contains("FAILURE:", ignoreCase = true)
 
-internal fun isLogWarningContent(content: String): Boolean =
-    content.contains("##[warning]", ignoreCase = true) ||
-        content.contains("Warning:", ignoreCase = true) ||
-        content.contains("WARN:", ignoreCase = true)
+internal fun isLogWarningContent(content: String): Boolean = content.contains("##[warning]", ignoreCase = true) ||
+    content.contains("Warning:", ignoreCase = true) ||
+    content.contains("WARN:", ignoreCase = true)
 
-internal fun findSearchMatchLineIndices(
-    parsedLog: ParsedJobLog,
-    query: String,
-): List<Int> {
+internal fun findSearchMatchLineIndices(parsedLog: ParsedJobLog, query: String): List<Int> {
     val trimmed = query.trim()
     if (trimmed.isEmpty() || parsedLog.lines.isEmpty()) return emptyList()
     val matches = ArrayList<Int>()
@@ -243,10 +238,7 @@ internal fun buildVisibleLogRows(
     return rows
 }
 
-internal fun findVisibleLogRowIndex(
-    visibleRows: List<VisibleLogRow>,
-    targetOriginalLineIndex: Int,
-): Int? {
+internal fun findVisibleLogRowIndex(visibleRows: List<VisibleLogRow>, targetOriginalLineIndex: Int): Int? {
     var low = 0
     var high = visibleRows.lastIndex
     while (low <= high) {
@@ -261,9 +253,4 @@ internal fun findVisibleLogRowIndex(
     return null
 }
 
-private class OpenGroupBuilder(
-    val groupId: Int,
-    val headerLineIndex: Int,
-    val title: String,
-    var childCount: Int = 0,
-)
+private class OpenGroupBuilder(val groupId: Int, val headerLineIndex: Int, val title: String, var childCount: Int = 0)

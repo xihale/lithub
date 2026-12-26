@@ -7,7 +7,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -260,8 +259,7 @@ class LitHubSyncWorker @AssistedInject constructor(
             return Result.success()
         }
 
-        internal fun isHighPriorityReason(reason: NotificationReason): Boolean =
-            reason in HIGH_PRIORITY_REASONS
+        internal fun isHighPriorityReason(reason: NotificationReason): Boolean = reason in HIGH_PRIORITY_REASONS
 
         internal fun deepLinkUriFor(item: NotificationItem): String =
             resolveNotificationDestination(item)?.toDeepLinkUri() ?: INBOX_DEEP_LINK_URI

@@ -318,9 +318,9 @@ internal interface ProfilePreferencesAdapter : AccountPreferencesSource {
     suspend fun saveCachedContributionCalendar(login: String, calendar: ContributionCalendar)
 }
 
-private class DataStoreProfilePreferencesAdapter(
-    userPreferences: UserPreferencesDataStore,
-) : DataStoreAccountPreferencesSource(userPreferences), ProfilePreferencesAdapter {
+private class DataStoreProfilePreferencesAdapter(userPreferences: UserPreferencesDataStore) :
+    DataStoreAccountPreferencesSource(userPreferences),
+    ProfilePreferencesAdapter {
     override suspend fun getAccessToken(): String? = userPreferences.getAccessToken()
     override suspend fun saveCachedContributionCalendar(login: String, calendar: ContributionCalendar) {
         userPreferences.saveCachedContributionCalendar(login, calendar)

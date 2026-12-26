@@ -1209,6 +1209,7 @@ internal fun GitHubIssueDto.toIssueDetail(
         milestoneNumber = milestone?.number?.takeIf { it > 0 },
         locked = locked,
         activeLockReason = activeLockReason,
+        isPullRequest = pullRequest != null,
     )
 }
 

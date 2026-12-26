@@ -37,9 +37,8 @@ internal interface AccountPreferencesSource {
     val apiBaseUrl: String
 }
 
-internal open class DataStoreAccountPreferencesSource(
-    protected val userPreferences: UserPreferencesDataStore,
-) : AccountPreferencesSource {
+internal open class DataStoreAccountPreferencesSource(protected val userPreferences: UserPreferencesDataStore) :
+    AccountPreferencesSource {
     override val cachedUserFlow: Flow<GitHubUser?> get() = userPreferences.cachedUserFlow
     override val accounts: StateFlow<List<StoredAccount>> get() = userPreferences.accounts
     override val activeAccountLogin: StateFlow<String?> get() = userPreferences.activeAccountLogin
@@ -91,10 +90,7 @@ internal class ProfileAccountCoordinator(
         )
     }
 
-    fun syncNow(
-        onDuringRefreshAll: (suspend () -> Unit)? = null,
-        onAfterRefreshAll: suspend () -> Unit = {},
-    ) {
+    fun syncNow(onDuringRefreshAll: (suspend () -> Unit)? = null, onAfterRefreshAll: suspend () -> Unit = {}) {
         if (_isSyncing.value) return
         scope.launch {
             _isSyncing.value = true
@@ -206,10 +202,8 @@ internal class ProfileAccountCoordinator(
     }
 
     companion object {
-        fun switchAccountFailureMessage(login: String): String =
-            "Could not switch to @$login. Please try again."
+        fun switchAccountFailureMessage(login: String): String = "Could not switch to @$login. Please try again."
 
-        fun removeAccountFailureMessage(login: String): String =
-            "Could not remove @$login. Please try again."
+        fun removeAccountFailureMessage(login: String): String = "Could not remove @$login. Please try again."
     }
 }

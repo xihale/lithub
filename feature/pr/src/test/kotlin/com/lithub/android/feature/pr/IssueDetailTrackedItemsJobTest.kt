@@ -190,8 +190,11 @@ class IssueDetailTrackedItemsJobTest {
             page: Int,
         ): Result<List<PrTimelineEvent>> = Result.success(emptyList())
 
-        override suspend fun getIssueReactions(owner: String, repo: String, number: Int): Result<List<CommentReaction>> =
-            Result.success(emptyList())
+        override suspend fun getIssueReactions(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<List<CommentReaction>> = Result.success(emptyList())
 
         override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = trackedFlow
 

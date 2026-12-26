@@ -473,11 +473,7 @@ private fun CompareRefButton(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CompareSummaryBar(
-    comparison: RepoComparison,
-    canCreatePr: Boolean,
-    onCreatePullRequest: () -> Unit,
-) {
+private fun CompareSummaryBar(comparison: RepoComparison, canCreatePr: Boolean, onCreatePullRequest: () -> Unit) {
     val extended = LitHubTheme.extendedColors
     val normalizedStatus = comparison.status.lowercase(Locale.US)
     val (statusLabel, statusContainer, statusContent) = when (normalizedStatus) {

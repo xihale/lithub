@@ -3,11 +3,7 @@ package com.lithub.android.feature.pr
 internal sealed interface SuggestionApplyResult {
     data class Applied(val updatedContent: String) : SuggestionApplyResult
 
-    data class OutOfBounds(
-        val startLine: Int,
-        val endLine: Int,
-        val totalLines: Int,
-    ) : SuggestionApplyResult
+    data class OutOfBounds(val startLine: Int, val endLine: Int, val totalLines: Int) : SuggestionApplyResult
 }
 
 internal object SuggestionApplier {
@@ -76,11 +72,7 @@ internal object SuggestionApplier {
         return "Co-authored-by: $cleanLogin <$cleanLogin@users.noreply.github.com>"
     }
 
-    fun formatCommitMessage(
-        title: String,
-        description: String,
-        suggestionAuthorLogin: String,
-    ): String {
+    fun formatCommitMessage(title: String, description: String, suggestionAuthorLogin: String): String {
         val cleanTitle = title.trim()
         val cleanDescription = description.trim()
         val trailer = buildCoAuthorTrailer(suggestionAuthorLogin)

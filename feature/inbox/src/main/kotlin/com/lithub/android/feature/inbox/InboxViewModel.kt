@@ -257,10 +257,7 @@ private data class InboxAuxUiState(
     val savedFilters: ImmutableList<SavedInboxFilter>,
 )
 
-private fun buildVisibleCorpus(
-    allItems: List<NotificationItem>,
-    hiddenIds: Set<String>,
-): InboxVisibleCorpus {
+private fun buildVisibleCorpus(allItems: List<NotificationItem>, hiddenIds: Set<String>): InboxVisibleCorpus {
     val visibleAll = if (hiddenIds.isEmpty()) allItems else allItems.filter { it.id !in hiddenIds }
     val activeItems = visibleAll.filter { !it.isDone }
     val savedItems = visibleAll.filter { it.isSaved }
@@ -286,10 +283,7 @@ private fun buildVisibleCorpus(
     )
 }
 
-private fun selectBaseFiltered(
-    corpus: InboxVisibleCorpus,
-    filter: InboxFilter,
-): List<NotificationItem> =
+private fun selectBaseFiltered(corpus: InboxVisibleCorpus, filter: InboxFilter): List<NotificationItem> =
     when (filter) {
         InboxFilter.ALL -> corpus.activeItems
         InboxFilter.UNREAD -> corpus.activeItems.filter { it.isUnread }
@@ -311,10 +305,7 @@ private fun selectBaseFiltered(
         InboxFilter.DONE -> corpus.doneItems
     }
 
-private fun buildFilteredStage(
-    corpus: InboxVisibleCorpus,
-    filters: InboxFilterState,
-): InboxFilteredStage {
+private fun buildFilteredStage(corpus: InboxVisibleCorpus, filters: InboxFilterState): InboxFilteredStage {
     val baseFiltered = selectBaseFiltered(corpus = corpus, filter = filters.filter)
 
     val activeRepo = filters.selectedRepo
@@ -1279,14 +1270,16 @@ internal constructor(
                 result.failedCount == 0 && result.succeededCount == 0 && result.queuedCount > 0 ->
                     statusState.update {
                         it.copy(
-                            snackbarMessage = "Queued ${result.queuedCount} ${plural(result.queuedCount)} to sync when online",
+                            snackbarMessage = "Queued ${result.queuedCount} ${plural(result.queuedCount)} " +
+                                "to sync when online",
                             snackbarError = null,
                         )
                     }
                 result.failedCount == 0 && result.queuedCount > 0 ->
                     statusState.update {
                         it.copy(
-                            snackbarMessage = "Marked ${result.succeededCount} read · ${result.queuedCount} queued for sync",
+                            snackbarMessage = "Marked ${result.succeededCount} read · " +
+                                "${result.queuedCount} queued for sync",
                             snackbarError = null,
                         )
                     }
@@ -1300,7 +1293,10 @@ internal constructor(
                 else ->
                     statusState.update {
                         it.copy(
-                            snackbarMessage = partialMessage(result.succeededCount + result.queuedCount, result.failedCount),
+                            snackbarMessage = partialMessage(
+                                result.succeededCount + result.queuedCount,
+                                result.failedCount,
+                            ),
                             snackbarError = null,
                         )
                     }

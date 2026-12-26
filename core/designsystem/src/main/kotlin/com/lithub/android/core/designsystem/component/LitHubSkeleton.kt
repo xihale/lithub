@@ -28,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
@@ -44,7 +43,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -63,9 +61,7 @@ private val LocalShimmerProgress = compositionLocalOf<State<Float>?> { null }
  * When [LocalReducedMotion] is active, skips the infinite transition so placeholders stay static.
  */
 @Composable
-fun LitHubShimmerGroup(
-    content: @Composable () -> Unit,
-) {
+fun LitHubShimmerGroup(content: @Composable () -> Unit) {
     if (LocalReducedMotion.current) {
         CompositionLocalProvider(LocalShimmerProgress provides null, content = content)
         return
@@ -89,10 +85,7 @@ fun LitHubShimmerGroup(
  * Renders a static [baseColor] fill without an infinite transition when [LocalReducedMotion] is active.
  */
 @Composable
-fun LitHubShimmerBox(
-    modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(0.dp),
-) {
+fun LitHubShimmerBox(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(0.dp)) {
     val extended = LitHubTheme.extendedColors
     val baseColor = extended.shimmerBase
     val reducedMotion = LocalReducedMotion.current
@@ -159,11 +152,7 @@ fun LitHubShimmerBox(
  * Powered by a single shared shimmer transition across all rows.
  */
 @Composable
-fun LitHubListSkeleton(
-    itemCount: Int = 5,
-    modifier: Modifier = Modifier,
-    showDividers: Boolean = true,
-) {
+fun LitHubListSkeleton(itemCount: Int = 5, modifier: Modifier = Modifier, showDividers: Boolean = true) {
     LitHubShimmerGroup {
         Column(modifier = modifier.fillMaxWidth()) {
             repeat(itemCount) { index ->
@@ -210,9 +199,7 @@ fun LitHubListSkeleton(
  * Runs on a single shared shimmer clock with zero floating box padding.
  */
 @Composable
-fun LitHubTodaySkeleton(
-    modifier: Modifier = Modifier,
-) {
+fun LitHubTodaySkeleton(modifier: Modifier = Modifier) {
     LitHubShimmerGroup {
         Column(modifier = modifier.fillMaxWidth()) {
             SkeletonSectionHeader(
@@ -223,7 +210,13 @@ fun LitHubTodaySkeleton(
                 SkeletonCompactRow(
                     iconSize = 20.dp,
                     iconShape = CircleShape,
-                    titleWidth = if (index == 0) 0.72f else if (index == 1) 0.58f else 0.64f,
+                    titleWidth = if (index == 0) {
+                        0.72f
+                    } else if (index == 1) {
+                        0.58f
+                    } else {
+                        0.64f
+                    },
                     subtitleWidth = if (index == 0) 0.44f else 0.52f,
                     dividerIndent = 48.dp,
                     showDivider = index < 2,
@@ -238,7 +231,13 @@ fun LitHubTodaySkeleton(
                 SkeletonCompactRow(
                     iconSize = 22.dp,
                     iconShape = RoundedCornerShape(0.dp),
-                    titleWidth = if (index == 0) 0.46f else if (index == 1) 0.56f else 0.40f,
+                    titleWidth = if (index == 0) {
+                        0.46f
+                    } else if (index == 1) {
+                        0.56f
+                    } else {
+                        0.40f
+                    },
                     subtitleWidth = if (index == 1) 0.80f else 0.66f,
                     dividerIndent = 16.dp,
                     showDivider = index < 2,
@@ -253,7 +252,13 @@ fun LitHubTodaySkeleton(
                 SkeletonCompactRow(
                     iconSize = 30.dp,
                     iconShape = CircleShape,
-                    titleWidth = if (index == 0) 0.76f else if (index == 1) 0.62f else 0.70f,
+                    titleWidth = if (index == 0) {
+                        0.76f
+                    } else if (index == 1) {
+                        0.62f
+                    } else {
+                        0.70f
+                    },
                     subtitleWidth = if (index == 0) 0.50f else 0.38f,
                     dividerIndent = 58.dp,
                     showDivider = index < 2,
@@ -267,9 +272,7 @@ fun LitHubTodaySkeleton(
  * Flat edge-to-edge skeleton matching the Repo overview hero section (owner/name, description, stats).
  */
 @Composable
-fun LitHubRepoHeroSkeleton(
-    modifier: Modifier = Modifier,
-) {
+fun LitHubRepoHeroSkeleton(modifier: Modifier = Modifier) {
     LitHubShimmerGroup {
         Column(modifier = modifier.fillMaxWidth()) {
             Column(
@@ -339,9 +342,7 @@ fun LitHubRepoHeroSkeleton(
  * Calm flat edge-to-edge markdown / README shimmer placeholder.
  */
 @Composable
-fun LitHubMarkdownSkeleton(
-    modifier: Modifier = Modifier,
-) {
+fun LitHubMarkdownSkeleton(modifier: Modifier = Modifier) {
     LitHubShimmerGroup {
         Column(
             modifier = modifier
@@ -400,10 +401,7 @@ fun LitHubMarkdownSkeleton(
  * Flat edge-to-edge code diff shimmer skeleton with tinted full-width `codeWell` blocks.
  */
 @Composable
-fun LitHubDiffSkeleton(
-    hunkCount: Int = 2,
-    modifier: Modifier = Modifier,
-) {
+fun LitHubDiffSkeleton(hunkCount: Int = 2, modifier: Modifier = Modifier) {
     val lineWidths = floatArrayOf(0.58f, 0.82f, 0.66f, 0.44f, 0.78f, 0.52f, 0.70f)
     val extended = LitHubTheme.extendedColors
     LitHubShimmerGroup {
@@ -460,11 +458,7 @@ fun LitHubDiffSkeleton(
 }
 
 @Composable
-private fun SkeletonSectionHeader(
-    labelWidth: Float,
-    trailingWidth: Float?,
-    modifier: Modifier = Modifier,
-) {
+private fun SkeletonSectionHeader(labelWidth: Float, trailingWidth: Float?, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()

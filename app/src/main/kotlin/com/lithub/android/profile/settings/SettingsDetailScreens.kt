@@ -7,7 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -77,13 +77,13 @@ import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.onboarding.OnboardingPermissionHelper
 import com.lithub.android.profile.signOutConfirmationContent
 import com.lithub.android.worker.LitHubSyncWorker
-import java.time.DayOfWeek
-import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.DayOfWeek
+import java.time.Instant
 
 @Composable
 fun ZenModeSettingsScreen(state: SettingsDisplayState, callbacks: SettingsCallbacks, onBack: () -> Unit) {
@@ -1144,12 +1144,7 @@ fun SyncAndStorageSettingsScreen(state: SettingsDisplayState, callbacks: Setting
 }
 
 @Composable
-private fun WorkingHoursDayChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun WorkingHoursDayChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val extended = LitHubTheme.extendedColors
     val containerColor = if (selected) {
         MaterialTheme.colorScheme.primaryContainer
@@ -2128,11 +2123,7 @@ private fun OfflineQueueActionRow(
     }
 }
 
-private data class OfflineActionDisplay(
-    val title: String,
-    val target: String,
-    val preview: String? = null,
-)
+private data class OfflineActionDisplay(val title: String, val target: String, val preview: String? = null)
 
 private fun describeOfflineAction(action: OfflinePendingAction): OfflineActionDisplay {
     val payload = action.payloadJson.trim()

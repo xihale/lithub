@@ -39,12 +39,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class PrDetailCheckRerunViewModelTest {
 
-    private data class RerunCall(
-        val owner: String,
-        val repo: String,
-        val runId: Long,
-        val failedJobsOnly: Boolean,
-    )
+    private data class RerunCall(val owner: String, val repo: String, val runId: Long, val failedJobsOnly: Boolean)
 
     @Test
     fun `rerunCheckWorkflow failedJobsOnly calls rerunWorkflowFailedJobs and refreshes PR`() = runBlocking {

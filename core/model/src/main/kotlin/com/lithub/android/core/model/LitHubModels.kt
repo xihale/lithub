@@ -717,6 +717,7 @@ data class IssueDetail(
     val milestoneNumber: Int? = null,
     val locked: Boolean = false,
     val activeLockReason: String? = null,
+    val isPullRequest: Boolean = false,
 )
 
 @Serializable
@@ -987,9 +988,4 @@ data class UpdateRepoSettingsRequest(
 )
 
 @Serializable
-data class RawRepoFile(
-    val path: String,
-    val sha: String,
-    val contentUtf8: String,
-)
-
+data class RawRepoFile(val path: String, val sha: String, val contentUtf8: String)

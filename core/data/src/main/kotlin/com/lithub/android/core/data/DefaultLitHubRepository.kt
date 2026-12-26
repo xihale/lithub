@@ -1370,30 +1370,31 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
-    override suspend fun setRepoStarred(owner: String, name: String, starred: Boolean): Result<Boolean> = runCatchingLogged("Failed to set star state=%s for %s/%s", starred, owner, name) {
-        val target = repoDao.getByFullName(owner, name)
-        val currentlyStarred = target?.isStarred ?: false
-        val toggledLocal = target != null && currentlyStarred != starred
-        if (toggledLocal) {
-            repoDao.toggleStar(target.id)
-        }
-        if (!preferences.getAccessToken().isNullOrBlank()) {
-            try {
-                executeStarRepoRemote(owner = owner, name = name, starred = starred)
-            } catch (error: Throwable) {
-                if (error is CancellationException) throw error
-                if (offlinePendingActionDao != null && GitHubErrorFormatter.isTransientNetworkFailure(error)) {
-                    enqueueStarRepoAction(owner = owner, name = name, starred = starred)
-                } else {
-                    if (toggledLocal) {
-                        repoDao.toggleStar(target.id)
+    override suspend fun setRepoStarred(owner: String, name: String, starred: Boolean): Result<Boolean> =
+        runCatchingLogged("Failed to set star state=%s for %s/%s", starred, owner, name) {
+            val target = repoDao.getByFullName(owner, name)
+            val currentlyStarred = target?.isStarred ?: false
+            val toggledLocal = target != null && currentlyStarred != starred
+            if (toggledLocal) {
+                repoDao.toggleStar(target.id)
+            }
+            if (!preferences.getAccessToken().isNullOrBlank()) {
+                try {
+                    executeStarRepoRemote(owner = owner, name = name, starred = starred)
+                } catch (error: Throwable) {
+                    if (error is CancellationException) throw error
+                    if (offlinePendingActionDao != null && GitHubErrorFormatter.isTransientNetworkFailure(error)) {
+                        enqueueStarRepoAction(owner = owner, name = name, starred = starred)
+                    } else {
+                        if (toggledLocal) {
+                            repoDao.toggleStar(target.id)
+                        }
+                        throw error
                     }
-                    throw error
                 }
             }
+            starred
         }
-        starred
-    }
 
     override suspend fun getRepoStarLists(
         owner: String,
@@ -1556,40 +1557,40 @@ class DefaultLitHubRepository private constructor(
         notificationDao.toggleSavedBatch(uniqueIds)
     }
 
-    override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> = runCatchingLogged("Failed to mark notification %s read", notificationId) {
-        val hasToken = !preferences.getAccessToken().isNullOrBlank()
-        if (hasToken) {
-            try {
-                apiService.markNotificationThreadRead(notificationId)
-            } catch (error: Throwable) {
-                if (error is CancellationException) throw error
-                if (offlinePendingActionDao != null && GitHubErrorFormatter.isTransientNetworkFailure(error)) {
-                    enqueueMarkNotificationReadActions(listOf(notificationId))
-                    notificationDao.markRead(notificationId)
-                    throw OfflineActionQueuedException(
-                        actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
-                        isTimeout = GitHubErrorFormatter.isTimeoutFailure(error),
-                    )
+    override suspend fun markNotificationReadResult(notificationId: String): Result<Unit> =
+        runCatchingLogged("Failed to mark notification %s read", notificationId) {
+            val hasToken = !preferences.getAccessToken().isNullOrBlank()
+            if (hasToken) {
+                try {
+                    apiService.markNotificationThreadRead(notificationId)
+                } catch (error: Throwable) {
+                    if (error is CancellationException) throw error
+                    if (offlinePendingActionDao != null && GitHubErrorFormatter.isTransientNetworkFailure(error)) {
+                        enqueueMarkNotificationReadActions(listOf(notificationId))
+                        notificationDao.markRead(notificationId)
+                        throw OfflineActionQueuedException(
+                            actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
+                            isTimeout = GitHubErrorFormatter.isTimeoutFailure(error),
+                        )
+                    }
+                    throw error
                 }
-                throw error
             }
+            notificationDao.markRead(notificationId)
         }
-        notificationDao.markRead(notificationId)
-    }
 
-    override suspend fun markNotificationsReadResult(
-        notificationIds: List<String>,
-    ): NotificationBatchResult = executeRemoteNotificationBatch(
-        ids = notificationIds,
-        remoteAction = { id -> apiService.markNotificationThreadRead(id) },
-        localBatchPersist = { succeededIds -> notificationDao.markReadBatch(succeededIds) },
-        errorLogLabel = "mark read",
-        onTransientFailureEnqueue = if (offlinePendingActionDao != null) {
-            { queuedIds -> enqueueMarkNotificationReadActions(queuedIds) }
-        } else {
-            null
-        },
-    )
+    override suspend fun markNotificationsReadResult(notificationIds: List<String>): NotificationBatchResult =
+        executeRemoteNotificationBatch(
+            ids = notificationIds,
+            remoteAction = { id -> apiService.markNotificationThreadRead(id) },
+            localBatchPersist = { succeededIds -> notificationDao.markReadBatch(succeededIds) },
+            errorLogLabel = "mark read",
+            onTransientFailureEnqueue = if (offlinePendingActionDao != null) {
+                { queuedIds -> enqueueMarkNotificationReadActions(queuedIds) }
+            } else {
+                null
+            },
+        )
 
     override suspend fun markNotificationUnreadResult(notificationId: String): Result<Unit> =
         runCatchingLogged("Failed to mark notification %s unread", notificationId) {
@@ -1868,11 +1869,7 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
-    private suspend fun loadFallbackIssueTemplate(
-        owner: String,
-        repo: String,
-        ref: String?,
-    ): List<IssueTemplate> {
+    private suspend fun loadFallbackIssueTemplate(owner: String, repo: String, ref: String?): List<IssueTemplate> {
         val fallbackPaths = listOf(
             ".github/ISSUE_TEMPLATE.md",
             "ISSUE_TEMPLATE.md",
@@ -1907,11 +1904,7 @@ class DefaultLitHubRepository private constructor(
                 )
     }
 
-    private fun parseIssueTemplateByExtension(
-        fileName: String,
-        path: String,
-        content: String,
-    ): IssueTemplate {
+    private fun parseIssueTemplateByExtension(fileName: String, path: String, content: String): IssueTemplate {
         val lower = fileName.lowercase()
         return if (lower.endsWith(".yml") || lower.endsWith(".yaml")) {
             IssueTemplateParser.parseYamlFormTemplate(fileName = fileName, path = path, raw = content)
@@ -1936,10 +1929,11 @@ class DefaultLitHubRepository private constructor(
             path = ".github/PULL_REQUEST_TEMPLATE",
             ref = cleanRef,
         ).getOrNull().orEmpty().filter { item ->
-            !item.isDirectory && (
-                item.name.lowercase().endsWith(".md") ||
-                    item.name.lowercase().endsWith(".markdown")
-                )
+            !item.isDirectory &&
+                (
+                    item.name.lowercase().endsWith(".md") ||
+                        item.name.lowercase().endsWith(".markdown")
+                    )
         }
 
         if (dirItems.isNotEmpty()) {
@@ -2898,11 +2892,7 @@ class DefaultLitHubRepository private constructor(
 
     // --- Issues & PR Write Actions ---
 
-    override suspend fun getIssueDetail(
-        owner: String,
-        repo: String,
-        number: Int,
-    ): Result<IssueDetail> {
+    override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> {
         val forceRefresh = httpCacheController.isForceRefreshActive
         return memoryCache.getOrFetchResult(
             namespace = "issue_detail",
@@ -4058,11 +4048,7 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
-    override suspend fun compareRefs(
-        repoFullName: String,
-        base: String,
-        head: String,
-    ): Result<RepoComparison> {
+    override suspend fun compareRefs(repoFullName: String, base: String, head: String): Result<RepoComparison> {
         val (owner, repo) = splitRepoFullName(repoFullName)
             ?: return Result.failure(IllegalArgumentException("Invalid repository name: $repoFullName"))
         val safeBase = base.trim()
@@ -6071,10 +6057,11 @@ class DefaultLitHubRepository private constructor(
         request = GitHubCreateCommentRequestDto(body = trimmedBody),
     ).toTimelineComment()
 
-    private suspend fun resolveActiveOfflineAccountLoginOrNull(): String? =
-        (preferences.activeAccountLogin.value?.takeIf { it.isNotBlank() }
-            ?: preferences.cachedUserFlow.first()?.login?.takeIf { it.isNotBlank() })
-            ?.trim()
+    private suspend fun resolveActiveOfflineAccountLoginOrNull(): String? = (
+        preferences.activeAccountLogin.value?.takeIf { it.isNotBlank() }
+            ?: preferences.cachedUserFlow.first()?.login?.takeIf { it.isNotBlank() }
+        )
+        ?.trim()
 
     private fun matchesOfflineAccountScope(actionAccountLogin: String, activeLogin: String?): Boolean =
         activeLogin == null ||
@@ -6181,12 +6168,7 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
-    private suspend fun enqueueIssueCommentAction(
-        owner: String,
-        repo: String,
-        number: Int,
-        body: String,
-    ) {
+    private suspend fun enqueueIssueCommentAction(owner: String, repo: String, number: Int, body: String) {
         val dao = offlinePendingActionDao ?: return
         val accountLogin = resolveActiveOfflineAccountLoginOrNull().orEmpty()
         val targetKey = "$owner/$repo#$number"
@@ -7197,8 +7179,7 @@ private fun JsonObject.parseUpdatedUserStarListIds(): List<String> {
     }
 }
 
-private fun failGraphQl(error: GitHubError, message: String): Nothing =
-    throw GitHubErrorException(error, message)
+private fun failGraphQl(error: GitHubError, message: String): Nothing = throw GitHubErrorException(error, message)
 
 private fun JsonObject.parseCreatedUserStarList(): UserStarList {
     val data = this["data"] as? JsonObject

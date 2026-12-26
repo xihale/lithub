@@ -30,10 +30,7 @@ object GitHubDeepLinkParser {
      *
      * @return The normalized `https://` URL string if allowed, or `null` if rejected.
      */
-    fun resolveAllowedFallbackUrl(
-        rawUrl: String?,
-        configuredWebBaseUrl: String? = null,
-    ): String? {
+    fun resolveAllowedFallbackUrl(rawUrl: String?, configuredWebBaseUrl: String? = null): String? {
         val trimmed = rawUrl?.trim()?.takeIf { it.isNotEmpty() }
         val prefix = trimmed?.let(::matchingHttpSchemePrefix)
         val uri = if (prefix != null) parseSupportedUri(trimmed) else null
@@ -61,10 +58,8 @@ object GitHubDeepLinkParser {
     /**
      * Returns `true` when [rawUrl] is an allowlisted incoming deep-link fallback URL.
      */
-    fun isAllowedFallbackUrl(
-        rawUrl: String?,
-        configuredWebBaseUrl: String? = null,
-    ): Boolean = resolveAllowedFallbackUrl(rawUrl, configuredWebBaseUrl) != null
+    fun isAllowedFallbackUrl(rawUrl: String?, configuredWebBaseUrl: String? = null): Boolean =
+        resolveAllowedFallbackUrl(rawUrl, configuredWebBaseUrl) != null
 
     /**
      * Top-level GitHub paths that are platform routes rather than user/org profiles or repo owners.
@@ -562,11 +557,10 @@ object GitHubDeepLinkParser {
     private fun isValidOwner(segment: String): Boolean =
         segment.length in 1..MAX_OWNER_LENGTH && OWNER_SEGMENT_REGEX.matches(segment)
 
-    private fun isValidRepo(segment: String): Boolean =
-        segment.length in 1..MAX_REPO_LENGTH &&
-            segment != "." &&
-            segment != ".." &&
-            REPO_SEGMENT_REGEX.matches(segment)
+    private fun isValidRepo(segment: String): Boolean = segment.length in 1..MAX_REPO_LENGTH &&
+        segment != "." &&
+        segment != ".." &&
+        REPO_SEGMENT_REGEX.matches(segment)
 
     private fun isValidCommitRef(ref: String): Boolean = ref.all { it.isLetterOrDigit() || it == '_' || it == '-' }
 
@@ -666,8 +660,7 @@ object GitHubDeepLinkParser {
         return out.toString()
     }
 
-    private fun isHexDigit(ch: Char): Boolean =
-        ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F'
+    private fun isHexDigit(ch: Char): Boolean = ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F'
 
     private fun isAllowedUriChar(ch: Char, allowQueryChars: Boolean): Boolean {
         if (ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9') return true
@@ -708,50 +701,39 @@ private const val HTTPS_SCHEME_PREFIX = "https://"
 private const val HTTP_SCHEME_PREFIX = "http://"
 private const val DEFAULT_HTTPS_PORT = 443
 
-private data class AllowedHostPort(
-    val host: String,
-    val port: Int = -1,
-)
+private data class AllowedHostPort(val host: String, val port: Int = -1)
 
-private fun hasUserInfo(uri: URI): Boolean =
-    uri.rawUserInfo != null || uri.rawAuthority?.contains('@') == true
+private fun hasUserInfo(uri: URI): Boolean = uri.rawUserInfo != null || uri.rawAuthority?.contains('@') == true
 
-private fun matchingHttpSchemePrefix(url: String): String? =
-    when {
-        url.startsWith(HTTPS_SCHEME_PREFIX, ignoreCase = true) -> HTTPS_SCHEME_PREFIX
-        url.startsWith(HTTP_SCHEME_PREFIX, ignoreCase = true) -> HTTP_SCHEME_PREFIX
-        else -> null
+private fun matchingHttpSchemePrefix(url: String): String? = when {
+    url.startsWith(HTTPS_SCHEME_PREFIX, ignoreCase = true) -> HTTPS_SCHEME_PREFIX
+    url.startsWith(HTTP_SCHEME_PREFIX, ignoreCase = true) -> HTTP_SCHEME_PREFIX
+    else -> null
+}
+
+private fun parseSupportedUri(url: String): URI? = runCatching { URI(url) }
+    .getOrNull()
+    ?.takeIf { uri ->
+        val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        (scheme == "https" || scheme == "http") &&
+            !hasUserInfo(uri) &&
+            !uri.host.isNullOrBlank()
     }
 
-private fun parseSupportedUri(url: String): URI? =
-    runCatching { URI(url) }
-        .getOrNull()
-        ?.takeIf { uri ->
-            val scheme = uri.scheme?.lowercase(Locale.ROOT)
-            (scheme == "https" || scheme == "http") &&
-                !hasUserInfo(uri) &&
-                !uri.host.isNullOrBlank()
-        }
+private fun extractAllowedWebHostPort(webBaseUrl: String?): AllowedHostPort? = webBaseUrl
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?.let { runCatching { URI(it) }.getOrNull() }
+    ?.takeIf { parsed ->
+        parsed.scheme.equals("https", ignoreCase = true) &&
+            !hasUserInfo(parsed) &&
+            !parsed.host.isNullOrBlank()
+    }?.let { parsed ->
+        val normalizedPort = if (parsed.port == DEFAULT_HTTPS_PORT) -1 else parsed.port
+        AllowedHostPort(host = parsed.host.lowercase(Locale.ROOT), port = normalizedPort)
+    }
 
-private fun extractAllowedWebHostPort(webBaseUrl: String?): AllowedHostPort? =
-    webBaseUrl
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() }
-        ?.let { runCatching { URI(it) }.getOrNull() }
-        ?.takeIf { parsed ->
-            parsed.scheme.equals("https", ignoreCase = true) &&
-                !hasUserInfo(parsed) &&
-                !parsed.host.isNullOrBlank()
-        }?.let { parsed ->
-            val normalizedPort = if (parsed.port == DEFAULT_HTTPS_PORT) -1 else parsed.port
-            AllowedHostPort(host = parsed.host.lowercase(Locale.ROOT), port = normalizedPort)
-        }
-
-private fun resolveAllowedFallbackPort(
-    host: String,
-    defaultHosts: Set<String>,
-    configuredWebBaseUrl: String?,
-): Int? {
+private fun resolveAllowedFallbackPort(host: String, defaultHosts: Set<String>, configuredWebBaseUrl: String?): Int? {
     val configured = extractAllowedWebHostPort(configuredWebBaseUrl)
     return when {
         configured != null && host == configured.host -> configured.port
@@ -760,13 +742,8 @@ private fun resolveAllowedFallbackPort(
     }
 }
 
-private fun isAllowedFallbackPort(
-    uri: URI,
-    scheme: String,
-    allowedPort: Int,
-): Boolean =
-    if (allowedPort == -1) {
-        uri.port == -1 || (scheme == "https" && uri.port == DEFAULT_HTTPS_PORT)
-    } else {
-        scheme == "https" && uri.port == allowedPort
-    }
+private fun isAllowedFallbackPort(uri: URI, scheme: String, allowedPort: Int): Boolean = if (allowedPort == -1) {
+    uri.port == -1 || (scheme == "https" && uri.port == DEFAULT_HTTPS_PORT)
+} else {
+    scheme == "https" && uri.port == allowedPort
+}

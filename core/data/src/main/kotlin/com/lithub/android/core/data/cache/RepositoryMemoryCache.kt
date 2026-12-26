@@ -64,9 +64,7 @@ data class CachedUserStarList(
 }
 
 @Singleton
-class RepositoryMemoryCache internal constructor(
-    private val clock: () -> Long,
-) {
+class RepositoryMemoryCache internal constructor(private val clock: () -> Long) {
     @Inject
     constructor() : this(System::currentTimeMillis)
 
@@ -75,7 +73,8 @@ class RepositoryMemoryCache internal constructor(
 
     val repoOverviews = TtlLruCache<String, RepoSummary>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
     val repoMetadata = TtlLruCache<String, GitHubRepoDto>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
-    val repoDirectories = TtlLruCache<String, List<RepoContentItem>>(maxSize = 120, ttlMs = 3 * MINUTE_MS, clock = clock)
+    val repoDirectories =
+        TtlLruCache<String, List<RepoContentItem>>(maxSize = 120, ttlMs = 3 * MINUTE_MS, clock = clock)
     val repoFiles = TtlLruCache<String, CodeFile>(
         maxSize = 80,
         ttlMs = 5 * MINUTE_MS,
@@ -94,7 +93,8 @@ class RepositoryMemoryCache internal constructor(
         weightOf = ::estimateCommitDetailBytes,
     )
     val repoReleases = TtlLruCache<String, List<ReleaseItem>>(maxSize = 30, ttlMs = 5 * MINUTE_MS, clock = clock)
-    val repoWorkflowRuns = TtlLruCache<String, List<WorkflowRunItem>>(maxSize = 30, ttlMs = 45 * SECOND_MS, clock = clock)
+    val repoWorkflowRuns =
+        TtlLruCache<String, List<WorkflowRunItem>>(maxSize = 30, ttlMs = 45 * SECOND_MS, clock = clock)
     val repoContributors = TtlLruCache<String, List<UserSummary>>(maxSize = 30, ttlMs = 10 * MINUTE_MS, clock = clock)
     val repoStargazers = TtlLruCache<String, List<UserSummary>>(maxSize = 30, ttlMs = 3 * MINUTE_MS, clock = clock)
     val repoWatchers = TtlLruCache<String, List<UserSummary>>(maxSize = 30, ttlMs = 3 * MINUTE_MS, clock = clock)
@@ -110,7 +110,8 @@ class RepositoryMemoryCache internal constructor(
     val receivedEvents = TtlLruCache<String, List<GitHubEventItem>>(maxSize = 10, ttlMs = MINUTE_MS, clock = clock)
     val userGists = TtlLruCache<String, List<GistSummary>>(maxSize = 30, ttlMs = 3 * MINUTE_MS, clock = clock)
     val gistDetails = TtlLruCache<String, GistSummary>(maxSize = 30, ttlMs = 5 * MINUTE_MS, clock = clock)
-    val contributionCalendars = TtlLruCache<String, ContributionCalendar>(maxSize = 30, ttlMs = 10 * MINUTE_MS, clock = clock)
+    val contributionCalendars =
+        TtlLruCache<String, ContributionCalendar>(maxSize = 30, ttlMs = 10 * MINUTE_MS, clock = clock)
     val userPinnedRepos = TtlLruCache<String, List<RepoSummary>>(maxSize = 30, ttlMs = 10 * MINUTE_MS, clock = clock)
 
     val searchCode = TtlLruCache<String, List<CodeSearchMatch>>(maxSize = 30, ttlMs = 2 * MINUTE_MS, clock = clock)
@@ -119,14 +120,17 @@ class RepositoryMemoryCache internal constructor(
     val viewerStarLists = TtlLruCache<String, List<CachedUserStarList>>(maxSize = 2, ttlMs = 6 * HOUR_MS, clock = clock)
     val repoNodeIds = TtlLruCache<String, String>(maxSize = 200, ttlMs = 7 * DAY_MS, clock = clock)
     val repoFileTrees = TtlLruCache<String, List<String>>(maxSize = 30, ttlMs = 15 * MINUTE_MS, clock = clock)
-    val repoDiscussionCategories = TtlLruCache<String, List<DiscussionCategory>>(maxSize = 40, ttlMs = 6 * HOUR_MS, clock = clock)
-    val repoDiscussions = TtlLruCache<String, List<DiscussionSummary>>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
+    val repoDiscussionCategories =
+        TtlLruCache<String, List<DiscussionCategory>>(maxSize = 40, ttlMs = 6 * HOUR_MS, clock = clock)
+    val repoDiscussions =
+        TtlLruCache<String, List<DiscussionSummary>>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
     val discussionDetails = TtlLruCache<String, DiscussionDetail>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
     val repoLabels = TtlLruCache<String, List<RepoLabel>>(maxSize = 40, ttlMs = 30 * MINUTE_MS, clock = clock)
     val repoAssignees = TtlLruCache<String, List<SimpleUser>>(maxSize = 40, ttlMs = 30 * MINUTE_MS, clock = clock)
     val repoMilestones = TtlLruCache<String, List<RepoMilestone>>(maxSize = 40, ttlMs = 15 * MINUTE_MS, clock = clock)
     val orgTeams = TtlLruCache<String, List<OrgTeamSummary>>(maxSize = 30, ttlMs = 6 * HOUR_MS, clock = clock)
-    val repoContributorStats = TtlLruCache<String, List<RepoContributor>>(maxSize = 30, ttlMs = 30 * MINUTE_MS, clock = clock)
+    val repoContributorStats =
+        TtlLruCache<String, List<RepoContributor>>(maxSize = 30, ttlMs = 30 * MINUTE_MS, clock = clock)
     val maintainedRepos = TtlLruCache<String, List<RepoSummary>>(maxSize = 4, ttlMs = 10 * MINUTE_MS, clock = clock)
     val trackedItems = TtlLruCache<String, List<TrackedItemSummary>>(maxSize = 24, ttlMs = 2 * MINUTE_MS, clock = clock)
 

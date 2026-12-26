@@ -15,8 +15,6 @@ import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSettings
 import com.lithub.android.core.model.TrackedItemKey
-import java.io.IOException
-import java.lang.reflect.Proxy
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +31,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
+import java.lang.reflect.Proxy
 
 class PrDetailEditPullRequestTest {
 
@@ -447,18 +447,16 @@ class PrDetailEditPullRequestTest {
     }
 }
 
-private fun unimplementedRepo(): LitHubRepository =
-    Proxy.newProxyInstance(
-        LitHubRepository::class.java.classLoader,
-        arrayOf(LitHubRepository::class.java),
-    ) { _, method, _ ->
-        throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
-    } as LitHubRepository
+private fun unimplementedRepo(): LitHubRepository = Proxy.newProxyInstance(
+    LitHubRepository::class.java.classLoader,
+    arrayOf(LitHubRepository::class.java),
+) { _, method, _ ->
+    throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
+} as LitHubRepository
 
-private fun unimplementedAuth(): AuthRepository =
-    Proxy.newProxyInstance(
-        AuthRepository::class.java.classLoader,
-        arrayOf(AuthRepository::class.java),
-    ) { _, method, _ ->
-        throw UnsupportedOperationException("Unexpected auth call: ${method.name}")
-    } as AuthRepository
+private fun unimplementedAuth(): AuthRepository = Proxy.newProxyInstance(
+    AuthRepository::class.java.classLoader,
+    arrayOf(AuthRepository::class.java),
+) { _, method, _ ->
+    throw UnsupportedOperationException("Unexpected auth call: ${method.name}")
+} as AuthRepository

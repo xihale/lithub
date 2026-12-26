@@ -9,8 +9,6 @@ import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.profile.settings.resolveWidgetRefreshFeedback
-import java.time.Instant
-import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -27,6 +25,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 class LitHubWidgetLogicTest {
 
@@ -583,17 +583,12 @@ class LitHubWidgetLogicTest {
         }
     }
 
-    private fun sampleCalendar(
-        total: Int,
-        date: String,
-        count: Int,
-    ): ContributionCalendar = ContributionCalendar(
+    private fun sampleCalendar(total: Int, date: String, count: Int): ContributionCalendar = ContributionCalendar(
         totalContributions = total,
         weeks = listOf(
             listOf(ContributionDay(date = date, count = count, level = 2)),
         ),
     )
-
 
     @Test
     fun resolvePinnedRepos_preservesPinnedIdOrderAndMarksPinned() {
@@ -972,12 +967,7 @@ class LitHubWidgetLogicTest {
         )
     }
 
-    private fun fakeRepo(
-        owner: String,
-        name: String,
-        stars: Int,
-        isPinned: Boolean = false,
-    ): RepoSummary = RepoSummary(
+    private fun fakeRepo(owner: String, name: String, stars: Int, isPinned: Boolean = false): RepoSummary = RepoSummary(
         id = "$owner/$name",
         owner = owner,
         name = name,

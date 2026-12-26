@@ -90,12 +90,10 @@ object OnboardingPermissionHelper {
         return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 
-    fun canUseBiometricLock(context: Context): Boolean {
-        return runCatching {
-            BiometricManager.from(context)
-                .canAuthenticate(BIOMETRIC_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
-        }.getOrDefault(false)
-    }
+    fun canUseBiometricLock(context: Context): Boolean = runCatching {
+        BiometricManager.from(context)
+            .canAuthenticate(BIOMETRIC_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
+    }.getOrDefault(false)
 
     fun openNotificationSettings(context: Context): Boolean {
         val appNotificationIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
@@ -148,19 +146,17 @@ object OnboardingPermissionHelper {
         return null
     }
 
-    private fun launchIntent(context: Context, intent: Intent): Boolean {
-        return try {
-            val targetIntent = if (context is ComponentActivity) {
-                intent
-            } else {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(targetIntent)
-            true
-        } catch (_: ActivityNotFoundException) {
-            false
-        } catch (_: SecurityException) {
-            false
+    private fun launchIntent(context: Context, intent: Intent): Boolean = try {
+        val targetIntent = if (context is ComponentActivity) {
+            intent
+        } else {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+        context.startActivity(targetIntent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
     }
 }
