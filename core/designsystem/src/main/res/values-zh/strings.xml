@@ -65,6 +65,16 @@
     <string name="designsystem_action_close">关闭</string>
     <string name="designsystem_action_collapse">收起</string>
     <string name="designsystem_action_expand">展开</string>
+    <string name="designsystem_action_share">分享</string>
+    <string name="designsystem_action_copy_url">复制链接</string>
+    <string name="designsystem_action_open_in_browser">在浏览器中打开</string>
+    <string name="designsystem_action_more_options">更多选项</string>
+    <string name="designsystem_share_chooser_title">分享 %1$s</string>
+    <string name="designsystem_clipboard_copied_value">已复制 %1$s</string>
+    <string name="designsystem_clipboard_copy_failed">复制到剪贴板失败</string>
+    <string name="designsystem_clipboard_copied_logs">已复制任务日志</string>
+    <string name="designsystem_clipboard_copied_logs_truncated">已复制任务日志（已截断至 256 KB）</string>
+    <string name="designsystem_clipboard_copy_logs_failed">复制任务日志失败</string>
     <string name="designsystem_markdown_alert_note">备注</string>
     <string name="designsystem_markdown_alert_tip">提示</string>
     <string name="designsystem_markdown_alert_important">重要</string>

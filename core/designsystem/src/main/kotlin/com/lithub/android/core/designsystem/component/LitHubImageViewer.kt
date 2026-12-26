@@ -1,9 +1,5 @@
 package com.lithub.android.core.designsystem.component
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -443,11 +439,13 @@ fun LitHubImageViewerDialog(request: MediaPreviewRequest, onDismiss: () -> Unit)
                     }
 
                     val shareLinkLabel = stringResource(R.string.designsystem_image_share_link)
+                    val haptics = rememberLitHubHaptics()
                     IconButton(
                         onClick = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            clipboard?.setPrimaryClip(ClipData.newPlainText("Image URL", openableUrl))
-                            copiedLink = true
+                            if (copyTextToClipboard(context, "Image URL", openableUrl).copied) {
+                                copiedLink = true
+                                haptics.confirm()
+                            }
                         },
                     ) {
                         Icon(
@@ -460,15 +458,12 @@ fun LitHubImageViewerDialog(request: MediaPreviewRequest, onDismiss: () -> Unit)
 
                     IconButton(
                         onClick = {
-                            val shareIntent =
-                                Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, openableUrl)
-                                    putExtra(Intent.EXTRA_SUBJECT, displayTitle)
-                                }
-                            runCatching {
-                                context.startActivity(Intent.createChooser(shareIntent, shareLinkLabel))
-                            }
+                            shareTextUrl(
+                                context = context,
+                                url = openableUrl,
+                                title = shareLinkLabel,
+                                subject = displayTitle,
+                            )
                         },
                     ) {
                         Icon(

@@ -1,7 +1,4 @@
 package com.lithub.android.auth
-
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
@@ -103,6 +100,7 @@ import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
@@ -1201,8 +1199,11 @@ private fun PersonalAccessTokenDialog(onDismiss: () -> Unit, onSubmit: (String) 
 }
 
 private fun copyToClipboard(context: Context, text: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-    clipboard.setPrimaryClip(ClipData.newPlainText("GitHub device code", text))
+    copySensitiveTextToClipboard(
+        context = context,
+        label = "GitHub device code",
+        text = text,
+    )
 }
 
 private fun launchUrlInCustomTabs(context: Context, url: String): Boolean = ExternalBrowserLauncher.openUrl(

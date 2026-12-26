@@ -1,7 +1,4 @@
 package com.lithub.android.feature.user
-
-import android.content.Context
-import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
@@ -26,7 +23,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -34,10 +34,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.ClipboardCopyRequest
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackHost
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackMessages
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
@@ -48,9 +54,12 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolve
+import com.lithub.android.core.designsystem.component.shareTextUrl
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -58,6 +67,7 @@ import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.dispatchTarget
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 @OptIn(
     ExperimentalMaterial3ExpressiveApi::class,
@@ -87,6 +97,8 @@ fun UserProfileScreen(
     val zenMode = LitHubTheme.zenMode
     val chromeState = rememberZenScrollChromeState(enabled = zenMode.isMinimalistUiActive)
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val haptics = rememberLitHubHaptics()
     val context = LocalContext.current
     val listState = rememberLazyListState()
     SyncZenChromeAtTop(listState = listState, chromeState = chromeState)
@@ -318,29 +330,95 @@ fun UserProfileScreen(
                                     }
                                 }
                                 if (!isSocialSubview && activeLogin.isNotBlank()) {
+                                    val profileUrl = "https://github.com/$activeLogin"
+                                    val shareProfileTitle =
+                                        stringResource(
+                                            DesignSystemR.string.designsystem_share_chooser_title,
+                                            "@$activeLogin",
+                                        )
+                                    val copiedValueFormat = stringResource(
+                                        DesignSystemR.string.designsystem_clipboard_copied_value,
+                                    )
+                                    val copyFailedMessage = stringResource(
+                                        DesignSystemR.string.designsystem_clipboard_copy_failed,
+                                    )
+                                    var overflowExpanded by remember(activeLogin) { mutableStateOf(false) }
                                     IconButton(
-                                        onClick = { shareUserProfile(context, activeLogin) },
+                                        onClick = {
+                                            shareTextUrl(
+                                                context = context,
+                                                url = profileUrl,
+                                                title = shareProfileTitle,
+                                                subject = "@$activeLogin",
+                                            )
+                                        },
                                     ) {
                                         Icon(
                                             imageVector = LitHubIcons.Share,
-                                            contentDescription = stringResource(R.string.user_share_profile_cd),
+                                            contentDescription = stringResource(
+                                                R.string.user_share_profile_cd,
+                                            ),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }
                                     val externalUrlOpener = LocalExternalUrlOpener.current
-                                    IconButton(
-                                        onClick = {
-                                            val profileUrl = "https://github.com/$activeLogin"
-                                            externalUrlOpener?.invoke(profileUrl) ?: onOpenUrl(profileUrl)
-                                        },
-                                    ) {
-                                        Icon(
-                                            imageVector = LitHubIcons.OpenInNew,
-                                            contentDescription = stringResource(R.string.user_open_in_browser),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp),
-                                        )
+                                    Box {
+                                        IconButton(onClick = { overflowExpanded = true }) {
+                                            Icon(
+                                                imageVector = LitHubIcons.MoreVert,
+                                                contentDescription =
+                                                stringResource(
+                                                    DesignSystemR.string.designsystem_action_more_options,
+                                                ),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                        LitHubDropdownMenu(
+                                            expanded = overflowExpanded,
+                                            onDismissRequest = { overflowExpanded = false },
+                                            offset = DpOffset((-12).dp, 4.dp),
+                                        ) {
+                                            LitHubDropdownMenuItem(
+                                                text = stringResource(
+                                                    DesignSystemR.string.designsystem_action_copy_url,
+                                                ),
+                                                leadingIcon = LitHubIcons.ContentCopy,
+                                                onClick = {
+                                                    overflowExpanded = false
+                                                    copyTextWithFeedback(
+                                                        context = context,
+                                                        request = ClipboardCopyRequest(
+                                                            label = "Profile URL",
+                                                            text = profileUrl,
+                                                        ),
+                                                        messages =
+                                                        ClipboardFeedbackMessages(
+                                                            copied = String.format(
+                                                                copiedValueFormat,
+                                                                profileUrl,
+                                                            ),
+                                                            failed = copyFailedMessage,
+                                                        ),
+                                                        feedbackHost =
+                                                        ClipboardFeedbackHost(
+                                                            coroutineScope,
+                                                            snackbarHostState,
+                                                            haptics,
+                                                        ),
+                                                    )
+                                                },
+                                            )
+                                            LitHubDropdownMenuItem(
+                                                text = stringResource(R.string.user_open_in_browser),
+                                                leadingIcon = LitHubIcons.OpenInNew,
+                                                onClick = {
+                                                    overflowExpanded = false
+                                                    externalUrlOpener?.invoke(profileUrl) ?: onOpenUrl(profileUrl)
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             },
@@ -609,12 +687,4 @@ fun UserProfileScreen(
             onDismiss = viewModel::dismissDeleteGistDialog,
         )
     }
-}
-
-private fun shareUserProfile(context: Context, login: String) {
-    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, "https://github.com/$login")
-    }
-    context.startActivity(Intent.createChooser(shareIntent, "Share @$login"))
 }

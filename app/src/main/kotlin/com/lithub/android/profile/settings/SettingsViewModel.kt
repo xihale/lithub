@@ -1,7 +1,5 @@
 package com.lithub.android.profile.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
@@ -12,6 +10,7 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.ProfilePrefsSnapshot
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.copyTextToClipboard
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CodeTheme
@@ -785,9 +784,14 @@ class SettingsViewModel @VisibleForTesting internal constructor(
     }
 
     fun copyDnsNodeIps(host: String, ipsText: String) {
-        val clipboard = appContext?.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText(host, ipsText))
-        statusMessage.value = "Copied $host IPs"
+        val context = appContext ?: return
+        val result = copyTextToClipboard(context = context, label = host, text = ipsText)
+        statusMessage.value =
+            if (result.copied) {
+                "Copied $host IPs"
+            } else {
+                "Failed to copy $host IPs"
+            }
     }
 
     fun setPureBlackDarkMode(enabled: Boolean) {

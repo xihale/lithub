@@ -1,9 +1,5 @@
 package com.lithub.android
-
 import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
@@ -161,6 +157,7 @@ import com.lithub.android.core.designsystem.component.LocalLitHubTransitionOrigi
 import com.lithub.android.core.designsystem.component.LocalSvgAdaptationMode
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.SvgAdaptationMode
+import com.lithub.android.core.designsystem.component.copyTextToClipboard
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.extractMediaTitleFromUrl
 import com.lithub.android.core.designsystem.component.isLikelyImageUrl
@@ -1389,9 +1386,9 @@ private fun LitHubAppShell(
                 duration = SnackbarDuration.Short,
             )
             if (result == SnackbarResult.ActionPerformed) {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.setPrimaryClip(ClipData.newPlainText("GitHub link", shareUrl))
-                if (hapticFeedbackEnabled) haptics.confirm()
+                if (copyTextToClipboard(context, "GitHub link", shareUrl).copied && hapticFeedbackEnabled) {
+                    haptics.confirm()
+                }
             }
         }
     }

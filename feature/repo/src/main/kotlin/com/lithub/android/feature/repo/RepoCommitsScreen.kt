@@ -1,5 +1,4 @@
 package com.lithub.android.feature.repo
-
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -66,6 +67,8 @@ import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
 import com.lithub.android.core.designsystem.component.LitHubCommentErrorCard
 import com.lithub.android.core.designsystem.component.LitHubCommentLoadingCard
 import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
@@ -83,6 +86,7 @@ import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWind
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
+import com.lithub.android.core.designsystem.component.shareTextUrl
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
@@ -105,6 +109,7 @@ import com.lithub.android.core.model.GitHubError
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Locale
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 // --- 5. Commits History & Commit Detail / Unified Diff Sheet ---
 
@@ -119,6 +124,7 @@ internal fun RepoCommitsScreen(
     onCloseCommitDetail: () -> Unit,
     onRetryCommitDetail: () -> Unit,
     onCopySha: (String) -> Unit,
+    onCopyCommitUrl: ((String) -> Unit)? = null,
     onOpenCommitInBrowser: (String) -> Unit = {},
     onOpenBranchSwitcher: (() -> Unit)? = null,
     onOpenCompare: (() -> Unit)? = null,
@@ -257,27 +263,85 @@ internal fun RepoCommitsScreen(
                         },
                         actions = {
                             if (selectedSha != null) {
-                                if (resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()) {
+                                val context = LocalContext.current
+                                val commitUrl =
+                                    if (resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()) {
+                                        "https://github.com/$resolvedOwner/$resolvedRepo/commit/$selectedSha"
+                                    } else {
+                                        ""
+                                    }
+                                val shareTitle =
+                                    stringResource(
+                                        DesignSystemR.string.designsystem_share_chooser_title,
+                                        selectedSha.take(7),
+                                    )
+                                var overflowExpanded by remember(selectedSha) { mutableStateOf(false) }
+                                if (commitUrl.isNotBlank()) {
                                     IconButton(
                                         onClick = {
-                                            onOpenCommitInBrowser(
-                                                "https://github.com/$resolvedOwner/$resolvedRepo/commit/$selectedSha",
+                                            shareTextUrl(
+                                                context = context,
+                                                url = commitUrl,
+                                                title = shareTitle,
+                                                subject = "$resolvedOwner/$resolvedRepo@${selectedSha.take(7)}",
                                             )
                                         },
                                     ) {
                                         Icon(
-                                            imageVector = LitHubIcons.OpenInNew,
-                                            contentDescription = "Open commit in browser",
+                                            imageVector = LitHubIcons.Share,
+                                            contentDescription = stringResource(
+                                                DesignSystemR.string.designsystem_action_share,
+                                            ),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                 }
-                                IconButton(onClick = { onCopySha(selectedSha) }) {
-                                    Icon(
-                                        imageVector = LitHubIcons.ContentCopy,
-                                        contentDescription = "Copy SHA",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                Box {
+                                    IconButton(onClick = { overflowExpanded = true }) {
+                                        Icon(
+                                            imageVector = LitHubIcons.MoreVert,
+                                            contentDescription = stringResource(
+                                                DesignSystemR.string.designsystem_action_more_options,
+                                            ),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    LitHubDropdownMenu(
+                                        expanded = overflowExpanded,
+                                        onDismissRequest = { overflowExpanded = false },
+                                        offset = DpOffset((-12).dp, 4.dp),
+                                    ) {
+                                        if (commitUrl.isNotBlank()) {
+                                            LitHubDropdownMenuItem(
+                                                text = stringResource(
+                                                    DesignSystemR.string.designsystem_action_copy_url,
+                                                ),
+                                                leadingIcon = LitHubIcons.ContentCopy,
+                                                onClick = {
+                                                    overflowExpanded = false
+                                                    onCopyCommitUrl?.invoke(commitUrl)
+                                                },
+                                            )
+                                            LitHubDropdownMenuItem(
+                                                text = stringResource(
+                                                    DesignSystemR.string.designsystem_action_open_in_browser,
+                                                ),
+                                                leadingIcon = LitHubIcons.OpenInNew,
+                                                onClick = {
+                                                    overflowExpanded = false
+                                                    onOpenCommitInBrowser(commitUrl)
+                                                },
+                                            )
+                                        }
+                                        LitHubDropdownMenuItem(
+                                            text = "Copy SHA",
+                                            leadingIcon = LitHubIcons.ContentCopy,
+                                            onClick = {
+                                                overflowExpanded = false
+                                                onCopySha(selectedSha)
+                                            },
+                                        )
+                                    }
                                 }
                             } else {
                                 if (onOpenCompare != null) {

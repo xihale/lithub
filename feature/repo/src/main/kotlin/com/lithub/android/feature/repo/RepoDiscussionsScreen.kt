@@ -1,5 +1,4 @@
 package com.lithub.android.feature.repo
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -29,6 +28,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,16 +38,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -56,12 +59,17 @@ import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.ComposerAutocompleteController
 import com.lithub.android.core.data.ComposerAutocompleteUiState
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.ClipboardCopyRequest
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackHost
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackMessages
 import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
 import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubComposerScaffold
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
@@ -73,17 +81,21 @@ import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
+import com.lithub.android.core.designsystem.component.shareTextUrl
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -115,6 +127,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 @Immutable
 data class RepoDiscussionsUiState(
@@ -718,6 +731,13 @@ fun RepoDiscussionsSheet(
         }
     }
 
+    val context = LocalContext.current
+    val haptics = rememberLitHubHaptics()
+    val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val copyFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_failed)
+    val copiedValueFormat = stringResource(DesignSystemR.string.designsystem_clipboard_copied_value)
+
     Box(modifier = Modifier.fillMaxSize()) {
         RepoSubpageScaffold(
             isRefreshing = uiState.isRefreshing,
@@ -739,6 +759,26 @@ fun RepoDiscussionsSheet(
                         onNewDiscussion = {
                             viewModel.dismissActionBanner()
                             showCreateDialog = true
+                        },
+                        onShareUrl = { url, title, subject ->
+                            shareTextUrl(
+                                context = context,
+                                url = url,
+                                title = title,
+                                subject = subject,
+                            )
+                        },
+                        onCopyUrl = { url ->
+                            copyTextWithFeedback(
+                                context = context,
+                                request = ClipboardCopyRequest(label = "Discussion URL", text = url),
+                                messages =
+                                ClipboardFeedbackMessages(
+                                    copied = String.format(copiedValueFormat, url),
+                                    failed = copyFailedMessage,
+                                ),
+                                feedbackHost = ClipboardFeedbackHost(coroutineScope, snackbarHostState, haptics),
+                            )
                         },
                         onOpenExternal = { url ->
                             externalUrlOpener?.invoke(url) ?: runCatching { uriHandler.openUri(url) }
@@ -808,6 +848,13 @@ fun RepoDiscussionsSheet(
             }
         }
 
+        LitHubSnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding(),
+        )
+
         if (showCreateDialog) {
             CreateDiscussionComposerContent(
                 repoFullName = "$owner/$repo",
@@ -849,6 +896,8 @@ private fun DiscussionsSheetHeader(
     uiState: RepoDiscussionsUiState,
     onBack: () -> Unit,
     onNewDiscussion: () -> Unit,
+    onShareUrl: (url: String, title: String, subject: String) -> Unit,
+    onCopyUrl: (String) -> Unit,
     onOpenExternal: (String) -> Unit,
 ) {
     val activeNumber = uiState.activeDiscussionNumber
@@ -909,13 +958,54 @@ private fun DiscussionsSheetHeader(
             } else {
                 val externalUrl = uiState.activeDetail?.htmlUrl?.takeIf { it.isNotBlank() }
                     ?: "https://github.com/$owner/$repo/discussions/$activeNumber"
-                IconButton(onClick = { onOpenExternal(externalUrl) }) {
+                val discussionSubject = "$owner/$repo#$activeNumber"
+                val shareTitle =
+                    stringResource(
+                        DesignSystemR.string.designsystem_share_chooser_title,
+                        discussionSubject,
+                    )
+                var overflowExpanded by remember(activeNumber) { mutableStateOf(false) }
+                IconButton(
+                    onClick = { onShareUrl(externalUrl, shareTitle, discussionSubject) },
+                ) {
                     Icon(
-                        imageVector = LitHubIcons.OpenInNew,
-                        contentDescription = "Open in GitHub",
+                        imageVector = LitHubIcons.Share,
+                        contentDescription = stringResource(DesignSystemR.string.designsystem_action_share),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
+                }
+                Box {
+                    IconButton(onClick = { overflowExpanded = true }) {
+                        Icon(
+                            imageVector = LitHubIcons.MoreVert,
+                            contentDescription = stringResource(DesignSystemR.string.designsystem_action_more_options),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    LitHubDropdownMenu(
+                        expanded = overflowExpanded,
+                        onDismissRequest = { overflowExpanded = false },
+                        offset = DpOffset((-12).dp, 4.dp),
+                    ) {
+                        LitHubDropdownMenuItem(
+                            text = stringResource(DesignSystemR.string.designsystem_action_copy_url),
+                            leadingIcon = LitHubIcons.ContentCopy,
+                            onClick = {
+                                overflowExpanded = false
+                                onCopyUrl(externalUrl)
+                            },
+                        )
+                        LitHubDropdownMenuItem(
+                            text = stringResource(DesignSystemR.string.designsystem_action_open_in_browser),
+                            leadingIcon = LitHubIcons.OpenInNew,
+                            onClick = {
+                                overflowExpanded = false
+                                onOpenExternal(externalUrl)
+                            },
+                        )
+                    }
                 }
             }
         },
