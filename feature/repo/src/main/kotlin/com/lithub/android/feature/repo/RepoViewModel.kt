@@ -23,6 +23,8 @@ import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.IssueTemplate
 import com.lithub.android.core.model.IssueTemplateConfig
+import com.lithub.android.core.model.OfflineActionQueuedException
+import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
@@ -54,6 +56,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -68,6 +71,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -717,6 +721,26 @@ class RepoViewModel internal constructor(
                     autocompleteController.seedReferences(issues = issues, pullRequests = prs)
                 }
         }
+        viewModelScope.launch {
+            runCatching { repository.observeOfflineActionQueuedEvents() }
+                .getOrElse { emptyFlow() }
+                .collect { event ->
+                    val activeKey = repoKey.value ?: return@collect
+                    if (event.actionType == OfflinePendingAction.ACTION_STAR_REPO &&
+                        event.targetKey.equals("${activeKey.owner}/${activeKey.name}", ignoreCase = true)
+                    ) {
+                        localOverrides.update {
+                            it.copy(transientNotice = formatQueuedStarMessage(isTimeout = event.isTimeout))
+                        }
+                    }
+                }
+        }
+    }
+
+    private fun formatQueuedStarMessage(isTimeout: Boolean): String = if (isTimeout) {
+        "Request timed out — star change queued for sync"
+    } else {
+        "Offline — star change queued and will sync when online"
     }
 
     private fun resetAllSubpageStates() {
@@ -1331,12 +1355,42 @@ class RepoViewModel internal constructor(
         val key = repoKey.value ?: return
         val repo = overviewState.value.repo ?: return
         if (localOverrides.value.isTogglingStar) return
+        val optimisticStarred = !repo.isStarred
+        val optimisticStarsCount = if (optimisticStarred) {
+            repo.starsCount + 1
+        } else {
+            (repo.starsCount - 1).coerceAtLeast(0)
+        }
+        val previousIsStarredOverride = localOverrides.value.isStarredOverride
+        val previousStarsCountOverride = localOverrides.value.starsCountOverride
         starMutationVersion++
         pendingUnstarUndo = null
-        localOverrides.update { it.copy(isTogglingStar = true) }
+        localOverrides.update {
+            it.copy(
+                isTogglingStar = true,
+                isStarredOverride = optimisticStarred,
+                starsCountOverride = optimisticStarsCount,
+            )
+        }
         viewModelScope.launch {
             try {
-                repository.toggleStar(repo.owner, repo.name)
+                runCatching { repository.toggleStar(repo.owner, repo.name) }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                        if (repoKey.value != key) return@onFailure
+                        if (error is OfflineActionQueuedException) {
+                            localOverrides.update {
+                                it.copy(transientNotice = formatQueuedStarMessage(isTimeout = error.isTimeout))
+                            }
+                        } else {
+                            localOverrides.update {
+                                it.copy(
+                                    isStarredOverride = previousIsStarredOverride,
+                                    starsCountOverride = previousStarsCountOverride,
+                                )
+                            }
+                        }
+                    }
             } finally {
                 if (repoKey.value == key) {
                     localOverrides.update { it.copy(isTogglingStar = false) }
@@ -1392,6 +1446,18 @@ class RepoViewModel internal constructor(
                     }
                     if (repoKey.value != key) {
                         listsDeferred.cancel()
+                        return@coroutineScope null
+                    }
+                    val queuedError = result.exceptionOrNull() as? OfflineActionQueuedException
+                    if (queuedError != null) {
+                        listsDeferred.cancel()
+                        localOverrides.update {
+                            it.copy(transientNotice = formatQueuedStarMessage(isTimeout = queuedError.isTimeout))
+                        }
+                        _starSheetState.update {
+                            it.copy(isOpen = false, isLoading = false)
+                        }
+                        onStarred(Result.success(true))
                         return@coroutineScope null
                     }
                     onStarred(result)
@@ -1696,6 +1762,17 @@ class RepoViewModel internal constructor(
                 }
             }
             if (repoKey.value != key) return@launch
+            val queuedError = result.exceptionOrNull() as? OfflineActionQueuedException
+            if (queuedError != null) {
+                localOverrides.update {
+                    it.copy(transientNotice = formatQueuedStarMessage(isTimeout = queuedError.isTimeout))
+                }
+                if (starMutationVersion == mutationVersion) {
+                    pendingUnstarUndo = PendingUnstarUndo(key = key, mutationVersion = mutationVersion)
+                }
+                onResult(Result.success(false))
+                return@launch
+            }
             if (result.isFailure) {
                 localOverrides.update {
                     it.copy(
@@ -1744,6 +1821,14 @@ class RepoViewModel internal constructor(
                 }
             }
             if (repoKey.value != key) return@launch
+            val queuedError = result.exceptionOrNull() as? OfflineActionQueuedException
+            if (queuedError != null) {
+                localOverrides.update {
+                    it.copy(transientNotice = formatQueuedStarMessage(isTimeout = queuedError.isTimeout))
+                }
+                onResult(Result.success(true))
+                return@launch
+            }
             if (result.isFailure) {
                 localOverrides.update {
                     it.copy(

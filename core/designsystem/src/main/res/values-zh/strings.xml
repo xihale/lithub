@@ -112,4 +112,16 @@
     <string name="designsystem_composer_suggestions_references">议题与拉取请求</string>
     <string name="designsystem_composer_suggestions_loading">搜索中…</string>
     <string name="designsystem_composer_suggestions_dismiss_cd">关闭建议</string>
+
+    <!-- LitHubOfflineSyncBanner -->
+    <string name="designsystem_offline_sync_status">同步状态</string>
+    <plurals name="designsystem_offline_sync_queued_and_failed">
+        <item quantity="other">%1$d 项等待同步 · %2$d 项失败</item>
+    </plurals>
+    <plurals name="designsystem_offline_sync_failed">
+        <item quantity="other">%1$d 项离线操作同步失败</item>
+    </plurals>
+    <plurals name="designsystem_offline_sync_pending">
+        <item quantity="other">%1$d 项离线更改等待同步</item>
+    </plurals>
 </resources>

@@ -31,6 +31,8 @@ fun SettingsRouteScreen(
     onAddAccount: () -> Unit,
     modifier: Modifier = Modifier,
     initialCategory: SettingsCategory? = null,
+    categoryNavigationToken: Int = 0,
+    onActiveCategoryChanged: (SettingsCategory?) -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -51,93 +53,22 @@ fun SettingsRouteScreen(
         SettingsNavigationHost(
             state = uiState.displayState,
             initialCategory = initialCategory,
-            callbacks =
-            SettingsCallbacks(
+            categoryNavigationToken = categoryNavigationToken,
+            onActiveCategoryChanged = onActiveCategoryChanged,
+            callbacks = rememberSettingsCallbacks(
+                viewModel = viewModel,
                 onBack = onBack,
-                onSelectTheme = viewModel::setThemeMode,
-                onTogglePureBlackDarkMode = viewModel::setPureBlackDarkMode,
-                onToggleHideStatusBar = viewModel::setHideStatusBar,
-                onToggleDynamicColor = viewModel::setDynamicColor,
-                onSelectThemeContrast = viewModel::setThemeContrast,
-                onToggleReducedMotion = viewModel::setReducedMotionEnabled,
-                onToggleHapticFeedback = viewModel::setHapticFeedbackEnabled,
-                onSelectDefaultStartTab = viewModel::setDefaultStartTab,
-                onSelectAppLanguage = viewModel::setAppLanguageTag,
-                onSelectSvgDarkModeAdaptation = viewModel::setSvgDarkModeAdaptation,
-                onSelectCodeTheme = viewModel::selectCodeTheme,
-                onChangeCodeFontSizeSp = viewModel::setCodeFontSizeSp,
-                onToggleCodeWordWrapDefault = viewModel::setCodeWordWrapDefault,
-                onToggleOpenLinksInCustomTabs = viewModel::setOpenLinksInCustomTabs,
-                onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
-                onSelectBackgroundSyncInterval = viewModel::setBackgroundSyncIntervalMinutes,
-                onToggleWorkingHoursEnabled = viewModel::setWorkingHoursEnabled,
-                onToggleWorkingHoursDay = viewModel::toggleWorkingHoursDay,
-                onSelectWorkingHoursStartMinute = viewModel::setWorkingHoursStartMinute,
-                onSelectWorkingHoursEndMinute = viewModel::setWorkingHoursEndMinute,
-                onToggleDeferredDigest = viewModel::setDeferredDigestEnabled,
-                onToggleSecurityAlertsBypassWorkingHours = viewModel::setSecurityAlertsBypassWorkingHours,
-                onToggleAlertReason = viewModel::setAlertReasonEnabled,
-                onReplayPendingActions = viewModel::replayPendingActions,
-                onRetryFailedAction = viewModel::retryFailedAction,
-                onRetryAllFailedActions = viewModel::retryAllFailedActions,
-                onDiscardOfflineAction = viewModel::discardOfflineAction,
-                onDiscardAllFailedActions = viewModel::discardAllFailedActions,
-                onSyncNow = viewModel::syncNow,
-                onToggleDoh = viewModel::setDohEnabled,
-                onToggleSniDisguise = viewModel::setSniDisguiseEnabled,
-                onRefreshDnsNodes = viewModel::refreshDnsNodes,
-                onToggleDnsOnlyMode = viewModel::setDnsOnlyMode,
-                onToggleDnsAutoRefresh = viewModel::setDnsAutoRefreshEnabled,
-                onSelectDnsAutoRefreshInterval = viewModel::setDnsAutoRefreshIntervalMinutes,
-                onCopyDnsNodeIps = viewModel::copyDnsNodeIps,
-                onToggleBiometricLock = viewModel::setBiometricLockEnabled,
-                onSelectBiometricTimeout = viewModel::setBiometricLockTimeoutSeconds,
-                onTogglePrivacyScreen = viewModel::setPrivacyScreenEnabled,
-                onRefreshCacheStats = viewModel::refreshCacheStats,
-                onClearCache = viewModel::clearLocalCache,
                 onOpenSavedReplies = onOpenSavedReplies,
-                onOpenAccountSwitcher = { showAccountSwitcher = true },
-                onSignOut = {
-                    viewModel.signOut(onSignedOut = onBack)
-                },
                 onOpenUrl = onOpenUrl,
-                onToggleZenMode = viewModel::setZenModeEnabled,
-                onToggleZenHideSocialMetrics = viewModel::setZenHideSocialMetrics,
-                onToggleZenMinimalistUi = viewModel::setZenMinimalistUi,
-                onToggleZenImmersiveReading = viewModel::setZenImmersiveReading,
-                onToggleZenFocusFiltering = viewModel::setZenFocusFiltering,
-                onApplyZenPreset = viewModel::applyZenPreset,
-                onSavePendingTrackedPreset = viewModel::savePendingTrackedWidgetPreset,
-                onClearPendingTrackedPreset = viewModel::clearPendingTrackedWidgetPreset,
+                onOpenAccountSwitcher = { showAccountSwitcher = true },
             ),
         )
 
         if (showAccountSwitcher) {
-            val signedInUser = uiState.signedInUser
-            val effectiveAccounts =
-                uiState.accounts.ifEmpty {
-                    listOfNotNull(
-                        signedInUser?.let { user ->
-                            StoredAccount(
-                                login = user.login,
-                                displayName = user.name.takeIf { it.isNotBlank() },
-                                avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
-                                accessToken = "",
-                                authMethod = "token",
-                            )
-                        },
-                    )
-                }
-            AccountSwitcherSheet(
-                accounts = effectiveAccounts,
-                activeAccountLogin = uiState.activeAccountLogin ?: signedInUser?.login,
-                activeAccountKey = uiState.activeAccountKey,
-                onSelectAccount = { login, host ->
-                    viewModel.switchAccount(login = login, host = host, onSwitched = onBack)
-                },
-                onRemoveAccount = { login, host ->
-                    viewModel.removeAccount(login = login, host = host)
-                },
+            SettingsAccountSwitcherOverlay(
+                uiState = uiState,
+                viewModel = viewModel,
+                onBack = onBack,
                 onAddAccount = {
                     showAccountSwitcher = false
                     onAddAccount()
@@ -154,4 +85,105 @@ fun SettingsRouteScreen(
                 .imePadding(),
         )
     }
+}
+
+private fun rememberSettingsCallbacks(
+    viewModel: SettingsViewModel,
+    onBack: () -> Unit,
+    onOpenSavedReplies: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onOpenAccountSwitcher: () -> Unit,
+): SettingsCallbacks = SettingsCallbacks(
+    onBack = onBack,
+    onSelectTheme = viewModel::setThemeMode,
+    onTogglePureBlackDarkMode = viewModel::setPureBlackDarkMode,
+    onToggleHideStatusBar = viewModel::setHideStatusBar,
+    onToggleDynamicColor = viewModel::setDynamicColor,
+    onSelectThemeContrast = viewModel::setThemeContrast,
+    onToggleReducedMotion = viewModel::setReducedMotionEnabled,
+    onToggleHapticFeedback = viewModel::setHapticFeedbackEnabled,
+    onSelectDefaultStartTab = viewModel::setDefaultStartTab,
+    onSelectAppLanguage = viewModel::setAppLanguageTag,
+    onSelectSvgDarkModeAdaptation = viewModel::setSvgDarkModeAdaptation,
+    onSelectCodeTheme = viewModel::selectCodeTheme,
+    onChangeCodeFontSizeSp = viewModel::setCodeFontSizeSp,
+    onToggleCodeWordWrapDefault = viewModel::setCodeWordWrapDefault,
+    onToggleOpenLinksInCustomTabs = viewModel::setOpenLinksInCustomTabs,
+    onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
+    onSelectBackgroundSyncInterval = viewModel::setBackgroundSyncIntervalMinutes,
+    onToggleWorkingHoursEnabled = viewModel::setWorkingHoursEnabled,
+    onToggleWorkingHoursDay = viewModel::toggleWorkingHoursDay,
+    onSelectWorkingHoursStartMinute = viewModel::setWorkingHoursStartMinute,
+    onSelectWorkingHoursEndMinute = viewModel::setWorkingHoursEndMinute,
+    onToggleDeferredDigest = viewModel::setDeferredDigestEnabled,
+    onToggleSecurityAlertsBypassWorkingHours = viewModel::setSecurityAlertsBypassWorkingHours,
+    onToggleAlertReason = viewModel::setAlertReasonEnabled,
+    onReplayPendingActions = viewModel::replayPendingActions,
+    onRetryFailedAction = viewModel::retryFailedAction,
+    onRetryAllFailedActions = viewModel::retryAllFailedActions,
+    onDiscardOfflineAction = viewModel::discardOfflineAction,
+    onDiscardAllFailedActions = viewModel::discardAllFailedActions,
+    onSyncNow = viewModel::syncNow,
+    onToggleDoh = viewModel::setDohEnabled,
+    onToggleSniDisguise = viewModel::setSniDisguiseEnabled,
+    onRefreshDnsNodes = viewModel::refreshDnsNodes,
+    onToggleDnsOnlyMode = viewModel::setDnsOnlyMode,
+    onToggleDnsAutoRefresh = viewModel::setDnsAutoRefreshEnabled,
+    onSelectDnsAutoRefreshInterval = viewModel::setDnsAutoRefreshIntervalMinutes,
+    onCopyDnsNodeIps = viewModel::copyDnsNodeIps,
+    onToggleBiometricLock = viewModel::setBiometricLockEnabled,
+    onSelectBiometricTimeout = viewModel::setBiometricLockTimeoutSeconds,
+    onTogglePrivacyScreen = viewModel::setPrivacyScreenEnabled,
+    onRefreshCacheStats = viewModel::refreshCacheStats,
+    onClearCache = viewModel::clearLocalCache,
+    onOpenSavedReplies = onOpenSavedReplies,
+    onOpenAccountSwitcher = onOpenAccountSwitcher,
+    onSignOut = { viewModel.signOut(onSignedOut = onBack) },
+    onOpenUrl = onOpenUrl,
+    onToggleZenMode = viewModel::setZenModeEnabled,
+    onToggleZenHideSocialMetrics = viewModel::setZenHideSocialMetrics,
+    onToggleZenMinimalistUi = viewModel::setZenMinimalistUi,
+    onToggleZenImmersiveReading = viewModel::setZenImmersiveReading,
+    onToggleZenFocusFiltering = viewModel::setZenFocusFiltering,
+    onApplyZenPreset = viewModel::applyZenPreset,
+    onSavePendingTrackedPreset = viewModel::savePendingTrackedWidgetPreset,
+    onClearPendingTrackedPreset = viewModel::clearPendingTrackedWidgetPreset,
+)
+
+@Composable
+private fun SettingsAccountSwitcherOverlay(
+    uiState: SettingsRouteUiState,
+    viewModel: SettingsViewModel,
+    onBack: () -> Unit,
+    onAddAccount: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val signedInUser = uiState.signedInUser
+    val effectiveAccounts =
+        uiState.accounts.ifEmpty {
+            listOfNotNull(
+                signedInUser?.let { user ->
+                    StoredAccount(
+                        login = user.login,
+                        displayName = user.name.takeIf { it.isNotBlank() },
+                        avatarUrl = user.avatarUrl.takeIf { it.isNotBlank() },
+                        accessToken = "",
+                        authMethod = "token",
+                    )
+                },
+            )
+        }
+    AccountSwitcherSheet(
+        accounts = effectiveAccounts,
+        activeAccountLogin = uiState.activeAccountLogin ?: signedInUser?.login,
+        activeAccountKey = uiState.activeAccountKey,
+        onSelectAccount = { login, host ->
+            viewModel.switchAccount(login = login, host = host, onSwitched = onBack)
+        },
+        onRemoveAccount = { login, host ->
+            viewModel.removeAccount(login = login, host = host)
+        },
+        onAddAccount = onAddAccount,
+        onDismiss = onDismiss,
+    )
 }

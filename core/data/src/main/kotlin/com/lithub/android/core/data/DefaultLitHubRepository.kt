@@ -62,6 +62,7 @@ import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.IssueTemplateParser
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.OfflineActionQueuedEvent
 import com.lithub.android.core.model.OfflineActionQueuedException
 import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.OrgTeamSummary
@@ -162,7 +163,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -319,6 +322,7 @@ class DefaultLitHubRepository private constructor(
     private val repoPermissionsCache = ConcurrentHashMap<String, RepoPermissionsDto>()
     private val activityEventsFlow = MutableStateFlow<List<ActivityEvent>>(emptyList())
     private val followingEventsFlow = MutableStateFlow<List<GitHubEventItem>>(emptyList())
+    private val offlineActionQueuedEvents = MutableSharedFlow<OfflineActionQueuedEvent>(extraBufferCapacity = 16)
     private val refreshSingleFlight = SingleFlight<String>()
 
     @Volatile
@@ -1365,12 +1369,25 @@ class DefaultLitHubRepository private constructor(
             repoDao.toggleStar(target.id)
         }
         if (!preferences.getAccessToken().isNullOrBlank()) {
-            runCatchingCancellable {
+            try {
                 executeStarRepoRemote(owner = owner, name = name, starred = desiredStarred)
-            }.onFailureCancellable { error ->
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
                 Timber.w(error, "Failed to sync star state")
                 if (offlinePendingActionDao != null && GitHubErrorFormatter.isTransientNetworkFailure(error)) {
                     enqueueStarRepoAction(owner = owner, name = name, starred = desiredStarred)
+                    val isTimeout = GitHubErrorFormatter.isTimeoutFailure(error)
+                    offlineActionQueuedEvents.tryEmit(
+                        OfflineActionQueuedEvent(
+                            actionType = OfflinePendingAction.ACTION_STAR_REPO,
+                            targetKey = "$owner/$name",
+                            isTimeout = isTimeout,
+                        ),
+                    )
+                    throw OfflineActionQueuedException(
+                        actionType = OfflinePendingAction.ACTION_STAR_REPO,
+                        isTimeout = isTimeout,
+                    )
                 } else if (target != null) {
                     repoDao.toggleStar(target.id)
                 }
@@ -1393,6 +1410,13 @@ class DefaultLitHubRepository private constructor(
                     if (error is CancellationException) throw error
                     if (offlinePendingActionDao != null && GitHubErrorFormatter.isTransientNetworkFailure(error)) {
                         enqueueStarRepoAction(owner = owner, name = name, starred = starred)
+                        offlineActionQueuedEvents.tryEmit(
+                            OfflineActionQueuedEvent(
+                                actionType = OfflinePendingAction.ACTION_STAR_REPO,
+                                targetKey = "$owner/$name",
+                                isTimeout = GitHubErrorFormatter.isTimeoutFailure(error),
+                            ),
+                        )
                     } else {
                         if (toggledLocal) {
                             repoDao.toggleStar(target.id)
@@ -1657,12 +1681,29 @@ class DefaultLitHubRepository private constructor(
         val token = preferences.getAccessToken()
         require(!token.isNullOrBlank()) { "Sign in to GitHub to post comments" }
 
-        val newComment = apiService.createIssueComment(
-            owner = owner,
-            repo = repo,
-            issueNumber = prNumber,
-            request = GitHubCreateCommentRequestDto(body = trimmed),
-        ).toTimelineComment()
+        val newComment = try {
+            executePostIssueCommentRemote(
+                owner = owner,
+                repo = repo,
+                number = prNumber,
+                trimmedBody = trimmed,
+            )
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            if (offlinePendingActionDao != null && GitHubErrorFormatter.isTransientNetworkFailure(error)) {
+                enqueueIssueCommentAction(
+                    owner = owner,
+                    repo = repo,
+                    number = prNumber,
+                    body = trimmed,
+                )
+                throw OfflineActionQueuedException(
+                    actionType = OfflinePendingAction.ACTION_ISSUE_COMMENT,
+                    isTimeout = GitHubErrorFormatter.isTimeoutFailure(error),
+                )
+            }
+            throw error
+        }
 
         val key = prCacheKey(repoFullName, prNumber)
         updatePrDetailCached(key) { it.copy(comments = it.comments + newComment) }
@@ -5784,6 +5825,9 @@ class DefaultLitHubRepository private constructor(
         createdAtMs = createdAtMs,
         updatedAtMs = updatedAtMs,
     )
+
+    override fun observeOfflineActionQueuedEvents(): Flow<OfflineActionQueuedEvent> =
+        offlineActionQueuedEvents.asSharedFlow()
 
     override fun observePendingActions(): Flow<List<OfflinePendingAction>> {
         val dao = offlinePendingActionDao ?: return flowOf(emptyList())

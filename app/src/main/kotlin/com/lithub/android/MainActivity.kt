@@ -150,6 +150,7 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.RootThemeSnapshot
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubImageViewerDialog
+import com.lithub.android.core.designsystem.component.LitHubOfflineSyncBanner
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTransitionOrigin
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
@@ -178,6 +179,7 @@ import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.GitHubUrlBuilder
+import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.feature.inbox.InboxScreen
@@ -1029,6 +1031,17 @@ private fun LitHubAppShell(
             .observeUnreadNotificationCount()
     }
     val unreadNotificationCount by unreadCountFlow.collectAsStateWithLifecycle(initialValue = 0)
+    val pendingActionsFlow = remember(repository) {
+        repository.get()
+            .observePendingActions()
+    }
+    val pendingOfflineActions by pendingActionsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val shellPendingOfflineCount = remember(pendingOfflineActions) {
+        pendingOfflineActions.count { it.status == OfflinePendingAction.STATUS_PENDING }
+    }
+    val shellFailedOfflineCount = remember(pendingOfflineActions) {
+        pendingOfflineActions.count { it.status == OfflinePendingAction.STATUS_FAILED }
+    }
     val shellSnackbarHostState = remember { SnackbarHostState() }
     val shellCoroutineScope = rememberCoroutineScope()
     var hasAppliedInitialStartTab by rememberSaveable { mutableStateOf(hasLoadedPrefs) }
@@ -1152,6 +1165,8 @@ private fun LitHubAppShell(
         { pushDetail(LitHubRoute.Search()) }
     }
     var settingsInitialCategory by remember { mutableStateOf<SettingsCategory?>(null) }
+    var settingsCategoryNavToken by remember { mutableIntStateOf(0) }
+    var activeSettingsCategory by remember { mutableStateOf<SettingsCategory?>(null) }
     val onOpenSettings = remember(pushDetail) {
         {
             settingsInitialCategory = null
@@ -1161,6 +1176,7 @@ private fun LitHubAppShell(
     val onOpenSyncSettings = remember(pushDetail) {
         {
             settingsInitialCategory = SettingsCategory.SYNC_STORAGE
+            settingsCategoryNavToken++
             pushDetail(LitHubRoute.Settings)
         }
     }
@@ -1451,6 +1467,18 @@ private fun LitHubAppShell(
                 },
         ) {
             val reducedMotion = LitHubTheme.reducedMotion
+            val topDetailRoute = detailBackStack.lastOrNull()
+            val showShellOfflineBanner = shouldShowShellOfflineSyncBanner(
+                ShellOfflineSyncBannerContext(
+                    pendingCount = shellPendingOfflineCount,
+                    failedCount = shellFailedOfflineCount,
+                    selectedTab = selectedTab,
+                    isShowingDetail = isShowingDetail,
+                    isExpandedWidth = isExpandedWidth,
+                    topDetailRoute = topDetailRoute,
+                    activeSettingsCategory = activeSettingsCategory,
+                ),
+            )
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -1458,7 +1486,7 @@ private fun LitHubAppShell(
                     if (isPostFirstFrame) {
                         LitHubSnackbarHost(
                             hostState = shellSnackbarHostState,
-                            windowInsets = if (showBottomBar) {
+                            windowInsets = if (showBottomBar || showShellOfflineBanner) {
                                 WindowInsets(0, 0, 0, 0)
                             } else {
                                 WindowInsets.navigationBars
@@ -1468,11 +1496,26 @@ private fun LitHubAppShell(
                 },
                 bottomBar = {
                     val bottomBarReducedMotion = LitHubTheme.reducedMotion
-                    AnimatedVisibility(
-                        visible = showBottomBar,
-                        enter = LitHubMotion.bottomBarEnter(reducedMotion = bottomBarReducedMotion),
-                        exit = LitHubMotion.bottomBarExit(reducedMotion = bottomBarReducedMotion),
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        LitHubOfflineSyncBanner(
+                            pendingCount = if (showShellOfflineBanner) shellPendingOfflineCount else 0,
+                            failedCount = if (showShellOfflineBanner) shellFailedOfflineCount else 0,
+                            onOpenSyncSettings = onOpenSyncSettings,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (showShellOfflineBanner && !showBottomBar) {
+                                        Modifier.navigationBarsPadding()
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        )
+                        AnimatedVisibility(
+                            visible = showBottomBar,
+                            enter = LitHubMotion.bottomBarEnter(reducedMotion = bottomBarReducedMotion),
+                            exit = LitHubMotion.bottomBarExit(reducedMotion = bottomBarReducedMotion),
+                        ) {
                         Surface(
                             color = extended.cardSurface,
                             modifier = Modifier.fillMaxWidth(),
@@ -1550,6 +1593,7 @@ private fun LitHubAppShell(
                                 }
                             }
                         }
+                    }
                     }
                 },
             ) { innerPadding ->
@@ -2119,6 +2163,8 @@ private fun LitHubAppShell(
                                                 onOpenUrl = currentOnOpenUrl,
                                                 onAddAccount = currentOnAddAccount,
                                                 initialCategory = settingsInitialCategory,
+                                                categoryNavigationToken = settingsCategoryNavToken,
+                                                onActiveCategoryChanged = { activeSettingsCategory = it },
                                                 modifier = Modifier
                                                     .fillMaxSize()
                                                     .windowInsetsPadding(detailTopSafeInsets)
@@ -2211,7 +2257,12 @@ internal fun AdaptiveShellBody(
 ) {
     val extended = LitHubTheme.extendedColors
     if (isExpandedWidth) {
-        Row(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = bottomBarPadding)
+                .consumeWindowInsets(PaddingValues(bottom = bottomBarPadding)),
+        ) {
             NavigationRail(
                 containerColor = extended.cardSurface,
                 modifier = Modifier
@@ -2291,10 +2342,36 @@ internal fun AdaptiveShellBody(
                     .consumeWindowInsets(PaddingValues(bottom = bottomBarPadding)),
             )
             if (isNavReady || isShowingDetail) {
-                detailNavDisplay(Modifier.fillMaxSize())
+                detailNavDisplay(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(bottom = bottomBarPadding)
+                        .consumeWindowInsets(PaddingValues(bottom = bottomBarPadding)),
+                )
             }
         }
     }
+}
+
+internal data class ShellOfflineSyncBannerContext(
+    val pendingCount: Int,
+    val failedCount: Int,
+    val selectedTab: TopLevelTab,
+    val isShowingDetail: Boolean,
+    val isExpandedWidth: Boolean,
+    val topDetailRoute: Any?,
+    val activeSettingsCategory: SettingsCategory?,
+)
+
+internal fun shouldShowShellOfflineSyncBanner(context: ShellOfflineSyncBannerContext): Boolean {
+    val hasQueuedActions = context.pendingCount > 0 || context.failedCount > 0
+    val isOnIssueDetail = context.isShowingDetail && context.topDetailRoute is IssueDetailRoute
+    val isOnSyncSettings = context.isShowingDetail &&
+        context.topDetailRoute is LitHubRoute.Settings &&
+        context.activeSettingsCategory == SettingsCategory.SYNC_STORAGE
+    val isInboxVisible = (!context.isShowingDetail || context.isExpandedWidth) &&
+        context.selectedTab == TopLevelTab.INBOX
+    return hasQueuedActions && !isOnIssueDetail && !isOnSyncSettings && !isInboxVisible
 }
 
 internal data class ShellKeyShortcutCallbacks(

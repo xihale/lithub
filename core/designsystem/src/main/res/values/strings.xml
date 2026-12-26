@@ -112,4 +112,19 @@
     <string name="designsystem_composer_suggestions_references">Issues &amp; Pull Requests</string>
     <string name="designsystem_composer_suggestions_loading">Searching…</string>
     <string name="designsystem_composer_suggestions_dismiss_cd">Dismiss suggestions</string>
+
+    <!-- LitHubOfflineSyncBanner -->
+    <string name="designsystem_offline_sync_status">Sync status</string>
+    <plurals name="designsystem_offline_sync_queued_and_failed">
+        <item quantity="one">%1$d queued for sync · %2$d failed</item>
+        <item quantity="other">%1$d queued for sync · %2$d failed</item>
+    </plurals>
+    <plurals name="designsystem_offline_sync_failed">
+        <item quantity="one">1 offline action failed to sync</item>
+        <item quantity="other">%1$d offline actions failed to sync</item>
+    </plurals>
+    <plurals name="designsystem_offline_sync_pending">
+        <item quantity="one">1 offline change waiting to sync</item>
+        <item quantity="other">%1$d offline changes waiting to sync</item>
+    </plurals>
 </resources>

@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -70,6 +71,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
+import com.lithub.android.core.designsystem.component.LitHubOfflineSyncBanner
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
@@ -369,16 +371,29 @@ fun IssueDetailScreen(
                     exit = LitHubMotion.bottomBarExit(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        if (uiState.queuedCommentsCount > 0 || uiState.failedOfflineActionsCount > 0) {
-                            IssueOfflineSyncBanner(
-                                queuedCommentsCount = uiState.queuedCommentsCount,
-                                failedActionsCount = uiState.failedOfflineActionsCount,
-                                onOpenSyncSettings = onOpenSyncSettings,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                            )
+                        val issueOfflineBannerMessage = when {
+                            uiState.queuedCommentsCount > 0 && uiState.failedOfflineActionsCount > 0 ->
+                                pluralStringResource(
+                                    R.plurals.pr_offline_comments_queued_and_failed,
+                                    uiState.queuedCommentsCount,
+                                    uiState.queuedCommentsCount,
+                                    uiState.failedOfflineActionsCount,
+                                )
+                            uiState.queuedCommentsCount > 0 ->
+                                pluralStringResource(
+                                    R.plurals.pr_offline_comments_queued,
+                                    uiState.queuedCommentsCount,
+                                    uiState.queuedCommentsCount,
+                                )
+                            else -> null
                         }
+                        LitHubOfflineSyncBanner(
+                            pendingCount = uiState.queuedCommentsCount,
+                            failedCount = uiState.failedOfflineActionsCount,
+                            onOpenSyncSettings = onOpenSyncSettings,
+                            message = issueOfflineBannerMessage,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                         IssueFloatingCommentBar(
                             draft = uiState.commentDraft,
                             isPosting = uiState.isPostingComment,
@@ -989,65 +1004,5 @@ internal fun githubAvatarUrl(login: String): String {
         "https://github.com/$cleaned.png?size=96"
     } else {
         ""
-    }
-}
-
-@Composable
-private fun IssueOfflineSyncBanner(
-    queuedCommentsCount: Int,
-    failedActionsCount: Int,
-    onOpenSyncSettings: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    val hasFailed = failedActionsCount > 0
-    val accent = if (hasFailed) extended.coral else extended.amber
-    val message = when {
-        queuedCommentsCount > 0 && failedActionsCount > 0 ->
-            "$queuedCommentsCount comment${if (queuedCommentsCount == 1) "" else "s"} queued · " +
-                "$failedActionsCount failed"
-        queuedCommentsCount > 0 ->
-            "$queuedCommentsCount comment${if (queuedCommentsCount == 1) "" else "s"} queued for sync"
-        else ->
-            "$failedActionsCount offline action${if (failedActionsCount == 1) "" else "s"} failed to sync"
-    }
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
-        color = accent.copy(alpha = 0.08f),
-        border = BorderStroke(0.5.dp, accent.copy(alpha = 0.3f)),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = if (hasFailed) LitHubIcons.ErrorOutline else LitHubIcons.Sync,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                onClick = onOpenSyncSettings,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = "Sync status",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = accent,
-                )
-            }
-        }
     }
 }

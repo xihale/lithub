@@ -29,6 +29,7 @@ import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
+import com.lithub.android.core.model.OfflineActionQueuedEvent
 import com.lithub.android.core.model.OfflineActionQueuedException
 import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.OrgTeamSummary
@@ -75,6 +76,7 @@ import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
@@ -908,6 +910,8 @@ interface LitHubRepository {
         Result.failure(UnsupportedOperationException("Delete saved reply not supported"))
 
     fun observePendingActions(): Flow<List<OfflinePendingAction>> = flowOf(emptyList())
+
+    fun observeOfflineActionQueuedEvents(): Flow<OfflineActionQueuedEvent> = emptyFlow()
 
     fun observePendingActionCount(): Flow<Int> = observePendingActions().map { it.size }.distinctUntilChanged()
 
