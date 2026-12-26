@@ -1485,7 +1485,7 @@ interface GitHubApiService {
         @Path("repo") repo: String,
         @Path("issue_number") issueNumber: Int,
         @Body request: GitHubCreateReactionRequestDto,
-    ): Response<Unit>
+    ): Response<GitHubReactionItemDto>
 
     @DELETE("repos/{owner}/{repo}/issues/{issue_number}/reactions/{reaction_id}")
     suspend fun deleteIssueReaction(
@@ -1616,7 +1616,7 @@ interface GitHubApiService {
         @Path("repo") repo: String,
         @Path("comment_id") commentId: Long,
         @Body request: GitHubCreateReactionRequestDto,
-    ): GitHubReactionItemDto
+    ): Response<GitHubReactionItemDto>
 
     @DELETE("repos/{owner}/{repo}/issues/comments/{comment_id}/reactions/{reaction_id}")
     suspend fun deleteIssueCommentReaction(
