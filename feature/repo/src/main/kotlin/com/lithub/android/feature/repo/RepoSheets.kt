@@ -137,6 +137,7 @@ import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.DownloadStatus
 import com.lithub.android.core.model.DownloadTask
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
@@ -2511,6 +2512,7 @@ internal fun RepoReleasesScreen(
                                 isLatest = release.id == latestReleaseId,
                                 baseRawImageUrl = baseRawImageUrl,
                                 baseWebUrl = baseWebUrl,
+                                pageWebUrl = GitHubUrlBuilder.releaseTagUrl(owner, repoName, release.tagName),
                                 downloadsByUrl = downloadsByUrl,
                                 onDownloadAsset = onDownloadAsset,
                                 onPauseDownload = onPauseDownload,
@@ -2547,6 +2549,7 @@ internal fun RepoReleasesScreen(
             isDeleting = state.isDeletingRelease,
             baseRawImageUrl = baseRawImageUrl,
             baseWebUrl = baseWebUrl,
+            pageWebUrl = GitHubUrlBuilder.releaseTagUrl(owner, repoName, selectedRelease.tagName),
             downloadsByUrl = downloadsByUrl,
             onDownloadAsset = onDownloadAsset,
             onPauseDownload = onPauseDownload,
@@ -2582,6 +2585,7 @@ internal fun ReleaseCard(
     isLatest: Boolean,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
+    pageWebUrl: String? = null,
     downloadsByUrl: Map<String, DownloadTask> = emptyMap(),
     onDownloadAsset: (ReleaseAsset) -> Unit,
     onPauseDownload: (String) -> Unit = {},
@@ -2666,6 +2670,7 @@ internal fun ReleaseCard(
                 markdown = previewMarkdown,
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
+                pageWebUrl = pageWebUrl,
                 onLinkClick = onOpenUrl,
                 onUserClick = onUserClick,
             )
@@ -2977,6 +2982,7 @@ internal fun ReleaseDetailSheet(
     isDeleting: Boolean,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
+    pageWebUrl: String? = null,
     downloadsByUrl: Map<String, DownloadTask> = emptyMap(),
     onDownloadAsset: (ReleaseAsset) -> Unit,
     onPauseDownload: (String) -> Unit = {},
@@ -3218,6 +3224,7 @@ internal fun ReleaseDetailSheet(
                         onAnchorClick = onReleaseAnchorClick,
                         baseRawImageUrl = baseRawImageUrl,
                         baseWebUrl = baseWebUrl,
+                        pageWebUrl = pageWebUrl,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                         detailsState = releaseDetailsState,
                     )

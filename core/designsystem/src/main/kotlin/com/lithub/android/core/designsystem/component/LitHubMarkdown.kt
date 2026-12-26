@@ -112,6 +112,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.model.GitHubEmoji
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.compose.components.markdownComponents
@@ -596,6 +597,7 @@ fun LazyListScope.litHubMarkdownItems(
     onAnchorClick: ((String) -> Boolean)? = null,
     baseRawImageUrl: String? = null,
     baseWebUrl: String? = null,
+    pageWebUrl: String? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     detailsState: MarkdownDetailsState? = null,
     onTaskCheckboxToggle: ((Int, Boolean) -> Unit)? = null,
@@ -631,6 +633,7 @@ fun LazyListScope.litHubMarkdownItems(
                     onUserClick = onUserClick,
                     onAnchorClick = onAnchorClick,
                     baseWebUrl = effectiveWebUrl,
+                    pageWebUrl = pageWebUrl,
                     contentHorizontalPadding = horizontalPadding,
                     onTaskCheckboxToggle = onTaskCheckboxToggle,
                 )
@@ -718,6 +721,7 @@ fun LazyListScope.litHubMarkdownItems(
                             onUserClick = onUserClick,
                             onAnchorClick = onAnchorClick,
                             baseWebUrl = effectiveWebUrl,
+                            pageWebUrl = pageWebUrl,
                         )
                         if (item.expanded) {
                             HorizontalDivider(thickness = 0.5.dp, color = extended.hairline)
@@ -775,6 +779,7 @@ fun LazyListScope.litHubMarkdownItems(
                             onUserClick = onUserClick,
                             onAnchorClick = onAnchorClick,
                             baseWebUrl = effectiveWebUrl,
+                            pageWebUrl = pageWebUrl,
                             contentHorizontalPadding = horizontalPadding,
                             onTaskCheckboxToggle = onTaskCheckboxToggle,
                         )
@@ -805,6 +810,7 @@ fun LazyListScope.litHubMarkdownItems(
                             onUserClick = onUserClick,
                             onAnchorClick = onAnchorClick,
                             baseWebUrl = effectiveWebUrl,
+                            pageWebUrl = pageWebUrl,
                             contentHorizontalPadding = DetailsCardNestedInset,
                             onTaskCheckboxToggle = onTaskCheckboxToggle,
                         )
@@ -829,6 +835,7 @@ fun LitHubMarkdown(
     modifier: Modifier = Modifier,
     baseRawImageUrl: String? = null,
     baseWebUrl: String? = null,
+    pageWebUrl: String? = null,
     repoRootRawImageUrl: String? = null,
     repoRootWebUrl: String? = null,
     contentHorizontalPadding: Dp = 0.dp,
@@ -858,6 +865,7 @@ fun LitHubMarkdown(
                 onUserClick = onUserClick,
                 onAnchorClick = onAnchorClick,
                 baseWebUrl = effectiveWebUrl,
+                pageWebUrl = pageWebUrl,
                 contentHorizontalPadding = contentHorizontalPadding,
                 onTaskCheckboxToggle = onTaskCheckboxToggle,
             )
@@ -872,6 +880,7 @@ private fun MarkdownSectionView(
     onUserClick: ((String) -> Unit)?,
     onAnchorClick: ((String) -> Boolean)? = null,
     baseWebUrl: String? = null,
+    pageWebUrl: String? = null,
     contentHorizontalPadding: Dp = 0.dp,
     onTaskCheckboxToggle: ((Int, Boolean) -> Unit)? = null,
 ) {
@@ -882,6 +891,7 @@ private fun MarkdownSectionView(
             onUserClick = onUserClick,
             onAnchorClick = onAnchorClick,
             baseWebUrl = baseWebUrl,
+            pageWebUrl = pageWebUrl,
             contentHorizontalPadding = contentHorizontalPadding,
             checkboxStartIndex = section.checkboxStartIndex,
             onTaskCheckboxToggle = onTaskCheckboxToggle,
@@ -898,6 +908,7 @@ private fun MarkdownSectionView(
                 onUserClick = onUserClick,
                 onAnchorClick = onAnchorClick,
                 baseWebUrl = baseWebUrl,
+                pageWebUrl = pageWebUrl,
                 onTaskCheckboxToggle = onTaskCheckboxToggle,
             )
         }
@@ -913,6 +924,7 @@ private fun MarkdownSectionView(
                 onUserClick = onUserClick,
                 onAnchorClick = onAnchorClick,
                 baseWebUrl = baseWebUrl,
+                pageWebUrl = pageWebUrl,
                 onTaskCheckboxToggle = onTaskCheckboxToggle,
             )
         }
@@ -1023,6 +1035,7 @@ private fun MarkdownAlertCard(
     onUserClick: ((String) -> Unit)?,
     onAnchorClick: ((String) -> Boolean)? = null,
     baseWebUrl: String? = null,
+    pageWebUrl: String? = null,
     onTaskCheckboxToggle: ((Int, Boolean) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -1100,6 +1113,7 @@ private fun MarkdownAlertCard(
                 onUserClick = onUserClick,
                 onAnchorClick = onAnchorClick,
                 baseWebUrl = baseWebUrl,
+                pageWebUrl = pageWebUrl,
                 contentHorizontalPadding = 12.dp,
                 checkboxStartIndex = section.checkboxStartIndex,
                 onTaskCheckboxToggle = onTaskCheckboxToggle,
@@ -1167,6 +1181,7 @@ private fun MarkdownDetailsHeader(
     onUserClick: ((String) -> Unit)?,
     onAnchorClick: ((String) -> Boolean)? = null,
     baseWebUrl: String? = null,
+    pageWebUrl: String? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
@@ -1235,13 +1250,24 @@ private fun MarkdownDetailsHeader(
             )
         }
         val fallbackUriHandler = LocalUriHandler.current
-        val summaryUriHandler = remember(onLinkClick, onUserClick, onAnchorClick, baseWebUrl, fallbackUriHandler) {
+        val externalUrlOpener = LocalExternalUrlOpener.current
+        val summaryUriHandler = remember(
+            onLinkClick,
+            onUserClick,
+            onAnchorClick,
+            baseWebUrl,
+            pageWebUrl,
+            externalUrlOpener,
+            fallbackUriHandler,
+        ) {
             createMarkdownUriHandler(
                 onLinkClick = onLinkClick,
                 onUserClick = onUserClick,
                 fallbackUriHandler = fallbackUriHandler,
                 onAnchorClick = onAnchorClick,
+                onAnchorFallbackClick = externalUrlOpener,
                 baseWebUrl = baseWebUrl,
+                pageWebUrl = pageWebUrl,
             )
         }
         CompositionLocalProvider(LocalUriHandler provides summaryUriHandler) {
@@ -1262,6 +1288,7 @@ private fun MarkdownDetailsCard(
     onUserClick: ((String) -> Unit)?,
     onAnchorClick: ((String) -> Boolean)? = null,
     baseWebUrl: String? = null,
+    pageWebUrl: String? = null,
     onTaskCheckboxToggle: ((Int, Boolean) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -1282,6 +1309,7 @@ private fun MarkdownDetailsCard(
             onUserClick = onUserClick,
             onAnchorClick = onAnchorClick,
             baseWebUrl = baseWebUrl,
+            pageWebUrl = pageWebUrl,
         )
         if (expanded) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -1307,6 +1335,7 @@ private fun MarkdownDetailsCard(
                             onUserClick = onUserClick,
                             onAnchorClick = onAnchorClick,
                             baseWebUrl = baseWebUrl,
+                            pageWebUrl = pageWebUrl,
                             contentHorizontalPadding = 12.dp,
                             onTaskCheckboxToggle = onTaskCheckboxToggle,
                         )
@@ -1324,12 +1353,14 @@ private fun LitHubMarkdownCore(
     onUserClick: ((String) -> Unit)?,
     onAnchorClick: ((String) -> Boolean)? = null,
     baseWebUrl: String? = null,
+    pageWebUrl: String? = null,
     contentHorizontalPadding: Dp = 0.dp,
     checkboxStartIndex: Int = 0,
     onTaskCheckboxToggle: ((Int, Boolean) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val fallbackUriHandler = LocalUriHandler.current
+    val externalUrlOpener = LocalExternalUrlOpener.current
     val externalImagePreviewer = LocalImagePreviewer.current
     var localPreviewRequest by remember { mutableStateOf<MediaPreviewRequest?>(null) }
 
@@ -1343,14 +1374,25 @@ private fun LitHubMarkdownCore(
         }
     }
 
-    val uriHandler = remember(onLinkClick, onUserClick, onAnchorClick, baseWebUrl, fallbackUriHandler, imagePreviewer) {
+    val uriHandler = remember(
+        onLinkClick,
+        onUserClick,
+        onAnchorClick,
+        baseWebUrl,
+        pageWebUrl,
+        externalUrlOpener,
+        fallbackUriHandler,
+        imagePreviewer,
+    ) {
         createMarkdownUriHandler(
             onLinkClick = onLinkClick,
             onUserClick = onUserClick,
             fallbackUriHandler = fallbackUriHandler,
             onImagePreview = imagePreviewer,
             onAnchorClick = onAnchorClick,
+            onAnchorFallbackClick = externalUrlOpener,
             baseWebUrl = baseWebUrl,
+            pageWebUrl = pageWebUrl,
         )
     }
 
@@ -3506,7 +3548,9 @@ internal fun createMarkdownUriHandler(
     fallbackUriHandler: UriHandler,
     onImagePreview: ((MediaPreviewRequest) -> Unit)? = null,
     onAnchorClick: ((String) -> Boolean)? = null,
+    onAnchorFallbackClick: ((String) -> Unit)? = null,
     baseWebUrl: String? = null,
+    pageWebUrl: String? = null,
 ): UriHandler = object : UriHandler {
     override fun openUri(uri: String) {
         val trimmed = uri.trim()
@@ -3514,8 +3558,13 @@ internal fun createMarkdownUriHandler(
             val slug = trimmed.removePrefix("#").trim()
             if (slug.isEmpty()) return
             if (onAnchorClick?.invoke(slug) == true) return
-            val fallbackUrl = resolveAnchorFallbackUrl(trimmed, baseWebUrl) ?: return
-            onLinkClick?.invoke(fallbackUrl) ?: runCatching { fallbackUriHandler.openUri(fallbackUrl) }.getOrElse { }
+            val anchorBaseUrl = pageWebUrl?.takeIf { it.isNotBlank() } ?: baseWebUrl
+            val fallbackUrl = resolveAnchorFallbackUrl(trimmed, anchorBaseUrl) ?: return
+            if (onAnchorFallbackClick != null) {
+                onAnchorFallbackClick(fallbackUrl)
+            } else {
+                runCatching { fallbackUriHandler.openUri(fallbackUrl) }.getOrElse { }
+            }
         } else if (trimmed.startsWith(USER_MENTION_SCHEME, ignoreCase = true)) {
             val username = trimmed.substring(USER_MENTION_SCHEME.length)
             if (!SAFE_GITHUB_USERNAME_REGEX.matches(username)) return

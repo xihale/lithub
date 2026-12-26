@@ -451,8 +451,11 @@ internal fun RepoCommitsScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             if (selectedSha != null) {
-                val baseWebUrl = remember(resolvedOwner, resolvedRepo) {
+                val baseWebUrl = remember(resolvedOwner, resolvedRepo, canComment) {
                     if (canComment) "https://github.com/$resolvedOwner/$resolvedRepo" else null
+                }
+                val pageWebUrl = remember(resolvedOwner, resolvedRepo, selectedSha, canComment) {
+                    if (canComment) "https://github.com/$resolvedOwner/$resolvedRepo/commit/$selectedSha" else null
                 }
                 CommitDetailDiffView(
                     sha = selectedSha,
@@ -478,6 +481,7 @@ internal fun RepoCommitsScreen(
                         null
                     },
                     baseWebUrl = baseWebUrl,
+                    pageWebUrl = pageWebUrl,
                     bottomPadding = 24.dp,
                     listState = detailListState,
                     modifier = Modifier
@@ -672,6 +676,7 @@ private fun CommitDetailDiffView(
     onRetryComments: () -> Unit,
     onFocusComposer: (() -> Unit)?,
     baseWebUrl: String?,
+    pageWebUrl: String? = null,
     bottomPadding: androidx.compose.ui.unit.Dp,
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
@@ -855,6 +860,7 @@ private fun CommitDetailDiffView(
                             CommitCommentRow(
                                 comment = comment,
                                 baseWebUrl = baseWebUrl,
+                                pageWebUrl = pageWebUrl,
                                 onUserClick = onUserClick,
                                 onLinkClick = { url ->
                                     runCatching { uriHandler.openUri(url) }.getOrElse {}
@@ -1115,6 +1121,7 @@ internal fun CommitDiffHunkBlock(hunk: DiffHunk, inferredLanguage: String, isDar
 private fun CommitCommentRow(
     comment: CommitCommentItem,
     baseWebUrl: String?,
+    pageWebUrl: String? = null,
     onUserClick: (String) -> Unit,
     onLinkClick: (String) -> Unit,
 ) {
@@ -1205,6 +1212,7 @@ private fun CommitCommentRow(
         LitHubMarkdown(
             markdown = comment.body,
             baseWebUrl = baseWebUrl,
+            pageWebUrl = pageWebUrl,
             onLinkClick = onLinkClick,
             onUserClick = onUserClick,
         )

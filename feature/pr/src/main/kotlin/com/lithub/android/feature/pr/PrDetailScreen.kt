@@ -556,6 +556,11 @@ fun PrDetailScreen(
                                 "https://github.com/$it/blob/HEAD/"
                             }
                         }
+                        val pageWebUrl = remember(loadedPr.repoFullName, loadedPr.number) {
+                            loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
+                                "https://github.com/$it/pull/${loadedPr.number}"
+                            }
+                        }
                         val prBodySegments = remember(loadedPr.body) {
                             parsePrMarkdownSegments(loadedPr.body)
                         }
@@ -739,6 +744,7 @@ fun PrDetailScreen(
                                             keyPrefix = "pr-body",
                                             baseRawImageUrl = baseRawImageUrl,
                                             baseWebUrl = baseWebUrl,
+                                            pageWebUrl = pageWebUrl,
                                             contentHorizontalPadding = 16.dp,
                                             onLinkClick = onOpenUrl,
                                             onUserClick = onUserClick,
@@ -753,6 +759,7 @@ fun PrDetailScreen(
                                             onAnchorClick = onPrBodyAnchorClick,
                                             baseRawImageUrl = baseRawImageUrl,
                                             baseWebUrl = baseWebUrl,
+                                            pageWebUrl = pageWebUrl,
                                             contentPadding = PaddingValues(horizontal = 16.dp),
                                             detailsState = prBodyDetailsState,
                                             onTaskCheckboxToggle = onPrBodyTaskCheckboxToggle,
@@ -802,6 +809,7 @@ fun PrDetailScreen(
                                     currentRepoFullName = loadedPr.repoFullName,
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
+                                    pageWebUrl = pageWebUrl,
                                     highlightedCommentId = highlightedCommentId,
                                     timelineEventsExpanded = timelineEventsExpanded,
                                     timelineHasMore = uiState.timelineHasMore,
