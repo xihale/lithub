@@ -157,7 +157,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                     GlanceAppWidgetManager(this@WidgetConfigActivity)
                         .getGlanceIdBy(appWidgetId)
                 RepoSpotlightWidget().update(this@WidgetConfigActivity, glanceId)
-            }
+            }.getOrElse { }
             val resultValue = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             setResult(Activity.RESULT_OK, resultValue)
             finish()

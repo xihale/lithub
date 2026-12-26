@@ -777,7 +777,7 @@ abstract class LitHubDatabase :
         clearAllTables()
         runCatching {
             openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").close()
-        }
+        }.getOrElse { }
     }
 
     /**
@@ -797,7 +797,7 @@ abstract class LitHubDatabase :
         invalidationTracker.refreshVersionsAsync()
         runCatching {
             openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").close()
-        }
+        }.getOrElse { }
     }
 
     companion object {

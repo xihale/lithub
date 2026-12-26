@@ -25,6 +25,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,6 +33,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -356,8 +358,22 @@ fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: S
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
+                    val sliderState =
+                        remember {
+                            SliderState(
+                                clampedFontSize.toFloat(),
+                                CODE_FONT_SIZE_SLIDER_STEPS,
+                                CODE_FONT_SIZE_MIN_SP.toFloat()..CODE_FONT_SIZE_MAX_SP.toFloat(),
+                            )
+                        }
+                    LaunchedEffect(clampedFontSize) {
+                        val target = clampedFontSize.toFloat()
+                        if (sliderState.value != target) {
+                            sliderState.value = target
+                        }
+                    }
                     Slider(
-                        value = clampedFontSize.toFloat(),
+                        state = sliderState,
                         onValueChange = { value ->
                             val rounded = value.toInt().coerceIn(11, 18)
                             if (rounded != clampedFontSize) {
@@ -365,8 +381,6 @@ fun AppearanceAndReadingSettingsScreen(state: SettingsDisplayState, callbacks: S
                                 callbacks.onChangeCodeFontSizeSp(rounded)
                             }
                         },
-                        valueRange = 11f..18f,
-                        steps = 6,
                     )
                 }
 
@@ -2156,3 +2170,7 @@ private fun describeOfflineAction(action: OfflinePendingAction): OfflineActionDi
         )
     }
 }
+
+private const val CODE_FONT_SIZE_MIN_SP = 11
+private const val CODE_FONT_SIZE_MAX_SP = 18
+private const val CODE_FONT_SIZE_SLIDER_STEPS = 6

@@ -781,7 +781,7 @@ fun RepoDiscussionsSheet(
                             )
                         },
                         onOpenExternal = { url ->
-                            externalUrlOpener?.invoke(url) ?: runCatching { uriHandler.openUri(url) }
+                            externalUrlOpener?.invoke(url) ?: runCatching { uriHandler.openUri(url) }.getOrElse {}
                         },
                     )
                 }
@@ -832,7 +832,7 @@ fun RepoDiscussionsSheet(
                         onToggleMarkAsAnswer = viewModel::toggleMarkAsAnswer,
                         onSubmitComment = viewModel::submitComment,
                         onUserClick = onUserClick,
-                        onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
+                        onLinkClick = { url -> runCatching { uriHandler.openUri(url) }.getOrElse {} },
                         savedReplies = savedReplies,
                         onOpenSavedRepliesSettings = onOpenSavedReplies,
                         composerSuggestions = composerAutocomplete.suggestions,

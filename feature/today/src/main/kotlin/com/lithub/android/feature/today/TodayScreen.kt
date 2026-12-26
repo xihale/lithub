@@ -39,12 +39,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1440,7 +1441,10 @@ private fun TodaySheetsHost(
     val sheetState by viewModel.sheetState.collectAsStateWithLifecycle()
 
     if (sheetState.isQuickActionSheetOpen) {
-        val modalState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val modalState = rememberBottomSheetState(
+            SheetValue.Hidden,
+            setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
         LitHubModalBottomSheet(
             onDismissRequest = viewModel::dismissQuickActions,
             sheetState = modalState,
@@ -1504,7 +1508,10 @@ private fun TodaySheetsHost(
     }
 
     if (sheetState.isPinnedReposSheetOpen) {
-        val modalState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val modalState = rememberBottomSheetState(
+            SheetValue.Hidden,
+            setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
         LitHubModalBottomSheet(
             onDismissRequest = viewModel::dismissPinnedReposSheet,
             sheetState = modalState,
@@ -1523,7 +1530,10 @@ private fun TodaySheetsHost(
     }
 
     if (sheetState.isTrackedMaintainedReposSheetOpen) {
-        val modalState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val modalState = rememberBottomSheetState(
+            SheetValue.Hidden,
+            setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
         LitHubModalBottomSheet(
             onDismissRequest = viewModel::dismissTrackedMaintainedReposSheet,
             sheetState = modalState,
@@ -1560,7 +1570,10 @@ private fun TodaySheetsHost(
 
     val muteTarget = sheetState.muteSheetEvent
     if (muteTarget != null) {
-        val modalState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val modalState = rememberBottomSheetState(
+            SheetValue.Hidden,
+            setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
         LitHubModalBottomSheet(
             onDismissRequest = viewModel::dismissEventMuteSheet,
             sheetState = modalState,

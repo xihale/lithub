@@ -365,7 +365,7 @@ fun LitHubImageViewerDialog(request: MediaPreviewRequest, onDismiss: () -> Unit)
                     if (externalUrlOpener != null) {
                         externalUrlOpener(openableUrl)
                     } else {
-                        runCatching { uriHandler.openUri(openableUrl) }
+                        runCatching { uriHandler.openUri(openableUrl) }.getOrElse { }
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -479,7 +479,7 @@ fun LitHubImageViewerDialog(request: MediaPreviewRequest, onDismiss: () -> Unit)
                             if (externalUrlOpener != null) {
                                 externalUrlOpener(openableUrl)
                             } else {
-                                runCatching { uriHandler.openUri(openableUrl) }
+                                runCatching { uriHandler.openUri(openableUrl) }.getOrElse { }
                             }
                         },
                     ) {

@@ -235,7 +235,7 @@ class TrackedWidgetConfigActivity : AppCompatActivity() {
                     GlanceAppWidgetManager(this@TrackedWidgetConfigActivity)
                         .getGlanceIdBy(appWidgetId)
                 TrackedItemsWidget().update(this@TrackedWidgetConfigActivity, glanceId)
-            }
+            }.getOrElse { }
             val resultValue = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             setResult(Activity.RESULT_OK, resultValue)
             finish()

@@ -149,15 +149,15 @@ class LitHubApplication :
                 if (!persistedDns.isNullOrBlank()) {
                     dns.seedFromPersisted(persistedDns)
                 }
-            }
+            }.getOrElse { }
             // Prewarm the token cache asynchronously so cold-start request bursts hit the
             // interceptor's non-blocking cached-token fast path instead of tokenMutex.
-            launch { runCatching { prefs.getAccessToken() } }
+            launch { runCatching { prefs.getAccessToken() }.fold(onSuccess = {}, onFailure = {}) }
             // Warm DNS/TCP/TLS (including HTTP/2) for the hottest GitHub hosts in the background.
             launch {
                 lastPreconnectMs.set(System.currentTimeMillis())
                 PRECONNECT_HOSTS.forEach { url ->
-                    launch { runCatching { preconnect(url) } }
+                    launch { runCatching { preconnect(url) }.getOrElse { } }
                 }
             }
             delay(POST_STARTUP_SYNC_DELAY_MS)
@@ -178,7 +178,7 @@ class LitHubApplication :
                 } else {
                     syncScheduler.get().cancelPeriodicSync()
                 }
-            }
+            }.getOrElse { }
             val dnsAutoEnabled = runCatching { prefs.getDnsAutoRefreshEnabled() }.getOrDefault(true)
             val dnsAutoInterval = runCatching { prefs.getDnsAutoRefreshIntervalMinutes() }
                 .getOrDefault(
@@ -207,6 +207,7 @@ class LitHubApplication :
                         preconnectCriticalHostsIfStale()
                         applicationScope.launch {
                             runCatching { tokenRefresher.get().refreshIfExpiringSoon() }
+                                .fold(onSuccess = {}, onFailure = {})
                         }
                     }
                 }
@@ -239,7 +240,7 @@ class LitHubApplication :
         }
         applicationScope.launch {
             PRECONNECT_HOSTS.forEach { url ->
-                launch { runCatching { preconnect(url) } }
+                launch { runCatching { preconnect(url) }.getOrElse { } }
             }
         }
     }
@@ -400,7 +401,7 @@ class LitHubApplication :
                         memoryCache?.let { cache -> cache.trimToSize(cache.size / 2) }
                     }
                 }
-            }
+            }.getOrElse { }
         }
     }
 

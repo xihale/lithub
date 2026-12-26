@@ -2376,7 +2376,10 @@ internal fun GistDetailScreen(
                                     ) { index, comment ->
                                         GistCommentTimelineRow(
                                             comment = comment,
-                                            onLinkClick = { url -> runCatching { uriHandler.openUri(url) } },
+                                            onLinkClick = { url ->
+                                                runCatching { uriHandler.openUri(url) }
+                                                    .fold(onSuccess = {}, onFailure = {})
+                                            },
                                         )
                                         if (index < comments.lastIndex) {
                                             LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)

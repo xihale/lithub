@@ -21,6 +21,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,19 +33,22 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -200,8 +204,9 @@ internal fun UnifiedReviewComposerBottomSheet(
     val isBusy = isSubmitting || isDiscarding
     val latestIsBusy by rememberUpdatedState(isBusy)
     val latestHasSummaryDraft by rememberUpdatedState(summaryDraft.isNotBlank())
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
         confirmValueChange = { targetValue ->
             !(targetValue == SheetValue.Hidden && (latestIsBusy || latestHasSummaryDraft))
         },
@@ -305,9 +310,27 @@ internal fun UnifiedReviewComposerBottomSheet(
                             color = extended.textTertiary,
                         )
                     }
+                    val summaryState = rememberTextFieldState(initialText = summaryDraft)
+                    val currentSummaryDraft by rememberUpdatedState(summaryDraft)
+                    val currentOnSummaryChange by rememberUpdatedState(onSummaryChange)
+                    LaunchedEffect(summaryDraft) {
+                        if (summaryState.text.toString() != summaryDraft) {
+                            summaryState.edit {
+                                replace(0, length, summaryDraft)
+                                selection = TextRange(summaryDraft.length)
+                            }
+                        }
+                    }
+                    LaunchedEffect(summaryState) {
+                        snapshotFlow { summaryState.text.toString() }
+                            .collect { updated ->
+                                if (updated != currentSummaryDraft) {
+                                    currentOnSummaryChange(updated)
+                                }
+                            }
+                    }
                     BasicTextField(
-                        value = summaryDraft,
-                        onValueChange = onSummaryChange,
+                        state = summaryState,
                         enabled = !isBusy,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(
                             color = MaterialTheme.colorScheme.onSurface,

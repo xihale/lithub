@@ -3302,11 +3302,13 @@ class DefaultLitHubRepositoryTest {
         assertEquals(1, getRepoCalls.get())
 
         // Mutation invalidates cached repoMetadata
-        repository.updateRepoSettings(
-            owner = "xihale",
-            repo = "lithub",
-            request = UpdateRepoSettingsRequest(allowMergeCommit = false),
-        ).getOrThrow()
+        assertTrue(
+            repository.updateRepoSettings(
+                owner = "xihale",
+                repo = "lithub",
+                request = UpdateRepoSettingsRequest(allowMergeCommit = false),
+            ).isSuccess,
+        )
 
         // Subsequent read fetches updated settings from API
         val updated = repository.getRepoSettings("xihale", "lithub").getOrThrow()
@@ -3531,25 +3533,29 @@ class DefaultLitHubRepositoryTest {
             apiService = api,
         )
 
-        repository.createIssue(
-            owner = "xihale",
-            repo = "lithub",
-            title = "Plain issue",
-            body = "Details",
-            labels = listOf("  "),
-            assignees = emptyList(),
-            milestone = 0,
-        ).getOrThrow()
+        assertTrue(
+            repository.createIssue(
+                owner = "xihale",
+                repo = "lithub",
+                title = "Plain issue",
+                body = "Details",
+                labels = listOf("  "),
+                assignees = emptyList(),
+                milestone = 0,
+            ).isSuccess,
+        )
 
-        repository.createIssue(
-            owner = "xihale",
-            repo = "lithub",
-            title = "Triaged issue",
-            body = "Details",
-            labels = listOf(" bug ", "bug", "p1"),
-            assignees = listOf(" octocat "),
-            milestone = 4,
-        ).getOrThrow()
+        assertTrue(
+            repository.createIssue(
+                owner = "xihale",
+                repo = "lithub",
+                title = "Triaged issue",
+                body = "Details",
+                labels = listOf(" bug ", "bug", "p1"),
+                assignees = listOf(" octocat "),
+                milestone = 4,
+            ).isSuccess,
+        )
 
         assertEquals(2, capturedRequests.size)
         assertNull(capturedRequests[0].labels)
