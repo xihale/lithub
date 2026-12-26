@@ -524,6 +524,94 @@ class GitHubDeepLinkParserTest {
     }
 
     @Test
+    fun `strips trailing git suffix case-insensitively for repo urls and subpaths`() {
+        val expectedRepo = LitHubRoute.Repo(owner = "square", name = "okhttp")
+        assertEquals(expectedRepo, GitHubDeepLinkParser.parse("https://github.com/square/okhttp.git"))
+        assertEquals(expectedRepo, GitHubDeepLinkParser.parse("http://github.com/square/okhttp.git/"))
+        assertEquals(
+            expectedRepo,
+            GitHubDeepLinkParser.parse("https://www.github.com/square/okhttp.git?tab=readme-ov-file#readme"),
+        )
+        assertEquals(expectedRepo, GitHubDeepLinkParser.parse("https://github.com/square/okhttp.GIT"))
+        assertEquals(expectedRepo, GitHubDeepLinkParser.parse("https://github.com/square/okhttp.Git"))
+
+        // Subpaths route with normalized repo name
+        assertEquals(
+            LitHubRoute.RepoIssues(owner = "square", repo = "okhttp"),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp.git/issues"),
+        )
+        assertEquals(
+            IssueDetailRoute(owner = "square", repo = "okhttp", number = 42),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp.git/issues/42"),
+        )
+        assertEquals(
+            LitHubRoute.PrDetail(repoFullName = "square/okhttp", number = 1234),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp.GIT/pull/1234"),
+        )
+        assertEquals(
+            LitHubRoute.CodeViewer(
+                owner = "square",
+                repo = "okhttp",
+                ref = "main",
+                path = "README.md",
+                refAndPath = "main/README.md",
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp.git/blob/main/README.md"),
+        )
+
+        // Dotted names, non-suffix git names, single-suffix stripping, and max length boundary
+        assertEquals(
+            LitHubRoute.Repo(owner = "owner", name = "my.repo_name"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/my.repo_name.git"),
+        )
+        assertEquals(
+            LitHubRoute.Repo(owner = "owner", name = ".github"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/.github.git"),
+        )
+        assertEquals(
+            LitHubRoute.Repo(owner = "owner", name = "git"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/git"),
+        )
+        assertEquals(
+            LitHubRoute.Repo(owner = "owner", name = "foo.git-tools"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/foo.git-tools"),
+        )
+        assertEquals(
+            LitHubRoute.Repo(owner = "owner", name = "repo.git"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo.git.git"),
+        )
+        val maxLenRepo = "r".repeat(100)
+        assertEquals(
+            LitHubRoute.Repo(owner = "owner", name = maxLenRepo),
+            GitHubDeepLinkParser.parse("https://github.com/owner/$maxLenRepo.git"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/${"r".repeat(101)}.git"))
+    }
+
+    @Test
+    fun `rejects invalid repository segments after stripping git suffix`() {
+        val invalidGitRepos =
+            listOf(
+                ".git",
+                "..git",
+                "...git",
+                ".GIT",
+                "..GIT",
+                "...GIT",
+            )
+        for (repo in invalidGitRepos) {
+            assertNull(
+                "Expected null for /octocat/$repo",
+                GitHubDeepLinkParser.parse("https://github.com/octocat/$repo"),
+            )
+            assertNull(
+                "Expected null for /octocat/$repo/issues/1",
+                GitHubDeepLinkParser.parse("https://github.com/octocat/$repo/issues/1"),
+            )
+        }
+    }
+
+    @Test
     fun `parses notifications and search routes`() {
         assertEquals(
             LitHubRoute.Inbox,

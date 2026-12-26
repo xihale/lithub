@@ -222,7 +222,7 @@ object GitHubDeepLinkParser {
         }
 
         val owner = first
-        val repo = segments[1]
+        val repo = stripGitSuffix(segments[1])
         if (!isValidRepo(repo)) {
             return null
         }
@@ -700,6 +700,14 @@ object GitHubDeepLinkParser {
 private const val HTTPS_SCHEME_PREFIX = "https://"
 private const val HTTP_SCHEME_PREFIX = "http://"
 private const val DEFAULT_HTTPS_PORT = 443
+private const val GIT_SUFFIX = ".git"
+
+private fun stripGitSuffix(segment: String): String =
+    if (segment.endsWith(GIT_SUFFIX, ignoreCase = true)) {
+        segment.dropLast(GIT_SUFFIX.length)
+    } else {
+        segment
+    }
 
 private data class AllowedHostPort(val host: String, val port: Int = -1)
 
