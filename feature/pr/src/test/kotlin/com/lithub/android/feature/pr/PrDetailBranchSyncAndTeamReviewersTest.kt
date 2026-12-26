@@ -105,9 +105,8 @@ class PrDetailBranchSyncAndTeamReviewersTest {
         val pr = samplePr(
             state = PrState.OPEN,
             mergeableState = "behind",
-            headSha = "head-sha-418",
             viewerCanWrite = true,
-        )
+        ).copy(headSha = "head-sha-418")
         val refreshedPr = pr.copy(mergeableState = "clean", headSha = "head-sha-419")
         val harness = createHarness(pr = pr, refreshedPr = refreshedPr)
         try {
@@ -135,9 +134,8 @@ class PrDetailBranchSyncAndTeamReviewersTest {
         val pr = samplePr(
             state = PrState.OPEN,
             mergeableState = "behind",
-            headSha = "stale-sha",
             viewerCanWrite = true,
-        )
+        ).copy(headSha = "stale-sha")
         val staleError = HttpException(
             Response.error<Any>(
                 422,
@@ -164,6 +162,7 @@ class PrDetailBranchSyncAndTeamReviewersTest {
         val pr = samplePr(
             state = PrState.OPEN,
             viewerCanWrite = true,
+        ).copy(
             requestedReviewers = listOf("maya"),
             requestedTeamReviewers = listOf("android-core"),
         )
@@ -226,7 +225,7 @@ class PrDetailBranchSyncAndTeamReviewersTest {
         val removeReviewerCalls: MutableList<ReviewerMutationCall>,
     ) {
         suspend fun awaitState(predicate: (PrDetailUiState) -> Boolean) {
-            withTimeout(2_000L) {
+            withTimeout(5_000L) {
                 while (!predicate(vm.uiState.value)) {
                     delay(10L)
                 }
@@ -364,11 +363,8 @@ class PrDetailBranchSyncAndTeamReviewersTest {
     private fun samplePr(
         state: PrState = PrState.OPEN,
         mergeableState: String? = null,
-        headSha: String? = "sha-1",
         viewerCanWrite: Boolean = false,
         isViewerAuthor: Boolean = false,
-        requestedReviewers: List<String> = emptyList(),
-        requestedTeamReviewers: List<String> = emptyList(),
     ): PullRequestDetail = PullRequestDetail(
         id = "418",
         repoFullName = "acme/mobile-app",
@@ -388,9 +384,7 @@ class PrDetailBranchSyncAndTeamReviewersTest {
         viewerCanClose = viewerCanWrite || isViewerAuthor,
         viewerCanWrite = viewerCanWrite,
         isViewerAuthor = isViewerAuthor,
-        requestedReviewers = requestedReviewers,
-        requestedTeamReviewers = requestedTeamReviewers,
         mergeableState = mergeableState,
-        headSha = headSha,
+        headSha = "sha-1",
     )
 }

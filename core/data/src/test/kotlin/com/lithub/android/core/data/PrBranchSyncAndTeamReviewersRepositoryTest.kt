@@ -57,80 +57,16 @@ class PrBranchSyncAndTeamReviewersRepositoryTest {
 
     @Test
     fun `updatePullRequestBranch and reviewer mutations pass expected_head_sha and team_reviewers`() = runBlocking {
-        var capturedUpdateBranchReq: GitHubUpdateBranchRequestDto? = null
-        var capturedAddReq: GitHubRequestedReviewersRequestDto? = null
-        var capturedRemoveReq: GitHubRequestedReviewersRequestDto? = null
-
-        val api = Proxy.newProxyInstance(
-            GitHubApiService::class.java.classLoader,
-            arrayOf(GitHubApiService::class.java),
-        ) { _, method, args ->
-            when (method.name) {
-                "updatePullRequestBranch" -> {
-                    capturedUpdateBranchReq = args?.get(3) as GitHubUpdateBranchRequestDto
-                    GitHubUpdateBranchResponseDto(message = "Updating pull request branch.")
-                }
-
-                "requestPullRequestReviewers" -> {
-                    capturedAddReq = args?.get(3) as GitHubRequestedReviewersRequestDto
-                    GitHubPullRequestDto(number = 418)
-                }
-
-                "removePullRequestReviewers" -> {
-                    capturedRemoveReq = args?.get(3) as GitHubRequestedReviewersRequestDto
-                    GitHubPullRequestDto(number = 418)
-                }
-
-                else -> throw UnsupportedOperationException("Unexpected API call: ${method.name}")
-            }
-        } as GitHubApiService
-
-        val repoDao = Proxy.newProxyInstance(
-            RepoDao::class.java.classLoader,
-            arrayOf(RepoDao::class.java),
-        ) { _, method, _ ->
-            when (method.name) {
-                "toString" -> "UnusedRepoDao"
-                "hashCode" -> 0
-                "equals" -> false
-                else -> flowOf(emptyList<Any>())
-            }
-        } as RepoDao
-
-        val notificationDao = Proxy.newProxyInstance(
-            NotificationDao::class.java.classLoader,
-            arrayOf(NotificationDao::class.java),
-        ) { _, method, _ ->
-            when (method.name) {
-                "toString" -> "UnusedNotificationDao"
-                "hashCode" -> 0
-                "equals" -> false
-                else -> flowOf(emptyList<Any>())
-            }
-        } as NotificationDao
-
-        val preferences = Proxy.newProxyInstance(
-            UserPreferencesStore::class.java.classLoader,
-            arrayOf(UserPreferencesStore::class.java),
-        ) { _, method, _ ->
-            when (method.name) {
-                "getAccessToken" -> "gho_test_token"
-                "toString" -> "FakePreferences"
-                "hashCode" -> 0
-                "equals" -> false
-                else -> flowOf<Any>()
-            }
-        } as UserPreferencesStore
-
+        val captured = CapturedRequests()
         val repository = DefaultLitHubRepository(
-            repoDao = repoDao,
-            notificationDao = notificationDao,
-            preferences = preferences,
-            apiService = api,
+            repoDao = unusedRepoDao(),
+            notificationDao = unusedNotificationDao(),
+            preferences = fakePreferences(),
+            apiService = createCapturingApi(captured),
         )
 
         assertTrue(repository.updatePullRequestBranch("acme", "mobile-app", 418, "sha-head-1").isSuccess)
-        assertEquals("sha-head-1", capturedUpdateBranchReq?.expectedHeadSha)
+        assertEquals("sha-head-1", captured.updateBranch?.expectedHeadSha)
 
         assertTrue(
             repository.requestPullRequestReviewers(
@@ -141,8 +77,8 @@ class PrBranchSyncAndTeamReviewersRepositoryTest {
                 teamReviewers = listOf("android-core", " "),
             ).isSuccess,
         )
-        assertEquals(listOf("maya"), capturedAddReq?.reviewers)
-        assertEquals(listOf("android-core"), capturedAddReq?.teamReviewers)
+        assertEquals(listOf("maya"), captured.addReviewers?.reviewers)
+        assertEquals(listOf("android-core"), captured.addReviewers?.teamReviewers)
 
         assertTrue(
             repository.removePullRequestReviewers(
@@ -153,7 +89,74 @@ class PrBranchSyncAndTeamReviewersRepositoryTest {
                 teamReviewers = listOf("security-review"),
             ).isSuccess,
         )
-        assertEquals(emptyList<String>(), capturedRemoveReq?.reviewers)
-        assertEquals(listOf("security-review"), capturedRemoveReq?.teamReviewers)
+        assertEquals(emptyList<String>(), captured.removeReviewers?.reviewers)
+        assertEquals(listOf("security-review"), captured.removeReviewers?.teamReviewers)
     }
+
+    private class CapturedRequests(
+        var updateBranch: GitHubUpdateBranchRequestDto? = null,
+        var addReviewers: GitHubRequestedReviewersRequestDto? = null,
+        var removeReviewers: GitHubRequestedReviewersRequestDto? = null,
+    )
+
+    private fun createCapturingApi(captured: CapturedRequests): GitHubApiService = Proxy.newProxyInstance(
+        GitHubApiService::class.java.classLoader,
+        arrayOf(GitHubApiService::class.java),
+    ) { _, method, args ->
+        when (method.name) {
+            "updatePullRequestBranch" -> {
+                captured.updateBranch = args?.get(3) as GitHubUpdateBranchRequestDto
+                GitHubUpdateBranchResponseDto(message = "Updating pull request branch.")
+            }
+
+            "requestPullRequestReviewers" -> {
+                captured.addReviewers = args?.get(3) as GitHubRequestedReviewersRequestDto
+                GitHubPullRequestDto(number = 418)
+            }
+
+            "removePullRequestReviewers" -> {
+                captured.removeReviewers = args?.get(3) as GitHubRequestedReviewersRequestDto
+                GitHubPullRequestDto(number = 418)
+            }
+
+            else -> throw UnsupportedOperationException("Unexpected API call: ${method.name}")
+        }
+    } as GitHubApiService
+
+    private fun unusedRepoDao(): RepoDao = Proxy.newProxyInstance(
+        RepoDao::class.java.classLoader,
+        arrayOf(RepoDao::class.java),
+    ) { _, method, _ ->
+        when (method.name) {
+            "toString" -> "UnusedRepoDao"
+            "hashCode" -> 0
+            "equals" -> false
+            else -> flowOf(emptyList<Any>())
+        }
+    } as RepoDao
+
+    private fun unusedNotificationDao(): NotificationDao = Proxy.newProxyInstance(
+        NotificationDao::class.java.classLoader,
+        arrayOf(NotificationDao::class.java),
+    ) { _, method, _ ->
+        when (method.name) {
+            "toString" -> "UnusedNotificationDao"
+            "hashCode" -> 0
+            "equals" -> false
+            else -> flowOf(emptyList<Any>())
+        }
+    } as NotificationDao
+
+    private fun fakePreferences(): UserPreferencesStore = Proxy.newProxyInstance(
+        UserPreferencesStore::class.java.classLoader,
+        arrayOf(UserPreferencesStore::class.java),
+    ) { _, method, _ ->
+        when (method.name) {
+            "getAccessToken" -> "gho_test_token"
+            "toString" -> "FakePreferences"
+            "hashCode" -> 0
+            "equals" -> false
+            else -> flowOf<Any>()
+        }
+    } as UserPreferencesStore
 }

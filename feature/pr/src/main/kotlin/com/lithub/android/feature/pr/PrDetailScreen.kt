@@ -1553,14 +1553,10 @@ private fun PrHeaderBlock(
                 )
             }
 
-            if (
-                pr.labels.isNotEmpty() ||
-                pr.assignees.isNotEmpty() ||
-                !pr.milestone.isNullOrBlank() ||
-                pr.requestedReviewers.isNotEmpty() ||
-                pr.requestedTeamReviewers.isNotEmpty() ||
-                canTriage
-            ) {
+            val hasReviewers = pr.requestedReviewers.isNotEmpty() || pr.requestedTeamReviewers.isNotEmpty()
+            val hasTriageMetadata =
+                pr.labels.isNotEmpty() || pr.assignees.isNotEmpty() || !pr.milestone.isNullOrBlank()
+            if (hasTriageMetadata || hasReviewers || canTriage) {
                 TriageMetadataSection(
                     labels = pr.labels,
                     assignees = pr.assignees,
@@ -1623,26 +1619,41 @@ private fun PrBranchOutOfDateCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Button(
-                onClick = onUpdateBranch,
+            PrUpdateBranchButton(
                 enabled = !isUpdating,
-                shape = LitHubControlShape,
+                isUpdating = isUpdating,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                if (isUpdating) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                } else {
-                    Text(
-                        text = stringResource(R.string.pr_action_update_branch),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                    )
-                }
-            }
+                onClick = onUpdateBranch,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PrUpdateBranchButton(
+    enabled: Boolean,
+    isUpdating: Boolean,
+    contentPadding: PaddingValues,
+    onClick: () -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = LitHubControlShape,
+        contentPadding = contentPadding,
+    ) {
+        if (isUpdating) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onPrimary,
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.pr_action_update_branch),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -2140,7 +2151,6 @@ private fun PrMergeBottomSheet(
     onDismiss: () -> Unit,
     onConfirmMerge: () -> Unit,
 ) {
-    val extended = LitHubTheme.extendedColors
     val visibleMethods = allowedMethods.ifEmpty { PrMergeMethod.entries }
     val showCommitFields = selectedMethod != PrMergeMethod.REBASE
 
@@ -2154,106 +2164,24 @@ private fun PrMergeBottomSheet(
             )
         },
         text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (isBranchOutOfDate) {
-                    PrMergeBranchOutOfDateNotice(
-                        sourceBranch = sourceBranch,
-                        targetBranch = targetBranch,
-                        canUpdateBranch = canUpdateBranch,
-                        isUpdatingBranch = isUpdatingBranch,
-                        isMerging = isMerging,
-                        onUpdateBranch = onUpdateBranch,
-                    )
-                }
-                if (isLoadingSettings) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 1.75.dp,
-                            color = extended.purple,
-                        )
-                        Text(
-                            text = "Checking repository merge rules…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    visibleMethods.forEach { method ->
-                        val selected = method == selectedMethod
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    if (selected) extended.purpleContainer.copy(alpha = 0.45f) else Color.Transparent,
-                                )
-                                .clickable(enabled = !isMerging) { onSelectMethod(method) }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(
-                                imageVector = if (selected) {
-                                    LitHubIcons.CheckCircle
-                                } else {
-                                    LitHubIcons.RadioButtonUnchecked
-                                },
-                                contentDescription = null,
-                                tint = if (selected) extended.purple else extended.textTertiary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = method.label,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = method.subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-                if (showCommitFields) {
-                    LitHubOutlinedTextField(
-                        value = commitTitle,
-                        onValueChange = onCommitTitleChange,
-                        enabled = !isMerging,
-                        singleLine = true,
-                        label = { Text("Commit title") },
-                        placeholder = { Text("Default GitHub commit title") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    LitHubOutlinedTextField(
-                        value = commitMessage,
-                        onValueChange = onCommitMessageChange,
-                        enabled = !isMerging,
-                        minLines = 3,
-                        maxLines = 6,
-                        label = { Text("Commit message") },
-                        placeholder = { Text("Add an optional extended description…") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
+            PrMergeBottomSheetBody(
+                visibleMethods = visibleMethods,
+                selectedMethod = selectedMethod,
+                showCommitFields = showCommitFields,
+                commitTitle = commitTitle,
+                commitMessage = commitMessage,
+                isLoadingSettings = isLoadingSettings,
+                isMerging = isMerging,
+                isBranchOutOfDate = isBranchOutOfDate,
+                canUpdateBranch = canUpdateBranch,
+                isUpdatingBranch = isUpdatingBranch,
+                sourceBranch = sourceBranch,
+                targetBranch = targetBranch,
+                onUpdateBranch = onUpdateBranch,
+                onSelectMethod = onSelectMethod,
+                onCommitTitleChange = onCommitTitleChange,
+                onCommitMessageChange = onCommitMessageChange,
+            )
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isMerging) {
@@ -2261,26 +2189,195 @@ private fun PrMergeBottomSheet(
             }
         },
         confirmButton = {
-            Button(
+            PrMergeConfirmButton(
+                isMerging = isMerging,
+                label = selectedMethod.label,
                 onClick = onConfirmMerge,
-                enabled = !isMerging,
-                shape = LitHubControlShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.tertiary,
-                    contentColor = MaterialTheme.colorScheme.onTertiary,
-                ),
-            ) {
-                if (isMerging) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onTertiary,
+            )
+        },
+    )
+}
+
+@Composable
+private fun PrMergeConfirmButton(isMerging: Boolean, label: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = !isMerging,
+        shape = LitHubControlShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.tertiary,
+            contentColor = MaterialTheme.colorScheme.onTertiary,
+        ),
+    ) {
+        if (isMerging) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onTertiary,
+            )
+        } else {
+            Text(label)
+        }
+    }
+}
+
+@Composable
+private fun PrMergeBottomSheetBody(
+    visibleMethods: List<PrMergeMethod>,
+    selectedMethod: PrMergeMethod,
+    showCommitFields: Boolean,
+    commitTitle: String,
+    commitMessage: String,
+    isLoadingSettings: Boolean,
+    isMerging: Boolean,
+    isBranchOutOfDate: Boolean,
+    canUpdateBranch: Boolean,
+    isUpdatingBranch: Boolean,
+    sourceBranch: String,
+    targetBranch: String,
+    onUpdateBranch: () -> Unit,
+    onSelectMethod: (PrMergeMethod) -> Unit,
+    onCommitTitleChange: (String) -> Unit,
+    onCommitMessageChange: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (isBranchOutOfDate) {
+            PrMergeBranchOutOfDateNotice(
+                sourceBranch = sourceBranch,
+                targetBranch = targetBranch,
+                canUpdateBranch = canUpdateBranch,
+                isUpdatingBranch = isUpdatingBranch,
+                isMerging = isMerging,
+                onUpdateBranch = onUpdateBranch,
+            )
+        }
+        if (isLoadingSettings) {
+            PrMergeLoadingRulesRow()
+        }
+        PrMergeMethodSelectorList(
+            visibleMethods = visibleMethods,
+            selectedMethod = selectedMethod,
+            isMerging = isMerging,
+            onSelectMethod = onSelectMethod,
+        )
+        if (showCommitFields) {
+            PrMergeCommitFields(
+                commitTitle = commitTitle,
+                commitMessage = commitMessage,
+                isMerging = isMerging,
+                onCommitTitleChange = onCommitTitleChange,
+                onCommitMessageChange = onCommitMessageChange,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PrMergeLoadingRulesRow() {
+    val extended = LitHubTheme.extendedColors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(14.dp),
+            strokeWidth = 1.75.dp,
+            color = extended.purple,
+        )
+        Text(
+            text = "Checking repository merge rules…",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun PrMergeMethodSelectorList(
+    visibleMethods: List<PrMergeMethod>,
+    selectedMethod: PrMergeMethod,
+    isMerging: Boolean,
+    onSelectMethod: (PrMergeMethod) -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        visibleMethods.forEach { method ->
+            val selected = method == selectedMethod
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        if (selected) extended.purpleContainer.copy(alpha = 0.45f) else Color.Transparent,
                     )
-                } else {
-                    Text(selectedMethod.label)
+                    .clickable(enabled = !isMerging) { onSelectMethod(method) }
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    imageVector = if (selected) {
+                        LitHubIcons.CheckCircle
+                    } else {
+                        LitHubIcons.RadioButtonUnchecked
+                    },
+                    contentDescription = null,
+                    tint = if (selected) extended.purple else extended.textTertiary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = method.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = method.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
-        },
+        }
+    }
+}
+
+@Composable
+private fun PrMergeCommitFields(
+    commitTitle: String,
+    commitMessage: String,
+    isMerging: Boolean,
+    onCommitTitleChange: (String) -> Unit,
+    onCommitMessageChange: (String) -> Unit,
+) {
+    LitHubOutlinedTextField(
+        value = commitTitle,
+        onValueChange = onCommitTitleChange,
+        enabled = !isMerging,
+        singleLine = true,
+        label = { Text("Commit title") },
+        placeholder = { Text("Default GitHub commit title") },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    LitHubOutlinedTextField(
+        value = commitMessage,
+        onValueChange = onCommitMessageChange,
+        enabled = !isMerging,
+        minLines = 3,
+        maxLines = 6,
+        label = { Text("Commit message") },
+        placeholder = { Text("Add an optional extended description…") },
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
@@ -2339,25 +2436,12 @@ private fun PrMergeBranchOutOfDateNotice(
                 }
             }
             if (canUpdateBranch) {
-                Button(
-                    onClick = onUpdateBranch,
+                PrUpdateBranchButton(
                     enabled = !isUpdatingBranch && !isMerging,
-                    shape = LitHubControlShape,
+                    isUpdating = isUpdatingBranch,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    if (isUpdatingBranch) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    } else {
-                        Text(
-                            text = stringResource(R.string.pr_action_update_branch),
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
+                    onClick = onUpdateBranch,
+                )
             }
         }
     }

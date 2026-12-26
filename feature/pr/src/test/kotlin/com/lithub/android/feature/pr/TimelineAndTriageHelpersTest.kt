@@ -440,11 +440,8 @@ private class FakeTriageAndTailRepository : LitHubRepository {
         reviewers: List<String>,
         teamReviewers: List<String>,
     ): Result<Unit> = TODO()
-    override suspend fun getOrgTeams(org: String): Result<List<OrgTeamSummary>> {
-        failureToThrow?.let { return Result.failure(it) }
-        orgTeamsError?.let { return Result.failure(it) }
-        return Result.success(orgTeams)
-    }
+    override suspend fun getOrgTeams(org: String): Result<List<OrgTeamSummary>> =
+        (failureToThrow ?: orgTeamsError)?.let { Result.failure(it) } ?: Result.success(orgTeams)
     override suspend fun markPullRequestReadyForReview(pullRequestNodeId: String): Result<Unit> = TODO()
     override suspend fun convertPullRequestToDraft(pullRequestNodeId: String): Result<Unit> = TODO()
     override suspend fun lockIssue(owner: String, repo: String, number: Int, lockReason: String?): Result<Unit> = TODO()

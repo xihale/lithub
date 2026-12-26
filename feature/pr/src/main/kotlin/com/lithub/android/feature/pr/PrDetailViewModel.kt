@@ -2030,12 +2030,9 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 val usersToRemove = (previousUsers - nextUsers).toList()
                 val teamsToAdd = (nextTeams - previousTeams).toList()
                 val teamsToRemove = (previousTeams - nextTeams).toList()
-                if (
-                    usersToAdd.isEmpty() &&
-                    usersToRemove.isEmpty() &&
-                    teamsToAdd.isEmpty() &&
-                    teamsToRemove.isEmpty()
-                ) {
+                val hasUserChanges = usersToAdd.isNotEmpty() || usersToRemove.isNotEmpty()
+                val hasTeamChanges = teamsToAdd.isNotEmpty() || teamsToRemove.isNotEmpty()
+                if (!hasUserChanges && !hasTeamChanges) {
                     dismissTriagePicker()
                     return
                 }
@@ -2299,23 +2296,44 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         }
     }
 
-    fun updatePullRequestBranch() {
-        if (localState.value.isUpdatingBranch) return
+    private data class BranchUpdateTarget(
+        val owner: String,
+        val repo: String,
+        val pullNumber: Int,
+        val headSha: String?,
+        val expectedKey: PrKey,
+    )
+
+    private fun resolveBranchUpdateTarget(): BranchUpdateTarget? {
         val state = uiState.value
-        val pr = state.pr ?: return
-        if (!state.canUpdateBranch) return
-        val (owner, repo) = repoOwnerAndName() ?: return
-        val expectedKey = prKey.value ?: return
+        val pr = state.pr?.takeIf { !localState.value.isUpdatingBranch && state.canUpdateBranch }
+        val ownerAndRepo = repoOwnerAndName()
+        val expectedKey = prKey.value
+        return if (pr != null && ownerAndRepo != null && expectedKey != null) {
+            BranchUpdateTarget(
+                owner = ownerAndRepo.first,
+                repo = ownerAndRepo.second,
+                pullNumber = pr.number,
+                headSha = pr.headSha,
+                expectedKey = expectedKey,
+            )
+        } else {
+            null
+        }
+    }
+
+    fun updatePullRequestBranch() {
+        val target = resolveBranchUpdateTarget() ?: return
 
         scope.launch {
             localState.update { it.copy(isUpdatingBranch = true) }
             repository.updatePullRequestBranch(
-                owner = owner,
-                repo = repo,
-                pullNumber = pr.number,
-                expectedHeadSha = pr.headSha,
+                owner = target.owner,
+                repo = target.repo,
+                pullNumber = target.pullNumber,
+                expectedHeadSha = target.headSha,
             ).onSuccess {
-                if (prKey.value != expectedKey) return@onSuccess
+                if (prKey.value != target.expectedKey) return@onSuccess
                 localState.update {
                     it.copy(
                         isUpdatingBranch = false,
@@ -2325,7 +2343,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                 }
                 refresh()
             }.onFailure { error ->
-                if (prKey.value != expectedKey) return@onFailure
+                if (prKey.value != target.expectedKey) return@onFailure
                 localState.update {
                     it.copy(
                         isUpdatingBranch = false,
