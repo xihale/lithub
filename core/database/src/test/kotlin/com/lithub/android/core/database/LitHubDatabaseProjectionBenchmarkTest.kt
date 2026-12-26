@@ -23,6 +23,7 @@ class LitHubDatabaseProjectionBenchmarkTest {
 
     private lateinit var database: LitHubDatabase
     private lateinit var repoDao: RepoDao
+    private lateinit var notificationDao: NotificationDao
     private lateinit var homeCacheDao: HomeCacheDao
 
     @Before
@@ -32,6 +33,7 @@ class LitHubDatabaseProjectionBenchmarkTest {
             .allowMainThreadQueries()
             .build()
         repoDao = database.repoDao()
+        notificationDao = database.notificationDao()
         homeCacheDao = database.homeCacheDao()
     }
 
@@ -202,6 +204,231 @@ class LitHubDatabaseProjectionBenchmarkTest {
             "Expected projected PR query (${projectedPrNs}ns) to run faster than SELECT * (${fullPrNs}ns)",
             projectedPrNs < fullPrNs,
         )
+    }
+
+    @Test
+    fun `targeted notification flag projection and in-place pin updates use indexes and outperform full-table scans`() =
+        runBlocking {
+            val repoReadme = "# Repository README\n" + "R".repeat(30 * 1024)
+            val repos = List(200) { index ->
+                RepoEntity(
+                    id = "repo-$index",
+                    owner = "xihale",
+                    name = "lithub-$index",
+                    description = "Repository description $index",
+                    primaryLanguage = "Kotlin",
+                    languageColorHex = 0xFFA97BFFL,
+                    starsCount = 10_000 - index,
+                    forksCount = 100 + index,
+                    openIssuesCount = 10 + index,
+                    openPrsCount = 2,
+                    defaultBranch = "main",
+                    isStarred = index % 2 == 0,
+                    isPinned = index < 10,
+                    isPrivate = false,
+                    updatedAtRelative = "2h ago",
+                    readmePreview = "$repoReadme-$index",
+                )
+            }
+            val notifications = List(2_000) { index ->
+                NotificationEntity(
+                    id = "notif-$index",
+                    repoFullName = "xihale/lithub-${index % 200}",
+                    title = "Notification thread title #$index with enough detail to mirror realistic rows",
+                    subjectType = if (index % 2 == 0) "PullRequest" else "Issue",
+                    subjectNumber = 100 + index,
+                    reason = "REVIEW_REQUESTED",
+                    authorLogin = "octocat",
+                    updatedAtRelative = "2026-01-01T00:00:00Z",
+                    isUnread = index % 3 == 0,
+                    isSaved = index % 5 == 0,
+                    isDone = index % 7 == 0,
+                    groupSection = "Today",
+                    subjectUrl = "https://api.github.com/repos/xihale/lithub/pulls/$index",
+                    latestCommentUrl = "https://api.github.com/repos/xihale/lithub/issues/comments/$index",
+                )
+            }
+
+            repoDao.replaceAll(repos)
+            notificationDao.replaceAll(notifications)
+
+            // 1. Verify EXPLAIN QUERY PLAN uses primary-key and (isPinned, starsCount) indexes.
+            val db = database.openHelper.readableDatabase
+            val flagPlan = explainQueryPlan(
+                db,
+                "SELECT id, isSaved, isDone FROM notifications WHERE id IN (?, ?, ?)",
+                arrayOf("notif-10", "notif-500", "notif-1999"),
+            )
+            assertTrue(
+                "Expected notification flag query to use primary key index, got: $flagPlan",
+                flagPlan.contains("USING INDEX sqlite_autoindex_notifications_1"),
+            )
+
+            val clearPinnedPlan = explainQueryPlan(
+                db,
+                "UPDATE repos SET isPinned = 0 WHERE isPinned = 1",
+                emptyArray(),
+            )
+            assertTrue(
+                "Expected clearAllPinned to use index_repos_isPinned_starsCount, got: $clearPinnedPlan",
+                clearPinnedPlan.contains("USING INDEX index_repos_isPinned_starsCount"),
+            )
+
+            val unpinNotInPlan = explainQueryPlan(
+                db,
+                "UPDATE repos SET isPinned = 0 WHERE isPinned = 1 AND id NOT IN (?, ?)",
+                arrayOf("repo-0", "repo-1"),
+            )
+            assertTrue(
+                "Expected unpinNotIn to use index_repos_isPinned_starsCount, got: $unpinNotInPlan",
+                unpinNotInPlan.contains("USING INDEX index_repos_isPinned_starsCount"),
+            )
+
+            val pinIdsPlan = explainQueryPlan(
+                db,
+                "UPDATE repos SET isPinned = 1 WHERE isPinned = 0 AND id IN (?, ?)",
+                arrayOf("repo-10", "repo-11"),
+            )
+            assertTrue(
+                "Expected pinIds to use an index lookup, got: $pinIdsPlan",
+                pinIdsPlan.contains("USING INDEX sqlite_autoindex_repos_1") ||
+                    pinIdsPlan.contains("USING INDEX index_repos_isPinned_starsCount"),
+            )
+
+            // 2. Functional checks for getFlagsByIdsBatch (empty, duplicates, >500 chunking).
+            assertTrue(notificationDao.getFlagsByIdsBatch(emptyList()).isEmpty())
+
+            val incomingIds = (0 until 30).map { "notif-${it * 50}" }
+            val fetchedFlags = notificationDao.getFlagsByIdsBatch(incomingIds + incomingIds.take(5))
+            assertEquals(30, fetchedFlags.size)
+            val flagsById = fetchedFlags.associateBy { it.id }
+            incomingIds.forEachIndexed { idx, id ->
+                val expectedIndex = idx * 50
+                val flag = flagsById[id]
+                assertNotNull(flag)
+                assertEquals(expectedIndex % 5 == 0, flag!!.isSaved)
+                assertEquals(expectedIndex % 7 == 0, flag.isDone)
+            }
+
+            val largeBatchIds = (0 until 650).map { "notif-$it" }
+            val largeBatchFlags = notificationDao.getFlagsByIdsBatch(largeBatchIds)
+            assertEquals(650, largeBatchFlags.size)
+
+            // 3. Measure cursor bytes and runtime: getFlagsByIdsBatch(30) vs getAllOnce().
+            val fullNotifBytes = measureCursorPayloadBytes(
+                db,
+                "SELECT * FROM notifications ORDER BY isDone ASC, isUnread DESC",
+            )
+            val placeholders = incomingIds.joinToString(",") { "'$it'" }
+            val projectedNotifBytes = measureCursorPayloadBytes(
+                db,
+                "SELECT id, isSaved, isDone FROM notifications WHERE id IN ($placeholders)",
+            )
+            assertTrue(
+                "Expected flag projection cursor bytes ($projectedNotifBytes) << full getAllOnce ($fullNotifBytes)",
+                projectedNotifBytes * 10 < fullNotifBytes,
+            )
+
+            repeat(5) {
+                notificationDao.getAllOnce()
+                notificationDao.getFlagsByIdsBatch(incomingIds)
+            }
+            val notifIterations = 25
+            val fullNotifNs = measureNanoTime {
+                repeat(notifIterations) { notificationDao.getAllOnce() }
+            }
+            val targetedNotifNs = measureNanoTime {
+                repeat(notifIterations) { notificationDao.getFlagsByIdsBatch(incomingIds) }
+            }
+            assertTrue(
+                "Expected getFlagsByIdsBatch (${targetedNotifNs}ns) to run faster than getAllOnce (${fullNotifNs}ns)",
+                targetedNotifNs < fullNotifNs,
+            )
+
+            // 4. Functional checks for syncPinnedIds (normal, empty, >500 chunked, readmePreview preservation).
+            val targetPinned = listOf("repo-0", "repo-15", "repo-42", "repo-199")
+            repoDao.syncPinnedIds(targetPinned)
+            val pinnedAfterSync = repoDao.observeAllSummaries().first().filter { it.isPinned }.map { it.id }.toSet()
+            assertEquals(targetPinned.toSet(), pinnedAfterSync)
+            val repo42 = repoDao.getByFullName("xihale", "lithub-42")
+            assertNotNull(repo42)
+            assertTrue(repo42!!.isPinned)
+            assertEquals("$repoReadme-42", repo42.readmePreview)
+
+            repoDao.syncPinnedIds(emptyList())
+            assertTrue(repoDao.observeAllSummaries().first().none { it.isPinned })
+
+            val bulkPinned = (0 until 550).map { "repo-$it" }
+            repoDao.syncPinnedIds(bulkPinned)
+            val pinnedAfterBulk = repoDao.observeAllSummaries().first().filter { it.isPinned }.map { it.id }.toSet()
+            assertEquals((0 until 200).map { "repo-$it" }.toSet(), pinnedAfterBulk)
+
+            // 5. Benchmark syncPinnedIds vs full-table read-modify-write (getAllOnce + upsertAll).
+            val toggleSetA = listOf("repo-0", "repo-1", "repo-2", "repo-10", "repo-11")
+            val toggleSetB = listOf("repo-0", "repo-1", "repo-3", "repo-12", "repo-13")
+            suspend fun legacySyncPinnedIds(pinnedIds: List<String>) {
+                val pinnedSet = pinnedIds.toSet()
+                val all = repoDao.getAllOnce()
+                val changed = all.mapNotNull { entity ->
+                    val shouldPin = entity.id in pinnedSet
+                    if (entity.isPinned != shouldPin) entity.copy(isPinned = shouldPin) else null
+                }
+                if (changed.isNotEmpty()) {
+                    repoDao.upsertAll(changed)
+                }
+            }
+
+            repoDao.syncPinnedIds(toggleSetA)
+            repeat(3) {
+                legacySyncPinnedIds(toggleSetB)
+                legacySyncPinnedIds(toggleSetA)
+                repoDao.syncPinnedIds(toggleSetB)
+                repoDao.syncPinnedIds(toggleSetA)
+            }
+            val pinIterations = 15
+            val legacyPinNs = measureNanoTime {
+                repeat(pinIterations) { index ->
+                    legacySyncPinnedIds(if (index % 2 == 0) toggleSetB else toggleSetA)
+                }
+            }
+            val targetedPinNs = measureNanoTime {
+                repeat(pinIterations) { index ->
+                    repoDao.syncPinnedIds(if (index % 2 == 0) toggleSetB else toggleSetA)
+                }
+            }
+
+            println(
+                "Room targeted query benchmark: " +
+                    "notifications getAllOnce=${fullNotifNs / 1_000_000.0}ms (${fullNotifBytes}B) vs " +
+                    "getFlagsByIdsBatch=${targetedNotifNs / 1_000_000.0}ms (${projectedNotifBytes}B); " +
+                    "repos legacyPin=${legacyPinNs / 1_000_000.0}ms vs " +
+                    "syncPinnedIds=${targetedPinNs / 1_000_000.0}ms",
+            )
+
+            assertTrue(
+                "Expected syncPinnedIds (${targetedPinNs}ns) to run faster than " +
+                    "legacy read-modify-write (${legacyPinNs}ns)",
+                targetedPinNs < legacyPinNs,
+            )
+
+            val preservedRepo = repoDao.getByFullName("xihale", "lithub-12")
+            assertNotNull(preservedRepo)
+            assertEquals("$repoReadme-12", preservedRepo!!.readmePreview)
+        }
+
+    private fun explainQueryPlan(
+        db: androidx.sqlite.db.SupportSQLiteDatabase,
+        sql: String,
+        bindArgs: Array<Any>,
+    ): String {
+        val details = mutableListOf<String>()
+        db.query("EXPLAIN QUERY PLAN $sql", bindArgs).use { cursor ->
+            val detailIdx = cursor.getColumnIndex("detail").takeIf { it >= 0 } ?: (cursor.columnCount - 1)
+            while (cursor.moveToNext()) {
+                details.add(cursor.getString(detailIdx))
+            }
+        }
+        return details.joinToString(" | ")
     }
 
     private fun measureCursorPayloadBytes(db: androidx.sqlite.db.SupportSQLiteDatabase, sql: String): Long {

@@ -11,6 +11,7 @@ import com.lithub.android.core.database.HomeCacheDao
 import com.lithub.android.core.database.MaintainedReposCacheEntry
 import com.lithub.android.core.database.NotificationDao
 import com.lithub.android.core.database.NotificationEntity
+import com.lithub.android.core.database.NotificationFlagProjection
 import com.lithub.android.core.database.OfflinePendingActionDao
 import com.lithub.android.core.database.OfflinePendingActionEntity
 import com.lithub.android.core.database.OfflinePendingActionStatusUpdate
@@ -774,15 +775,7 @@ class DefaultLitHubRepository private constructor(
             .toList()
         preferences.setPinnedRepoIds(normalized)
         withContext(Dispatchers.IO) {
-            val pinnedSet = normalized.toSet()
-            val all = repoDao.getAllOnce()
-            val changed = all.mapNotNull { entity ->
-                val shouldPin = entity.id in pinnedSet
-                if (entity.isPinned != shouldPin) entity.copy(isPinned = shouldPin) else null
-            }
-            if (changed.isNotEmpty()) {
-                repoDao.upsertAll(changed)
-            }
+            repoDao.syncPinnedIds(normalized)
         }
     }
 
@@ -2162,8 +2155,8 @@ class DefaultLitHubRepository private constructor(
 
                 val notifsSyncDeferred = if (remoteNotifs != null) {
                     async(Dispatchers.IO) {
-                        val existingNotifs = notificationDao.getAllOnce()
-                        val existingById = existingNotifs.associateBy { it.id }
+                        if (remoteNotifs.isEmpty()) return@async
+                        val existingById = loadNotificationFlagsById(remoteNotifs)
                         val entities = mapNotificationsToEntities(remoteNotifs, existingById)
                         if (entities.isNotEmpty()) {
                             notificationDao.upsertAll(entities)
@@ -4394,8 +4387,11 @@ class DefaultLitHubRepository private constructor(
                 return@runCatchingLogged emptyList()
             }
             val remoteUnread = apiService.getNotifications(all = false, perPage = 30)
+            if (remoteUnread.isEmpty()) {
+                return@runCatchingLogged emptyList()
+            }
             val existingById = withContext(Dispatchers.IO) {
-                notificationDao.getAllOnce().associateBy { it.id }
+                loadNotificationFlagsById(remoteUnread)
             }
             val entities = mapNotificationsToEntities(remoteUnread, existingById)
             if (entities.isNotEmpty()) {
@@ -4425,8 +4421,15 @@ class DefaultLitHubRepository private constructor(
                 perPage = safePerPage,
                 page = safePage,
             )
+            if (remoteNotifs.isEmpty()) {
+                return@runCatching PagedResult(
+                    items = emptyList(),
+                    page = safePage,
+                    hasNextPage = false,
+                )
+            }
             val existingById = withContext(Dispatchers.IO) {
-                notificationDao.getAllOnce().associateBy { it.id }
+                loadNotificationFlagsById(remoteNotifs)
             }
             val entities = mapNotificationsToEntities(remoteNotifs, existingById)
             if (entities.isNotEmpty()) {
@@ -4447,9 +4450,17 @@ class DefaultLitHubRepository private constructor(
             Timber.w(error, "Failed to load notifications page %d", page)
         }
 
+    private suspend fun loadNotificationFlagsById(
+        remoteNotifs: List<GitHubNotificationDto>,
+    ): Map<String, NotificationFlagProjection> {
+        if (remoteNotifs.isEmpty()) return emptyMap()
+        val incomingIds = remoteNotifs.map { it.id }.distinct()
+        return notificationDao.getFlagsByIdsBatch(incomingIds).associateBy { it.id }
+    }
+
     private fun mapNotificationsToEntities(
         remoteNotifs: List<GitHubNotificationDto>,
-        existingById: Map<String, NotificationEntity>,
+        existingById: Map<String, NotificationFlagProjection>,
     ): List<NotificationEntity> = remoteNotifs.map { dto ->
         val prev = existingById[dto.id]
         NotificationEntity(

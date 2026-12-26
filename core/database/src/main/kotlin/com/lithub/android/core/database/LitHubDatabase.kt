@@ -16,6 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 private const val NOTIFICATION_DAO_BATCH_CHUNK_SIZE = 500
+private const val REPO_DAO_BATCH_CHUNK_SIZE = 500
 private const val OFFLINE_ACTION_DAO_BATCH_CHUNK_SIZE = 500
 
 @Entity(
@@ -84,6 +85,8 @@ data class NotificationEntity(
     val subjectUrl: String? = null,
     val latestCommentUrl: String? = null,
 )
+
+data class NotificationFlagProjection(val id: String, val isSaved: Boolean, val isDone: Boolean)
 
 @Dao
 interface RepoDao {
@@ -161,6 +164,33 @@ interface RepoDao {
     )
     suspend fun toggleStar(repoId: String)
 
+    @Query("UPDATE repos SET isPinned = 0 WHERE isPinned = 1")
+    suspend fun clearAllPinned()
+
+    @Query("UPDATE repos SET isPinned = 0 WHERE isPinned = 1 AND id NOT IN (:pinnedIds)")
+    suspend fun unpinNotIn(pinnedIds: List<String>)
+
+    @Query("UPDATE repos SET isPinned = 1 WHERE isPinned = 0 AND id IN (:pinnedIds)")
+    suspend fun pinIds(pinnedIds: List<String>)
+
+    @Transaction
+    suspend fun syncPinnedIds(pinnedIds: List<String>) {
+        val uniqueIds = pinnedIds.distinct()
+        if (uniqueIds.isEmpty()) {
+            clearAllPinned()
+            return
+        }
+        if (uniqueIds.size <= REPO_DAO_BATCH_CHUNK_SIZE) {
+            unpinNotIn(uniqueIds)
+            pinIds(uniqueIds)
+        } else {
+            clearAllPinned()
+            uniqueIds.chunked(REPO_DAO_BATCH_CHUNK_SIZE).forEach { chunk ->
+                pinIds(chunk)
+            }
+        }
+    }
+
     @Query("SELECT COUNT(*) FROM repos")
     suspend fun count(): Int
 
@@ -186,6 +216,24 @@ interface NotificationDao {
 
     @Query("SELECT * FROM notifications ORDER BY isDone ASC, isUnread DESC")
     suspend fun getAllOnce(): List<NotificationEntity>
+
+    @Query("SELECT id, isSaved, isDone FROM notifications WHERE id IN (:ids)")
+    suspend fun getFlagsByIds(ids: List<String>): List<NotificationFlagProjection>
+
+    @Transaction
+    suspend fun getFlagsByIdsBatch(ids: List<String>): List<NotificationFlagProjection> {
+        if (ids.isEmpty()) return emptyList()
+        val uniqueIds = ids.distinct()
+        return if (uniqueIds.size <= NOTIFICATION_DAO_BATCH_CHUNK_SIZE) {
+            getFlagsByIds(uniqueIds)
+        } else {
+            buildList(uniqueIds.size) {
+                uniqueIds.chunked(NOTIFICATION_DAO_BATCH_CHUNK_SIZE).forEach { chunk ->
+                    addAll(getFlagsByIds(chunk))
+                }
+            }
+        }
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(notifications: List<NotificationEntity>)
