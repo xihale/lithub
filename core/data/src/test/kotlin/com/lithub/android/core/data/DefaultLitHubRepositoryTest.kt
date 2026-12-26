@@ -1062,15 +1062,17 @@ class DefaultLitHubRepositoryTest {
 
     @Test
     fun `comment edit delete and toggle reaction handle add and remove paths`() = runBlocking {
-        var existingReactions = mutableListOf(
+        val existingReactions = mutableListOf(
             GitHubReactionItemDto(id = 77L, content = "+1", user = GitHubOwnerDto(login = "octocat")),
         )
+        val calledMethods = mutableListOf<String>()
         var deletedReactionId: Long? = null
         var createdReactionContent: String? = null
         var updatedCommentBody: String? = null
         var deletedCommentId: Long? = null
 
         val api = fakeApi { methodName, args ->
+            calledMethods += methodName
             when (methodName) {
                 "updateIssueComment" -> {
                     updatedCommentBody = (args?.get(3) as GitHubUpdateCommentRequestDto).body
@@ -1085,19 +1087,29 @@ class DefaultLitHubRepositoryTest {
                     deletedCommentId = args?.get(2) as Long
                     Response.success(204, Unit)
                 }
-                "getIssueCommentReactions" -> existingReactions.toList()
                 "deleteIssueCommentReaction" -> {
                     deletedReactionId = args?.get(3) as Long
                     existingReactions.removeAll { it.id == deletedReactionId }
                     Response.success(204, Unit)
                 }
                 "createIssueCommentReaction" -> {
-                    createdReactionContent = (args?.get(3) as GitHubCreateReactionRequestDto).content
-                    GitHubReactionItemDto(
-                        id = 88L,
-                        content = createdReactionContent,
-                        user = GitHubOwnerDto(login = "octocat"),
-                    )
+                    val content = (args?.get(3) as GitHubCreateReactionRequestDto).content
+                    createdReactionContent = content
+                    val existing = existingReactions.firstOrNull {
+                        it.content.equals(content, ignoreCase = true) &&
+                            it.user.login.equals("octocat", ignoreCase = true)
+                    }
+                    if (existing != null) {
+                        Response.success(200, existing)
+                    } else {
+                        val created = GitHubReactionItemDto(
+                            id = 88L,
+                            content = content,
+                            user = GitHubOwnerDto(login = "octocat"),
+                        )
+                        existingReactions += created
+                        Response.success(201, created)
+                    }
                 }
                 else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
             }
@@ -1115,13 +1127,17 @@ class DefaultLitHubRepositoryTest {
         assertEquals(55L, edited.databaseId)
         assertEquals(mapOf("+1" to 2, "heart" to 1), edited.reactions)
 
+        calledMethods.clear()
         val removedToggle = repository.toggleIssueCommentReaction("square", "okhttp", 55L, "+1").getOrThrow()
         assertFalse(removedToggle)
         assertEquals(77L, deletedReactionId)
+        assertEquals(listOf("createIssueCommentReaction", "deleteIssueCommentReaction"), calledMethods)
 
+        calledMethods.clear()
         val addedToggle = repository.toggleIssueCommentReaction("square", "okhttp", 55L, "rocket").getOrThrow()
         assertTrue(addedToggle)
         assertEquals("rocket", createdReactionContent)
+        assertEquals(listOf("createIssueCommentReaction"), calledMethods)
 
         assertTrue(repository.deleteIssueComment("square", "okhttp", 55L).isSuccess)
         assertEquals(55L, deletedCommentId)
@@ -1133,10 +1149,12 @@ class DefaultLitHubRepositoryTest {
             GitHubReactionItemDto(id = 101L, content = "+1", user = GitHubOwnerDto(login = "octocat")),
             GitHubReactionItemDto(id = 102L, content = "heart", user = GitHubOwnerDto(login = "alice")),
         )
+        val calledMethods = mutableListOf<String>()
         var deletedReactionId: Long? = null
         var createdReactionContent: String? = null
 
         val api = fakeApi { methodName, args ->
+            calledMethods += methodName
             when (methodName) {
                 "getIssueReactions" -> existingReactions.toList()
                 "deleteIssueReaction" -> {
@@ -1147,12 +1165,21 @@ class DefaultLitHubRepositoryTest {
                 "createIssueReaction" -> {
                     val content = (args?.get(3) as GitHubCreateReactionRequestDto).content
                     createdReactionContent = content
-                    existingReactions += GitHubReactionItemDto(
-                        id = 103L,
-                        content = content,
-                        user = GitHubOwnerDto(login = "octocat"),
-                    )
-                    Response.success(201, Unit)
+                    val existing = existingReactions.firstOrNull {
+                        it.content.equals(content, ignoreCase = true) &&
+                            it.user.login.equals("octocat", ignoreCase = true)
+                    }
+                    if (existing != null) {
+                        Response.success(200, existing)
+                    } else {
+                        val created = GitHubReactionItemDto(
+                            id = 103L,
+                            content = content,
+                            user = GitHubOwnerDto(login = "octocat"),
+                        )
+                        existingReactions += created
+                        Response.success(201, created)
+                    }
                 }
                 else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
             }
@@ -1172,22 +1199,211 @@ class DefaultLitHubRepositoryTest {
         assertEquals("+1", fetched[0].content)
         assertEquals("octocat", fetched[0].userLogin)
 
+        calledMethods.clear()
         val removedToggle = repository.toggleIssueReaction("square", "okhttp", 42, "+1").getOrThrow()
         assertFalse(removedToggle)
         assertEquals(101L, deletedReactionId)
+        assertEquals(listOf("createIssueReaction", "deleteIssueReaction"), calledMethods)
 
+        calledMethods.clear()
         val addedToggle = repository.toggleIssueReaction("square", "okhttp", 42, "confused").getOrThrow()
         assertTrue(addedToggle)
         assertEquals("confused", createdReactionContent)
+        assertEquals(listOf("createIssueReaction"), calledMethods)
 
         assertTrue(repository.deleteIssueReaction("square", "okhttp", 42, 103L).isSuccess)
         assertEquals(103L, deletedReactionId)
 
         // Signed-out user can still read reactions but cannot toggle or delete
         preferences.token = null
+        calledMethods.clear()
         assertTrue(repository.getIssueReactions("square", "okhttp", 42).isSuccess)
         assertTrue(repository.toggleIssueReaction("square", "okhttp", 42, "+1").isFailure)
         assertTrue(repository.deleteIssueReaction("square", "okhttp", 42, 102L).isFailure)
+        assertEquals(listOf("getIssueReactions"), calledMethods)
+    }
+
+    @Test
+    fun `reaction toggles avoid upfront list and user fetches even on user cache miss`() = runBlocking {
+        val calledMethods = mutableListOf<String>()
+        val deletedIssueIds = mutableListOf<Long>()
+        val deletedCommentIds = mutableListOf<Long>()
+
+        val api = fakeApi { methodName, args ->
+            calledMethods += methodName
+            when (methodName) {
+                "createIssueReaction" -> {
+                    val content = (args?.get(3) as GitHubCreateReactionRequestDto).content
+                    if (content == "+1") {
+                        Response.success(
+                            200,
+                            GitHubReactionItemDto(
+                                id = 501L,
+                                content = content,
+                                user = GitHubOwnerDto(login = "octocat"),
+                            ),
+                        )
+                    } else {
+                        Response.success(
+                            201,
+                            GitHubReactionItemDto(
+                                id = 502L,
+                                content = content,
+                                user = GitHubOwnerDto(login = "octocat"),
+                            ),
+                        )
+                    }
+                }
+                "deleteIssueReaction" -> {
+                    deletedIssueIds += args?.get(3) as Long
+                    Response.success(204, Unit)
+                }
+                "createIssueCommentReaction" -> {
+                    val content = (args?.get(3) as GitHubCreateReactionRequestDto).content
+                    if (content == "heart") {
+                        Response.success(
+                            200,
+                            GitHubReactionItemDto(
+                                id = 601L,
+                                content = content,
+                                user = GitHubOwnerDto(login = "octocat"),
+                            ),
+                        )
+                    } else {
+                        Response.success(
+                            201,
+                            GitHubReactionItemDto(
+                                id = 602L,
+                                content = content,
+                                user = GitHubOwnerDto(login = "octocat"),
+                            ),
+                        )
+                    }
+                }
+                "deleteIssueCommentReaction" -> {
+                    deletedCommentIds += args?.get(3) as Long
+                    Response.success(204, Unit)
+                }
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(initialUser = null),
+            apiService = api,
+        )
+
+        calledMethods.clear()
+        assertTrue(repository.toggleIssueReaction("square", "okhttp", 42, "rocket").getOrThrow())
+        assertEquals(1, calledMethods.size)
+        assertEquals(listOf("createIssueReaction"), calledMethods)
+
+        calledMethods.clear()
+        assertFalse(repository.toggleIssueReaction("square", "okhttp", 42, "+1").getOrThrow())
+        assertEquals(2, calledMethods.size)
+        assertEquals(listOf("createIssueReaction", "deleteIssueReaction"), calledMethods)
+        assertEquals(listOf(501L), deletedIssueIds)
+
+        calledMethods.clear()
+        assertTrue(repository.toggleIssueCommentReaction("square", "okhttp", 55L, "eyes").getOrThrow())
+        assertEquals(1, calledMethods.size)
+        assertEquals(listOf("createIssueCommentReaction"), calledMethods)
+
+        calledMethods.clear()
+        assertFalse(repository.toggleIssueCommentReaction("square", "okhttp", 55L, "heart").getOrThrow())
+        assertEquals(2, calledMethods.size)
+        assertEquals(listOf("createIssueCommentReaction", "deleteIssueCommentReaction"), calledMethods)
+        assertEquals(listOf(601L), deletedCommentIds)
+
+        assertFalse(calledMethods.contains("getIssueReactions"))
+        assertFalse(calledMethods.contains("getIssueCommentReactions"))
+        assertFalse(calledMethods.contains("getAuthenticatedUser"))
+    }
+
+    @Test
+    fun `reaction toggles fail cleanly on invalid input signed out callers and bad HTTP responses`() = runBlocking {
+        val calledMethods = mutableListOf<String>()
+        var createResponse: Response<GitHubReactionItemDto> = Response.success(
+            201,
+            GitHubReactionItemDto(id = 1L, content = "+1"),
+        )
+        var deleteResponse: Response<Unit> = Response.success(204, Unit)
+
+        val api = fakeApi { methodName, _ ->
+            calledMethods += methodName
+            when (methodName) {
+                "createIssueReaction", "createIssueCommentReaction" -> createResponse
+                "deleteIssueReaction", "deleteIssueCommentReaction" -> deleteResponse
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+
+        val preferences = FakeUserPreferencesStore()
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = preferences,
+            apiService = api,
+        )
+
+        // Blank content makes 0 HTTP calls
+        assertTrue(repository.toggleIssueReaction("square", "okhttp", 42, "   ").isFailure)
+        assertTrue(repository.toggleIssueCommentReaction("square", "okhttp", 55L, "   ").isFailure)
+        assertTrue(calledMethods.isEmpty())
+
+        // Signed-out caller makes 0 HTTP calls
+        preferences.token = null
+        assertTrue(repository.toggleIssueReaction("square", "okhttp", 42, "+1").isFailure)
+        assertTrue(repository.toggleIssueCommentReaction("square", "okhttp", 55L, "+1").isFailure)
+        assertTrue(calledMethods.isEmpty())
+        preferences.token = "ghp_test_token"
+
+        // Non-2xx create response fails without calling delete
+        createResponse = Response.error(
+            422,
+            """{"message":"Validation Failed"}""".toResponseBody("application/json".toMediaType()),
+        )
+        calledMethods.clear()
+        assertTrue(repository.toggleIssueReaction("square", "okhttp", 42, "+1").isFailure)
+        assertEquals(listOf("createIssueReaction"), calledMethods)
+        calledMethods.clear()
+        assertTrue(repository.toggleIssueCommentReaction("square", "okhttp", 55L, "+1").isFailure)
+        assertEquals(listOf("createIssueCommentReaction"), calledMethods)
+
+        // HTTP 200 with null body fails without calling delete
+        createResponse = Response.success(200, null as GitHubReactionItemDto?)
+        calledMethods.clear()
+        assertTrue(repository.toggleIssueReaction("square", "okhttp", 42, "+1").isFailure)
+        assertEquals(listOf("createIssueReaction"), calledMethods)
+        calledMethods.clear()
+        assertTrue(repository.toggleIssueCommentReaction("square", "okhttp", 55L, "+1").isFailure)
+        assertEquals(listOf("createIssueCommentReaction"), calledMethods)
+
+        // HTTP 200 with non-positive reaction ID (0L and -5L) fails without calling delete
+        for (invalidId in listOf(0L, -5L)) {
+            createResponse = Response.success(200, GitHubReactionItemDto(id = invalidId, content = "+1"))
+            calledMethods.clear()
+            assertTrue(repository.toggleIssueReaction("square", "okhttp", 42, "+1").isFailure)
+            assertEquals(listOf("createIssueReaction"), calledMethods)
+            calledMethods.clear()
+            assertTrue(repository.toggleIssueCommentReaction("square", "okhttp", 55L, "+1").isFailure)
+            assertEquals(listOf("createIssueCommentReaction"), calledMethods)
+        }
+
+        // Failed delete response after HTTP 200 create fails
+        createResponse = Response.success(200, GitHubReactionItemDto(id = 99L, content = "+1"))
+        deleteResponse = Response.error(
+            500,
+            """{"message":"Internal Server Error"}""".toResponseBody("application/json".toMediaType()),
+        )
+        calledMethods.clear()
+        assertTrue(repository.toggleIssueReaction("square", "okhttp", 42, "+1").isFailure)
+        assertEquals(listOf("createIssueReaction", "deleteIssueReaction"), calledMethods)
+        calledMethods.clear()
+        assertTrue(repository.toggleIssueCommentReaction("square", "okhttp", 55L, "+1").isFailure)
+        assertEquals(listOf("createIssueCommentReaction", "deleteIssueCommentReaction"), calledMethods)
     }
 
     @Test

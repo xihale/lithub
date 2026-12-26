@@ -130,6 +130,7 @@ import com.lithub.android.core.network.GitHubLinkHeaderParser
 import com.lithub.android.core.network.GitHubMarkNotificationsReadRequestDto
 import com.lithub.android.core.network.GitHubMergePullRequestRequestDto
 import com.lithub.android.core.network.GitHubNotificationDto
+import com.lithub.android.core.network.GitHubReactionItemDto
 import com.lithub.android.core.network.GitHubReplaceTopicsRequestDto
 import com.lithub.android.core.network.GitHubRepoDto
 import com.lithub.android.core.network.GitHubRepoSubscriptionRequestDto
@@ -189,6 +190,7 @@ import okhttp3.Request
 import retrofit2.HttpException
 import retrofit2.Response
 import timber.log.Timber
+import java.net.HttpURLConnection
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Base64
@@ -3037,41 +3039,24 @@ class DefaultLitHubRepository private constructor(
         val trimmed = content.trim()
         require(trimmed.isNotEmpty()) { "Reaction content cannot be empty" }
         requireSignedIn("react to issues")
-        val viewerLogin = preferences.cachedUserFlow.first()?.login
-            ?.takeIf { it.isNotBlank() }
-            ?: apiService.getAuthenticatedUser().login
-        val existing = apiService.getIssueReactions(
-            owner = owner,
-            repo = repo,
-            issueNumber = number,
-            perPage = 100,
-        ).firstOrNull { reaction ->
-            reaction.content.equals(trimmed, ignoreCase = true) &&
-                reaction.user.login.equals(viewerLogin, ignoreCase = true)
-        }
-        if (existing != null) {
-            val response = apiService.deleteIssueReaction(
-                owner = owner,
-                repo = repo,
-                issueNumber = number,
-                reactionId = existing.id,
-            )
-            if (!response.isSuccessful) {
-                error("Failed to remove reaction (HTTP ${response.code()})")
-            }
-            false
-        } else {
-            val response = apiService.createIssueReaction(
-                owner = owner,
-                repo = repo,
-                issueNumber = number,
-                request = GitHubCreateReactionRequestDto(content = trimmed),
-            )
-            if (!response.isSuccessful) {
-                error("Failed to add reaction (HTTP ${response.code()})")
-            }
-            true
-        }
+        toggleReactionCreateFirst(
+            createReaction = {
+                apiService.createIssueReaction(
+                    owner = owner,
+                    repo = repo,
+                    issueNumber = number,
+                    request = GitHubCreateReactionRequestDto(content = trimmed),
+                )
+            },
+            deleteReaction = { reactionId ->
+                apiService.deleteIssueReaction(
+                    owner = owner,
+                    repo = repo,
+                    issueNumber = number,
+                    reactionId = reactionId,
+                )
+            },
+        )
     }.onFailure { error ->
         if (error is CancellationException) throw error
         Timber.w(error, "Failed to toggle reaction on #%d", number)
@@ -3448,37 +3433,46 @@ class DefaultLitHubRepository private constructor(
         val trimmed = content.trim()
         require(trimmed.isNotEmpty()) { "Reaction content cannot be empty" }
         requireSignedIn("react to comments")
-        val viewerLogin = preferences.cachedUserFlow.first()?.login
-            ?.takeIf { it.isNotBlank() }
-            ?: apiService.getAuthenticatedUser().login
-        val existing = apiService.getIssueCommentReactions(
-            owner = owner,
-            repo = repo,
-            commentId = commentId,
-            perPage = 100,
-        ).firstOrNull { reaction ->
-            reaction.content.equals(trimmed, ignoreCase = true) &&
-                reaction.user.login.equals(viewerLogin, ignoreCase = true)
+        toggleReactionCreateFirst(
+            createReaction = {
+                apiService.createIssueCommentReaction(
+                    owner = owner,
+                    repo = repo,
+                    commentId = commentId,
+                    request = GitHubCreateReactionRequestDto(content = trimmed),
+                )
+            },
+            deleteReaction = { reactionId ->
+                apiService.deleteIssueCommentReaction(
+                    owner = owner,
+                    repo = repo,
+                    commentId = commentId,
+                    reactionId = reactionId,
+                )
+            },
+        )
+    }
+
+    private suspend fun toggleReactionCreateFirst(
+        createReaction: suspend () -> Response<GitHubReactionItemDto>,
+        deleteReaction: suspend (Long) -> Response<Unit>,
+    ): Boolean {
+        val createResponse = createReaction()
+        if (!createResponse.isSuccessful) {
+            error("Failed to add reaction (HTTP ${createResponse.code()})")
         }
-        if (existing != null) {
-            val response = apiService.deleteIssueCommentReaction(
-                owner = owner,
-                repo = repo,
-                commentId = commentId,
-                reactionId = existing.id,
-            )
-            if (!response.isSuccessful) {
-                error("Failed to remove reaction (HTTP ${response.code()})")
+        return when (createResponse.code()) {
+            HttpURLConnection.HTTP_CREATED -> true
+            HttpURLConnection.HTTP_OK -> {
+                val reactionId = createResponse.body()?.id?.takeIf { it > 0L }
+                    ?: error("Missing reaction ID when removing reaction (HTTP ${createResponse.code()})")
+                val deleteResponse = deleteReaction(reactionId)
+                if (!deleteResponse.isSuccessful) {
+                    error("Failed to remove reaction (HTTP ${deleteResponse.code()})")
+                }
+                false
             }
-            false
-        } else {
-            apiService.createIssueCommentReaction(
-                owner = owner,
-                repo = repo,
-                commentId = commentId,
-                request = GitHubCreateReactionRequestDto(content = trimmed),
-            )
-            true
+            else -> error("Unexpected response while toggling reaction (HTTP ${createResponse.code()})")
         }
     }
 

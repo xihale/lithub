@@ -410,6 +410,7 @@
     <ID>LongMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$override suspend fun replayPendingActions(): Result&lt;Int&gt;</ID>
     <ID>LongMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$private suspend fun fetchRepoOverviewFromNetwork(owner: String, name: String): RepoSummary?</ID>
     <ID>LongMethod:DefaultLitHubRepository.kt$DefaultLitHubRepository$private suspend fun performRefreshAll(): Result&lt;Unit&gt;</ID>
+    <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `comment edit delete and toggle reaction handle add and remove paths`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `concurrent getPullRequestDetail and getRepoSettings share a single getRepo call`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `count and bounded flows delegate to dedicated DAO queries, deduplicate, and preserve fallbacks`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `createPullRequest and workflow write controls forward requests and map responses`()</ID>
@@ -417,11 +418,14 @@
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `getRepoWorkflowRunsPaged forwards server-side filters and routes workflow-scoped requests`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `getUserPublicEvents routes organizations to org events and handles 403 or 404 gracefully`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `graphql review threads and draft mutations parse responses and surface errors`()</ID>
+    <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `issue reactions get delete and toggle handle add remove and signed out paths`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `list observers use lightweight projections while detail observers preserve full content`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `loadMoreNotifications upserts pages, preserves flags, clamps perPage, and stops`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `mergePullRequest forwards commit title and message and omits them for blanks or rebase`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `notification sync callers query only incoming flag projections and never invoke getAllOnce`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `paged search returns empty result for blank queries and respects Link header`()</ID>
+    <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `reaction toggles avoid upfront list and user fetches even on user cache miss`()</ID>
+    <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `reaction toggles fail cleanly on invalid input signed out callers and bad HTTP responses`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `refreshAll preserves existing notification isSaved and isDone flags`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `refreshAll requests page 1 with perPage 50 and preserves older cached page items`()</ID>
     <ID>LongMethod:DefaultLitHubRepositoryTest.kt$DefaultLitHubRepositoryTest$@Test fun `setPinnedRepoIds and toggleRepoPinned update pins in place without calling RepoDao getAllOnce`()</ID>
