@@ -454,14 +454,16 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
     )
 }
 
+private fun formatAuthorRole(authorAssociation: String?): String = authorAssociation
+    ?.takeIf { it.isNotBlank() && !it.equals("NONE", ignoreCase = true) }
+    ?.lowercase()
+    ?.replaceFirstChar { it.uppercase() }
+    .orEmpty()
+
 internal fun GitHubIssueCommentDto.toTimelineComment(): TimelineComment = TimelineComment(
     id = id.toString(),
     authorLogin = user.login,
-    authorRole = authorAssociation
-        .takeIf { it.isNotBlank() && !it.equals("NONE", ignoreCase = true) }
-        ?.lowercase()
-        ?.replaceFirstChar { it.uppercase() }
-        .orEmpty(),
+    authorRole = formatAuthorRole(authorAssociation),
     body = body.orEmpty(),
     createdAtRelative = createdAt.trim(),
     reactions = reactions.toReactionMap(),
@@ -1137,6 +1139,27 @@ internal fun readWorkflowJobLogs(input: InputStream, maxBytes: Int = MAX_WORKFLO
     return if (truncated) WORKFLOW_LOG_TRUNCATED_PREFIX + decoded else decoded
 }
 
+private val TIMELINE_REACTION_KEYS = listOf(
+    "+1",
+    "-1",
+    "laugh",
+    "hooray",
+    "confused",
+    "heart",
+    "rocket",
+    "eyes",
+)
+
+internal fun JsonObject?.toReactionMap(): Map<String, Int> {
+    if (this == null) return emptyMap()
+    return buildMap {
+        for (key in TIMELINE_REACTION_KEYS) {
+            val count = this@toReactionMap[key]?.jsonPrimitive?.intOrNull ?: 0
+            if (count > 0) put(key, count)
+        }
+    }
+}
+
 internal fun GitHubReactionsDto?.toReactionMap(): Map<String, Int> {
     if (this == null) return emptyMap()
     return buildMap {
@@ -1506,6 +1529,18 @@ internal fun JsonObject.toPrTimelineEvent(index: Int = 0): PrTimelineEvent? {
         this["dismissed_review"]?.jsonObject?.get("dismissal_message")?.jsonPrimitive?.contentOrNull
     }.getOrNull()?.takeIf { it.isNotBlank() }
 
+    val isCommented = eventType.equals("commented", ignoreCase = true)
+    val authorRole = if (isCommented) {
+        formatAuthorRole(this["author_association"]?.jsonPrimitive?.contentOrNull)
+    } else {
+        ""
+    }
+    val reactions = if (isCommented) {
+        runCatching { this["reactions"]?.jsonObject }.getOrNull().toReactionMap()
+    } else {
+        emptyMap()
+    }
+
     return PrTimelineEvent(
         id = id,
         eventType = eventType,
@@ -1534,6 +1569,8 @@ internal fun JsonObject.toPrTimelineEvent(index: Int = 0): PrTimelineEvent? {
         milestoneTitle = milestoneTitle,
         stateReason = stateReason,
         dismissalMessage = dismissalMessage,
+        authorRole = authorRole,
+        reactions = reactions,
     )
 }
 

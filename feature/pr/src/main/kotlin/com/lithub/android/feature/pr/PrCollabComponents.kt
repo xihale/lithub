@@ -2569,6 +2569,21 @@ internal data class DetailTimelinePartition(
     val lowSignalEvents: List<PrTimelineEvent>,
     val commentedEventIds: Set<String>,
     val unmatchedComments: List<TimelineComment>,
+) {
+    val totalCommentCount: Int
+        get() = commentedEventIds.size + unmatchedComments.size
+}
+
+internal fun PrTimelineEvent.toTimelineComment(): TimelineComment = TimelineComment(
+    id = id,
+    authorLogin = actorLogin,
+    authorRole = authorRole,
+    body = body,
+    createdAtRelative = createdAt,
+    reactions = reactions,
+    authorAvatarUrl = actorAvatarUrl,
+    databaseId = id.toLongOrNull() ?: 0L,
+    viewerReactions = viewerReactions,
 )
 
 internal fun partitionDetailTimeline(
