@@ -55,6 +55,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -109,6 +111,40 @@ private val COMPOSER_MARKDOWN_SHORTCUTS: List<Pair<String, Pair<String, Int>>> =
     "Code" to ("```\n\n```" to "```\n".length),
 )
 
+private const val ISSUE_COMPOSER_MODE_CHOOSER = "chooser"
+private const val ISSUE_COMPOSER_MODE_MARKDOWN = "markdown"
+private const val ISSUE_COMPOSER_MODE_YAML_PREFIX = "yaml:"
+
+private val StringSetSaver = listSaver<Set<String>, String>(
+    save = { it.toList() },
+    restore = { it.toSet() },
+)
+
+private val IssueFormValuesSaver = listSaver<IssueFormValues, Any>(
+    save = { values ->
+        listOf(
+            HashMap(values.textValues),
+            HashMap(values.dropdownSelections.mapValues { ArrayList(it.value) }),
+            HashMap(values.checkboxSelections.mapValues { ArrayList(it.value) }),
+        )
+    },
+    restore = { saved ->
+        @Suppress("UNCHECKED_CAST")
+        val textValues = (saved.getOrNull(0) as? Map<String, String>).orEmpty()
+        @Suppress("UNCHECKED_CAST")
+        val dropdownSelections = (saved.getOrNull(1) as? Map<String, List<String>>).orEmpty()
+        @Suppress("UNCHECKED_CAST")
+        val checkboxSelections = (saved.getOrNull(2) as? Map<String, List<Int>>)
+            .orEmpty()
+            .mapValues { it.value.toSet() }
+        IssueFormValues(
+            textValues = textValues,
+            dropdownSelections = dropdownSelections,
+            checkboxSelections = checkboxSelections,
+        )
+    },
+)
+
 private sealed interface IssueComposerMode {
     data object Chooser : IssueComposerMode
     data object Markdown : IssueComposerMode
@@ -130,6 +166,8 @@ internal fun NewIssueComposerFlow(
     canTriageIssues: Boolean,
     onLoadTriageOptions: (IssueComposerTriageKind, Boolean) -> Unit,
     onOpenExternalUrl: (String) -> Unit,
+    onOpenUrl: (String) -> Unit = onOpenExternalUrl,
+    onUserClick: (String) -> Unit = {},
     onCancel: () -> Unit,
     onSubmit: (
         title: String,
@@ -143,28 +181,39 @@ internal fun NewIssueComposerFlow(
     val haptics = rememberLitHubHaptics()
     val hasChooserOptions = state.issueTemplates.isNotEmpty() || state.issueTemplateConfig.contactLinks.isNotEmpty()
 
-    var mode by remember {
-        mutableStateOf<IssueComposerMode>(
+    var modeKey by rememberSaveable {
+        mutableStateOf(
             if (state.hasLoadedTemplates && hasChooserOptions) {
-                IssueComposerMode.Chooser
+                ISSUE_COMPOSER_MODE_CHOOSER
             } else {
-                IssueComposerMode.Markdown
+                ISSUE_COMPOSER_MODE_MARKDOWN
             },
         )
     }
-    var hasAutoOpenedChooser by remember {
+    val mode = when {
+        modeKey == ISSUE_COMPOSER_MODE_CHOOSER -> IssueComposerMode.Chooser
+        modeKey.startsWith(ISSUE_COMPOSER_MODE_YAML_PREFIX) -> {
+            val templateId = modeKey.removePrefix(ISSUE_COMPOSER_MODE_YAML_PREFIX)
+            val form = state.issueTemplates
+                .filterIsInstance<IssueTemplate.YamlForm>()
+                .firstOrNull { it.id == templateId }
+            if (form != null) IssueComposerMode.YamlForm(form) else IssueComposerMode.Markdown
+        }
+        else -> IssueComposerMode.Markdown
+    }
+    var hasAutoOpenedChooser by rememberSaveable {
         mutableStateOf(state.hasLoadedTemplates && hasChooserOptions)
     }
 
-    var title by remember { mutableStateOf("") }
-    var bodyValue by remember { mutableStateOf(TextFieldValue("")) }
-    var formValues by remember { mutableStateOf(IssueFormValues()) }
-    var validationErrors by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = Write, 1 = Preview
+    var title by rememberSaveable { mutableStateOf("") }
+    var bodyValue by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    var formValues by rememberSaveable(stateSaver = IssueFormValuesSaver) { mutableStateOf(IssueFormValues()) }
+    var validationErrors by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf<Set<String>>(emptySet()) }
+    var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Write, 1 = Preview
 
-    var selectedLabels by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var selectedAssignees by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var selectedMilestoneNumber by remember { mutableStateOf<Int?>(null) }
+    var selectedLabels by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedAssignees by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedMilestoneNumber by rememberSaveable { mutableStateOf<Int?>(null) }
     var activeTriagePicker by remember { mutableStateOf<IssueComposerTriageKind?>(null) }
     var pendingSelection by remember { mutableStateOf<PendingTemplateSelection?>(null) }
 
@@ -179,7 +228,7 @@ internal fun NewIssueComposerFlow(
         if (state.hasLoadedTemplates && hasChooserOptions && !hasAutoOpenedChooser) {
             hasAutoOpenedChooser = true
             if (mode == IssueComposerMode.Markdown && title.isBlank() && bodyValue.text.isBlank()) {
-                mode = IssueComposerMode.Chooser
+                modeKey = ISSUE_COMPOSER_MODE_CHOOSER
             }
         }
     }
@@ -195,7 +244,7 @@ internal fun NewIssueComposerFlow(
                 selectedLabels = emptySet()
                 selectedAssignees = emptySet()
                 selectedMilestoneNumber = null
-                mode = IssueComposerMode.Markdown
+                modeKey = ISSUE_COMPOSER_MODE_MARKDOWN
             }
             is PendingTemplateSelection.Markdown -> {
                 title = selection.template.title
@@ -205,7 +254,7 @@ internal fun NewIssueComposerFlow(
                     selectedLabels = selection.template.labels.toSet()
                     selectedAssignees = selection.template.assignees.toSet()
                 }
-                mode = IssueComposerMode.Markdown
+                modeKey = ISSUE_COMPOSER_MODE_MARKDOWN
             }
             is PendingTemplateSelection.YamlForm -> {
                 title = selection.template.title
@@ -215,13 +264,13 @@ internal fun NewIssueComposerFlow(
                     selectedLabels = selection.template.labels.toSet()
                     selectedAssignees = selection.template.assignees.toSet()
                 }
-                mode = IssueComposerMode.YamlForm(selection.template)
+                modeKey = "$ISSUE_COMPOSER_MODE_YAML_PREFIX${selection.template.id}"
             }
             is PendingTemplateSelection.RawMalformed -> {
                 title = ""
                 bodyValue = TextFieldValue(selection.template.rawContent)
                 formValues = IssueFormValues()
-                mode = IssueComposerMode.Markdown
+                modeKey = ISSUE_COMPOSER_MODE_MARKDOWN
             }
         }
     }
@@ -392,7 +441,7 @@ internal fun NewIssueComposerFlow(
                     actions = {
                         if (hasChooserOptions && !state.isCreatingIssue) {
                             TextButton(
-                                onClick = { mode = IssueComposerMode.Chooser },
+                                onClick = { modeKey = ISSUE_COMPOSER_MODE_CHOOSER },
                             ) {
                                 Text(
                                     text = "Templates",
@@ -558,7 +607,8 @@ internal fun NewIssueComposerFlow(
                     } else {
                         LitHubMarkdown(
                             markdown = previewMarkdown,
-                            onLinkClick = onOpenExternalUrl,
+                            onLinkClick = onOpenUrl,
+                            onUserClick = onUserClick,
                         )
                     }
                 }
@@ -568,7 +618,8 @@ internal fun NewIssueComposerFlow(
                     values = formValues,
                     validationErrors = validationErrors,
                     enabled = !state.isCreatingIssue,
-                    onOpenExternalUrl = onOpenExternalUrl,
+                    onOpenUrl = onOpenUrl,
+                    onUserClick = onUserClick,
                     onValuesChange = { updated, changedKey ->
                         formValues = updated
                         if (changedKey in validationErrors) {
@@ -992,7 +1043,8 @@ private fun YamlIssueFormBody(
     values: IssueFormValues,
     validationErrors: Set<String>,
     enabled: Boolean,
-    onOpenExternalUrl: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onUserClick: (String) -> Unit,
     onValuesChange: (IssueFormValues, changedKey: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1016,7 +1068,8 @@ private fun YamlIssueFormBody(
                 is IssueFormElement.MarkdownText -> {
                     LitHubMarkdown(
                         markdown = element.value,
-                        onLinkClick = onOpenExternalUrl,
+                        onLinkClick = onOpenUrl,
+                        onUserClick = onUserClick,
                     )
                 }
                 is IssueFormElement.Input -> {

@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -1137,6 +1138,8 @@ internal fun RepoIssuesScreen(
     onDismissComposer: () -> Unit,
     onLoadTriageOptions: (IssueComposerTriageKind, Boolean) -> Unit = { _, _ -> },
     onOpenExternalUrl: (String) -> Unit = {},
+    onOpenUrl: (String) -> Unit = onOpenExternalUrl,
+    onUserClick: (String) -> Unit = {},
     onCreateIssue: (
         title: String,
         body: String,
@@ -1289,6 +1292,8 @@ internal fun RepoIssuesScreen(
                 canTriageIssues = canTriageIssues,
                 onLoadTriageOptions = onLoadTriageOptions,
                 onOpenExternalUrl = onOpenExternalUrl,
+                onOpenUrl = onOpenUrl,
+                onUserClick = onUserClick,
                 onCancel = onDismissComposer,
                 onSubmit = onCreateIssue,
             )
@@ -1479,7 +1484,8 @@ internal fun RepoPullRequestsScreen(
     onRetryBranches: () -> Unit,
     onCompareBranches: ((base: String, head: String) -> Unit)? = null,
     onBaseBranchChange: (String) -> Unit = {},
-    onOpenExternalUrl: (String) -> Unit = {},
+    onOpenUrl: (String) -> Unit = {},
+    onUserClick: (String) -> Unit = {},
     onCreatePullRequest: (title: String, body: String, head: String, base: String, draft: Boolean) -> Unit,
     onDismiss: () -> Unit,
     savedReplies: List<SavedReply> = emptyList(),
@@ -1593,7 +1599,8 @@ internal fun RepoPullRequestsScreen(
                 onRetryBranches = onRetryBranches,
                 onCompareBranches = onCompareBranches,
                 onBaseBranchChange = onBaseBranchChange,
-                onOpenExternalUrl = onOpenExternalUrl,
+                onOpenUrl = onOpenUrl,
+                onUserClick = onUserClick,
                 onCancel = onDismissComposer,
                 onSubmit = onCreatePullRequest,
                 savedReplies = savedReplies,
@@ -1633,7 +1640,8 @@ private fun CreatePullRequestSheetContent(
     onRetryBranches: () -> Unit,
     onCompareBranches: ((base: String, head: String) -> Unit)? = null,
     onBaseBranchChange: (String) -> Unit,
-    onOpenExternalUrl: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onUserClick: (String) -> Unit,
     onCancel: () -> Unit,
     onSubmit: (title: String, body: String, head: String, base: String, draft: Boolean) -> Unit,
     savedReplies: List<SavedReply> = emptyList(),
@@ -1653,10 +1661,10 @@ private fun CreatePullRequestSheetContent(
         }.distinct()
     }
 
-    var baseBranch by remember(defaultBranch, initialBaseBranch) {
+    var baseBranch by rememberSaveable(defaultBranch, initialBaseBranch) {
         mutableStateOf(initialBaseBranch?.takeIf { it.isNotBlank() } ?: defaultBranch)
     }
-    var headBranch by remember(initialHeadBranch) {
+    var headBranch by rememberSaveable(initialHeadBranch) {
         mutableStateOf(
             initialHeadBranch?.takeIf { it.isNotBlank() }
                 ?: branchNames.firstOrNull { it != baseBranch }
@@ -1664,15 +1672,15 @@ private fun CreatePullRequestSheetContent(
                 ?: "",
         )
     }
-    var hasUserPickedHead by remember(initialHeadBranch) {
+    var hasUserPickedHead by rememberSaveable(initialHeadBranch) {
         mutableStateOf(!initialHeadBranch.isNullOrBlank())
     }
-    var title by remember { mutableStateOf("") }
-    var bodyValue by remember { mutableStateOf(TextFieldValue("")) }
-    var isDraft by remember { mutableStateOf(false) }
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = Write, 1 = Preview
-    var selectedTemplatePath by remember { mutableStateOf<String?>(null) }
-    var lastAutoPrefilledBody by remember { mutableStateOf<String?>(null) }
+    var title by rememberSaveable { mutableStateOf("") }
+    var bodyValue by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    var isDraft by rememberSaveable { mutableStateOf(false) }
+    var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Write, 1 = Preview
+    var selectedTemplatePath by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastAutoPrefilledBody by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingTemplateToApply by remember { mutableStateOf<PullRequestTemplate?>(null) }
     val bodyFocusRequester = remember { FocusRequester() }
 
@@ -2002,7 +2010,8 @@ private fun CreatePullRequestSheetContent(
                         } else {
                             LitHubMarkdown(
                                 markdown = bodyValue.text,
-                                onLinkClick = onOpenExternalUrl,
+                                onLinkClick = onOpenUrl,
+                                onUserClick = onUserClick,
                             )
                         }
                     }

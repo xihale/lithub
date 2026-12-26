@@ -1811,6 +1811,8 @@ private fun RepoSubpageHost(
                         initialDestination = initialDestination,
                         isAtCodeExit = isAtCodeExit,
                         onBack = onBack,
+                        onUserClick = onUserClick,
+                        openUrl = openUrl,
                         openExternalUrl = openExternalUrl,
                         snackbarHostState = snackbarHostState,
                         coroutineScope = coroutineScope,
@@ -1825,7 +1827,9 @@ private fun RepoSubpageHost(
                         canTriageIssues = canTriageIssues,
                         isDirectIssues = isDirectIssues,
                         onIssueClick = onIssueClick,
+                        onUserClick = onUserClick,
                         onBack = onBack,
+                        openUrl = openUrl,
                         openExternalUrl = openExternalUrl,
                         onOpenSavedReplies = onOpenSavedReplies,
                         snackbarHostState = snackbarHostState,
@@ -1846,8 +1850,9 @@ private fun RepoSubpageHost(
                         activeBranch = activeBranch,
                         isDirectPullRequests = isDirectPullRequests,
                         onOpenPr = onOpenPr,
+                        onUserClick = onUserClick,
                         onBack = onBack,
-                        openExternalUrl = openExternalUrl,
+                        openUrl = openUrl,
                         onOpenSavedReplies = onOpenSavedReplies,
                         snackbarHostState = snackbarHostState,
                         coroutineScope = coroutineScope,
@@ -2020,6 +2025,8 @@ private fun RepoCodeSubpageHost(
     initialDestination: RepoInitialDestination,
     isAtCodeExit: Boolean,
     onBack: () -> Unit,
+    onUserClick: (String) -> Unit,
+    openUrl: (String) -> Unit,
     openExternalUrl: (String) -> Unit,
     snackbarHostState: SnackbarHostState,
     coroutineScope: CoroutineScope,
@@ -2093,6 +2100,8 @@ private fun RepoCodeSubpageHost(
                     snackbarHostState.showSnackbar(message)
                 }
             },
+            onOpenUrl = openUrl,
+            onUserClick = onUserClick,
             onOpenInBrowser = openExternalUrl,
         )
     }
@@ -2106,7 +2115,9 @@ private fun RepoIssuesSubpageHost(
     canTriageIssues: Boolean,
     isDirectIssues: Boolean,
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit,
+    onUserClick: (String) -> Unit,
     onBack: () -> Unit,
+    openUrl: (String) -> Unit,
     openExternalUrl: (String) -> Unit,
     onOpenSavedReplies: (() -> Unit)?,
     snackbarHostState: SnackbarHostState,
@@ -2143,6 +2154,8 @@ private fun RepoIssuesSubpageHost(
                     onOpenComposer = viewModel::openIssueComposer,
                     onDismissComposer = viewModel::dismissIssueComposer,
                     onLoadTriageOptions = viewModel::loadIssueComposerTriageOptions,
+                    onOpenUrl = openUrl,
+                    onUserClick = onUserClick,
                     onOpenExternalUrl = openExternalUrl,
                     onCreateIssue = { title, body, labels, assignees, milestone ->
                         viewModel.createIssue(
@@ -2190,8 +2203,9 @@ private fun RepoPullRequestsSubpageHost(
     activeBranch: String,
     isDirectPullRequests: Boolean,
     onOpenPr: (repoFullName: String, number: Int) -> Unit,
+    onUserClick: (String) -> Unit,
     onBack: () -> Unit,
-    openExternalUrl: (String) -> Unit,
+    openUrl: (String) -> Unit,
     onOpenSavedReplies: (() -> Unit)?,
     snackbarHostState: SnackbarHostState,
     coroutineScope: CoroutineScope,
@@ -2239,7 +2253,8 @@ private fun RepoPullRequestsSubpageHost(
                         )
                     },
                     onBaseBranchChange = viewModel::loadPrTemplates,
-                    onOpenExternalUrl = openExternalUrl,
+                    onOpenUrl = openUrl,
+                    onUserClick = onUserClick,
                     onCreatePullRequest = { title, body, head, base, draft ->
                         viewModel.createPullRequest(
                             title = title,
