@@ -14,6 +14,8 @@ import com.lithub.android.core.data.di.DataModule
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.TokenRefresher
+import com.lithub.android.navigation.IssueDetailRoute
+import com.lithub.android.navigation.LitHubRoute
 import com.lithub.android.security.AppLockManager
 import com.lithub.android.security.AppLockState
 import dagger.hilt.android.testing.BindValue
@@ -183,6 +185,86 @@ class MainActivityDeepLinkSecurityTest {
         assertNotNull(startedIntent)
         assertEquals("https://git.corp.example/settings/tokens", startedIntent?.dataString)
         controller.destroy()
+    }
+
+    @Test
+    fun explicitActionView_withConfiguredEnterpriseRoute_setsPendingDeepLinkWithoutExternalBrowser() {
+        runBlocking {
+            userPreferencesDataStore.setActiveEndpoint(
+                host = "git.corp.example",
+                apiBaseUrl = "https://git.corp.example/api/v3/",
+                webBaseUrl = "https://git.corp.example/",
+            )
+        }
+        val intent =
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://git.corp.example/acme/service/pull/42"))
+                .setClass(context, MainActivity::class.java)
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java, intent).create()
+        val activity = controller.get()
+        drainMainLooper()
+
+        assertEquals(
+            LitHubRoute.PrDetail(repoFullName = "acme/service", number = 42),
+            activity.pendingDeepLinkRoute.value,
+        )
+        assertNull(Shadows.shadowOf(activity).nextStartedActivity)
+        controller.destroy()
+    }
+
+    @Test
+    fun explicitActionView_withConfiguredEnterpriseCustomPortRoute_setsPendingDeepLinkWithoutExternalBrowser() {
+        runBlocking {
+            userPreferencesDataStore.setActiveEndpoint(
+                host = "git.corp.example",
+                apiBaseUrl = "https://git.corp.example:8443/api/v3/",
+                webBaseUrl = "https://git.corp.example:8443/",
+            )
+        }
+        val intent =
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://git.corp.example:8443/acme/service/issues/9"))
+                .setClass(context, MainActivity::class.java)
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java, intent).create()
+        val activity = controller.get()
+        drainMainLooper()
+
+        assertEquals(
+            IssueDetailRoute(owner = "acme", repo = "service", number = 9),
+            activity.pendingDeepLinkRoute.value,
+        )
+        assertNull(Shadows.shadowOf(activity).nextStartedActivity)
+        controller.destroy()
+    }
+
+    @Test
+    fun explicitActionView_withEnterpriseSpoofedHostOrWrongPort_doesNotRouteOrStartExternalBrowser() {
+        runBlocking {
+            userPreferencesDataStore.setActiveEndpoint(
+                host = "git.corp.example",
+                apiBaseUrl = "https://git.corp.example:8443/api/v3/",
+                webBaseUrl = "https://git.corp.example:8443/",
+            )
+        }
+        val rejectedUrls =
+            listOf(
+                "https://evil-git.corp.example:8443/acme/service",
+                "https://git.corp.example@evil.example/acme/service",
+                "http://git.corp.example:8443/acme/service",
+                "https://git.corp.example/acme/service",
+            )
+        for (url in rejectedUrls) {
+            val intent =
+                Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                    .setClass(context, MainActivity::class.java)
+            val controller = Robolectric.buildActivity(MainActivity::class.java, intent).create()
+            val activity = controller.get()
+            drainMainLooper()
+
+            assertNull("Expected no route for $url", activity.pendingDeepLinkRoute.value)
+            assertNull("Expected no browser for $url", Shadows.shadowOf(activity).nextStartedActivity)
+            controller.destroy()
+        }
     }
 
     private fun registerFakeExternalBrowser() {

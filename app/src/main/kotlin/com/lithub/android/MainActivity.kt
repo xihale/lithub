@@ -265,7 +265,7 @@ class MainActivity : AppCompatActivity() {
     lateinit var appLockManager: AppLockManager
 
     private val pendingDeepLinkRouteState = MutableStateFlow<LitHubRoute?>(null)
-    private val pendingDeepLinkRoute: StateFlow<LitHubRoute?> = pendingDeepLinkRouteState.asStateFlow()
+    internal val pendingDeepLinkRoute: StateFlow<LitHubRoute?> = pendingDeepLinkRouteState.asStateFlow()
 
     private val pendingSnackbarMessageState = MutableStateFlow<String?>(null)
     private val pendingSnackbarMessage: StateFlow<String?> = pendingSnackbarMessageState.asStateFlow()
@@ -697,7 +697,12 @@ class MainActivity : AppCompatActivity() {
         if (scheme != "http" && scheme != "https") return
         val rawUrl = uri.toString()
         intent.data = null
-        val parsedRoute = GitHubDeepLinkParser.parse(rawUrl)
+        val configuredWebBaseUrl = userPreferencesDataStore.get().webBaseUrl
+        val parsedRoute =
+            GitHubDeepLinkParser.parse(
+                rawUrl = rawUrl,
+                configuredWebBaseUrl = configuredWebBaseUrl,
+            )
         if (parsedRoute != null) {
             pendingDeepLinkRouteState.value = parsedRoute
             return
@@ -705,7 +710,7 @@ class MainActivity : AppCompatActivity() {
         val fallbackUrl =
             GitHubDeepLinkParser.resolveAllowedFallbackUrl(
                 rawUrl = rawUrl,
-                configuredWebBaseUrl = userPreferencesDataStore.get().webBaseUrl,
+                configuredWebBaseUrl = configuredWebBaseUrl,
             ) ?: return
         if (appLockManager.lockState.value != AppLockState.Unlocked) return
         lifecycleScope.launch {
@@ -766,6 +771,10 @@ private fun LitHubApp(
     val resolvedPrefs = remember(userPreferencesDataStore) { userPreferencesDataStore.get() }
     val authState by resolvedAuthRepository.authState.collectAsStateWithLifecycle()
     val activeAccountKey by resolvedPrefs.activeAccountKey.collectAsStateWithLifecycle()
+    val webBaseUrl =
+        remember(resolvedPrefs, activeAccountKey, authState, hasLoadedPrefs) {
+            resolvedPrefs.webBaseUrl
+        }
 
     ReportDrawnWhen { authState !is AuthState.Restoring }
 
@@ -908,6 +917,7 @@ private fun LitHubApp(
                         defaultStartTab = defaultStartTab,
                         hasLoadedPrefs = hasLoadedPrefs,
                         isAppLocked = isAppLocked,
+                        webBaseUrl = webBaseUrl,
                         onConsumeDeepLink = onConsumeDeepLink,
                         onAddAccount = {
                             startingAccountKey = activeAccountKey
@@ -1061,6 +1071,7 @@ private fun LitHubAppShell(
     defaultStartTab: String,
     hasLoadedPrefs: Boolean,
     isAppLocked: Boolean,
+    webBaseUrl: String,
     onConsumeDeepLink: () -> Unit,
     onAddAccount: () -> Unit,
 ) {
@@ -1356,6 +1367,7 @@ private fun LitHubAppShell(
             openImagePreview,
             shellCoroutineScope,
             shellSnackbarHostState,
+            webBaseUrl,
         ) {
             { rawUrl: String ->
                 val trimmed = rawUrl.trim()
@@ -1385,7 +1397,10 @@ private fun LitHubAppShell(
                         ),
                     )
                 } else {
-                    val parsedRoute = normalized?.let(GitHubDeepLinkParser::parse)
+                    val parsedRoute =
+                        normalized?.let { url ->
+                            GitHubDeepLinkParser.parse(url, configuredWebBaseUrl = webBaseUrl)
+                        }
                     if (parsedRoute != null) {
                         navigateToRoute(parsedRoute)
                     } else if (normalized != null || trimmed.startsWith("mailto:", ignoreCase = true)) {
