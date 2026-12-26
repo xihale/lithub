@@ -9,4 +9,20 @@
     <string name="repo_unavailable_title">无法访问仓库</string>
     <string name="repo_readme_load_failed">无法加载 README</string>
     <string name="repo_settings_topics_updated">主题已更新</string>
+    <string name="repo_dispatch_inputs_section_title">输入参数</string>
+    <string name="repo_dispatch_inputs_loading">正在加载工作流输入参数…</string>
+    <string name="repo_dispatch_inputs_load_failed">无法加载该分支的工作流 YAML 文件。</string>
+    <string name="repo_dispatch_inputs_parse_failed">无法解析工作流 YAML 输入参数：%1$s</string>
+    <string name="repo_dispatch_inputs_no_trigger">此工作流在当前分支未声明 workflow_dispatch 触发器。</string>
+    <plurals name="repo_dispatch_inputs_truncated_notice">
+        <item quantity="other">仅显示前 25 个输入参数（根据 GitHub 限制已省略其余 %1$d 个）。</item>
+    </plurals>
+    <string name="repo_dispatch_input_required_error">此字段为必填项。</string>
+    <string name="repo_dispatch_input_number_error">请输入有效数字。</string>
+    <string name="repo_dispatch_input_select_option">选择一项</string>
+    <string name="repo_dispatch_input_select_environment">选择环境</string>
+    <string name="repo_dispatch_input_environment_placeholder">输入环境名称</string>
+    <string name="repo_dispatch_input_number_placeholder">输入数字</string>
+    <string name="repo_dispatch_input_clear_selection">无</string>
+    <string name="repo_dispatch_view_yaml">查看 YAML</string>
 </resources>

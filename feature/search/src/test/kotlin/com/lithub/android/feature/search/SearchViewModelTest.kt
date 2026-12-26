@@ -1325,6 +1325,11 @@ private class FakeSearchRepository : LitHubRepository {
     override suspend fun rerunWorkflowFailedJobs(owner: String, repo: String, runId: Long): Result<Unit> = TODO()
     override suspend fun cancelWorkflowRun(owner: String, repo: String, runId: Long): Result<Unit> = TODO()
     override suspend fun getRepoWorkflows(owner: String, repo: String): Result<List<WorkflowSummary>> = TODO()
-    override suspend fun dispatchWorkflow(owner: String, repo: String, workflowId: Long, ref: String): Result<Unit> =
-        TODO()
+    override suspend fun dispatchWorkflow(
+        owner: String,
+        repo: String,
+        workflowId: Long,
+        ref: String,
+        inputs: Map<String, String>,
+    ): Result<Unit> = TODO()
 }

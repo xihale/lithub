@@ -9,4 +9,21 @@
     <string name="repo_unavailable_title">Repository unavailable</string>
     <string name="repo_readme_load_failed">Could not load README</string>
     <string name="repo_settings_topics_updated">Topics updated</string>
+    <string name="repo_dispatch_inputs_section_title">INPUTS</string>
+    <string name="repo_dispatch_inputs_loading">Loading workflow inputs…</string>
+    <string name="repo_dispatch_inputs_load_failed">Could not load workflow YAML for this branch.</string>
+    <string name="repo_dispatch_inputs_parse_failed">Could not parse workflow YAML inputs: %1$s</string>
+    <string name="repo_dispatch_inputs_no_trigger">This workflow does not declare a workflow_dispatch trigger on this branch.</string>
+    <plurals name="repo_dispatch_inputs_truncated_notice">
+        <item quantity="one">Showing the first 25 inputs (%1$d more omitted per GitHub limit).</item>
+        <item quantity="other">Showing the first 25 inputs (%1$d more omitted per GitHub limit).</item>
+    </plurals>
+    <string name="repo_dispatch_input_required_error">This field is required.</string>
+    <string name="repo_dispatch_input_number_error">Enter a valid number.</string>
+    <string name="repo_dispatch_input_select_option">Select an option</string>
+    <string name="repo_dispatch_input_select_environment">Select an environment</string>
+    <string name="repo_dispatch_input_environment_placeholder">Enter environment name</string>
+    <string name="repo_dispatch_input_number_placeholder">Enter a number</string>
+    <string name="repo_dispatch_input_clear_selection">None</string>
+    <string name="repo_dispatch_view_yaml">View YAML</string>
 </resources>

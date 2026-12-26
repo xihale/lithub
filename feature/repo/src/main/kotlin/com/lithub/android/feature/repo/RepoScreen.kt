@@ -2518,8 +2518,9 @@ private fun RepoActionsSubpageHost(
                     onOpenDispatchSheet = viewModel::openDispatchWorkflowSheet,
                     onDismissDispatchSheet = viewModel::dismissDispatchWorkflowSheet,
                     onRetryWorkflows = viewModel::loadRepoWorkflows,
-                    onDispatchWorkflow = { workflowId, ref ->
-                        viewModel.dispatchWorkflow(workflowId, ref) { result ->
+                    onLoadWorkflowInputs = viewModel::loadWorkflowDispatchInputs,
+                    onDispatchWorkflow = { workflowId, ref, inputs ->
+                        viewModel.dispatchWorkflow(workflowId, ref, inputs) { result ->
                             coroutineScope.launch {
                                 result.onSuccess {
                                     snackbarHostState.showSnackbar("Dispatched workflow on $ref")

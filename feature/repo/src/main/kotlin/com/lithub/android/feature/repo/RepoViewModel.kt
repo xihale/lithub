@@ -41,6 +41,10 @@ import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowArtifact
+import com.lithub.android.core.model.WorkflowDispatchInput
+import com.lithub.android.core.model.WorkflowDispatchInputType
+import com.lithub.android.core.model.WorkflowDispatchParseResult
+import com.lithub.android.core.model.WorkflowDispatchParser
 import com.lithub.android.core.model.WorkflowJobItem
 import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowSummary
@@ -62,6 +66,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -102,6 +107,21 @@ enum class RepoForksSort(val apiValue: String, val label: String) {
 }
 
 @Immutable
+data class DispatchWorkflowInputsState(
+    val workflowPath: String = "",
+    val ref: String = "",
+    val isLoading: Boolean = false,
+    val loadError: GitHubError? = null,
+    val parseError: String? = null,
+    val hasWorkflowDispatchTrigger: Boolean = true,
+    val inputs: ImmutableList<WorkflowDispatchInput> = persistentListOf(),
+    val truncatedCount: Int = 0,
+    val environments: ImmutableList<String> = persistentListOf(),
+    val isLoadingEnvironments: Boolean = false,
+    val hasLoadedEnvironments: Boolean = false,
+)
+
+@Immutable
 data class RepoActionsSheetState(
     val runs: ImmutableList<WorkflowRunItem> = persistentListOf(),
     val isLoading: Boolean = false,
@@ -125,6 +145,7 @@ data class RepoActionsSheetState(
     val dispatchBranches: ImmutableList<RepoBranchItem> = persistentListOf(),
     val isLoadingDispatchBranches: Boolean = false,
     val isDispatchingWorkflow: Boolean = false,
+    val dispatchInputsState: DispatchWorkflowInputsState = DispatchWorkflowInputsState(),
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
@@ -685,6 +706,8 @@ class RepoViewModel internal constructor(
     private var issuesLoadJob: Job? = null
     private var pullRequestsLoadJob: Job? = null
     private var repoLabelsLoadJob: Job? = null
+    private var dispatchInputsLoadJob: Job? = null
+    private var dispatchEnvironmentsLoadJob: Job? = null
     private var labelsLoadedForKey: RepoKey? = null
     private val slotJobs = mutableMapOf<String, Job>()
     private val codeFileCache = mutableMapOf<String, CodeFile>()
@@ -1002,6 +1025,8 @@ class RepoViewModel internal constructor(
             issuesLoadJob?.cancel()
             pullRequestsLoadJob?.cancel()
             repoLabelsLoadJob?.cancel()
+            dispatchInputsLoadJob?.cancel()
+            dispatchEnvironmentsLoadJob?.cancel()
             cancelAllSlotJobs()
             labelsLoadedForKey = null
             forksCache.clear()
@@ -4842,8 +4867,171 @@ class RepoViewModel internal constructor(
 
     fun dismissDispatchWorkflowSheet() {
         if (_actionsState.value.isDispatchingWorkflow) return
+        dispatchInputsLoadJob?.cancel()
+        dispatchEnvironmentsLoadJob?.cancel()
         _actionsState.update {
-            it.copy(isDispatchSheetOpen = false)
+            it.copy(
+                isDispatchSheetOpen = false,
+                dispatchInputsState = DispatchWorkflowInputsState(),
+            )
+        }
+    }
+
+    fun loadWorkflowDispatchInputs(workflowPath: String, ref: String) {
+        val key = repoKey.value ?: return
+        val cleanPath = workflowPath.trim().trimStart('/')
+        val cleanRef = ref.trim()
+        dispatchInputsLoadJob?.cancel()
+        if (cleanPath.isEmpty() || cleanRef.isEmpty()) {
+            resetDispatchInputsState(workflowPath = cleanPath, ref = cleanRef, isLoading = false)
+            return
+        }
+        dispatchInputsLoadJob = viewModelScope.launch {
+            resetDispatchInputsState(workflowPath = cleanPath, ref = cleanRef, isLoading = true)
+            repository.getRepoFileContent(
+                owner = key.owner,
+                repo = key.name,
+                path = cleanPath,
+                ref = cleanRef,
+            ).onSuccess { codeFile ->
+                if (!isActive || repoKey.value != key) return@onSuccess
+                val parsed = WorkflowDispatchParser.parse(codeFile.lines.joinToString("\n"))
+                applyParsedWorkflowDispatchInputs(
+                    key = key,
+                    workflowPath = cleanPath,
+                    ref = cleanRef,
+                    parsed = parsed,
+                )
+            }.onFailure { error ->
+                if (!isActive || repoKey.value != key) return@onFailure
+                resetDispatchInputsState(
+                    workflowPath = cleanPath,
+                    ref = cleanRef,
+                    isLoading = false,
+                    loadError = GitHubErrorFormatter.classify(error),
+                )
+            }
+        }
+    }
+
+    private fun resetDispatchInputsState(
+        workflowPath: String,
+        ref: String,
+        isLoading: Boolean,
+        loadError: GitHubError? = null,
+    ) {
+        _actionsState.update { state ->
+            state.copy(
+                dispatchInputsState = state.dispatchInputsState.copy(
+                    workflowPath = workflowPath,
+                    ref = ref,
+                    isLoading = isLoading,
+                    loadError = loadError,
+                    parseError = null,
+                    hasWorkflowDispatchTrigger = true,
+                    inputs = persistentListOf(),
+                    truncatedCount = 0,
+                ),
+            )
+        }
+    }
+
+    private fun applyParsedWorkflowDispatchInputs(
+        key: RepoKey,
+        workflowPath: String,
+        ref: String,
+        parsed: WorkflowDispatchParseResult,
+    ) {
+        when (parsed) {
+            is WorkflowDispatchParseResult.Ready -> {
+                _actionsState.update { state ->
+                    state.copy(
+                        dispatchInputsState = state.dispatchInputsState.copy(
+                            workflowPath = workflowPath,
+                            ref = ref,
+                            isLoading = false,
+                            loadError = null,
+                            parseError = null,
+                            hasWorkflowDispatchTrigger = true,
+                            inputs = parsed.inputs.toImmutableList(),
+                            truncatedCount = parsed.truncatedCount,
+                        ),
+                    )
+                }
+                if (parsed.inputs.any { it.type == WorkflowDispatchInputType.ENVIRONMENT }) {
+                    loadDispatchEnvironments(key)
+                }
+            }
+            WorkflowDispatchParseResult.NoWorkflowDispatchTrigger -> {
+                _actionsState.update { state ->
+                    state.copy(
+                        dispatchInputsState = state.dispatchInputsState.copy(
+                            workflowPath = workflowPath,
+                            ref = ref,
+                            isLoading = false,
+                            loadError = null,
+                            parseError = null,
+                            hasWorkflowDispatchTrigger = false,
+                            inputs = persistentListOf(),
+                            truncatedCount = 0,
+                        ),
+                    )
+                }
+            }
+            is WorkflowDispatchParseResult.Malformed -> {
+                _actionsState.update { state ->
+                    state.copy(
+                        dispatchInputsState = state.dispatchInputsState.copy(
+                            workflowPath = workflowPath,
+                            ref = ref,
+                            isLoading = false,
+                            loadError = null,
+                            parseError = parsed.message,
+                            hasWorkflowDispatchTrigger = true,
+                            inputs = persistentListOf(),
+                            truncatedCount = 0,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun loadDispatchEnvironments(key: RepoKey) {
+        val current = _actionsState.value.dispatchInputsState
+        if (current.hasLoadedEnvironments || current.isLoadingEnvironments) return
+        dispatchEnvironmentsLoadJob?.cancel()
+        dispatchEnvironmentsLoadJob = viewModelScope.launch {
+            _actionsState.update { state ->
+                state.copy(
+                    dispatchInputsState = state.dispatchInputsState.copy(isLoadingEnvironments = true),
+                )
+            }
+            repository.getRepoEnvironments(key.owner, key.name)
+                .onSuccess { environments ->
+                    if (!isActive || repoKey.value != key) return@onSuccess
+                    _actionsState.update { state ->
+                        state.copy(
+                            dispatchInputsState = state.dispatchInputsState.copy(
+                                environments = environments.toImmutableList(),
+                                isLoadingEnvironments = false,
+                                hasLoadedEnvironments = true,
+                            ),
+                        )
+                    }
+                }
+                .onFailure {
+                    if (!isActive || repoKey.value != key) return@onFailure
+                    _actionsState.update { state ->
+                        state.copy(
+                            dispatchInputsState = state.dispatchInputsState.copy(
+                                environments = persistentListOf(),
+                                isLoadingEnvironments = false,
+                                hasLoadedEnvironments = true,
+                            ),
+                        )
+                    }
+                }
         }
     }
 
@@ -4914,7 +5102,12 @@ class RepoViewModel internal constructor(
         }
     }
 
-    fun dispatchWorkflow(workflowId: Long, ref: String, onResult: (Result<Unit>) -> Unit = {}) {
+    fun dispatchWorkflow(
+        workflowId: Long,
+        ref: String,
+        inputs: Map<String, String> = emptyMap(),
+        onResult: (Result<Unit>) -> Unit = {},
+    ) {
         val key = repoKey.value ?: return
         val cleanRef = ref.trim()
         if (cleanRef.isBlank() || _actionsState.value.isDispatchingWorkflow) return
@@ -4927,13 +5120,17 @@ class RepoViewModel internal constructor(
                 repo = key.name,
                 workflowId = workflowId,
                 ref = cleanRef,
+                inputs = inputs,
             )
             if (repoKey.value != key) return@launch
             result.onSuccess {
+                dispatchInputsLoadJob?.cancel()
+                dispatchEnvironmentsLoadJob?.cancel()
                 _actionsState.update {
                     it.copy(
                         isDispatchingWorkflow = false,
                         isDispatchSheetOpen = false,
+                        dispatchInputsState = DispatchWorkflowInputsState(),
                     )
                 }
                 loadWorkflowRuns()
