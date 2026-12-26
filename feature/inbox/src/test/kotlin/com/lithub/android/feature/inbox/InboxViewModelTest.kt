@@ -9,6 +9,7 @@ import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.SavedInboxFilter
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,6 +23,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
@@ -1418,7 +1420,7 @@ class InboxViewModelTest {
         var failingIds: Set<String> = emptySet()
 
         val loadMorePagesRequested = mutableListOf<Int>()
-        var nextLoadMoreResult: (Int) -> Result<PagedResult<NotificationItem>> = { page ->
+        var nextLoadMoreResult: suspend (Int) -> Result<PagedResult<NotificationItem>> = { page ->
             Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
         }
 
@@ -1792,6 +1794,132 @@ class InboxViewModelTest {
         } finally {
             harness.close()
         }
+    }
+
+    @Test
+    fun transientUiUpdates_preserveImmutableListReferences_andSkipStage1AndStage2() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            val initialState = vm.uiState.value
+            val initialNew = initialState.newNotifications
+            val initialEarlier = initialState.earlierNotifications
+            val initialRepos = initialState.availableRepos
+            val initialStage1 = vm.stage1ComputeCount
+            val initialStage2 = vm.stage2ComputeCount
+
+            fun assertStagesUnchanged() {
+                val state = vm.uiState.value
+                assertSame(initialNew, state.newNotifications)
+                assertSame(initialEarlier, state.earlierNotifications)
+                assertSame(initialRepos, state.availableRepos)
+                assertEquals(initialStage1, vm.stage1ComputeCount)
+                assertEquals(initialStage2, vm.stage2ComputeCount)
+            }
+
+            // Selection mode + toggles + selectAllVisible + clearSelection
+            vm.enterSelectionMode("2")
+            assertTrue(vm.uiState.value.allSelectedRead)
+            assertStagesUnchanged()
+
+            vm.toggleSelection("1")
+            assertFalse(vm.uiState.value.allSelectedRead)
+            assertStagesUnchanged()
+
+            vm.selectAllVisible()
+            assertEquals(setOf("1", "2", "3"), vm.uiState.value.selectedIds)
+            assertStagesUnchanged()
+
+            vm.clearSelection()
+            assertFalse(vm.uiState.value.isSelectionMode)
+            assertStagesUnchanged()
+
+            // Pagination loading toggle (in-flight and completion with no new items)
+            val deferredPage = CompletableDeferred<Result<PagedResult<NotificationItem>>>()
+            harness.repo.nextLoadMoreResult = { deferredPage.await() }
+            vm.loadMoreNotifications()
+            assertTrue(vm.uiState.value.isLoadingMore)
+            assertStagesUnchanged()
+
+            deferredPage.complete(Result.success(PagedResult(items = emptyList(), page = 2, hasNextPage = false)))
+            assertFalse(vm.uiState.value.isLoadingMore)
+            assertStagesUnchanged()
+
+            // Transient snackbar emission + clearSnackbar
+            vm.savePreset(
+                name = "   ",
+                baseFilter = InboxFilter.ALL,
+                repoFullName = null,
+                reason = null,
+                searchQuery = "",
+            )
+            assertEquals("Enter a filter name", vm.uiState.value.snackbarMessage)
+            assertStagesUnchanged()
+
+            vm.clearSnackbar()
+            assertNull(vm.uiState.value.snackbarMessage)
+            assertStagesUnchanged()
+
+            // Search query updates run Stage 2 only (Stage 1 stays cached)
+            vm.updateSearchQuery("review")
+            assertEquals(initialStage1, vm.stage1ComputeCount)
+            assertEquals(initialStage2 + 1, vm.stage2ComputeCount)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun preTokenizedSearch_matchesMultiTokenQueriesEquivalently_acrossWhitespaceCaseAndHashPrefix() {
+        assertEquals(emptyList<String>(), parseInboxSearchTokens(""))
+        assertEquals(emptyList<String>(), parseInboxSearchTokens("   \t\n  "))
+        assertEquals(listOf("Review", "PR", "#10"), parseInboxSearchTokens("  Review\t\nPR   #10  "))
+
+        val noNumberItem =
+            NotificationItem(
+                id = "5",
+                repoFullName = "acme/ci",
+                title = "Workflow run failed",
+                subjectType = "CheckSuite",
+                subjectNumber = null,
+                reason = NotificationReason.CI_ACTIVITY,
+                authorLogin = "bot",
+                updatedAtRelative = "1m ago",
+                isUnread = true,
+                isSaved = false,
+                isDone = false,
+            )
+        val items = sampleNotifications() + noNumberItem
+        val queries =
+            listOf(
+                "",
+                "   \t\n ",
+                "  REVIEW   #10  ",
+                "octocat\tALICE\n10",
+                "#",
+                "#20   bob",
+                "acme   bug   30",
+                "acme   nonexistent",
+                "#999",
+                "WORKFLOW   bot",
+            )
+
+        queries.forEach { query ->
+            val tokens = parseInboxSearchTokens(query)
+            items.forEach { item ->
+                assertEquals(
+                    "Mismatch for query='$query' on item=${item.id}",
+                    matchesInboxSearchQuery(item, query),
+                    matchesInboxSearchTokens(item, tokens),
+                )
+            }
+        }
+
+        val item1 = items[0]
+        assertTrue(matchesInboxSearchTokens(item1, parseInboxSearchTokens("  review  OCTOCAT  #10 ")))
+        assertTrue(matchesInboxSearchTokens(item1, parseInboxSearchTokens("alice 10")))
+        assertFalse(matchesInboxSearchTokens(noNumberItem, parseInboxSearchTokens("#")))
+        assertFalse(matchesInboxSearchTokens(noNumberItem, parseInboxSearchTokens("#10")))
     }
 
     companion object {
