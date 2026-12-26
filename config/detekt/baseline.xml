@@ -370,6 +370,9 @@
     <ID>LargeClass:UserPreferencesDataStore.kt$UserPreferencesDataStore : TokenProviderGitHubEndpointProviderNetworkAccelerationConfigProviderUserPreferencesStore</ID>
     <ID>LargeClass:UserProfileViewModel.kt$UserProfileViewModel : ViewModel</ID>
     <ID>LongMethod:AccountSwitcherSheet.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun AccountSwitcherSheet( accounts: List&lt;StoredAccount&gt;, activeAccountLogin: String?, activeAccountKey: String? = null, onSelectAccount: (login: String, host: String) -&gt; Unit, onRemoveAccount: (login: String, host: String) -&gt; Unit, onAddAccount: () -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
+    <ID>LongMethod:AdaptiveShellStateAndRoutingTest.kt$AdaptiveShellStateAndRoutingTest$@Test fun crossing840dpBreakpoint_preservesKeepAliveTabsScrollAndDetailStateWithoutRemounting()</ID>
+    <ID>LongMethod:AdaptiveShellStateAndRoutingTest.kt$AdaptiveShellStateAndRoutingTest$@Test fun ctrlMetaShortcutsAndRailTap_shareDraftGuardAndDetailClearingPolicy()</ID>
+    <ID>LongMethod:AdaptiveShellStateAndRoutingTest.kt$AdaptiveShellStateAndRoutingTest$@Test fun expandedWidth_railAppliesStartCutoutInset_andSinglePaneCapsCenteredWidth()</ID>
     <ID>LongMethod:AdaptiveSvg.kt$SvgDarkModeRewriter$internal fun resolveDecodePlan(svgXml: String, density: Float, isOriginalSizeRequest: Boolean): SvgDecodePlan</ID>
     <ID>LongMethod:AdaptiveSvg.kt$SvgDarkModeRewriter$private fun analyzeSvg(svgXml: String): SvgProfile</ID>
     <ID>LongMethod:AndroidFileDownloadController.kt$AndroidFileDownloadController$internal fun startExecutionFromService(taskId: String)</ID>
@@ -560,6 +563,7 @@
     <ID>LongMethod:LitHubSyntaxHighlighterTest.kt$LitHubSyntaxHighlighterTest$fun assertTypstPalette( isDark: Boolean, expectedKeyword: Color, expectedString: Color, expectedLiteral: Color, expectedComment: Color, expectedMetadata: Color, expectedMark: Color, )</ID>
     <ID>LongMethod:LitHubSyntaxHighlighterTest.kt$RememberHighlightedCodeLinesTest$@Test fun `theme changes serve warm cache hits synchronously and compute misses asynchronously`()</ID>
     <ID>LongMethod:LitHubWidgetLogicTest.kt$LitHubWidgetLogicTest$@Test fun summaryNotificationTargetUrl_routesAllNotificationTypesViaSharedCoreRouter()</ID>
+    <ID>LongMethod:MainActivity.kt$@Composable internal fun AdaptiveShellBody( isExpandedWidth: Boolean, isShowingDetail: Boolean, isNavReady: Boolean, selectedTab: TopLevelTab, unreadNotificationCount: Int, hideSocialMetrics: Boolean, navLabelStyle: androidx.compose.ui.text.TextStyle, topSafeInsets: WindowInsets, bottomBarPadding: androidx.compose.ui.unit.Dp, onRailTabClick: (TopLevelTab) -&gt; Unit, tabsPaneContent: @Composable (Modifier) -&gt; Unit, detailNavDisplay: @Composable (Modifier) -&gt; Unit, startCutoutInsets: WindowInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Start), )</ID>
     <ID>LongMethod:MainActivity.kt$@Composable internal fun KeepAliveTopLevelTabs( selectedTab: TopLevelTab, saveableStateHolder: androidx.compose.runtime.saveable.SaveableStateHolder, modifier: Modifier = Modifier, isObscured: Boolean = false, content: @Composable (TopLevelTab) -&gt; Unit, )</ID>
     <ID>LongMethod:MainActivity.kt$@Composable private fun DetailScreenContainer(routeKey: Any? = null, content: @Composable () -&gt; Unit)</ID>
     <ID>LongMethod:MainActivity.kt$@Composable private fun LitHubApp( authRepository: Lazy&lt;AuthRepository&gt;, repository: Lazy&lt;LitHubRepository&gt;, userPreferencesDataStore: Lazy&lt;UserPreferencesDataStore&gt;, syncScheduler: Lazy&lt;LitHubSyncScheduler&gt;, pendingDeepLinkRoute: StateFlow&lt;LitHubRoute?&gt;, screenshotEvents: SharedFlow&lt;Unit&gt;, openLinksInCustomTabs: Boolean, defaultStartTab: String, hasLoadedPrefs: Boolean, isAppLocked: Boolean, onConsumeDeepLink: () -&gt; Unit, )</ID>
@@ -1285,8 +1289,6 @@
     <ID>MagicNumber:MainActivity.kt$0.001f</ID>
     <ID>MagicNumber:MainActivity.kt$0.14f</ID>
     <ID>MagicNumber:MainActivity.kt$0.22f</ID>
-    <ID>MagicNumber:MainActivity.kt$0.42f</ID>
-    <ID>MagicNumber:MainActivity.kt$0.58f</ID>
     <ID>MagicNumber:MainActivity.kt$0.999f</ID>
     <ID>MagicNumber:MainActivity.kt$1.001f</ID>
     <ID>MagicNumber:MainActivity.kt$1.5f</ID>
@@ -1538,7 +1540,6 @@
     <ID>MaxLineLength:LitHubMarkdown.kt$"""\[!\[([^\]]*)]\(([^)\s]+)(?:\s+"[^"]*")?\)]\(([^)\s]+)(?:\s+"[^"]*")?\)|!\[([^\]]*)]\(([^)\s]+)(?:\s+"[^"]*")?\)"""</ID>
     <ID>MaxLineLength:LitHubMarkdown.kt$"""^\s*(?:!\[[^\]]*]\(([^)\s]+)\)|\[!\[[^\]]*]\(([^)\s]+)\)]\([^)\s]+\))(?:\s+(?:!\[[^\]]*]\(([^)\s]+)\)|\[!\[[^\]]*]\(([^)\s]+)\)]\([^)\s]+\)))*\s*$"""</ID>
     <ID>MaxLineLength:LitHubMarkdown.kt$"""^https?://(?:(?:www\.)?github\.com|raw\.githubusercontent\.com)/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)/([A-Za-z0-9._-]+)(?:/|$)"""</ID>
-    <ID>MaxLineLength:MainActivity.kt$// Transparent root so the tab content behind NavDisplay stays mounted and interactive,</ID>
     <ID>MaxLineLength:PrDetailViewModelMergeAndBranchTest.kt$PrDetailViewModelMergeAndBranchTest$"openMergeSheet should reuse fresh repo settings loaded by bind instead of calling getRepoSettings again"</ID>
     <ID>MaxLineLength:SavedInboxFilterDaoTest.kt$SavedInboxFilterDaoTest$"CREATE INDEX IF NOT EXISTS `index_active_pull_requests_orderIndex` ON `active_pull_requests` (`orderIndex`)"</ID>
     <ID>MaxLineLength:SavedInboxFilterDaoTest.kt$SavedInboxFilterDaoTest$"CREATE INDEX IF NOT EXISTS `index_active_pull_requests_repoFullName_number` ON `active_pull_requests` (`repoFullName`, `number`)"</ID>
@@ -1764,6 +1765,7 @@
     <ID>ReturnCount:LitHubWidgetCommon.kt$LitHubWidgetLogic$fun selectDisplayRepos(pinned: List&lt;RepoSummary&gt;, all: List&lt;RepoSummary&gt;, limit: Int): List&lt;RepoSummary&gt;</ID>
     <ID>ReturnCount:LitHubWidgetCommon.kt$internal suspend fun resolveWidgetAccountKey(preferences: UserPreferencesDataStore, login: String): String</ID>
     <ID>ReturnCount:MainActivity.kt$MainActivity$private fun processIncomingIntent(intent: Intent)</ID>
+    <ID>ReturnCount:MainActivity.kt$internal fun selectPrimaryTabWithGuard( tab: TopLevelTab, detailStackSize: () -&gt; Int, backDispatcher: OnBackPressedDispatcher?, clearDetailStack: () -&gt; Unit, selectTab: (TopLevelTab) -&gt; Unit, ): Boolean</ID>
     <ID>ReturnCount:MultiThreadDownloadEngine.kt$MultiThreadDownloadEngine$private fun canReuseExistingChunks( task: DownloadTaskEntity, probe: ProbeResult, partFile: File, chunks: List&lt;DownloadChunkEntity&gt;, ): Boolean</ID>
     <ID>ReturnCount:MultiThreadDownloadEngine.kt$MultiThreadDownloadEngine.Companion$internal fun parseTotalLengthFromContentRange(header: String?): Long?</ID>
     <ID>ReturnCount:NetworkAccelerationConfig.kt$GitHubAccelerationPolicy$fun isBogonIpv4(ip: String): Boolean</ID>
