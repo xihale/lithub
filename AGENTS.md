@@ -42,9 +42,9 @@ This sets `git config core.hooksPath .githooks` and ensures all scripts under `.
 - **`.githooks/pre-commit`**: Runs fast checks on staged files in strict mode (`set -euo pipefail`). It rejects:
   - Unresolved Git merge conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`).
   - Blocked sensitive files (`local.properties`, `*.jks`, `*.keystore`).
-- **`.githooks/pre-push`**: Runs the full unit test suite and Android Lint in strict mode before pushing:
+- **`.githooks/pre-push`**: Runs Spotless, Detekt, the full unit test suite, and Android Lint in strict mode before pushing:
   ```bash
-  ./gradlew testDebugUnitTest :core:model:test :app:lintDebug
+  ./gradlew spotlessCheck detekt testDebugUnitTest :core:model:test :app:lintDebug
   ```
 
 ## 3. Repository Modules
@@ -181,7 +181,7 @@ Run these exact commands before opening or updating a pull request. They match t
 ### Full Pre-Push Verification
 - Matches `.githooks/pre-push` exactly:
   ```bash
-  ./gradlew testDebugUnitTest :core:model:test :app:lintDebug
+  ./gradlew spotlessCheck detekt testDebugUnitTest :core:model:test :app:lintDebug
   ```
 
 ### Local Release Versioning, Signing & Release Builds
