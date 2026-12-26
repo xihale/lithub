@@ -171,7 +171,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -320,6 +322,7 @@ class DefaultLitHubRepository private constructor(
     private val activityEventsFlow = MutableStateFlow<List<ActivityEvent>>(emptyList())
     private val followingEventsFlow = MutableStateFlow<List<GitHubEventItem>>(emptyList())
     private val refreshSingleFlight = SingleFlight<String>()
+    private val offlineActionReplayMutex = Mutex()
 
     @Volatile
     private var lastRefreshAllAtMs: Long = 0L
@@ -5823,8 +5826,11 @@ class DefaultLitHubRepository private constructor(
                 status = OfflinePendingAction.STATUS_PENDING,
                 retryCount = 0,
             )
-            offlineSyncTrigger?.triggerImmediateSync()
-            replayPendingActions()
+            try {
+                replayPendingActions()
+            } finally {
+                offlineSyncTrigger?.triggerImmediateSync()
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
@@ -5851,8 +5857,11 @@ class DefaultLitHubRepository private constructor(
                         retryCount = 0,
                     )
                 }
-            offlineSyncTrigger?.triggerImmediateSync()
-            replayPendingActions()
+            try {
+                replayPendingActions()
+            } finally {
+                offlineSyncTrigger?.triggerImmediateSync()
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
@@ -5884,74 +5893,76 @@ class DefaultLitHubRepository private constructor(
     override suspend fun replayPendingActions(): Result<Int> {
         val dao = offlinePendingActionDao ?: return Result.success(0)
         return try {
-            val activeLogin = resolveActiveOfflineAccountLoginOrNull()
-            val pending = queryOfflineActionsForAccount(
-                dao = dao,
-                activeLogin = activeLogin,
-                status = OfflinePendingAction.STATUS_PENDING,
-            )
+            offlineActionReplayMutex.withLock {
+                val activeLogin = resolveActiveOfflineAccountLoginOrNull()
+                val pending = queryOfflineActionsForAccount(
+                    dao = dao,
+                    activeLogin = activeLogin,
+                    status = OfflinePendingAction.STATUS_PENDING,
+                )
 
-            if (pending.isEmpty()) return Result.success(0)
+                if (pending.isEmpty()) return Result.success(0)
 
-            val groupedActions = pending
-                .sortedWith(compareBy<OfflinePendingActionEntity>({ it.createdAtMs }, { it.id }))
-                .groupBy { normalizeOfflineActionTargetKey(it.targetKey) }
+                val groupedActions = pending
+                    .sortedWith(compareBy<OfflinePendingActionEntity>({ it.createdAtMs }, { it.id }))
+                    .groupBy { normalizeOfflineActionTargetKey(it.targetKey) }
 
-            val succeededIds = Collections.synchronizedList(mutableListOf<Long>())
-            val statusUpdates = Collections.synchronizedList(mutableListOf<OfflinePendingActionStatusUpdate>())
-            val semaphore = Semaphore(MAX_CONCURRENT_OFFLINE_ACTION_REPLAYS)
+                val succeededIds = Collections.synchronizedList(mutableListOf<Long>())
+                val statusUpdates = Collections.synchronizedList(mutableListOf<OfflinePendingActionStatusUpdate>())
+                val semaphore = Semaphore(MAX_CONCURRENT_OFFLINE_ACTION_REPLAYS)
 
-            try {
-                coroutineScope {
-                    groupedActions.values.map { group ->
-                        async {
-                            for (action in group) {
-                                semaphore.withPermit {
-                                    try {
-                                        replaySinglePendingAction(action)
-                                        succeededIds.add(action.id)
-                                    } catch (error: CancellationException) {
-                                        throw error
-                                    } catch (error: Throwable) {
-                                        Timber.w(
-                                            error,
-                                            "Failed to replay offline action id=%d type=%s",
-                                            action.id,
-                                            action.actionType,
-                                        )
-                                        val nextRetry = action.retryCount + 1
-                                        val nextStatus = if (nextRetry >= MAX_OFFLINE_ACTION_RETRIES) {
-                                            OfflinePendingAction.STATUS_FAILED
-                                        } else {
-                                            OfflinePendingAction.STATUS_PENDING
+                try {
+                    coroutineScope {
+                        groupedActions.values.map { group ->
+                            async {
+                                for (action in group) {
+                                    semaphore.withPermit {
+                                        try {
+                                            replaySinglePendingAction(action)
+                                            succeededIds.add(action.id)
+                                        } catch (error: CancellationException) {
+                                            throw error
+                                        } catch (error: Throwable) {
+                                            Timber.w(
+                                                error,
+                                                "Failed to replay offline action id=%d type=%s",
+                                                action.id,
+                                                action.actionType,
+                                            )
+                                            val nextRetry = action.retryCount + 1
+                                            val nextStatus = if (nextRetry >= MAX_OFFLINE_ACTION_RETRIES) {
+                                                OfflinePendingAction.STATUS_FAILED
+                                            } else {
+                                                OfflinePendingAction.STATUS_PENDING
+                                            }
+                                            statusUpdates.add(
+                                                OfflinePendingActionStatusUpdate(
+                                                    id = action.id,
+                                                    status = nextStatus,
+                                                    retryCount = nextRetry,
+                                                ),
+                                            )
                                         }
-                                        statusUpdates.add(
-                                            OfflinePendingActionStatusUpdate(
-                                                id = action.id,
-                                                status = nextStatus,
-                                                retryCount = nextRetry,
-                                            ),
-                                        )
                                     }
                                 }
                             }
+                        }.awaitAll()
+                    }
+                } finally {
+                    val idsToDelete = synchronized(succeededIds) { succeededIds.toList() }
+                    val updatesToPersist = synchronized(statusUpdates) { statusUpdates.toList() }
+                    if (idsToDelete.isNotEmpty() || updatesToPersist.isNotEmpty()) {
+                        withContext(NonCancellable) {
+                            dao.reconcileReplayResults(
+                                deleteIds = idsToDelete,
+                                statusUpdates = updatesToPersist,
+                            )
                         }
-                    }.awaitAll()
-                }
-            } finally {
-                val idsToDelete = synchronized(succeededIds) { succeededIds.toList() }
-                val updatesToPersist = synchronized(statusUpdates) { statusUpdates.toList() }
-                if (idsToDelete.isNotEmpty() || updatesToPersist.isNotEmpty()) {
-                    withContext(NonCancellable) {
-                        dao.reconcileReplayResults(
-                            deleteIds = idsToDelete,
-                            statusUpdates = updatesToPersist,
-                        )
                     }
                 }
-            }
 
-            Result.success(synchronized(succeededIds) { succeededIds.size })
+                Result.success(synchronized(succeededIds) { succeededIds.size })
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
