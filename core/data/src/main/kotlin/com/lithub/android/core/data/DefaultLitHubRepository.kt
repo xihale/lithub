@@ -20,6 +20,8 @@ import com.lithub.android.core.database.SavedInboxFilterDao
 import com.lithub.android.core.database.SavedInboxFilterEntity
 import com.lithub.android.core.database.SavedReplyDao
 import com.lithub.android.core.database.SavedReplyEntity
+import com.lithub.android.core.database.SavedSearchDao
+import com.lithub.android.core.database.SavedSearchEntity
 import com.lithub.android.core.database.SearchHistoryDao
 import com.lithub.android.core.database.SearchHistoryEntity
 import com.lithub.android.core.database.TrackedItemsCacheEntry
@@ -55,6 +57,8 @@ import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.InboxFilterSelection
 import com.lithub.android.core.model.IssueDetail
+import com.lithub.android.core.model.IssuePrSortOption
+import com.lithub.android.core.model.IssuePrStateFilter
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.IssueTemplate
 import com.lithub.android.core.model.IssueTemplateConfig
@@ -90,7 +94,9 @@ import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.RepoWatchState
 import com.lithub.android.core.model.SavedInboxFilter
 import com.lithub.android.core.model.SavedReply
+import com.lithub.android.core.model.SavedSearch
 import com.lithub.android.core.model.SearchHistoryEntry
+import com.lithub.android.core.model.SearchScope
 import com.lithub.android.core.model.SecurityAlertItem
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.ThemeMode
@@ -198,6 +204,7 @@ import java.util.Collections
 import java.util.Locale
 import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -218,6 +225,7 @@ class DefaultLitHubRepository private constructor(
     private val okHttpClientProvider: (() -> OkHttpClient)? = null,
     private val savedReplyDaoProvider: (() -> SavedReplyDao)? = null,
     private val savedInboxFilterDaoProvider: (() -> SavedInboxFilterDao)? = null,
+    private val savedSearchDaoProvider: (() -> SavedSearchDao)? = null,
     private val offlinePendingActionDaoProvider: (() -> OfflinePendingActionDao)? = null,
     private val offlineSyncTrigger: OfflineSyncTrigger? = null,
 ) : LitHubRepository {
@@ -237,6 +245,7 @@ class DefaultLitHubRepository private constructor(
         okHttpClient: OkHttpClient? = null,
         savedReplyDao: SavedReplyDao? = null,
         savedInboxFilterDao: SavedInboxFilterDao? = null,
+        savedSearchDao: SavedSearchDao? = null,
         offlinePendingActionDao: OfflinePendingActionDao? = null,
         offlineSyncTrigger: OfflineSyncTrigger? = null,
     ) : this(
@@ -254,6 +263,7 @@ class DefaultLitHubRepository private constructor(
         okHttpClientProvider = okHttpClient?.let { client -> { client } },
         savedReplyDaoProvider = savedReplyDao?.let { dao -> { dao } },
         savedInboxFilterDaoProvider = savedInboxFilterDao?.let { dao -> { dao } },
+        savedSearchDaoProvider = savedSearchDao?.let { dao -> { dao } },
         offlinePendingActionDaoProvider = offlinePendingActionDao?.let { dao -> { dao } },
         offlineSyncTrigger = offlineSyncTrigger,
     )
@@ -267,6 +277,7 @@ class DefaultLitHubRepository private constructor(
         searchHistoryDao: Lazy<SearchHistoryDao>,
         savedReplyDao: Lazy<SavedReplyDao>,
         savedInboxFilterDao: Lazy<SavedInboxFilterDao>,
+        savedSearchDao: Lazy<SavedSearchDao>,
         offlinePendingActionDao: Lazy<OfflinePendingActionDao>,
         preferences: UserPreferencesDataStore,
         apiService: Lazy<GitHubApiService>,
@@ -289,6 +300,7 @@ class DefaultLitHubRepository private constructor(
         okHttpClientProvider = { okHttpClient.get() },
         savedReplyDaoProvider = { savedReplyDao.get() },
         savedInboxFilterDaoProvider = { savedInboxFilterDao.get() },
+        savedSearchDaoProvider = { savedSearchDao.get() },
         offlinePendingActionDaoProvider = { offlinePendingActionDao.get() },
         offlineSyncTrigger = offlineSyncTrigger.orElse(null),
     )
@@ -302,6 +314,7 @@ class DefaultLitHubRepository private constructor(
     private val okHttpClient: OkHttpClient? get() = okHttpClientProvider?.invoke()
     private val savedReplyDao: SavedReplyDao? get() = savedReplyDaoProvider?.invoke()
     private val savedInboxFilterDao: SavedInboxFilterDao? get() = savedInboxFilterDaoProvider?.invoke()
+    private val savedSearchDao: SavedSearchDao? get() = savedSearchDaoProvider?.invoke()
     private val offlinePendingActionDao: OfflinePendingActionDao? get() = offlinePendingActionDaoProvider?.invoke()
 
     private val pullRequestsFlow = MutableStateFlow<List<PullRequestDetail>>(emptyList())
@@ -5802,6 +5815,260 @@ class DefaultLitHubRepository private constructor(
         updatedAtMs = updatedAtMs,
     )
 
+    override fun observeSavedSearches(): Flow<List<SavedSearch>> = savedSearchDao?.observeAll()
+        ?.map { entities -> entities.map { entity -> entity.toDomainModel() } }
+        ?.distinctUntilChanged()
+        ?: flowOf(emptyList())
+
+    override fun observePinnedSavedSearches(): Flow<List<SavedSearch>> = savedSearchDao?.observePinnedToHome()
+        ?.map { entities -> entities.map { entity -> entity.toDomainModel() } }
+        ?.distinctUntilChanged()
+        ?: flowOf(emptyList())
+
+    override suspend fun saveSearch(
+        name: String,
+        query: String,
+        scope: SearchScope,
+        issuePrStateFilter: IssuePrStateFilter?,
+        issuePrSort: IssuePrSortOption?,
+        pinnedToHome: Boolean,
+        id: Long,
+    ): Result<SavedSearch> = runCatchingLogged("Failed to save search") {
+        val dao = savedSearchDao ?: error("Saved searches storage is unavailable")
+        val cleanName = SavedSearch.normalizeName(name)
+        require(cleanName.isNotEmpty()) { "Saved search name cannot be empty" }
+        require(cleanName.length <= SavedSearch.MAX_NAME_LENGTH) {
+            "Saved search name cannot exceed ${SavedSearch.MAX_NAME_LENGTH} characters"
+        }
+        val cleanQuery = SavedSearch.normalizeQuery(query)
+        require(cleanQuery.isNotEmpty()) { "Search query cannot be empty" }
+
+        val effectiveStateFilter = if (SavedSearch.supportsIssuePrFilters(scope)) issuePrStateFilter else null
+        val effectiveSort = if (SavedSearch.supportsIssuePrFilters(scope)) issuePrSort else null
+        val now = clock()
+        val existing = if (id > 0L) withContext(Dispatchers.IO) { dao.getById(id) } else null
+        val sortOrder = existing?.sortOrder ?: (withContext(Dispatchers.IO) { dao.getMaxSortOrder() } + 1)
+        val createdAtMs = existing?.createdAtMs ?: now
+        val criteriaUnchanged = existing != null &&
+            existing.query == cleanQuery &&
+            existing.scope == scope.name &&
+            existing.issuePrStateFilter == effectiveStateFilter?.name
+        val entity = SavedSearchEntity(
+            id = existing?.id ?: 0L,
+            name = cleanName,
+            query = cleanQuery,
+            scope = scope.name,
+            issuePrStateFilter = effectiveStateFilter?.name,
+            issuePrSort = effectiveSort?.name,
+            pinnedToHome = pinnedToHome,
+            sortOrder = sortOrder,
+            lastMatchCount = if (criteriaUnchanged) existing.lastMatchCount else null,
+            lastCountUpdatedAtMs = if (criteriaUnchanged) existing.lastCountUpdatedAtMs else null,
+            createdAtMs = createdAtMs,
+            updatedAtMs = now,
+        )
+        val savedId = withContext(Dispatchers.IO) { dao.upsert(entity) }
+        entity.copy(id = existing?.id ?: savedId).toDomainModel()
+    }
+
+    override suspend fun setSavedSearchPinnedToHome(id: Long, pinnedToHome: Boolean): Result<Unit> =
+        runCatchingLogged("Failed to update pinned state for saved search id=%d", id) {
+            val dao = savedSearchDao ?: error("Saved searches storage is unavailable")
+            withContext(Dispatchers.IO) {
+                dao.setPinnedToHome(id = id, pinnedToHome = pinnedToHome, updatedAtMs = clock())
+            }
+        }
+
+    override suspend fun reorderSavedSearches(orderedIds: List<Long>): Result<Unit> =
+        runCatchingLogged("Failed to reorder saved searches") {
+            val dao = savedSearchDao ?: error("Saved searches storage is unavailable")
+            if (orderedIds.isEmpty()) return@runCatchingLogged
+            withContext(Dispatchers.IO) {
+                dao.reorder(orderedIds = orderedIds, updatedAtMs = clock())
+            }
+        }
+
+    override suspend fun deleteSavedSearch(id: Long): Result<Unit> =
+        runCatchingLogged("Failed to delete saved search id=%d", id) {
+            val dao = savedSearchDao ?: error("Saved searches storage is unavailable")
+            withContext(Dispatchers.IO) {
+                dao.deleteById(id)
+            }
+        }
+
+    override suspend fun refreshPinnedSavedSearchCounts(
+        forceRefresh: Boolean,
+        ttlMs: Long,
+    ): Result<Map<Long, Int>> = runCatchingLogged("Failed to refresh pinned saved search counts") {
+        val dao = savedSearchDao ?: return@runCatchingLogged emptyMap()
+        val pinned = withContext(Dispatchers.IO) { dao.getPinnedToHomeOnce() }
+            .map { it.toDomainModel() }
+        if (pinned.isEmpty()) return@runCatchingLogged emptyMap()
+
+        val now = clock()
+        val stale = pinned.filter { entry ->
+            forceRefresh || !entry.isCountFresh(nowMs = now, ttlMs = ttlMs)
+        }
+        if (stale.isEmpty()) {
+            return@runCatchingLogged pinned.mapNotNull { entry ->
+                entry.lastMatchCount?.let { count -> entry.id to count }
+            }.toMap()
+        }
+
+        val semaphore = Semaphore(SAVED_SEARCH_COUNT_MAX_CONCURRENCY)
+        val rateLimited = AtomicBoolean(false)
+        val refreshed = ConcurrentHashMap<Long, Int>()
+        pinned.forEach { entry ->
+            entry.lastMatchCount?.let { refreshed[entry.id] = it }
+        }
+
+        coroutineScope {
+            stale.map { entry ->
+                async {
+                    if (rateLimited.get()) return@async
+                    semaphore.withPermit {
+                        if (rateLimited.get()) return@withPermit
+                        try {
+                            val totalCount = fetchSavedSearchMatchCount(entry)
+                            if (totalCount != null) {
+                                val updatedAt = clock()
+                                withContext(Dispatchers.IO) {
+                                    dao.updateMatchCount(
+                                        id = entry.id,
+                                        lastMatchCount = totalCount,
+                                        lastCountUpdatedAtMs = updatedAt,
+                                    )
+                                }
+                                refreshed[entry.id] = totalCount
+                            }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: HttpException) {
+                            val code = error.code()
+                            if (code == HTTP_TOO_MANY_REQUESTS ||
+                                (code == HTTP_FORBIDDEN && isRateLimitError(error))
+                            ) {
+                                rateLimited.set(true)
+                            }
+                            Timber.w(error, "Saved search count refresh HTTP %d for id=%d", code, entry.id)
+                        } catch (error: Exception) {
+                            Timber.w(error, "Saved search count refresh failed for id=%d", entry.id)
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        refreshed.toMap()
+    }
+
+    private suspend fun fetchSavedSearchMatchCount(savedSearch: SavedSearch): Int? {
+        val trimmed = savedSearch.query.trim()
+        if (trimmed.isEmpty()) return null
+        return when (savedSearch.scope) {
+            SearchScope.REPOSITORIES -> {
+                val response = apiService.searchRepositoriesPaged(query = trimmed, perPage = 1, page = 1)
+                extractSearchTotalCount(response) { it.totalCount }
+            }
+            SearchScope.USERS -> {
+                val response = apiService.searchUsersPaged(query = trimmed, perPage = 1, page = 1)
+                extractSearchTotalCount(response) { it.totalCount }
+            }
+            SearchScope.ISSUES -> {
+                val qualified = buildQualifiedSavedIssuePrQuery(
+                    baseQuery = trimmed,
+                    scope = SearchScope.ISSUES,
+                    stateFilter = savedSearch.issuePrStateFilter,
+                )
+                val response = apiService.searchIssuesPaged(query = qualified, perPage = 1, page = 1)
+                extractSearchTotalCount(response) { it.totalCount }
+            }
+            SearchScope.PULL_REQUESTS -> {
+                val qualified = buildQualifiedSavedIssuePrQuery(
+                    baseQuery = trimmed,
+                    scope = SearchScope.PULL_REQUESTS,
+                    stateFilter = savedSearch.issuePrStateFilter,
+                )
+                val response = apiService.searchIssuesPaged(query = qualified, perPage = 1, page = 1)
+                extractSearchTotalCount(response) { it.totalCount }
+            }
+            SearchScope.CODE -> {
+                val response = apiService.searchCodePaged(query = trimmed, perPage = 1, page = 1)
+                extractSearchTotalCount(response) { it.totalCount }
+            }
+            SearchScope.COMMITS -> {
+                val response = apiService.searchCommitsPaged(query = trimmed, perPage = 1, page = 1)
+                extractSearchTotalCount(response) { it.totalCount }
+            }
+        }
+    }
+
+    private fun <T> extractSearchTotalCount(response: Response<T>, extract: (T) -> Int): Int {
+        if (!response.isSuccessful) {
+            throw HttpException(response)
+        }
+        val body = response.body() ?: return 0
+        return extract(body).coerceAtLeast(0)
+    }
+
+    private fun buildQualifiedSavedIssuePrQuery(
+        baseQuery: String,
+        scope: SearchScope,
+        stateFilter: IssuePrStateFilter?,
+    ): String {
+        val withState = buildString {
+            append(baseQuery)
+            val stateQualifier = stateFilter?.qualifier
+            if (stateQualifier != null &&
+                !baseQuery.contains("is:open", ignoreCase = true) &&
+                !baseQuery.contains("is:closed", ignoreCase = true) &&
+                !baseQuery.contains("state:", ignoreCase = true)
+            ) {
+                append(' ')
+                append(stateQualifier)
+            }
+        }
+        return when (scope) {
+            SearchScope.ISSUES -> if (
+                withState.contains("is:issue", ignoreCase = true) ||
+                withState.contains("is:pr", ignoreCase = true) ||
+                withState.contains("type:", ignoreCase = true)
+            ) {
+                withState
+            } else {
+                "$withState is:issue"
+            }
+            SearchScope.PULL_REQUESTS -> if (
+                withState.contains("is:pr", ignoreCase = true) ||
+                withState.contains("type:pr", ignoreCase = true)
+            ) {
+                withState
+            } else {
+                "$withState is:pr"
+            }
+            else -> withState
+        }
+    }
+
+    private fun SavedSearchEntity.toDomainModel(): SavedSearch = SavedSearch(
+        id = id,
+        name = name,
+        query = query,
+        scope = SearchScope.entries.firstOrNull { it.name.equals(scope, ignoreCase = true) }
+            ?: SearchScope.REPOSITORIES,
+        issuePrStateFilter = issuePrStateFilter?.let { raw ->
+            IssuePrStateFilter.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
+        },
+        issuePrSort = issuePrSort?.let { raw ->
+            IssuePrSortOption.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
+        },
+        pinnedToHome = pinnedToHome,
+        sortOrder = sortOrder,
+        lastMatchCount = lastMatchCount,
+        lastCountUpdatedAtMs = lastCountUpdatedAtMs,
+        createdAtMs = createdAtMs,
+        updatedAtMs = updatedAtMs,
+    )
+
     override fun observePendingActions(): Flow<List<OfflinePendingAction>> {
         val dao = offlinePendingActionDao ?: return flowOf(emptyList())
         return combine(
@@ -7319,6 +7586,7 @@ private const val MAX_OFFLINE_ACTION_RETRIES = 5
 private const val OFFLINE_ACTION_BATCH_CHUNK_SIZE = 500
 internal const val MAX_CONCURRENT_OFFLINE_ACTION_REPLAYS = 4
 internal const val MAX_CONCURRENT_NOTIFICATION_BATCH_REQUESTS = 6
+private const val SAVED_SEARCH_COUNT_MAX_CONCURRENCY = 2
 
 private fun normalizeOfflineActionTargetKey(targetKey: String): String = targetKey.trim().lowercase(Locale.ROOT)
 
@@ -7353,6 +7621,9 @@ private fun <K, V> Map<K, V>.putLru(key: K, value: V, maxSize: Int = MAX_PR_CACH
     }
     return next
 }
+
+private const val HTTP_TOO_MANY_REQUESTS = 429
+private const val HTTP_FORBIDDEN = 403
 
 private fun prCacheKey(repoFullName: String, number: Int): String = "${repoFullName.lowercase()}#$number"
 

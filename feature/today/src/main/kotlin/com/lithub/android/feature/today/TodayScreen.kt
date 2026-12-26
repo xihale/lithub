@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -64,6 +65,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -126,6 +129,8 @@ import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.SavedSearch
+import com.lithub.android.core.model.SearchScope
 import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
@@ -143,6 +148,7 @@ fun TodayScreen(
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
     onOpenDiscussions: ((owner: String, repo: String) -> Unit)? = null,
     onOpenSearch: () -> Unit = {},
+    onOpenSavedSearch: (SavedSearch) -> Unit = {},
     onToggleTheme: (() -> Unit)? = null,
     onUserClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -366,6 +372,55 @@ fun TodayScreen(
                         LitHubLoadableSectionState.CONTENT,
                         LitHubLoadableSectionState.CONTENT_WITH_ERROR,
                         -> {
+                            if (uiState.pinnedShortcuts.isNotEmpty()) {
+                                item(key = "shortcuts-header", contentType = "section-header") {
+                                    LitHubSectionHeader(
+                                        title = stringResource(R.string.today_section_shortcuts),
+                                        modifier = Modifier
+                                            .padding(top = 12.dp, bottom = 2.dp)
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                            ),
+                                        trailing = {
+                                            LitHubInlineAction(
+                                                onClick = viewModel::openShortcutsSheet,
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.today_action_manage),
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontWeight = FontWeight.Medium,
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
+                                item(key = "shortcuts-card", contentType = "shortcuts-card") {
+                                    LitHubGroupedCard(
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
+                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                                        ),
+                                    ) {
+                                        uiState.pinnedShortcuts.forEachIndexed { index, shortcut ->
+                                            val onShortcutClick = remember(shortcut, onOpenSavedSearch) {
+                                                { onOpenSavedSearch(shortcut) }
+                                            }
+                                            SavedSearchShortcutRow(
+                                                savedSearch = shortcut,
+                                                onClick = onShortcutClick,
+                                            )
+                                            if (index < uiState.pinnedShortcuts.lastIndex) {
+                                                LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             if (uiState.activePullRequests.isNotEmpty()) {
                                 item(key = "active-prs-header", contentType = "section-header") {
                                     LitHubSectionHeader(
@@ -1143,6 +1198,8 @@ fun TodayScreen(
             topRepo = uiState.pinnedRepos.firstOrNull() ?: uiState.allRepos.firstOrNull(),
             pinnedRepos = uiState.pinnedRepos,
             allRepos = uiState.allRepos,
+            pinnedShortcuts = uiState.pinnedShortcuts,
+            allSavedSearches = uiState.allSavedSearches,
             trackedWatchedRepos = uiState.trackedWatchedRepos,
             maintainedRepos = uiState.maintainedRepos,
             isLoadingMaintainedRepos = uiState.isLoadingMaintainedRepos,
@@ -1429,6 +1486,8 @@ private fun TodaySheetsHost(
     topRepo: RepoSummary?,
     pinnedRepos: List<RepoSummary>,
     allRepos: List<RepoSummary>,
+    pinnedShortcuts: List<SavedSearch>,
+    allSavedSearches: List<SavedSearch>,
     trackedWatchedRepos: List<String>,
     maintainedRepos: List<RepoSummary>,
     isLoadingMaintainedRepos: Boolean,
@@ -1518,6 +1577,24 @@ private fun TodaySheetsHost(
                 onMoveDown = viewModel::movePinnedRepoDown,
                 onClearAll = viewModel::clearPinnedRepos,
                 onDismiss = viewModel::dismissPinnedReposSheet,
+            )
+        }
+    }
+
+    if (sheetState.isShortcutsSheetOpen) {
+        val modalState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        LitHubModalBottomSheet(
+            onDismissRequest = viewModel::dismissShortcutsSheet,
+            sheetState = modalState,
+        ) {
+            HomeShortcutsSheetContent(
+                pinnedShortcuts = pinnedShortcuts,
+                allSavedSearches = allSavedSearches,
+                onPin = { id -> viewModel.setShortcutPinned(id, pinnedToHome = true) },
+                onUnpin = { id -> viewModel.setShortcutPinned(id, pinnedToHome = false) },
+                onMoveUp = viewModel::moveShortcutUp,
+                onMoveDown = viewModel::moveShortcutDown,
+                onDismiss = viewModel::dismissShortcutsSheet,
             )
         }
     }
@@ -3678,4 +3755,307 @@ internal fun PinnedReposClearAllAction(onClick: () -> Unit, modifier: Modifier =
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
+}
+
+@Composable
+private fun SavedSearchShortcutRow(savedSearch: SavedSearch, onClick: () -> Unit) {
+    val extended = LitHubTheme.extendedColors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = savedSearchScopeIcon(savedSearch.scope),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = savedSearch.name,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = savedSearch.query,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = LitHubMonoFamily),
+                color = extended.textTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        savedSearch.lastMatchCount?.let { count ->
+            Spacer(modifier = Modifier.width(8.dp))
+            ShortcutMatchCountPill(count = count)
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Icon(
+            imageVector = LitHubIcons.ChevronRight,
+            contentDescription = null,
+            tint = extended.textTertiary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun ShortcutMatchCountPill(count: Int) {
+    val extended = LitHubTheme.extendedColors
+    val countCd = stringResource(R.string.today_shortcut_count_cd, count)
+    Surface(
+        color = extended.subtlePill,
+        shape = RoundedCornerShape(999.dp),
+        modifier = Modifier.semantics { contentDescription = countCd },
+    ) {
+        Text(
+            text = formatShortcutMatchCount(count),
+            style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+private fun HomeShortcutsSheetContent(
+    pinnedShortcuts: List<SavedSearch>,
+    allSavedSearches: List<SavedSearch>,
+    onPin: (Long) -> Unit,
+    onUnpin: (Long) -> Unit,
+    onMoveUp: (Long) -> Unit,
+    onMoveDown: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val unpinnedSavedSearches = remember(allSavedSearches) {
+        allSavedSearches.filterNot { it.pinnedToHome }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(bottom = 16.dp),
+    ) {
+        HomeShortcutsSheetHeader(onDismiss = onDismiss)
+        Spacer(modifier = Modifier.height(8.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 440.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.today_pinned_count, pinnedShortcuts.size),
+                style = MaterialTheme.typography.labelSmall,
+                color = extended.textTertiary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+            )
+            if (pinnedShortcuts.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.today_shortcuts_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.textTertiary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            } else {
+                pinnedShortcuts.forEachIndexed { index, shortcut ->
+                    PinnedShortcutSheetRow(
+                        shortcut = shortcut,
+                        canMoveUp = index > 0,
+                        canMoveDown = index < pinnedShortcuts.lastIndex,
+                        onMoveUp = { onMoveUp(shortcut.id) },
+                        onMoveDown = { onMoveDown(shortcut.id) },
+                        onUnpin = { onUnpin(shortcut.id) },
+                    )
+                }
+            }
+            if (unpinnedSavedSearches.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.today_more_saved_searches),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = extended.textTertiary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                )
+                unpinnedSavedSearches.forEach { saved ->
+                    UnpinnedSavedSearchSheetRow(saved = saved, onPin = { onPin(saved.id) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeShortcutsSheetHeader(onDismiss: () -> Unit) {
+    val extended = LitHubTheme.extendedColors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.today_shortcuts_sheet_title),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.today_shortcuts_sheet_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = extended.textTertiary,
+            )
+        }
+        TextButton(onClick = onDismiss) {
+            Text(stringResource(R.string.today_action_done))
+        }
+    }
+}
+
+@Composable
+private fun PinnedShortcutSheetRow(
+    shortcut: SavedSearch,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onUnpin: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = savedSearchScopeIcon(shortcut.scope),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = shortcut.name,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = shortcut.query,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = LitHubMonoFamily),
+                color = extended.textTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LitHubTouchTargetClusterSpacing),
+        ) {
+            LitHubIconButton(onClick = onMoveUp, enabled = canMoveUp) {
+                Icon(
+                    imageVector = LitHubIcons.KeyboardArrowUp,
+                    contentDescription = stringResource(R.string.today_move_up_cd),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            LitHubIconButton(onClick = onMoveDown, enabled = canMoveDown) {
+                Icon(
+                    imageVector = LitHubIcons.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.today_move_down_cd),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            LitHubIconButton(onClick = onUnpin) {
+                Icon(
+                    imageVector = LitHubIcons.Close,
+                    contentDescription = stringResource(R.string.today_unpin_cd),
+                    tint = extended.textTertiary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnpinnedSavedSearchSheetRow(saved: SavedSearch, onPin: () -> Unit) {
+    val extended = LitHubTheme.extendedColors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = savedSearchScopeIcon(saved.scope),
+            contentDescription = null,
+            tint = extended.textTertiary,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = saved.name,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = saved.query,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = LitHubMonoFamily),
+                color = extended.textTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        TextButton(onClick = onPin) {
+            Text(stringResource(R.string.today_action_pin))
+        }
+    }
+}
+
+private fun savedSearchScopeIcon(scope: SearchScope): ImageVector = when (scope) {
+    SearchScope.REPOSITORIES -> LitHubIcons.Folder
+    SearchScope.USERS -> LitHubIcons.Person
+    SearchScope.ISSUES -> LitHubIcons.ErrorOutline
+    SearchScope.PULL_REQUESTS -> LitHubIcons.GitPullRequest
+    SearchScope.CODE -> LitHubIcons.Code
+    SearchScope.COMMITS -> LitHubIcons.Commit
+}
+
+private const val SHORTCUT_COUNT_LARGE_THRESHOLD = 100_000
+private const val SHORTCUT_COUNT_THOUSAND = 1_000
+private const val SHORTCUT_COUNT_HUNDRED = 100
+private const val SHORTCUT_COUNT_TEN = 10
+
+internal fun formatShortcutMatchCount(count: Int): String = when {
+    count >= SHORTCUT_COUNT_LARGE_THRESHOLD -> "${count / SHORTCUT_COUNT_THOUSAND}k"
+    count >= SHORTCUT_COUNT_THOUSAND -> {
+        val tenths = (count / SHORTCUT_COUNT_HUNDRED) % SHORTCUT_COUNT_TEN
+        if (tenths == 0) {
+            "${count / SHORTCUT_COUNT_THOUSAND}k"
+        } else {
+            "${count / SHORTCUT_COUNT_THOUSAND}.${tenths}k"
+        }
+    }
+    else -> count.toString()
 }

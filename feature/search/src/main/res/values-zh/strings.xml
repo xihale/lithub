@@ -48,4 +48,25 @@
     <string name="search_scope_prs">PR</string>
     <string name="search_scope_code">代码</string>
     <string name="search_scope_commits">提交</string>
+    <string name="search_saved_searches">已保存的搜索</string>
+    <string name="search_save_cd">保存搜索</string>
+    <string name="search_save_history_cd">保存 %1$s</string>
+    <string name="search_saved_edit_cd">编辑 %1$s</string>
+    <string name="search_saved_move_up_cd">上移 %1$s</string>
+    <string name="search_saved_move_down_cd">下移 %1$s</string>
+    <string name="search_saved_delete_cd">删除 %1$s</string>
+    <string name="search_saved_pinned_badge">今日</string>
+    <string name="search_save_sheet_title">保存搜索</string>
+    <string name="search_edit_sheet_title">编辑已保存的搜索</string>
+    <string name="search_save_name_label">名称</string>
+    <string name="search_save_name_placeholder">例如：紧急 PR 评审</string>
+    <string name="search_save_name_counter">%1$d / %2$d</string>
+    <string name="search_save_query_label">查询</string>
+    <string name="search_save_pin_to_today">固定到今日快捷方式</string>
+    <string name="search_save_pin_to_today_desc">在「今日」页面展示此搜索及实时匹配数量</string>
+    <string name="search_action_save">保存</string>
+    <string name="search_action_delete">删除</string>
+    <string name="search_saved_feedback">已保存「%1$s」</string>
+    <string name="search_saved_error_empty_name">请输入名称后再保存。</string>
+    <string name="search_saved_error_generic">无法保存搜索。</string>
 </resources>

@@ -55,6 +55,7 @@ class LitHubDatabaseIndexPlanTest {
                     LitHubDatabase.MIGRATION_9_10,
                     LitHubDatabase.MIGRATION_10_11,
                     LitHubDatabase.MIGRATION_11_12,
+                    LitHubDatabase.MIGRATION_12_13,
                 )
                 .allowMainThreadQueries()
                 .build()
@@ -150,6 +151,7 @@ class LitHubDatabaseIndexPlanTest {
                     LitHubDatabase.MIGRATION_9_10,
                     LitHubDatabase.MIGRATION_10_11,
                     LitHubDatabase.MIGRATION_11_12,
+                    LitHubDatabase.MIGRATION_12_13,
                 )
                 .allowMainThreadQueries()
                 .build()

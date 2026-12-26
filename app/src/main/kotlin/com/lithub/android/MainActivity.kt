@@ -145,6 +145,7 @@ import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import com.lithub.android.auth.SignInScreen
+import com.lithub.android.core.model.SavedSearch
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.RootThemeSnapshot
@@ -1151,6 +1152,18 @@ private fun LitHubAppShell(
     val onOpenSearch = remember(pushDetail) {
         { pushDetail(LitHubRoute.Search()) }
     }
+    val onOpenSavedSearch = remember(pushDetail) {
+        { savedSearch: SavedSearch ->
+            pushDetail(
+                LitHubRoute.Search(
+                    query = savedSearch.query,
+                    scope = savedSearch.scope,
+                    issuePrStateFilter = savedSearch.issuePrStateFilter,
+                    issuePrSort = savedSearch.issuePrSort,
+                ),
+            )
+        }
+    }
     var settingsInitialCategory by remember { mutableStateOf<SettingsCategory?>(null) }
     val onOpenSettings = remember(pushDetail) {
         {
@@ -1578,6 +1591,7 @@ private fun LitHubAppShell(
                                     onOpenCommit = onOpenCommit,
                                     onOpenDiscussions = onOpenDiscussions,
                                     onOpenSearch = onOpenSearch,
+                                    onOpenSavedSearch = onOpenSavedSearch,
                                     onUserClick = onOpenUser,
                                 )
                                 TopLevelTab.INBOX -> InboxScreen(
@@ -2091,6 +2105,9 @@ private fun LitHubAppShell(
                                         DetailScreenContainer(routeKey = route) {
                                             SearchScreen(
                                                 initialQuery = route.query,
+                                                initialScope = route.scope,
+                                                initialIssuePrStateFilter = route.issuePrStateFilter,
+                                                initialIssuePrSort = route.issuePrSort,
                                                 autoFocusSearch = route.query.isNullOrBlank(),
                                                 isStandaloneSearch = true,
                                                 onBack = popBack,

@@ -10,6 +10,7 @@ import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.SavedSearch
 import com.lithub.android.core.model.SearchHistoryEntry
 import com.lithub.android.core.model.TopicSearchItem
 import com.lithub.android.core.model.UserSummary
@@ -194,14 +195,7 @@ enum class TrendingSortOption(val label: String, val apiValue: String) {
     TOP_STARRED("Top starred", "stars"),
 }
 
-enum class SearchScope(val label: String, val placeholder: String) {
-    REPOSITORIES("Repos", "Search GitHub repositories…"),
-    USERS("Users", "Search GitHub users & orgs…"),
-    ISSUES("Issues", "Search GitHub issues…"),
-    PULL_REQUESTS("PRs", "Search pull requests…"),
-    CODE("Code", "Search code across GitHub…"),
-    COMMITS("Commits", "Search commits across GitHub…"),
-}
+typealias SearchScope = com.lithub.android.core.model.SearchScope
 
 enum class RepoSortOption(val label: String, val apiValue: String?) {
     BEST_MATCH("Best match", null),
@@ -210,18 +204,9 @@ enum class RepoSortOption(val label: String, val apiValue: String?) {
     UPDATED("Updated", "updated"),
 }
 
-enum class IssuePrStateFilter(val label: String, val qualifier: String?) {
-    ALL("All", null),
-    OPEN("Open", "is:open"),
-    CLOSED("Closed", "is:closed"),
-}
+typealias IssuePrStateFilter = com.lithub.android.core.model.IssuePrStateFilter
 
-enum class IssuePrSortOption(val label: String, val apiValue: String?) {
-    BEST_MATCH("Best match", null),
-    NEWEST("Newest", "created"),
-    MOST_COMMENTED("Most commented", "comments"),
-    RECENTLY_UPDATED("Recently updated", "updated"),
-}
+typealias IssuePrSortOption = com.lithub.android.core.model.IssuePrSortOption
 
 @Immutable
 data class ScopePaginationState(
@@ -284,6 +269,7 @@ data class SearchUiState(
     val commits: ImmutableList<CommitSearchResult> = persistentListOf(),
     val paginationByScope: ImmutableMap<SearchScope, ScopePaginationState> = persistentMapOf(),
     val searchHistory: ImmutableList<SearchHistoryEntry> = persistentListOf(),
+    val savedSearches: ImmutableList<SavedSearch> = persistentListOf(),
     val selectedExploreTopic: ExploreTopic? = null,
     val featuredTopics: ImmutableList<ExploreTopic> = ExploreTopicsCatalog.featured.toImmutableList(),
     val topicSearchQuery: String = "",
@@ -369,6 +355,7 @@ class SearchViewModel private constructor(
 
     init {
         observeSearchHistory()
+        observeSavedSearches()
         if (autoLoadDiscovery) {
             ensureDiscoveryLoaded()
         }
@@ -436,6 +423,104 @@ class SearchViewModel private constructor(
             it.name.equals(entry.scope, ignoreCase = true)
         }
         submitQuery(rawQuery = entry.query, targetScope = parsedScope)
+    }
+
+    fun applySavedSearch(savedSearch: SavedSearch) {
+        applyInitialSearch(
+            query = savedSearch.query,
+            scope = savedSearch.scope,
+            issuePrStateFilter = savedSearch.issuePrStateFilter,
+            issuePrSort = savedSearch.issuePrSort,
+        )
+    }
+
+    fun applyInitialSearch(
+        query: String,
+        scope: SearchScope? = null,
+        issuePrStateFilter: IssuePrStateFilter? = null,
+        issuePrSort: IssuePrSortOption? = null,
+    ) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            clearQuery()
+            return
+        }
+        loadMoreJob?.cancel()
+        _uiState.update { state ->
+            val resolvedScope = scope ?: state.activeScope
+            val supportsIssuePr = SavedSearch.supportsIssuePrFilters(resolvedScope)
+            state.copy(
+                query = trimmed,
+                activeScope = resolvedScope,
+                issuePrStateFilter = if (supportsIssuePr) {
+                    issuePrStateFilter ?: IssuePrStateFilter.ALL
+                } else {
+                    state.issuePrStateFilter
+                },
+                issuePrSort = if (supportsIssuePr) {
+                    issuePrSort ?: IssuePrSortOption.BEST_MATCH
+                } else {
+                    state.issuePrSort
+                },
+                error = null,
+            )
+        }
+        scheduleSearch(debounceMs = 0L, recordHistory = true)
+    }
+
+    fun saveSearch(
+        name: String,
+        query: String,
+        scope: SearchScope,
+        issuePrStateFilter: IssuePrStateFilter? = null,
+        issuePrSort: IssuePrSortOption? = null,
+        pinnedToHome: Boolean = false,
+        id: Long = 0L,
+        onComplete: (Result<SavedSearch>) -> Unit = {},
+    ) {
+        vmScope.launch {
+            val result = repository.saveSearch(
+                name = name,
+                query = query,
+                scope = scope,
+                issuePrStateFilter = issuePrStateFilter,
+                issuePrSort = issuePrSort,
+                pinnedToHome = pinnedToHome,
+                id = id,
+            )
+            onComplete(result)
+        }
+    }
+
+    fun toggleSavedSearchPinned(id: Long, pinnedToHome: Boolean) {
+        vmScope.launch {
+            repository.setSavedSearchPinnedToHome(id = id, pinnedToHome = pinnedToHome)
+        }
+    }
+
+    fun moveSavedSearch(id: Long, direction: Int) {
+        val current = _uiState.value.savedSearches
+        val index = current.indexOfFirst { it.id == id }
+        val targetIndex = index + direction
+        if (index < 0 || targetIndex !in current.indices) return
+        val reordered = current.toMutableList().apply {
+            val moved = removeAt(index)
+            add(targetIndex, moved)
+        }
+        reorderSavedSearches(reordered.map { it.id })
+    }
+
+    fun reorderSavedSearches(orderedIds: List<Long>) {
+        if (orderedIds.isEmpty()) return
+        vmScope.launch {
+            repository.reorderSavedSearches(orderedIds)
+        }
+    }
+
+    fun deleteSavedSearch(id: Long) {
+        vmScope.launch {
+            repository.deleteSavedSearch(id)
+        }
     }
 
     fun clearQuery() {
@@ -774,6 +859,15 @@ class SearchViewModel private constructor(
             repository.observeSearchHistory(limit = SEARCH_HISTORY_LIMIT)
                 .collect { entries ->
                     _uiState.update { it.copy(searchHistory = entries.toImmutableList()) }
+                }
+        }
+    }
+
+    private fun observeSavedSearches() {
+        vmScope.launch {
+            repository.observeSavedSearches()
+                .collect { entries ->
+                    _uiState.update { it.copy(savedSearches = entries.toImmutableList()) }
                 }
         }
     }
