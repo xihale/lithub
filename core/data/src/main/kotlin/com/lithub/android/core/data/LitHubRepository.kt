@@ -414,7 +414,14 @@ interface LitHubRepository {
     suspend fun rerunWorkflowFailedJobs(owner: String, repo: String, runId: Long): Result<Unit>
     suspend fun cancelWorkflowRun(owner: String, repo: String, runId: Long): Result<Unit>
     suspend fun getRepoWorkflows(owner: String, repo: String): Result<List<WorkflowSummary>>
-    suspend fun dispatchWorkflow(owner: String, repo: String, workflowId: Long, ref: String): Result<Unit>
+    suspend fun getRepoEnvironments(owner: String, repo: String): Result<List<String>> = Result.success(emptyList())
+    suspend fun dispatchWorkflow(
+        owner: String,
+        repo: String,
+        workflowId: Long,
+        ref: String,
+        inputs: Map<String, String> = emptyMap(),
+    ): Result<Unit>
 
     // --- Paged Search ---
     suspend fun searchReposPaged(

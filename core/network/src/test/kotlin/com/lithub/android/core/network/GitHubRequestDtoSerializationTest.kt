@@ -18,12 +18,13 @@ class GitHubRequestDtoSerializationTest {
 
     @Test
     fun `create issue request omits labels assignees and milestone for non-collaborators`() {
-        val raw = json.encodeToString(
-            GitHubCreateIssueRequestDto(
-                title = "Crash on startup",
-                body = "Steps to reproduce",
-            ),
-        )
+        val raw =
+            json.encodeToString(
+                GitHubCreateIssueRequestDto(
+                    title = "Crash on startup",
+                    body = "Steps to reproduce",
+                ),
+            )
         val obj = json.decodeFromString<JsonObject>(raw)
 
         assertEquals("Crash on startup", obj.getValue("title").jsonPrimitive.content)
@@ -35,15 +36,16 @@ class GitHubRequestDtoSerializationTest {
 
     @Test
     fun `create issue request encodes labels assignees and milestone for collaborators`() {
-        val raw = json.encodeToString(
-            GitHubCreateIssueRequestDto(
-                title = "Support YAML forms",
-                body = "Rendered form body",
-                labels = listOf("enhancement", "triage"),
-                assignees = listOf("octocat"),
-                milestone = 4,
-            ),
-        )
+        val raw =
+            json.encodeToString(
+                GitHubCreateIssueRequestDto(
+                    title = "Support YAML forms",
+                    body = "Rendered form body",
+                    labels = listOf("enhancement", "triage"),
+                    assignees = listOf("octocat"),
+                    milestone = 4,
+                ),
+            )
         val obj = json.decodeFromString<JsonObject>(raw)
 
         assertEquals("Support YAML forms", obj.getValue("title").jsonPrimitive.content)
@@ -238,11 +240,34 @@ class GitHubRequestDtoSerializationTest {
     }
 
     @Test
-    fun `workflow dispatch always encodes ref`() {
+    fun `workflow dispatch always encodes ref and omits empty inputs`() {
         val raw = json.encodeToString(GitHubWorkflowDispatchRequestDto(ref = "main"))
         val obj = json.decodeFromString<JsonObject>(raw)
         assertTrue("Expected 'ref' key to be serialized, got: $raw", obj.containsKey("ref"))
         assertEquals("main", obj.getValue("ref").jsonPrimitive.content)
+        assertFalse("Expected 'inputs' key to be omitted when null, got: $raw", obj.containsKey("inputs"))
+    }
+
+    @Test
+    fun `workflow dispatch encodes inputs as string values when present`() {
+        val raw =
+            json.encodeToString(
+                GitHubWorkflowDispatchRequestDto(
+                    ref = "release/v1",
+                    inputs =
+                        mapOf(
+                            "version" to "1.2.3",
+                            "dry_run" to "true",
+                            "replicas" to "3",
+                        ),
+                ),
+            )
+        val obj = json.decodeFromString<JsonObject>(raw)
+        assertEquals("release/v1", obj.getValue("ref").jsonPrimitive.content)
+        val inputsObj = obj.getValue("inputs") as JsonObject
+        assertEquals("1.2.3", inputsObj.getValue("version").jsonPrimitive.content)
+        assertEquals("true", inputsObj.getValue("dry_run").jsonPrimitive.content)
+        assertEquals("3", inputsObj.getValue("replicas").jsonPrimitive.content)
     }
 
     @Test

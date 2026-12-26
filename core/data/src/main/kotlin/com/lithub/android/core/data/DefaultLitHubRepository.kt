@@ -105,6 +105,7 @@ import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowArtifact
+import com.lithub.android.core.model.WorkflowDispatchParser
 import com.lithub.android.core.model.WorkflowJobItem
 import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowSummary
@@ -3560,21 +3561,47 @@ class DefaultLitHubRepository private constructor(
                 .map { it.toWorkflowSummary() }
         }
 
-    override suspend fun dispatchWorkflow(owner: String, repo: String, workflowId: Long, ref: String): Result<Unit> =
-        runCatchingLogged("Failed to dispatch workflow %d", workflowId) {
-            val trimmedRef = ref.trim()
-            require(trimmedRef.isNotEmpty()) { "Branch or tag ref cannot be empty" }
-            requireSignedIn("dispatch workflow")
-            val response = apiService.dispatchWorkflow(
-                owner = owner,
-                repo = repo,
-                workflowId = workflowId,
-                request = GitHubWorkflowDispatchRequestDto(ref = trimmedRef),
-            )
-            if (!response.isSuccessful) {
-                error("Failed to dispatch workflow (HTTP ${response.code()})")
+    override suspend fun getRepoEnvironments(owner: String, repo: String): Result<List<String>> =
+        runCatchingLogged("Failed to fetch repository environments") {
+            val response = apiService.getRepoEnvironments(owner = owner, repo = repo, perPage = 100)
+            when {
+                response.isSuccessful -> response.body()?.environments
+                    .orEmpty()
+                    .map { it.name.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                response.code() == 403 || response.code() == 404 -> emptyList()
+                else -> error("Failed to fetch environments (HTTP ${response.code()})")
             }
         }
+
+    override suspend fun dispatchWorkflow(
+        owner: String,
+        repo: String,
+        workflowId: Long,
+        ref: String,
+        inputs: Map<String, String>,
+    ): Result<Unit> = runCatchingLogged("Failed to dispatch workflow %d", workflowId) {
+        val trimmedRef = ref.trim()
+        require(trimmedRef.isNotEmpty()) { "Branch or tag ref cannot be empty" }
+        requireSignedIn("dispatch workflow")
+        val normalizedInputs = inputs.entries
+            .take(WorkflowDispatchParser.MAX_DISPATCH_INPUTS)
+            .associate { (key, value) -> key to value }
+            .takeIf { it.isNotEmpty() }
+        val response = apiService.dispatchWorkflow(
+            owner = owner,
+            repo = repo,
+            workflowId = workflowId,
+            request = GitHubWorkflowDispatchRequestDto(
+                ref = trimmedRef,
+                inputs = normalizedInputs,
+            ),
+        )
+        if (!response.isSuccessful) {
+            error("Failed to dispatch workflow (HTTP ${response.code()})")
+        }
+    }
 
     // --- Paged Search ---
 

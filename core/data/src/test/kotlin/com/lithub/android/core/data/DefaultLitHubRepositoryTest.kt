@@ -63,6 +63,8 @@ import com.lithub.android.core.network.GitHubUpdateIssueAssigneesRequestDto
 import com.lithub.android.core.network.GitHubUpdateIssueMilestoneRequestDto
 import com.lithub.android.core.network.GitHubUpdateRepoRequestDto
 import com.lithub.android.core.network.GitHubUserDto
+import com.lithub.android.core.network.GitHubEnvironmentDto
+import com.lithub.android.core.network.GitHubEnvironmentsResponseDto
 import com.lithub.android.core.network.GitHubWorkflowDispatchRequestDto
 import com.lithub.android.core.network.GitHubWorkflowDto
 import com.lithub.android.core.network.GitHubWorkflowRunDto
@@ -1489,6 +1491,80 @@ class DefaultLitHubRepositoryTest {
             listOf("rerunWorkflowRun", "rerunWorkflowFailedJobs", "cancelWorkflowRun", "dispatchWorkflow"),
             calledActions,
         )
+    }
+
+    @Test
+    fun `dispatchWorkflow forwards inputs when non-empty and omits when empty`() = runBlocking {
+        val capturedRequests = mutableListOf<GitHubWorkflowDispatchRequestDto>()
+        val api = fakeApi { methodName, args ->
+            when (methodName) {
+                "dispatchWorkflow" -> {
+                    capturedRequests += args?.get(3) as GitHubWorkflowDispatchRequestDto
+                    Response.success(204, Unit)
+                }
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        assertTrue(repository.dispatchWorkflow("square", "okhttp", 301L, "main", emptyMap()).isSuccess)
+        assertTrue(
+            repository.dispatchWorkflow(
+                owner = "square",
+                repo = "okhttp",
+                workflowId = 301L,
+                ref = "release/v1",
+                inputs = mapOf("env" to "staging", "dry_run" to "true"),
+            ).isSuccess,
+        )
+
+        assertEquals(2, capturedRequests.size)
+        assertEquals("main", capturedRequests[0].ref)
+        assertEquals(null, capturedRequests[0].inputs)
+        assertEquals("release/v1", capturedRequests[1].ref)
+        assertEquals(mapOf("env" to "staging", "dry_run" to "true"), capturedRequests[1].inputs)
+    }
+
+    @Test
+    fun `getRepoEnvironments returns environment names and degrades to empty list on 403 and 404`() = runBlocking {
+        var nextStatus = 200
+        val api = fakeApi { methodName, _ ->
+            when (methodName) {
+                "getRepoEnvironments" -> when (nextStatus) {
+                    200 -> Response.success(
+                        GitHubEnvironmentsResponseDto(
+                            totalCount = 2,
+                            environments = listOf(
+                                GitHubEnvironmentDto(id = 1L, name = "staging"),
+                                GitHubEnvironmentDto(id = 2L, name = "production"),
+                            ),
+                        ),
+                    )
+                    else -> Response.error<GitHubEnvironmentsResponseDto>(
+                        nextStatus,
+                        "".toResponseBody("application/json".toMediaType()),
+                    )
+                }
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+        val repository = DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(),
+            apiService = api,
+        )
+
+        assertEquals(listOf("staging", "production"), repository.getRepoEnvironments("square", "okhttp").getOrThrow())
+        nextStatus = 403
+        assertEquals(emptyList<String>(), repository.getRepoEnvironments("square", "okhttp").getOrThrow())
+        nextStatus = 404
+        assertEquals(emptyList<String>(), repository.getRepoEnvironments("square", "okhttp").getOrThrow())
     }
 
     @Test
