@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -43,6 +43,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-cleanup: always
 
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug
@@ -73,6 +76,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-cleanup: always
 
       - name: Assemble debug-signed release APK (R8 full-mode verification)
         run: ./gradlew :app:assembleRelease -Plithub.allowDebugReleaseSigning=true
@@ -116,6 +122,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-cleanup: always
 
       - name: Run unit tests
         run: ./gradlew :core:model:test :detekt-rules:test testDebugUnitTest
@@ -157,6 +166,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-cleanup: always
 
       - name: Run touch-target Detekt guardrail and Android Lint
         run: ./gradlew detektTouchTargets :app:lintDebug
@@ -190,6 +202,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-cleanup: always
 
       - name: Run Spotless and Detekt
         run: ./gradlew spotlessCheck detekt
