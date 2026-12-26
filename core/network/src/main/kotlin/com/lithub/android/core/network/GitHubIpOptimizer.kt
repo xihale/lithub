@@ -106,14 +106,33 @@ class GitHubIpOptimizer @Inject constructor(
                 val nowMs = System.currentTimeMillis()
                 val currentMeta = dohGitHubDns.snapshotFlow.value
 
-                // 1. Query all domestic DoH endpoints in parallel for every managed host.
+                // 1. Query domestic DoH endpoints for managed hosts with bounded concurrency,
+                // resolving GITHUB_CORE hosts before FASTLY_CDN hosts while preserving
+                // MANAGED_HOSTS snapshot ordering.
                 val dohByHost = coroutineScope {
-                    MANAGED_HOSTS.map { spec ->
-                        async {
-                            spec.host to dohGitHubDns.resolveAllEndpoints(spec.host)
-                                .filter(GitHubAccelerationPolicy::isPublicIpv4Literal)
+                    val hostSemaphore = Semaphore(MAX_CONCURRENT_DOH_HOSTS)
+                    val results = LinkedHashMap<String, List<String>>(MANAGED_HOSTS.size)
+                    val batches =
+                        MANAGED_HOSTS
+                            .filter { it.group == DnsNodeGroup.GITHUB_CORE }
+                            .chunked(MAX_CONCURRENT_DOH_HOSTS) +
+                            MANAGED_HOSTS
+                                .filter { it.group != DnsNodeGroup.GITHUB_CORE }
+                                .chunked(MAX_CONCURRENT_DOH_HOSTS)
+                    for (batch in batches) {
+                        val batchResults = batch.map { spec ->
+                            async {
+                                hostSemaphore.withPermit {
+                                    spec.host to dohGitHubDns.resolveAllEndpoints(spec.host)
+                                        .filter(GitHubAccelerationPolicy::isPublicIpv4Literal)
+                                }
+                            }
+                        }.awaitAll()
+                        for ((host, ips) in batchResults) {
+                            results[host] = ips
                         }
-                    }.awaitAll().toMap()
+                    }
+                    results
                 }
 
                 if (dnsOnlyMode) {
@@ -485,6 +504,7 @@ class GitHubIpOptimizer @Inject constructor(
         private const val FASTLY_PROBE_HOST = "avatars.githubusercontent.com"
         private const val FASTLY_PROBE_PATH = "/u/9919?s=160"
 
+        internal const val MAX_CONCURRENT_DOH_HOSTS = 2
         private const val MAX_CONCURRENT_PROBES = 8
         private const val MAX_FASTLY_CANDIDATES = 8
         private const val MAX_CORE_CANDIDATES = 10
