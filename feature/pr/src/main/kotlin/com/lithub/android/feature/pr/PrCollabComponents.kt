@@ -119,6 +119,7 @@ import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PrReviewSummary
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.RepoLabel
@@ -642,6 +643,8 @@ internal fun TriageMetadataSection(
     issueType: String? = null,
     issueTypeColor: String? = null,
     reviewers: List<String> = emptyList(),
+    teamReviewers: List<String> = emptyList(),
+    repoOwner: String = "",
     showReviewers: Boolean = false,
     canTriage: Boolean,
     onUserClick: (String) -> Unit,
@@ -653,7 +656,7 @@ internal fun TriageMetadataSection(
         labels.isNotEmpty() ||
         assignees.isNotEmpty() ||
         !milestone.isNullOrBlank() ||
-        (showReviewers && reviewers.isNotEmpty())
+        (showReviewers && (reviewers.isNotEmpty() || teamReviewers.isNotEmpty()))
 
     if (!hasAnyMetadata && !canTriage) return
 
@@ -777,6 +780,48 @@ internal fun TriageMetadataSection(
         }
 
         if (showReviewers) {
+            teamReviewers.forEach { teamSlug ->
+                val teamLabel = if (repoOwner.isNotBlank()) "@$repoOwner/$teamSlug" else "@$teamSlug"
+                val teamChip: @Composable () -> Unit = {
+                    Surface(
+                        shape = LitHubControlShape,
+                        color = extended.subtlePill,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .height(26.dp)
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Group,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = teamLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                if (canTriage) {
+                    LitHubTouchTarget(
+                        onClick = { onEditTriage(TriagePickerKind.REVIEWERS) },
+                        role = Role.Button,
+                    ) {
+                        teamChip()
+                    }
+                } else {
+                    teamChip()
+                }
+            }
+
             reviewers.forEach { reviewer ->
                 LitHubTouchTarget(
                     onClick = { onUserClick(reviewer) },
@@ -877,7 +922,7 @@ internal fun TriageMetadataSection(
                 )
             }
             if (showReviewers) {
-                if (reviewers.isEmpty()) {
+                if (reviewers.isEmpty() && teamReviewers.isEmpty()) {
                     TriageActionTrigger(
                         label = stringResource(R.string.pr_triage_reviewer),
                         onClick = { onEditTriage(TriagePickerKind.REVIEWERS) },
@@ -975,10 +1020,13 @@ internal fun TriagePickerSheet(
     selectedLabels: Set<String>,
     availableUsers: List<SimpleUser>,
     selectedUsers: Set<String>,
+    availableTeams: List<OrgTeamSummary> = emptyList(),
+    selectedTeams: Set<String> = emptySet(),
     availableMilestones: List<RepoMilestone>,
     selectedMilestoneNumber: Int?,
     onToggleLabel: (String) -> Unit,
     onToggleUser: (String) -> Unit,
+    onToggleTeam: (String) -> Unit = {},
     onSelectMilestone: (Int?) -> Unit,
     onRetry: () -> Unit,
     onSave: () -> Unit,
@@ -1132,9 +1180,7 @@ internal fun TriagePickerSheet(
                                 }
                             }
 
-                            TriagePickerKind.ASSIGNEES,
-                            TriagePickerKind.REVIEWERS,
-                            -> {
+                            TriagePickerKind.ASSIGNEES -> {
                                 if (availableUsers.isEmpty()) {
                                     item(key = "empty-users") {
                                         EmptyPickerRow("No assignable users found.")
@@ -1145,40 +1191,63 @@ internal fun TriagePickerSheet(
                                         key = { it.login },
                                         contentType = { "triage_user" },
                                     ) { user ->
-                                        val isSelected = user.login in selectedUsers
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { onToggleUser(user.login) }
-                                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            LitHubAvatar(
-                                                avatarUrl = user.avatarUrl.ifBlank { githubAvatarUrl(user.login) },
-                                                fallbackName = user.login,
-                                                size = 28.dp,
+                                        TriageUserPickerRow(
+                                            user = user,
+                                            isSelected = user.login in selectedUsers,
+                                            onClick = { onToggleUser(user.login) },
+                                        )
+                                    }
+                                }
+                            }
+
+                            TriagePickerKind.REVIEWERS -> {
+                                if (availableTeams.isEmpty() && availableUsers.isEmpty()) {
+                                    item(key = "empty-reviewers") {
+                                        EmptyPickerRow(stringResource(R.string.pr_no_reviewers_found))
+                                    }
+                                } else {
+                                    if (availableTeams.isNotEmpty()) {
+                                        item(key = "section-teams", contentType = "triage_section_header") {
+                                            TriagePickerSectionHeader(
+                                                title = stringResource(R.string.pr_reviewers_section_teams),
                                             )
-                                            Text(
-                                                text = user.login,
-                                                style = MaterialTheme.typography.bodyMedium.copy(
-                                                    fontWeight = FontWeight.Medium,
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f),
+                                        }
+                                        items(
+                                            items = availableTeams,
+                                            key = { "team-${it.slug}" },
+                                            contentType = { "triage_team" },
+                                        ) { team ->
+                                            TriageTeamPickerRow(
+                                                team = team,
+                                                isSelected = team.slug in selectedTeams,
+                                                onClick = { onToggleTeam(team.slug) },
                                             )
-                                            if (isSelected) {
-                                                Icon(
-                                                    imageVector = LitHubIcons.Check,
-                                                    contentDescription = stringResource(R.string.pr_selected_cd),
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(18.dp),
+                                        }
+                                        if (availableUsers.isNotEmpty()) {
+                                            item(key = "section-divider", contentType = "triage_section_divider") {
+                                                LitHubHairlineDivider(
+                                                    modifier = Modifier.padding(vertical = 4.dp),
                                                 )
                                             }
                                         }
-                                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                                    }
+                                    if (availableUsers.isNotEmpty()) {
+                                        item(key = "section-people", contentType = "triage_section_header") {
+                                            TriagePickerSectionHeader(
+                                                title = stringResource(R.string.pr_reviewers_section_people),
+                                            )
+                                        }
+                                        items(
+                                            items = availableUsers,
+                                            key = { "user-${it.login}" },
+                                            contentType = { "triage_user" },
+                                        ) { user ->
+                                            TriageUserPickerRow(
+                                                user = user,
+                                                isSelected = user.login in selectedUsers,
+                                                onClick = { onToggleUser(user.login) },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1268,6 +1337,95 @@ internal fun TriagePickerSheet(
             Spacer(modifier = Modifier.height(12.dp))
         }
     }
+}
+
+@Composable
+private fun TriagePickerSectionHeader(title: String) {
+    Text(
+        text = title.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun TriageTeamPickerRow(team: OrgTeamSummary, isSelected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = LitHubIcons.Group,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = team.slug.ifBlank { team.name },
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = FontWeight.Medium,
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (isSelected) {
+            Icon(
+                imageVector = LitHubIcons.Check,
+                contentDescription = stringResource(R.string.pr_selected_cd),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+}
+
+@Composable
+private fun TriageUserPickerRow(user: SimpleUser, isSelected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        LitHubAvatar(
+            avatarUrl = user.avatarUrl.ifBlank { githubAvatarUrl(user.login) },
+            fallbackName = user.login,
+            size = 28.dp,
+        )
+        Text(
+            text = user.login,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = FontWeight.Medium,
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (isSelected) {
+            Icon(
+                imageVector = LitHubIcons.Check,
+                contentDescription = stringResource(R.string.pr_selected_cd),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
 }
 
 @Composable

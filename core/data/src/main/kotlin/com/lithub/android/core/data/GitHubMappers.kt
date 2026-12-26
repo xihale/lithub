@@ -442,6 +442,8 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
         milestone = milestone?.title?.takeIf { it.isNotBlank() },
         milestoneNumber = milestone?.number?.takeIf { it > 0 },
         requestedReviewers = requestedReviewers.map { it.login },
+        requestedTeamReviewers = requestedTeams.mapNotNull { it.slug.trim().takeIf { slug -> slug.isNotEmpty() } }
+            .distinct(),
         isDraft = draft,
         locked = locked,
         activeLockReason = activeLockReason,
@@ -451,6 +453,8 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
         autoMergeEnabled = autoMerge != null,
         headRepoFullName = head.repo?.fullName?.trim()?.takeIf { it.isNotBlank() },
         viewerCanWrite = hasWriteAccess,
+        mergeableState = mergeableState?.trim()?.lowercase()?.takeIf { it.isNotBlank() },
+        headSha = head.sha.trim().takeIf { it.isNotBlank() },
     )
 }
 

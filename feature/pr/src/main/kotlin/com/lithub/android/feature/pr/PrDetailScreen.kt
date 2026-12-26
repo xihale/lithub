@@ -2,6 +2,7 @@ package com.lithub.android.feature.pr
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -671,6 +673,17 @@ fun PrDetailScreen(
                                     )
                                 }
 
+                                if (uiState.canUpdateBranch) {
+                                    item(key = "pr-branch-out-of-date", contentType = "branch-out-of-date") {
+                                        PrBranchOutOfDateCard(
+                                            sourceBranch = loadedPr.sourceBranch,
+                                            targetBranch = loadedPr.targetBranch,
+                                            isUpdating = uiState.isUpdatingBranch,
+                                            onUpdateBranch = viewModel::updatePullRequestBranch,
+                                        )
+                                    }
+                                }
+
                                 if (loadedPr.locked) {
                                     item(key = "pr-locked-banner", contentType = "locked-banner") {
                                         LockedConversationBanner(lockReason = loadedPr.activeLockReason)
@@ -912,6 +925,11 @@ fun PrDetailScreen(
             selectedMethod = uiState.selectedMergeMethod,
             isLoadingSettings = uiState.isLoadingMergeSettings,
             isMerging = uiState.isMerging,
+            isBranchOutOfDate = uiState.isBranchOutOfDate,
+            canUpdateBranch = uiState.canUpdateBranch,
+            isUpdatingBranch = uiState.isUpdatingBranch,
+            sourceBranch = pr?.sourceBranch.orEmpty(),
+            targetBranch = pr?.targetBranch.orEmpty(),
         )
     }
 
@@ -1002,10 +1020,13 @@ fun PrDetailScreen(
         selectedLabels = uiState.triageSelectedLabels,
         availableUsers = uiState.repoAssignees,
         selectedUsers = uiState.triageSelectedUsers,
+        availableTeams = uiState.repoOrgTeams,
+        selectedTeams = uiState.triageSelectedTeams,
         availableMilestones = uiState.repoMilestones,
         selectedMilestoneNumber = uiState.triageSelectedMilestoneNumber,
         onToggleLabel = viewModel::toggleTriageLabel,
         onToggleUser = viewModel::toggleTriageUser,
+        onToggleTeam = viewModel::toggleTriageTeam,
         onSelectMilestone = viewModel::selectTriageMilestone,
         onRetryTriageLoad = viewModel::retryLoadTriageOptions,
         onSaveTriageSelection = viewModel::saveTriageSelection,
@@ -1162,6 +1183,11 @@ private fun PrDetailMergeSheet(
     selectedMethod: PrMergeMethod,
     isLoadingSettings: Boolean,
     isMerging: Boolean,
+    isBranchOutOfDate: Boolean,
+    canUpdateBranch: Boolean,
+    isUpdatingBranch: Boolean,
+    sourceBranch: String,
+    targetBranch: String,
 ) {
     val commitTitle by viewModel.mergeCommitTitle.collectAsStateWithLifecycle()
     val commitMessage by viewModel.mergeCommitMessage.collectAsStateWithLifecycle()
@@ -1173,6 +1199,12 @@ private fun PrDetailMergeSheet(
         commitMessage = commitMessage,
         isLoadingSettings = isLoadingSettings,
         isMerging = isMerging,
+        isBranchOutOfDate = isBranchOutOfDate,
+        canUpdateBranch = canUpdateBranch,
+        isUpdatingBranch = isUpdatingBranch,
+        sourceBranch = sourceBranch,
+        targetBranch = targetBranch,
+        onUpdateBranch = viewModel::updatePullRequestBranch,
         onSelectMethod = viewModel::selectMergeMethod,
         onCommitTitleChange = viewModel::updateMergeCommitTitle,
         onCommitMessageChange = viewModel::updateMergeCommitMessage,
@@ -1526,6 +1558,7 @@ private fun PrHeaderBlock(
                 pr.assignees.isNotEmpty() ||
                 !pr.milestone.isNullOrBlank() ||
                 pr.requestedReviewers.isNotEmpty() ||
+                pr.requestedTeamReviewers.isNotEmpty() ||
                 canTriage
             ) {
                 TriageMetadataSection(
@@ -1534,11 +1567,81 @@ private fun PrHeaderBlock(
                     milestone = pr.milestone,
                     labelColors = pr.labelColors,
                     reviewers = pr.requestedReviewers,
+                    teamReviewers = pr.requestedTeamReviewers,
+                    repoOwner = pr.repoFullName.substringBefore("/", missingDelimiterValue = ""),
                     showReviewers = true,
                     canTriage = canTriage,
                     onUserClick = onUserClick,
                     onEditTriage = onEditTriage,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrBranchOutOfDateCard(
+    sourceBranch: String,
+    targetBranch: String,
+    isUpdating: Boolean,
+    onUpdateBranch: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(10.dp),
+        color = extended.amberContainer.copy(alpha = if (extended.isDark) 0.45f else 0.55f),
+        border = BorderStroke(1.dp, extended.amber.copy(alpha = 0.35f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = LitHubIcons.Sync,
+                contentDescription = null,
+                tint = extended.amber,
+                modifier = Modifier.size(20.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.pr_branch_out_of_date_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.pr_branch_out_of_date_body, sourceBranch, targetBranch),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Button(
+                onClick = onUpdateBranch,
+                enabled = !isUpdating,
+                shape = LitHubControlShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                if (isUpdating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.pr_action_update_branch),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -2025,6 +2128,12 @@ private fun PrMergeBottomSheet(
     commitMessage: String,
     isLoadingSettings: Boolean,
     isMerging: Boolean,
+    isBranchOutOfDate: Boolean = false,
+    canUpdateBranch: Boolean = false,
+    isUpdatingBranch: Boolean = false,
+    sourceBranch: String = "",
+    targetBranch: String = "",
+    onUpdateBranch: () -> Unit = {},
     onSelectMethod: (PrMergeMethod) -> Unit,
     onCommitTitleChange: (String) -> Unit,
     onCommitMessageChange: (String) -> Unit,
@@ -2051,6 +2160,16 @@ private fun PrMergeBottomSheet(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (isBranchOutOfDate) {
+                    PrMergeBranchOutOfDateNotice(
+                        sourceBranch = sourceBranch,
+                        targetBranch = targetBranch,
+                        canUpdateBranch = canUpdateBranch,
+                        isUpdatingBranch = isUpdatingBranch,
+                        isMerging = isMerging,
+                        onUpdateBranch = onUpdateBranch,
+                    )
+                }
                 if (isLoadingSettings) {
                     Row(
                         modifier = Modifier
@@ -2163,6 +2282,85 @@ private fun PrMergeBottomSheet(
             }
         },
     )
+}
+
+@Composable
+private fun PrMergeBranchOutOfDateNotice(
+    sourceBranch: String,
+    targetBranch: String,
+    canUpdateBranch: Boolean,
+    isUpdatingBranch: Boolean,
+    isMerging: Boolean,
+    onUpdateBranch: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        color = extended.amberContainer.copy(alpha = if (extended.isDark) 0.45f else 0.55f),
+        border = BorderStroke(1.dp, extended.amber.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.Sync,
+                    contentDescription = null,
+                    tint = extended.amber,
+                    modifier = Modifier.size(18.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.pr_branch_out_of_date_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (sourceBranch.isNotBlank() && targetBranch.isNotBlank()) {
+                        Text(
+                            text = stringResource(
+                                R.string.pr_branch_out_of_date_body,
+                                sourceBranch,
+                                targetBranch,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (canUpdateBranch) {
+                Button(
+                    onClick = onUpdateBranch,
+                    enabled = !isUpdatingBranch && !isMerging,
+                    shape = LitHubControlShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    if (isUpdatingBranch) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.pr_action_update_branch),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

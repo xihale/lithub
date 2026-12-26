@@ -19,6 +19,7 @@ import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.SavedReply
@@ -351,10 +352,13 @@ internal fun DetailTriageAndCommentSheets(
     selectedLabels: Set<String>,
     availableUsers: List<SimpleUser>,
     selectedUsers: Set<String>,
+    availableTeams: List<OrgTeamSummary> = emptyList(),
+    selectedTeams: Set<String> = emptySet(),
     availableMilestones: List<RepoMilestone>,
     selectedMilestoneNumber: Int?,
     onToggleLabel: (String) -> Unit,
     onToggleUser: (String) -> Unit,
+    onToggleTeam: (String) -> Unit = {},
     onSelectMilestone: (Int?) -> Unit,
     onRetryTriageLoad: () -> Unit,
     onSaveTriageSelection: () -> Unit,
@@ -393,10 +397,13 @@ internal fun DetailTriageAndCommentSheets(
             selectedLabels = selectedLabels,
             availableUsers = availableUsers,
             selectedUsers = selectedUsers,
+            availableTeams = availableTeams,
+            selectedTeams = selectedTeams,
             availableMilestones = availableMilestones,
             selectedMilestoneNumber = selectedMilestoneNumber,
             onToggleLabel = onToggleLabel,
             onToggleUser = onToggleUser,
+            onToggleTeam = onToggleTeam,
             onSelectMilestone = onSelectMilestone,
             onRetry = onRetryTriageLoad,
             onSave = onSaveTriageSelection,
