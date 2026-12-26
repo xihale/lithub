@@ -206,13 +206,13 @@ internal class ProfileRemoteSectionLoader(
     }
 
     private suspend fun fetchProfileDetailInternal(login: String, expectedGeneration: Long) {
-        repository.getUserProfile(login)
-            .onSuccess { detail ->
+        repository.getUserProfile(login).fold(
+            onSuccess = { detail ->
                 if (expectedGeneration == generation.get()) {
                     _state.update { it.copy(profileDetailState = LoadState.Content(detail)) }
                 }
-            }
-            .onFailure { error ->
+            },
+            onFailure = { error ->
                 if (error is CancellationException) throw error
                 if (expectedGeneration == generation.get()) {
                     val classified = GitHubErrorFormatter.classify(error)
@@ -222,12 +222,13 @@ internal class ProfileRemoteSectionLoader(
                         )
                     }
                 }
-            }
+            },
+        )
     }
 
     private suspend fun fetchContributionCalendarInternal(login: String, expectedGeneration: Long) {
-        repository.getUserContributionCalendar(login)
-            .onSuccess { calendar ->
+        repository.getUserContributionCalendar(login).fold(
+            onSuccess = { calendar ->
                 if (expectedGeneration == generation.get()) {
                     _state.update {
                         it.copy(
@@ -236,8 +237,8 @@ internal class ProfileRemoteSectionLoader(
                     }
                     onCalendarLoaded(login, calendar)
                 }
-            }
-            .onFailure { error ->
+            },
+            onFailure = { error ->
                 if (error is CancellationException) throw error
                 if (expectedGeneration == generation.get()) {
                     val classified = GitHubErrorFormatter.classify(error)
@@ -247,12 +248,13 @@ internal class ProfileRemoteSectionLoader(
                         )
                     }
                 }
-            }
+            },
+        )
     }
 
     private suspend fun fetchPinnedReposInternal(login: String, expectedGeneration: Long) {
-        repository.getUserPinnedRepos(login)
-            .onSuccess { pinned ->
+        repository.getUserPinnedRepos(login).fold(
+            onSuccess = { pinned ->
                 if (expectedGeneration == generation.get()) {
                     _state.update {
                         it.copy(
@@ -260,8 +262,8 @@ internal class ProfileRemoteSectionLoader(
                         )
                     }
                 }
-            }
-            .onFailure { error ->
+            },
+            onFailure = { error ->
                 if (error is CancellationException) throw error
                 if (expectedGeneration == generation.get()) {
                     val classified = GitHubErrorFormatter.classify(error)
@@ -271,12 +273,13 @@ internal class ProfileRemoteSectionLoader(
                         )
                     }
                 }
-            }
+            },
+        )
     }
 
     private suspend fun fetchRecentEventsInternal(login: String, expectedGeneration: Long) {
-        repository.getUserPublicEvents(login)
-            .onSuccess { events ->
+        repository.getUserPublicEvents(login).fold(
+            onSuccess = { events ->
                 if (expectedGeneration == generation.get()) {
                     val trimmed = events.take(4)
                     _state.update {
@@ -285,8 +288,8 @@ internal class ProfileRemoteSectionLoader(
                         )
                     }
                 }
-            }
-            .onFailure { error ->
+            },
+            onFailure = { error ->
                 if (error is CancellationException) throw error
                 if (expectedGeneration == generation.get()) {
                     val classified = GitHubErrorFormatter.classify(error)
@@ -296,7 +299,8 @@ internal class ProfileRemoteSectionLoader(
                         )
                     }
                 }
-            }
+            },
+        )
     }
 
     private fun cancelJobs() {

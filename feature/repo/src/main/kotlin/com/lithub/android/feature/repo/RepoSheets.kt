@@ -36,6 +36,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,12 +48,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,7 +62,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -195,7 +199,7 @@ internal fun StarListsSheet(
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     var showCreateForm by remember { mutableStateOf(false) }
     var newListName by remember { mutableStateOf("") }
     var newListDescription by remember { mutableStateOf("") }
@@ -675,7 +679,7 @@ internal fun WatchOptionsSheet(
     onSelectState: (RepoWatchState) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -799,7 +803,7 @@ internal fun BranchTagSwitcherSheet(
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     var showCreateBranchForm by remember { mutableStateOf(false) }
     var newBranchName by remember { mutableStateOf("") }
     var branchToDelete by remember { mutableStateOf<String?>(null) }
@@ -2018,9 +2022,34 @@ private fun CreatePullRequestSheetContent(
                                 color = extended.textTertiary,
                             )
                         }
+                        val bodyFieldState = rememberTextFieldState(
+                            initialText = bodyValue.text,
+                            initialSelection = bodyValue.selection,
+                        )
+                        val currentBodyValue by rememberUpdatedState(bodyValue)
+                        LaunchedEffect(bodyValue) {
+                            if (bodyFieldState.text.toString() != bodyValue.text ||
+                                bodyFieldState.selection != bodyValue.selection
+                            ) {
+                                bodyFieldState.edit {
+                                    replace(0, length, bodyValue.text)
+                                    selection = TextRange(
+                                        bodyValue.selection.start.coerceIn(0, length),
+                                        bodyValue.selection.end.coerceIn(0, length),
+                                    )
+                                }
+                            }
+                        }
+                        LaunchedEffect(bodyFieldState) {
+                            snapshotFlow { bodyFieldState.text.toString() to bodyFieldState.selection }
+                                .collect { (text, selection) ->
+                                    if (text != currentBodyValue.text || selection != currentBodyValue.selection) {
+                                        bodyValue = TextFieldValue(text = text, selection = selection)
+                                    }
+                                }
+                        }
                         BasicTextField(
-                            value = bodyValue,
-                            onValueChange = { bodyValue = it },
+                            state = bodyFieldState,
                             enabled = !isSubmitting,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
                                 color = MaterialTheme.colorScheme.onSurface,

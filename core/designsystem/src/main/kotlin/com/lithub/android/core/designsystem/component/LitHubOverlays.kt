@@ -51,10 +51,11 @@ import androidx.compose.material3.ModalBottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -465,7 +466,7 @@ fun LitHubSheetDragHandle(modifier: Modifier = Modifier) {
 fun LitHubModalBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    sheetState: SheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
     sheetMaxWidth: Dp = BottomSheetDefaults.SheetMaxWidth,
     shape: Shape = LitHubSheetShape,
     containerColor: Color = litHubOverlayContainerColor(),
@@ -489,136 +490,21 @@ fun LitHubModalBottomSheet(
     // stretch + bounce back after finger lift. Disabling ModalBottomSheet's internal gesture
     // connection and handling downward-only drag-to-dismiss here preserves native LazyColumn
     // scroll/overscroll physics while keeping drag-to-dismiss smooth.
-    val coroutineScope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val dismissDistancePx = with(density) { 112.dp.toPx() }
-    val dismissVelocityPx = with(density) { 900.dp.toPx() }
-    val dragOffsetY = remember { Animatable(0f) }
-    var isDismissing by remember { mutableStateOf(false) }
-    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
-    val currentSheetState by rememberUpdatedState(sheetState)
-    val currentDismissEnabled by rememberUpdatedState(dismissEnabled)
-
-    fun settleSheet(velocityY: Float) {
-        if (isDismissing) return
-        val shouldDismiss = currentDismissEnabled &&
-            (
-                dragOffsetY.value > dismissDistancePx ||
-                    (dragOffsetY.value > 0f && velocityY > dismissVelocityPx)
-                )
-        if (shouldDismiss) {
-            isDismissing = true
-            coroutineScope.launch {
-                try {
-                    currentSheetState.hide()
-                } finally {
-                    currentOnDismissRequest()
-                    if (currentSheetState.isVisible) {
-                        isDismissing = false
-                        dragOffsetY.animateTo(
-                            targetValue = 0f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow,
-                            ),
-                        )
-                    }
-                }
-            }
-        } else if (dragOffsetY.value > 0f) {
-            coroutineScope.launch {
-                dragOffsetY.animateTo(
-                    targetValue = 0f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                )
-            }
-        }
-    }
-
-    val sheetDraggableState = rememberDraggableState { delta ->
-        if (isDismissing || !currentDismissEnabled) return@rememberDraggableState
-        val target = (dragOffsetY.value + delta).coerceAtLeast(0f)
-        if (target != dragOffsetY.value) {
-            coroutineScope.launch { dragOffsetY.snapTo(target) }
-        }
-    }
-
-    val downwardDismissNestedScroll = remember(dismissDistancePx, dismissVelocityPx) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || isDismissing || !currentDismissEnabled) return Offset.Zero
-                val current = dragOffsetY.value
-                if (current > 0f && available.y < 0f) {
-                    val newOffset = (current + available.y).coerceAtLeast(0f)
-                    val consumedY = newOffset - current
-                    coroutineScope.launch { dragOffsetY.snapTo(newOffset) }
-                    return Offset(x = 0f, y = consumedY)
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || isDismissing || !currentDismissEnabled) return Offset.Zero
-                if (available.y > 0f) {
-                    val newOffset = (dragOffsetY.value + available.y).coerceAtLeast(0f)
-                    val consumedY = newOffset - dragOffsetY.value
-                    coroutineScope.launch { dragOffsetY.snapTo(newOffset) }
-                    return Offset(x = 0f, y = consumedY)
-                }
-                return Offset.Zero
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (dragOffsetY.value > 0f) {
-                    settleSheet(available.y)
-                    return available
-                }
-                return Velocity.Zero
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (dragOffsetY.value > 0f) {
-                    settleSheet(available.y)
-                    return available
-                }
-                if (available.y > dismissVelocityPx && !isDismissing && currentDismissEnabled) {
-                    isDismissing = true
-                    coroutineScope.launch {
-                        try {
-                            currentSheetState.hide()
-                        } finally {
-                            currentOnDismissRequest()
-                            if (currentSheetState.isVisible) {
-                                isDismissing = false
-                                dragOffsetY.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMediumLow,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                    return available
-                }
-                return Velocity.Zero
-            }
-        }
-    }
+    val dragController = rememberModalSheetDragController(
+        sheetState = sheetState,
+        onDismissRequest = onDismissRequest,
+        dismissEnabled = dismissEnabled,
+    )
 
     ModalBottomSheet(
-        onDismissRequest = { if (currentDismissEnabled) currentOnDismissRequest() },
+        onDismissRequest = { if (dismissEnabled) dragController.onDismiss() },
         modifier = modifier
-            .graphicsLayer { translationY = dragOffsetY.value }
+            .graphicsLayer { translationY = dragController.offsetY }
             .draggable(
-                state = sheetDraggableState,
+                state = dragController.draggableState,
                 orientation = Orientation.Vertical,
                 enabled = dismissEnabled,
-                onDragStopped = { velocity -> settleSheet(velocity) },
+                onDragStopped = { velocity -> dragController.settle(velocity) },
             ),
         sheetState = sheetState,
         sheetMaxWidth = sheetMaxWidth,
@@ -650,9 +536,155 @@ fun LitHubModalBottomSheet(
                         Modifier
                     },
                 )
-                .nestedScroll(downwardDismissNestedScroll),
+                .nestedScroll(dragController.nestedScrollConnection),
             content = content,
         )
+    }
+}
+
+private class ModalSheetDragController(
+    val offsetY: Float,
+    val draggableState: androidx.compose.foundation.gestures.DraggableState,
+    val nestedScrollConnection: NestedScrollConnection,
+    val settle: (Float) -> Unit,
+    val onDismiss: () -> Unit,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun rememberModalSheetDragController(
+    sheetState: SheetState,
+    onDismissRequest: () -> Unit,
+    dismissEnabled: Boolean,
+): ModalSheetDragController {
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val dismissDistancePx = with(density) { 112.dp.toPx() }
+    val dismissVelocityPx = with(density) { 900.dp.toPx() }
+    val dragOffsetY = remember { Animatable(0f) }
+    var isDismissing by remember { mutableStateOf(false) }
+    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    val currentSheetState by rememberUpdatedState(sheetState)
+    val currentDismissEnabled by rememberUpdatedState(dismissEnabled)
+    val springResetSpec = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow,
+    )
+
+    val handleRelease: (Float, Boolean) -> Unit = { velocityY, forceDismiss ->
+        if (!isDismissing) {
+            val shouldDismiss = forceDismiss || (
+                currentDismissEnabled && (
+                    dragOffsetY.value > dismissDistancePx ||
+                        (dragOffsetY.value > 0f && velocityY > dismissVelocityPx)
+                    )
+                )
+            coroutineScope.launch {
+                if (shouldDismiss) {
+                    isDismissing = true
+                    runSheetHideAndReset(currentSheetState, currentOnDismissRequest, dragOffsetY, springResetSpec) {
+                        isDismissing = false
+                    }
+                } else if (dragOffsetY.value > 0f) {
+                    dragOffsetY.animateTo(targetValue = 0f, animationSpec = springResetSpec)
+                }
+            }
+        }
+    }
+
+    val sheetDraggableState = rememberDraggableState { delta ->
+        if (isDismissing || !currentDismissEnabled) return@rememberDraggableState
+        val target = (dragOffsetY.value + delta).coerceAtLeast(0f)
+        if (target != dragOffsetY.value) {
+            coroutineScope.launch { dragOffsetY.snapTo(target) }
+        }
+    }
+
+    val downwardDismissNestedScroll = remember(dismissDistancePx, dismissVelocityPx) {
+        createDownwardDismissNestedScroll(
+            dismissVelocityPx = dismissVelocityPx,
+            dragOffsetY = dragOffsetY,
+            coroutineScope = coroutineScope,
+            isActive = { !isDismissing && currentDismissEnabled },
+            onFlingRelease = handleRelease,
+        )
+    }
+
+    return ModalSheetDragController(
+        offsetY = dragOffsetY.value,
+        draggableState = sheetDraggableState,
+        nestedScrollConnection = downwardDismissNestedScroll,
+        settle = { velocityY -> handleRelease(velocityY, false) },
+        onDismiss = { currentOnDismissRequest() },
+    )
+}
+
+private fun createDownwardDismissNestedScroll(
+    dismissVelocityPx: Float,
+    dragOffsetY: Animatable<Float, *>,
+    coroutineScope: kotlinx.coroutines.CoroutineScope,
+    isActive: () -> Boolean,
+    onFlingRelease: (velocityY: Float, forceDismiss: Boolean) -> Unit,
+): NestedScrollConnection = object : NestedScrollConnection {
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput || !isActive()) return Offset.Zero
+        val current = dragOffsetY.value
+        if (current > 0f && available.y < 0f) {
+            val newOffset = (current + available.y).coerceAtLeast(0f)
+            coroutineScope.launch { dragOffsetY.snapTo(newOffset) }
+            return Offset(x = 0f, y = newOffset - current)
+        }
+        return Offset.Zero
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput || !isActive()) return Offset.Zero
+        if (available.y > 0f) {
+            val newOffset = (dragOffsetY.value + available.y).coerceAtLeast(0f)
+            val consumedY = newOffset - dragOffsetY.value
+            coroutineScope.launch { dragOffsetY.snapTo(newOffset) }
+            return Offset(x = 0f, y = consumedY)
+        }
+        return Offset.Zero
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (dragOffsetY.value > 0f) {
+            onFlingRelease(available.y, false)
+            return available
+        }
+        return Velocity.Zero
+    }
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        if (dragOffsetY.value > 0f) {
+            onFlingRelease(available.y, false)
+            return available
+        }
+        if (available.y > dismissVelocityPx && isActive()) {
+            onFlingRelease(available.y, true)
+            return available
+        }
+        return Velocity.Zero
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+private suspend fun runSheetHideAndReset(
+    sheetState: SheetState,
+    onDismissRequest: () -> Unit,
+    dragOffsetY: Animatable<Float, *>,
+    resetSpec: androidx.compose.animation.core.SpringSpec<Float>,
+    onCancelDismiss: () -> Unit,
+) {
+    try {
+        sheetState.hide()
+    } finally {
+        onDismissRequest()
+        if (sheetState.isVisible) {
+            onCancelDismiss()
+            dragOffsetY.animateTo(targetValue = 0f, animationSpec = resetSpec)
+        }
     }
 }
 

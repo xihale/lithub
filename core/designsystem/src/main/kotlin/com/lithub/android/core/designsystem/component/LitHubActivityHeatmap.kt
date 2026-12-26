@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,6 +80,7 @@ internal fun sundayRowIndex(isoDate: String, fallbackIndex: Int): Int {
         DayOfWeek.THURSDAY -> 4
         DayOfWeek.FRIDAY -> 5
         DayOfWeek.SATURDAY -> 6
+        null -> fallbackIndex.coerceIn(0, 6)
     }
 }
 
@@ -110,7 +112,7 @@ fun LitHubContributionHeatmap(
             )
         }
 
-    val activeLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
+    val activeLocale = LocalLocale.current.platformLocale
     val weekCount = calendar.weeks.size
     val totalWidth = ColumnStep * weekCount - CellGap
     val totalHeight = ColumnStep * 7 - CellGap

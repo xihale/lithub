@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -39,10 +39,13 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses > /dev/null
           set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-37.0"
+          "$SDKMANAGER" --install "platforms;android-37.2"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-cleanup: always
 
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug
@@ -69,10 +72,13 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses > /dev/null
           set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-37.0"
+          "$SDKMANAGER" --install "platforms;android-37.2"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-cleanup: always
 
       - name: Assemble debug-signed release APK (R8 full-mode verification)
         run: ./gradlew :app:assembleRelease -Plithub.allowDebugReleaseSigning=true
@@ -112,10 +118,13 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses > /dev/null
           set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-37.0"
+          "$SDKMANAGER" --install "platforms;android-37.2"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-cleanup: always
 
       - name: Run unit tests
         run: ./gradlew :core:model:test :detekt-rules:test testDebugUnitTest
@@ -153,16 +162,21 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses > /dev/null
           set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-37.0"
+          "$SDKMANAGER" --install "platforms;android-37.2"
 
       - name: Set up Gradle
+        id: setup_gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-cleanup: always
 
-      - name: Run touch-target Detekt guardrail and Android Lint
-        run: ./gradlew detektTouchTargets :app:lintDebug
+      - name: Run Compose touch-target and hardcoded-string guardrails
+        run: ./gradlew detektTouchTargets checkHardcodedComposeStrings --continue
 
-      - name: Check for new hardcoded Compose UI strings
-        run: ./gradlew checkHardcodedComposeStrings
+      - name: Run Android Lint
+        if: ${{ !cancelled() && steps.setup_gradle.outcome == 'success' }}
+        run: ./gradlew :app:lintDebug
 
       - name: Upload Android Lint reports on failure
         if: failure()
@@ -190,6 +204,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-cleanup: always
 
       - name: Run Spotless and Detekt
         run: ./gradlew spotlessCheck detekt

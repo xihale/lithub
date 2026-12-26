@@ -396,10 +396,10 @@ fun WidgetsHubScreen(
                                 }
                             runCatching {
                                 onSavePendingTrackedPreset(previewFilter, effectiveKind)
-                            }
+                            }.getOrElse { }
                             val requested = requestPinLitHubWidget(context, trackedItem.receiverClass)
                             if (!requested) {
-                                runCatching { onClearPendingTrackedPreset() }
+                                runCatching { onClearPendingTrackedPreset() }.getOrElse { }
                             }
                             snackbarHostState.showSnackbar(
                                 if (requested) pinRequestedMessage else pinUnsupportedMessage,

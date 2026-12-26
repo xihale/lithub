@@ -1672,7 +1672,7 @@ class UserPreferencesDataStore internal constructor(
             }
             cachedRootThemeSnapshot = extractRootThemeSnapshot(prefs)
             cachedFastSessionSnapshot = extractFastSessionSnapshot(prefs)
-        }
+        }.getOrElse { }
     }
 
     override suspend fun getFastSessionSnapshot(): FastSessionSnapshot {
@@ -1900,7 +1900,7 @@ class UserPreferencesDataStore internal constructor(
         }
 
         if (migrated != initialState && migrated.accounts.isNotEmpty()) {
-            runCatching { persistAccountRegistryLocked(migrated) }
+            runCatching { persistAccountRegistryLocked(migrated) }.getOrElse { }
         }
 
         if (!tokenLoaded) {

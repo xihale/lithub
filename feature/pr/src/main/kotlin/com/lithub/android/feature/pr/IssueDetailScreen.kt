@@ -205,7 +205,7 @@ fun IssueDetailScreen(
 
     LaunchedEffect(uiState.commentFocusRequestId) {
         if (uiState.commentFocusRequestId > 0) {
-            runCatching { commentFocusRequester.requestFocus() }
+            runCatching { commentFocusRequester.requestFocus() }.fold(onSuccess = {}, onFailure = {})
         }
     }
 

@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.UriHandler
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
+import org.intellij.markdown.parser.CancellationToken
 import org.intellij.markdown.parser.MarkdownParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -688,16 +689,21 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `parseCodeFenceNode and parseCodeBlockNode extract language and preserve blank lines`() {
-        val parser = MarkdownParser(GFMFlavourDescriptor())
+        val parser = MarkdownParser(
+            flavour = GFMFlavourDescriptor(),
+            cancellationToken = object : CancellationToken {
+                override fun checkCancelled() = Unit
+            },
+        )
         val fencedMd = "```typst\n#let title = \"Paper\"\n\n= Intro\n```"
-        val fencedTree = parser.buildMarkdownTreeFromString(fencedMd)
+        val fencedTree = parser.buildMarkdownTreeFromString(fencedMd as CharSequence)
         val fenceNode = fencedTree.children.first { it.type == MarkdownElementTypes.CODE_FENCE }
         val parsedFence = parseCodeFenceNode(fencedMd, fenceNode)
         assertEquals("typst", parsedFence.language)
         assertEquals("#let title = \"Paper\"\n\n= Intro", parsedFence.code)
 
         val indentedMd = "    val a = 1\n    val b = 2\n"
-        val indentedTree = parser.buildMarkdownTreeFromString(indentedMd)
+        val indentedTree = parser.buildMarkdownTreeFromString(indentedMd as CharSequence)
         val blockNode = indentedTree.children.first { it.type == MarkdownElementTypes.CODE_BLOCK }
         val parsedBlock = parseCodeBlockNode(indentedMd, blockNode)
         assertNull(parsedBlock.language)
@@ -706,7 +712,12 @@ class LitHubMarkdownParserTest {
 
     @Test
     fun `parseCodeFenceNode and parseCodeBlockNode strip list item indentation while preserving relative indent`() {
-        val parser = MarkdownParser(GFMFlavourDescriptor())
+        val parser = MarkdownParser(
+            flavour = GFMFlavourDescriptor(),
+            cancellationToken = object : CancellationToken {
+                override fun checkCancelled() = Unit
+            },
+        )
 
         fun findFirstNode(
             node: org.intellij.markdown.ast.ASTNode,
@@ -728,7 +739,7 @@ class LitHubMarkdownParserTest {
                fi
                ```
         """.trimIndent()
-        val listFenceTree = parser.buildMarkdownTreeFromString(listFenceMd)
+        val listFenceTree = parser.buildMarkdownTreeFromString(listFenceMd as CharSequence)
         val listFenceNode = requireNotNull(findFirstNode(listFenceTree, MarkdownElementTypes.CODE_FENCE))
         val parsedListFence = parseCodeFenceNode(listFenceMd, listFenceNode)
         assertEquals("bash", parsedListFence.language)
@@ -743,7 +754,7 @@ class LitHubMarkdownParserTest {
                    set ASAN_OPTIONS=new_delete_type_mismatch=0
                      echo nested
         """.trimIndent()
-        val listIndentedTree = parser.buildMarkdownTreeFromString(listIndentedCodeMd)
+        val listIndentedTree = parser.buildMarkdownTreeFromString(listIndentedCodeMd as CharSequence)
         val listBlockNode = requireNotNull(findFirstNode(listIndentedTree, MarkdownElementTypes.CODE_BLOCK))
         val parsedListBlock = parseCodeBlockNode(listIndentedCodeMd, listBlockNode)
         assertNull(parsedListBlock.language)

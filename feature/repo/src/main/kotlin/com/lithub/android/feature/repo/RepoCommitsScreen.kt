@@ -857,7 +857,7 @@ private fun CommitDetailDiffView(
                                 baseWebUrl = baseWebUrl,
                                 onUserClick = onUserClick,
                                 onLinkClick = { url ->
-                                    runCatching { uriHandler.openUri(url) }
+                                    runCatching { uriHandler.openUri(url) }.getOrElse {}
                                 },
                             )
                         }

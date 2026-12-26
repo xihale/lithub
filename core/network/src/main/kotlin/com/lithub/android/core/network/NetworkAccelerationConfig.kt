@@ -137,10 +137,10 @@ class NetworkAccelerationController(
         val currentSniDisguiseEnabled = configProvider.isSniDisguiseEnabled
         val sniSettingsChanged = currentSniDisguiseEnabled != lastSniDisguiseEnabled
         lastSniDisguiseEnabled = currentSniDisguiseEnabled
-        runCatching { dnsProvider().clearCache() }
+        runCatching { dnsProvider().clearCache() }.getOrElse { }
         if (sniSettingsChanged) {
-            runCatching { clearSniFallbacks() }
-            runCatching { connectionPoolProvider().evictAll() }
+            runCatching { clearSniFallbacks() }.getOrElse { }
+            runCatching { connectionPoolProvider().evictAll() }.getOrElse { }
         }
     }
 }

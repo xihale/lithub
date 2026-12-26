@@ -17,6 +17,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.maxLengthReject
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,11 +33,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -295,16 +303,28 @@ internal fun SaveInboxFilterDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { updated ->
-                        if (updated.length <= SavedInboxFilter.MAX_NAME_LENGTH + 10) {
+                val nameState = rememberTextFieldState(initialText = name)
+                val currentName by rememberUpdatedState(name)
+                LaunchedEffect(name) {
+                    if (nameState.text.toString() != name) {
+                        nameState.setTextAndPlaceCursorAtEnd(name)
+                    }
+                }
+                LaunchedEffect(nameState) {
+                    snapshotFlow { nameState.text.toString() }.collect { updated ->
+                        if (updated != currentName) {
                             name = updated
                         }
-                    },
+                    }
+                }
+                OutlinedTextField(
+                    state = nameState,
+                    inputTransformation = InputTransformation.maxLengthReject(
+                        SavedInboxFilter.MAX_NAME_LENGTH + FILTER_NAME_INPUT_OVERFLOW,
+                    ),
                     label = { Text(stringResource(R.string.inbox_filter_name_label)) },
                     placeholder = { Text(stringResource(R.string.inbox_filter_name_placeholder)) },
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     isError = isNameTooLong,
                     supportingText = {
                         Row(
@@ -446,12 +466,25 @@ internal fun SaveInboxFilterDialog(
                     }
                 }
 
+                val searchQueryState = rememberTextFieldState(initialText = searchQuery)
+                val currentSearchQuery by rememberUpdatedState(searchQuery)
+                LaunchedEffect(searchQuery) {
+                    if (searchQueryState.text.toString() != searchQuery) {
+                        searchQueryState.setTextAndPlaceCursorAtEnd(searchQuery)
+                    }
+                }
+                LaunchedEffect(searchQueryState) {
+                    snapshotFlow { searchQueryState.text.toString() }.collect { updated ->
+                        if (updated != currentSearchQuery) {
+                            searchQuery = updated
+                        }
+                    }
+                }
                 OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
+                    state = searchQueryState,
                     label = { Text(stringResource(R.string.inbox_filter_search_label)) },
                     placeholder = { Text(stringResource(R.string.inbox_filter_search_placeholder)) },
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     modifier = Modifier.fillMaxWidth(),
                 )
 
@@ -503,3 +536,5 @@ private fun formatPresetCriteriaSummary(preset: SavedInboxFilter): String {
     }
     return parts.joinToString(" · ")
 }
+
+private const val FILTER_NAME_INPUT_OVERFLOW = 10

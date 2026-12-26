@@ -26,7 +26,7 @@ constructor(@param:ApplicationContext private val context: Context) :
                 val imageLoader = SingletonImageLoader.get(context)
                 imageLoader.memoryCache?.clear()
                 imageLoader.diskCache?.clear()
-            }
+            }.getOrElse { }
         }
     }
 

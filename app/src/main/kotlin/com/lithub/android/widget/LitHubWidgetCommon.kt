@@ -129,7 +129,7 @@ object LitHubWidgetUpdater {
 
 internal suspend fun resolveWidgetAccountKey(preferences: UserPreferencesDataStore, login: String): String {
     preferences.activeAccountKey.value?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
-    runCatching { preferences.getAccessToken() }
+    runCatching { preferences.getAccessToken() }.fold(onSuccess = {}, onFailure = {})
     preferences.activeAccountKey.value?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
     return StoredAccount.buildAccountKey(preferences.host, login)
 }
@@ -252,9 +252,12 @@ internal suspend fun refreshAllWidgets(
 ) {
     suspend fun fetchAndCacheCalendar(login: String) {
         val accountKey = resolveAccountKey(login)
-        fetchForceRefreshedCalendar(login).onSuccess { calendar ->
-            saveCachedCalendar(accountKey, calendar)
-        }
+        fetchForceRefreshedCalendar(login).fold(
+            onSuccess = { calendar ->
+                saveCachedCalendar(accountKey, calendar)
+            },
+            onFailure = {},
+        )
     }
 
     runCatching {
@@ -262,12 +265,12 @@ internal suspend fun refreshAllWidgets(
         coroutineScope {
             launch {
                 runCatching { refreshAll() }
-                    .onFailure { if (it is CancellationException) throw it }
+                    .fold(onSuccess = {}, onFailure = { if (it is CancellationException) throw it })
             }
             if (initialLogin != null) {
                 launch {
                     runCatching { fetchAndCacheCalendar(initialLogin) }
-                        .onFailure { if (it is CancellationException) throw it }
+                        .fold(onSuccess = {}, onFailure = { if (it is CancellationException) throw it })
                 }
             }
         }
@@ -275,10 +278,10 @@ internal suspend fun refreshAllWidgets(
             val refreshedLogin = readCachedUserLogin()?.takeIf { it.isNotBlank() }
             if (refreshedLogin != null) {
                 runCatching { fetchAndCacheCalendar(refreshedLogin) }
-                    .onFailure { if (it is CancellationException) throw it }
+                    .fold(onSuccess = {}, onFailure = { if (it is CancellationException) throw it })
             }
         }
-    }.onFailure { if (it is CancellationException) throw it }
+    }.fold(onSuccess = {}, onFailure = { if (it is CancellationException) throw it })
 
     updateWidgets()
 }
@@ -327,8 +330,8 @@ class CycleSpotlightRepoAction : ActionCallback {
             val current = preferences.spotlightRepoIndex.firstOrNull() ?: 0
             val next = if (current == Int.MAX_VALUE) 0 else current + 1
             preferences.setSpotlightRepoIndex(next)
-        }
-        runCatching { RepoSpotlightWidget().updateAll(context.applicationContext) }
+        }.getOrElse { }
+        runCatching { RepoSpotlightWidget().updateAll(context.applicationContext) }.getOrElse { }
     }
 }
 

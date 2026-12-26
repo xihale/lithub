@@ -66,13 +66,14 @@ class SavedRepliesViewModel @VisibleForTesting internal constructor(
         val trimmedBody = body.trim()
         if (trimmedTitle.isEmpty() || trimmedBody.isEmpty()) return
         scope.launch {
-            repository.saveSavedReply(title = trimmedTitle, body = trimmedBody, id = id)
-                .onSuccess {
+            repository.saveSavedReply(title = trimmedTitle, body = trimmedBody, id = id).fold(
+                onSuccess = {
                     statusMessage.value = "Saved reply stored on this device"
-                }
-                .onFailure {
+                },
+                onFailure = {
                     statusMessage.value = "Could not save reply"
-                }
+                },
+            )
         }
     }
 
@@ -80,17 +81,18 @@ class SavedRepliesViewModel @VisibleForTesting internal constructor(
         val deletedReply = latestSavedReplies.value.firstOrNull { it.id == id }
             ?: uiState.value.savedReplies.firstOrNull { it.id == id }
         scope.launch {
-            repository.deleteSavedReply(id)
-                .onSuccess {
+            repository.deleteSavedReply(id).fold(
+                onSuccess = {
                     if (deletedReply != null) {
                         pendingUndoSavedReply.value = deletedReply
                     } else {
                         statusMessage.value = "Saved reply deleted"
                     }
-                }
-                .onFailure {
+                },
+                onFailure = {
                     statusMessage.value = "Could not delete reply"
-                }
+                },
+            )
         }
     }
 
