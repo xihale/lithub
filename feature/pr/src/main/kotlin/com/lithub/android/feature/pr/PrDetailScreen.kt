@@ -325,6 +325,10 @@ fun PrDetailScreen(
                             onOpenInBrowser = {
                                 externalUrlOpener?.invoke(prUrl) ?: onOpenUrl(prUrl)
                             },
+                            showSubscriptionToggle = uiState.canToggleSubscription,
+                            isSubscribed = uiState.isSubscribed,
+                            isUpdatingSubscription = uiState.isUpdatingSubscription,
+                            onToggleSubscription = viewModel::toggleSubscription,
                             onToggleTracked = viewModel::toggleTracked,
                         ) { dismiss ->
                             HorizontalDivider(

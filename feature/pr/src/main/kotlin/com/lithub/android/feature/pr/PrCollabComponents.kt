@@ -125,6 +125,7 @@ import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SimpleUser
+import com.lithub.android.core.model.ThreadSubscriptionState
 import com.lithub.android.core.model.TimelineComment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -197,6 +198,20 @@ internal fun appendReplyMention(currentDraft: String, authorLogin: String?): Str
     }
 }
 
+internal fun nextThreadSubscriptionState(current: ThreadSubscriptionState?): ThreadSubscriptionState =
+    if (current == ThreadSubscriptionState.SUBSCRIBED) {
+        ThreadSubscriptionState.UNSUBSCRIBED
+    } else {
+        ThreadSubscriptionState.SUBSCRIBED
+    }
+
+internal fun threadSubscriptionSnackbarMessage(state: ThreadSubscriptionState): String =
+    if (state == ThreadSubscriptionState.SUBSCRIBED) {
+        "Subscribed to GitHub notifications"
+    } else {
+        "Unsubscribed from GitHub notifications"
+    }
+
 @Composable
 internal fun ThreadDetailTopBar(
     repoFullName: String,
@@ -204,6 +219,9 @@ internal fun ThreadDetailTopBar(
     hasEntity: Boolean,
     entityLabel: String,
     isTracked: Boolean = false,
+    showSubscriptionToggle: Boolean = false,
+    isSubscribed: Boolean = false,
+    isUpdatingSubscription: Boolean = false,
     showImmersiveToggle: Boolean = false,
     onEnterImmersive: () -> Unit = {},
     onBack: () -> Unit,
@@ -213,28 +231,19 @@ internal fun ThreadDetailTopBar(
     onCopyUrl: (() -> Unit)? = null,
     onOpenInBrowser: () -> Unit = {},
     onToggleTracked: () -> Unit = {},
+    onToggleSubscription: () -> Unit = {},
     modifier: Modifier = Modifier,
     menuContent: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit = {},
 ) {
     val extended = LitHubTheme.extendedColors
     val isPullRequestEntity = entityLabel.contains("pull request", ignoreCase = true)
-    var menuExpanded by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background),
-    ) {
+    Column(modifier = modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.size(48.dp),
-            ) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = LitHubIcons.ArrowBack,
                     contentDescription = stringResource(R.string.pr_back_cd),
@@ -242,46 +251,16 @@ internal fun ThreadDetailTopBar(
                     modifier = Modifier.size(20.dp),
                 )
             }
-
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(LitHubControlShape)
-                    .combinedClickable(
-                        onClick = onRepoClick,
-                        onLongClick = onCopyRef,
-                        onLongClickLabel = "Copy $entityLabel reference",
-                    )
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = repoFullName,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.Medium,
-                    ).tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Text(
-                    text = " #$number",
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ).tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-
+            ThreadDetailTopBarTitle(
+                repoFullName = repoFullName,
+                number = number,
+                entityLabel = entityLabel,
+                onRepoClick = onRepoClick,
+                onCopyRef = onCopyRef,
+                modifier = Modifier.weight(1f),
+            )
             if (showImmersiveToggle) {
-                IconButton(
-                    onClick = onEnterImmersive,
-                    modifier = Modifier.size(48.dp),
-                ) {
+                IconButton(onClick = onEnterImmersive, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = LitHubIcons.Zen,
                         contentDescription = stringResource(R.string.pr_immersive_reading_cd),
@@ -290,90 +269,235 @@ internal fun ThreadDetailTopBar(
                     )
                 }
             }
-
             if (hasEntity) {
-                IconButton(
-                    onClick = onToggleTracked,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.PushPin,
-                        contentDescription = if (isTracked) {
-                            stringResource(
-                                if (isPullRequestEntity) R.string.pr_untrack_pr_cd else R.string.pr_untrack_issue_cd,
-                            )
-                        } else {
-                            stringResource(
-                                if (isPullRequestEntity) R.string.pr_track_pr_cd else R.string.pr_track_issue_cd,
-                            )
-                        },
-                        tint = if (isTracked) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-
-                Box {
-                    IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.MoreVert,
-                            contentDescription = stringResource(R.string.pr_more_options_cd),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-
-                    LitHubDropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        offset = DpOffset((-12).dp, 4.dp),
-                    ) {
-                        if (onShare != null) {
-                            LitHubDropdownMenuItem(
-                                text = stringResource(DesignSystemR.string.designsystem_action_share),
-                                leadingIcon = LitHubIcons.Share,
-                                onClick = {
-                                    menuExpanded = false
-                                    onShare()
-                                },
-                            )
-                        }
-                        if (onCopyUrl != null) {
-                            LitHubDropdownMenuItem(
-                                text = stringResource(DesignSystemR.string.designsystem_action_copy_url),
-                                leadingIcon = LitHubIcons.ContentCopy,
-                                onClick = {
-                                    menuExpanded = false
-                                    onCopyUrl()
-                                },
-                            )
-                        }
-                        LitHubDropdownMenuItem(
-                            text = stringResource(R.string.pr_open_in_browser),
-                            leadingIcon = LitHubIcons.OpenInNew,
-                            onClick = {
-                                menuExpanded = false
-                                onOpenInBrowser()
-                            },
-                        )
-                        menuContent { menuExpanded = false }
-                    }
-                }
+                ThreadDetailTopBarEntityActions(
+                    showSubscriptionToggle = showSubscriptionToggle,
+                    isSubscribed = isSubscribed,
+                    isUpdatingSubscription = isUpdatingSubscription,
+                    isTracked = isTracked,
+                    isPullRequestEntity = isPullRequestEntity,
+                    onToggleSubscription = onToggleSubscription,
+                    onToggleTracked = onToggleTracked,
+                    onShare = onShare,
+                    onCopyUrl = onCopyUrl,
+                    onOpenInBrowser = onOpenInBrowser,
+                    menuContent = menuContent,
+                )
             }
         }
+        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(extended.hairline))
+    }
+}
 
+@Composable
+private fun ThreadDetailTopBarEntityActions(
+    showSubscriptionToggle: Boolean,
+    isSubscribed: Boolean,
+    isUpdatingSubscription: Boolean,
+    isTracked: Boolean,
+    isPullRequestEntity: Boolean,
+    onToggleSubscription: () -> Unit,
+    onToggleTracked: () -> Unit,
+    onShare: (() -> Unit)?,
+    onCopyUrl: (() -> Unit)?,
+    onOpenInBrowser: () -> Unit,
+    menuContent: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
+) {
+    if (showSubscriptionToggle) {
+        ThreadSubscriptionIconButton(
+            isSubscribed = isSubscribed,
+            isUpdating = isUpdatingSubscription,
+            onClick = onToggleSubscription,
+        )
+    }
+    ThreadDetailTrackButton(
+        isTracked = isTracked,
+        isPullRequestEntity = isPullRequestEntity,
+        onClick = onToggleTracked,
+    )
+    ThreadDetailOverflowMenu(
+        onShare = onShare,
+        onCopyUrl = onCopyUrl,
+        onOpenInBrowser = onOpenInBrowser,
+        menuContent = menuContent,
+    )
+}
+
+@Composable
+private fun ThreadDetailTopBarTitle(
+    repoFullName: String,
+    number: Int,
+    entityLabel: String,
+    onRepoClick: () -> Unit,
+    onCopyRef: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(LitHubControlShape)
+            .combinedClickable(
+                onClick = onRepoClick,
+                onLongClick = onCopyRef,
+                onLongClickLabel = "Copy $entityLabel reference",
+            )
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = repoFullName,
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontWeight = FontWeight.Medium,
+            ).tabularNumbers(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Text(
+            text = " #$number",
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontWeight = FontWeight.SemiBold,
+            ).tabularNumbers(),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun ThreadSubscriptionIconButton(
+    isSubscribed: Boolean,
+    isUpdating: Boolean,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = !isUpdating,
+        modifier = Modifier.size(48.dp),
+    ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(0.5.dp)
-                .background(extended.hairline),
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(
+                    if (isSubscribed) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        Color.Transparent
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (isSubscribed) LitHubIcons.Notifications else LitHubIcons.NotificationsOff,
+                contentDescription = stringResource(
+                    if (isSubscribed) {
+                        R.string.pr_unsubscribe_notifications_cd
+                    } else {
+                        R.string.pr_subscribe_notifications_cd
+                    },
+                ),
+                tint = if (isSubscribed) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThreadDetailTrackButton(
+    isTracked: Boolean,
+    isPullRequestEntity: Boolean,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(48.dp),
+    ) {
+        Icon(
+            imageVector = LitHubIcons.PushPin,
+            contentDescription = if (isTracked) {
+                stringResource(
+                    if (isPullRequestEntity) R.string.pr_untrack_pr_cd else R.string.pr_untrack_issue_cd,
+                )
+            } else {
+                stringResource(
+                    if (isPullRequestEntity) R.string.pr_track_pr_cd else R.string.pr_track_issue_cd,
+                )
+            },
+            tint = if (isTracked) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.size(18.dp),
         )
+    }
+}
+
+@Composable
+private fun ThreadDetailOverflowMenu(
+    onShare: (() -> Unit)?,
+    onCopyUrl: (() -> Unit)?,
+    onOpenInBrowser: () -> Unit,
+    menuContent: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Box {
+        IconButton(
+            onClick = { menuExpanded = true },
+            modifier = Modifier.size(48.dp),
+        ) {
+            Icon(
+                imageVector = LitHubIcons.MoreVert,
+                contentDescription = stringResource(R.string.pr_more_options_cd),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        LitHubDropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            offset = DpOffset((-12).dp, 4.dp),
+        ) {
+            if (onShare != null) {
+                LitHubDropdownMenuItem(
+                    text = stringResource(DesignSystemR.string.designsystem_action_share),
+                    leadingIcon = LitHubIcons.Share,
+                    onClick = {
+                        menuExpanded = false
+                        onShare()
+                    },
+                )
+            }
+            if (onCopyUrl != null) {
+                LitHubDropdownMenuItem(
+                    text = stringResource(DesignSystemR.string.designsystem_action_copy_url),
+                    leadingIcon = LitHubIcons.ContentCopy,
+                    onClick = {
+                        menuExpanded = false
+                        onCopyUrl()
+                    },
+                )
+            }
+            LitHubDropdownMenuItem(
+                text = stringResource(R.string.pr_open_in_browser),
+                leadingIcon = LitHubIcons.OpenInNew,
+                onClick = {
+                    menuExpanded = false
+                    onOpenInBrowser()
+                },
+            )
+            menuContent { menuExpanded = false }
+        }
     }
 }
 

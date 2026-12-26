@@ -20,6 +20,7 @@ import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SimpleUser
+import com.lithub.android.core.model.ThreadSubscriptionState
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.TrackedItemKey
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,6 +33,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -99,6 +101,9 @@ data class IssueDetailUiState(
     val timelineError: GitHubError? = null,
     val timelineLoadMoreError: GitHubError? = null,
     val isTracked: Boolean = false,
+    val subscriptionState: ThreadSubscriptionState? = null,
+    val viewerCanSubscribe: Boolean = false,
+    val isUpdatingSubscription: Boolean = false,
     val queuedCommentsCount: Int = 0,
     val failedOfflineActionsCount: Int = 0,
     val snackbar: DetailSnackbarState<IssueSnackbarUndoAction>? = null,
@@ -116,6 +121,12 @@ data class IssueDetailUiState(
 
     val hasUnsavedCommentEdit: Boolean
         get() = editingCommentId != null && editCommentDraft != editCommentInitialDraft
+
+    val isSubscribed: Boolean
+        get() = subscriptionState == ThreadSubscriptionState.SUBSCRIBED
+
+    val canToggleSubscription: Boolean
+        get() = !currentUserLogin.isNullOrBlank() && viewerCanSubscribe && !issue?.nodeId.isNullOrBlank()
 }
 
 @HiltViewModel
@@ -160,11 +171,13 @@ class IssueDetailViewModel internal constructor(
     private var reactionsJob: Job? = null
     private var triageLoadJob: Job? = null
     private var trackedJob: Job? = null
+    private var subscriptionJob: Job? = null
     private var latestOfflineActions: List<OfflinePendingAction> = emptyList()
     private var isTogglingIssueTaskCheckbox = false
     private val togglingCommentTaskIds = mutableSetOf<Long>()
     private var snackbarCounter: Long = 0L
     private var stateMutationVersion: Long = 0L
+    private var subscriptionMutationVersion: Long = 0L
 
     private fun plainSnackbar(message: String): DetailSnackbarState<IssueSnackbarUndoAction> =
         DetailSnackbarState(id = ++snackbarCounter, message = message)
@@ -173,7 +186,28 @@ class IssueDetailViewModel internal constructor(
         scope.launch {
             authRepository.authState.collect { auth ->
                 val login = (auth as? AuthState.SignedIn)?.user?.login
-                _uiState.update { it.copy(currentUserLogin = login) }
+                if (login == null) {
+                    subscriptionJob?.cancel()
+                    subscriptionMutationVersion++
+                    _uiState.update {
+                        it.copy(
+                            currentUserLogin = null,
+                            subscriptionState = null,
+                            viewerCanSubscribe = false,
+                            isUpdatingSubscription = false,
+                        )
+                    }
+                } else {
+                    val previousLogin = _uiState.value.currentUserLogin
+                    _uiState.update { it.copy(currentUserLogin = login) }
+                    val current = _uiState.value
+                    val hasBoundIssue = current.owner.isNotBlank() &&
+                        current.repo.isNotBlank() &&
+                        current.issueNumber > 0
+                    if (previousLogin == null && hasBoundIssue) {
+                        loadThreadSubscription(current.owner, current.repo, current.issueNumber)
+                    }
+                }
             }
         }
         scope.launch {
@@ -228,12 +262,14 @@ class IssueDetailViewModel internal constructor(
         }
         if (!sameIssue) {
             stateMutationVersion++
+            subscriptionMutationVersion++
             loadJob?.cancel()
             timelineJob?.cancel()
             loadMoreTimelineJob?.cancel()
             reactionsJob?.cancel()
             triageLoadJob?.cancel()
             trackedJob?.cancel()
+            subscriptionJob?.cancel()
             isTogglingIssueTaskCheckbox = false
             togglingCommentTaskIds.clear()
             val sameRepo = current.owner == owner && current.repo == repo
@@ -286,6 +322,9 @@ class IssueDetailViewModel internal constructor(
                     timelineError = null,
                     timelineLoadMoreError = null,
                     isTracked = false,
+                    subscriptionState = null,
+                    viewerCanSubscribe = false,
+                    isUpdatingSubscription = false,
                     snackbar = null,
                     snackbarError = null,
                 )
@@ -302,6 +341,7 @@ class IssueDetailViewModel internal constructor(
         loadIssue(owner, repo, issueNumber, isRefresh = false)
         loadTimeline(owner, repo, issueNumber, isRefresh = false)
         loadReactions(owner, repo, issueNumber, isRefresh = false)
+        loadThreadSubscription(owner, repo, issueNumber)
         trackedJob?.cancel()
         trackedJob = scope.launch {
             val targetKey = TrackedItemKey(owner, repo, issueNumber, isPullRequest = false).stableKey
@@ -341,12 +381,104 @@ class IssueDetailViewModel internal constructor(
         }
     }
 
+    fun toggleSubscription() {
+        val state = _uiState.value
+        val nodeId = state.issue?.nodeId?.takeIf { it.isNotBlank() } ?: return
+        if (!state.canToggleSubscription || state.isUpdatingSubscription) return
+        val previousState = state.subscriptionState
+        val targetState = nextThreadSubscriptionState(previousState)
+        val owner = state.owner
+        val repo = state.repo
+        val issueNumber = state.issueNumber
+        subscriptionMutationVersion++
+        val mutationVersion = subscriptionMutationVersion
+        _uiState.update {
+            it.copy(
+                subscriptionState = targetState,
+                isUpdatingSubscription = true,
+            )
+        }
+        scope.launch {
+            repository.updateThreadSubscription(subscribableId = nodeId, state = targetState)
+                .onSuccess { confirmedState ->
+                    _uiState.update { current ->
+                        val isCurrent = current.owner == owner &&
+                            current.repo == repo &&
+                            current.issueNumber == issueNumber &&
+                            subscriptionMutationVersion == mutationVersion
+                        if (isCurrent) {
+                            current.copy(
+                                subscriptionState = confirmedState,
+                                isUpdatingSubscription = false,
+                                snackbar = plainSnackbar(threadSubscriptionSnackbarMessage(confirmedState)),
+                                snackbarError = null,
+                            )
+                        } else {
+                            current
+                        }
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update { current ->
+                        val isCurrent = current.owner == owner &&
+                            current.repo == repo &&
+                            current.issueNumber == issueNumber &&
+                            subscriptionMutationVersion == mutationVersion
+                        if (isCurrent) {
+                            current.copy(
+                                subscriptionState = previousState,
+                                isUpdatingSubscription = false,
+                                snackbar = null,
+                                snackbarError = GitHubErrorFormatter.classify(error),
+                            )
+                        } else {
+                            current
+                        }
+                    }
+                }
+        }
+    }
+
+    private fun loadThreadSubscription(owner: String, repo: String, issueNumber: Int) {
+        subscriptionJob?.cancel()
+        if (authRepository.authState.value !is AuthState.SignedIn) return
+        val capturedVersion = subscriptionMutationVersion
+        subscriptionJob = scope.launch {
+            val result = runCatching {
+                repository.getThreadSubscription(owner, repo, issueNumber, isPullRequest = false)
+            }.fold(
+                onSuccess = { it },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    Result.failure(error)
+                },
+            )
+            result.onSuccess { status ->
+                _uiState.update { state ->
+                    val isCurrent = state.owner == owner &&
+                        state.repo == repo &&
+                        state.issueNumber == issueNumber &&
+                        subscriptionMutationVersion == capturedVersion
+                    if (isCurrent) {
+                        state.copy(
+                            subscriptionState = status.state,
+                            viewerCanSubscribe = status.viewerCanSubscribe,
+                        )
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
+    }
+
     fun refresh() {
         val state = _uiState.value
         if (state.owner.isBlank() || state.repo.isBlank() || state.issueNumber <= 0 || state.isRefreshing) return
         loadIssue(state.owner, state.repo, state.issueNumber, isRefresh = true)
         loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
         loadReactions(state.owner, state.repo, state.issueNumber, isRefresh = true)
+        loadThreadSubscription(state.owner, state.repo, state.issueNumber)
     }
 
     private fun loadReactions(owner: String, repo: String, issueNumber: Int, isRefresh: Boolean) {

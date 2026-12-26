@@ -992,3 +992,17 @@ data class UpdateRepoSettingsRequest(
 
 @Serializable
 data class RawRepoFile(val path: String, val sha: String, val contentUtf8: String)
+
+@Serializable
+enum class ThreadSubscriptionState {
+    SUBSCRIBED,
+    UNSUBSCRIBED,
+    IGNORED,
+}
+
+@Serializable
+data class ThreadSubscriptionStatus(
+    val state: ThreadSubscriptionState,
+    val viewerCanSubscribe: Boolean = true,
+)
+

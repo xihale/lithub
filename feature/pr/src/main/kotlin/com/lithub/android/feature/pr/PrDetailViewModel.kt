@@ -27,6 +27,7 @@ import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.RepoSettings
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SimpleUser
+import com.lithub.android.core.model.ThreadSubscriptionState
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.TrackedItemKey
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -39,6 +40,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -138,6 +140,9 @@ data class PrDetailUiState(
     val isLockDialogOpen: Boolean = false,
     val isUpdatingLock: Boolean = false,
     val isTracked: Boolean = false,
+    val subscriptionState: ThreadSubscriptionState? = null,
+    val viewerCanSubscribe: Boolean = false,
+    val isUpdatingSubscription: Boolean = false,
     val descriptionReactions: ImmutableMap<String, Int> = persistentMapOf(),
     val descriptionViewerReactions: ImmutableSet<String> = persistentSetOf(),
     val currentUserLogin: String? = null,
@@ -224,6 +229,12 @@ data class PrDetailUiState(
             isLoadingRepoSettings = isLoadingRepoSettings,
             isHeadBranchDeleted = isHeadBranchDeleted,
         )
+
+    val isSubscribed: Boolean
+        get() = subscriptionState == ThreadSubscriptionState.SUBSCRIBED
+
+    val canToggleSubscription: Boolean
+        get() = !currentUserLogin.isNullOrBlank() && viewerCanSubscribe && !pr?.pullRequestNodeId.isNullOrBlank()
 }
 
 internal fun allowedMergeMethodsFor(settings: RepoSettings?): List<PrMergeMethod> {
@@ -298,6 +309,9 @@ private data class PrLocalOverrides(
     val rerunningWorkflowRunId: Long? = null,
     val isLockDialogOpen: Boolean = false,
     val isUpdatingLock: Boolean = false,
+    val subscriptionState: ThreadSubscriptionState? = null,
+    val viewerCanSubscribe: Boolean = false,
+    val isUpdatingSubscription: Boolean = false,
     val descriptionReactions: Map<String, Int> = emptyMap(),
     val descriptionViewerReactions: Set<String> = emptySet(),
     val commentReactionOverrides: Map<Long, CommentReactionOverride> = emptyMap(),
@@ -442,6 +456,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     private var pendingReviewJob: Job? = null
     private var snackbarCounter: Long = 0L
     private var stateMutationVersion: Long = 0L
+    private var subscriptionMutationVersion: Long = 0L
 
     private fun plainSnackbar(message: String): DetailSnackbarState<PrSnackbarUndoAction> =
         DetailSnackbarState(id = ++snackbarCounter, message = message)
@@ -452,6 +467,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
     private var checkLogsJob: Job? = null
     private var rerunWorkflowJob: Job? = null
     private var repoSettingsJob: Job? = null
+    private var subscriptionJob: Job? = null
     private var isTogglingPrTaskCheckbox = false
     private val togglingCommentTaskIds = mutableSetOf<Long>()
     private val prSnapshots = mutableMapOf<PrKey, PullRequestDetail>()
@@ -578,6 +594,9 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             isLockDialogOpen = local.isLockDialogOpen,
             isUpdatingLock = local.isUpdatingLock,
             isTracked = isCurrentTracked,
+            subscriptionState = if (currentLogin != null) local.subscriptionState else null,
+            viewerCanSubscribe = currentLogin != null && local.viewerCanSubscribe,
+            isUpdatingSubscription = local.isUpdatingSubscription,
             descriptionReactions = local.descriptionReactions.toImmutableMap(),
             descriptionViewerReactions = local.descriptionViewerReactions.toImmutableSet(),
             currentUserLogin = currentLogin,
@@ -654,6 +673,28 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
 
     init {
         scope.launch {
+            var previousLogin = (authRepository.authState.value as? AuthState.SignedIn)?.user?.login
+            authRepository.authState.collect { auth ->
+                val login = (auth as? AuthState.SignedIn)?.user?.login
+                if (login == null) {
+                    subscriptionJob?.cancel()
+                    subscriptionMutationVersion++
+                    localState.update {
+                        it.copy(
+                            subscriptionState = null,
+                            viewerCanSubscribe = false,
+                            isUpdatingSubscription = false,
+                        )
+                    }
+                } else if (previousLogin == null) {
+                    prKey.value?.let { key ->
+                        loadThreadSubscription(key.repoFullName, key.prNumber)
+                    }
+                }
+                previousLogin = login
+            }
+        }
+        scope.launch {
             repository.observeSavedReplies().collect { replies ->
                 _savedReplies.value = replies
             }
@@ -721,10 +762,12 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             checkLogsJob?.cancel()
             rerunWorkflowJob?.cancel()
             repoSettingsJob?.cancel()
+            subscriptionJob?.cancel()
             isTogglingPrTaskCheckbox = false
             togglingCommentTaskIds.clear()
             val snapshot = prSnapshots[next]
             stateMutationVersion++
+            subscriptionMutationVersion++
             prKey.value = next
             _commentDraft.value = ""
             reviewCoordinator.reset()
@@ -790,6 +833,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
             }
             loadTimelineAndReviews(repoFullName, prNumber, isRefresh = false)
             loadRepoSettings(repoFullName)
+            loadThreadSubscription(repoFullName, prNumber)
         }
         if (initialSection != PrDetailInitialSection.CONVERSATION &&
             appliedInitialSection != (next to initialSection)
@@ -856,6 +900,7 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
         }
         loadTimelineAndReviews(key.repoFullName, key.prNumber, isRefresh = true)
         loadRepoSettings(key.repoFullName)
+        loadThreadSubscription(key.repoFullName, key.prNumber)
     }
 
     fun retryTimeline() {
@@ -1285,6 +1330,82 @@ class PrDetailViewModel @VisibleForTesting internal constructor(
                         if (nowTracked) "Tracking PR #${key.prNumber}" else "Stopped tracking PR #${key.prNumber}",
                     ),
                 )
+            }
+        }
+    }
+
+    fun toggleSubscription() {
+        val state = uiState.value
+        val canSubmit = state.canToggleSubscription && !localState.value.isUpdatingSubscription
+        val nodeId = state.pr?.pullRequestNodeId
+        val key = prKey.value
+        if (!canSubmit || nodeId == null || key == null) return
+        val previousState = localState.value.subscriptionState
+        val targetState = nextThreadSubscriptionState(previousState)
+        subscriptionMutationVersion++
+        val mutationVersion = subscriptionMutationVersion
+        localState.update {
+            it.copy(
+                subscriptionState = targetState,
+                isUpdatingSubscription = true,
+            )
+        }
+        scope.launch {
+            repository.updateThreadSubscription(subscribableId = nodeId, state = targetState)
+                .onSuccess { confirmedState ->
+                    if (prKey.value == key && subscriptionMutationVersion == mutationVersion) {
+                        localState.update {
+                            it.copy(
+                                subscriptionState = confirmedState,
+                                isUpdatingSubscription = false,
+                                snackbar = plainSnackbar(threadSubscriptionSnackbarMessage(confirmedState)),
+                                snackbarError = null,
+                            )
+                        }
+                    }
+                }
+                .onFailure { error ->
+                    if (prKey.value == key && subscriptionMutationVersion == mutationVersion) {
+                        localState.update {
+                            it.copy(
+                                subscriptionState = previousState,
+                                isUpdatingSubscription = false,
+                                snackbar = null,
+                                snackbarError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
+                    }
+                }
+        }
+    }
+
+    private fun loadThreadSubscription(repoFullName: String, prNumber: Int) {
+        subscriptionJob?.cancel()
+        if (authRepository.authState.value !is AuthState.SignedIn) return
+        val owner = repoFullName.substringBefore("/", "")
+        val repo = repoFullName.substringAfter("/", "")
+        if (owner.isBlank() || repo.isBlank() || prNumber <= 0) return
+        val key = PrKey(repoFullName, prNumber)
+        val capturedVersion = subscriptionMutationVersion
+        subscriptionJob = scope.launch {
+            val result = runCatching {
+                repository.getThreadSubscription(owner, repo, prNumber, isPullRequest = true)
+            }.fold(
+                onSuccess = { it },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    Result.failure(error)
+                },
+            )
+            result.onSuccess { status ->
+                if (prKey.value == key && subscriptionMutationVersion == capturedVersion) {
+                    localState.update {
+                        it.copy(
+                            subscriptionState = status.state,
+                            viewerCanSubscribe = status.viewerCanSubscribe,
+                        )
+                    }
+                }
             }
         }
     }
