@@ -1238,8 +1238,8 @@ private fun LitHubAppShell(
         }
     }
     val onOpenDiscussions = remember(pushDetail) {
-        { owner: String, repo: String ->
-            pushDetail(LitHubRoute.RepoDiscussions(owner, repo))
+        { owner: String, repo: String, discussionNumber: Int? ->
+            pushDetail(LitHubRoute.RepoDiscussions(owner, repo, discussionNumber = discussionNumber))
         }
     }
     var activeImagePreview by remember { mutableStateOf<MediaPreviewRequest?>(null) }

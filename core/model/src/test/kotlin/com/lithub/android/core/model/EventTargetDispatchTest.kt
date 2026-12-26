@@ -26,7 +26,7 @@ class EventTargetDispatchTest {
                 onOpenIssue = { o, r, num, cId -> routed += "issue:$o/$r#$num:$cId" },
                 onOpenRelease = { o, r, tag, id -> routed += "release:$o/$r:$tag:$id" },
                 onOpenCommit = { o, r, sha -> routed += "commit:$o/$r@$sha" },
-                onOpenDiscussions = { o, r -> routed += "discussions:$o/$r" },
+                onOpenDiscussions = { o, r, num -> routed += "discussions:$o/$r:$num" },
             )
         }
 
@@ -35,6 +35,9 @@ class EventTargetDispatchTest {
         dispatch(eventWith(EventTarget.Release(releaseId = 55L, tagName = "v1.2.3")))
         dispatch(eventWith(EventTarget.Commit(sha = "abc1234")))
         dispatch(eventWith(EventTarget.Discussion(number = 3)))
+        dispatch(eventWith(EventTarget.Discussion(number = null)))
+        dispatch(eventWith(EventTarget.Discussion(number = 0)))
+        dispatch(eventWith(EventTarget.Discussion(number = -5)))
         dispatch(eventWith(EventTarget.Repository))
 
         assertEquals(
@@ -43,7 +46,10 @@ class EventTargetDispatchTest {
                 "issue:octocat/hello-world#7:12",
                 "release:octocat/hello-world:v1.2.3:55",
                 "commit:octocat/hello-world@abc1234",
-                "discussions:octocat/hello-world",
+                "discussions:octocat/hello-world:3",
+                "discussions:octocat/hello-world:null",
+                "discussions:octocat/hello-world:null",
+                "discussions:octocat/hello-world:null",
                 "repo:octocat/hello-world",
             ),
             routed,
