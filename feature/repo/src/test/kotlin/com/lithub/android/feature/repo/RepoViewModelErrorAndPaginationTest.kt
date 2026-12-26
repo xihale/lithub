@@ -117,7 +117,11 @@ class RepoViewModelErrorAndPaginationTest {
             ),
         )
         val downloadsFlow = MutableStateFlow<List<DownloadTask>>(emptyList())
+        var readmeHandler: (ref: String?) -> Result<String?> = { ref ->
+            Result.success("# README on ${ref ?: "main"}")
+        }
         val fileCalls = mutableListOf<Pair<String, String?>>()
+        val readmeCalls = mutableListOf<String?>()
         var repoOverviewCalls = 0
 
         private fun unboxResult(result: Result<*>): Any? {
@@ -137,6 +141,11 @@ class RepoViewModelErrorAndPaginationTest {
                 name == "getRepoOverview" -> {
                     repoOverviewCalls += 1
                     sampleRepo
+                }
+                name.startsWith("getRepoReadme") -> {
+                    val ref = args[2] as String?
+                    readmeCalls += ref
+                    unboxResult(readmeHandler(ref))
                 }
                 name.startsWith("getRepoFileContent") -> {
                     val path = args[2] as String
@@ -234,7 +243,7 @@ class RepoViewModelErrorAndPaginationTest {
             harness.awaitState { it.activeBranch == "feat-a" && it.effectiveReadme == "# README on feat-a" }
 
             // Second switch fails with network error: stale readmeOverride must be cleared and readmeError set
-            harness.fileHandler = { _, _ -> Result.failure(IOException("network dropped")) }
+            harness.readmeHandler = { _ -> Result.failure(IOException("network dropped")) }
             harness.viewModel.selectBranch("feat-b")
             harness.awaitState {
                 it.activeBranch == "feat-b" && !it.isLoadingReadme && it.repo?.readmeError != null
@@ -246,25 +255,17 @@ class RepoViewModelErrorAndPaginationTest {
 
             // retryBranchReadme reloads only active branch README without calling getRepoOverview
             val overviewBeforeRetry = harness.repoOverviewCalls
+            harness.readmeCalls.clear()
             harness.fileCalls.clear()
-            harness.fileHandler = { path, ref ->
-                Result.success(
-                    CodeFile(
-                        repoFullName = "xihale/lithub",
-                        path = path,
-                        branch = ref ?: "main",
-                        language = "Markdown",
-                        lines = listOf("# Recovered feat-b"),
-                    ),
-                )
-            }
+            harness.readmeHandler = { _ -> Result.success("# Recovered feat-b") }
             harness.viewModel.retryBranchReadme()
             harness.awaitState {
                 !it.isLoadingReadme && it.effectiveReadme == "# Recovered feat-b" && it.repo?.readmeError == null
             }
 
             assertEquals(overviewBeforeRetry, harness.repoOverviewCalls)
-            assertEquals(listOf("README.md" to "feat-b"), harness.fileCalls)
+            assertEquals(listOf("feat-b"), harness.readmeCalls)
+            assertTrue(harness.fileCalls.isEmpty())
         } finally {
             harness.close()
         }
@@ -272,9 +273,9 @@ class RepoViewModelErrorAndPaginationTest {
 
     @Test
     fun `selectBranch treats HTTP 404 README as empty state rather than error`() = runBlocking {
-        val harness = TestHarness(
-            fileHandler = { _, _ -> Result.failure(RuntimeException("HTTP 404 Not Found")) },
-        )
+        val harness = TestHarness().apply {
+            readmeHandler = { _ -> Result.success(null) }
+        }
         try {
             harness.viewModel.loadRepo("xihale", "lithub")
             harness.awaitState { it.repo != null }

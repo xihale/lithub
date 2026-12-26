@@ -915,22 +915,53 @@ class RepoViewModel internal constructor(
         forksCache.clear()
         viewModelScope.launch {
             localOverrides.update { it.copy(isRefreshing = true, errorMessage = null) }
+            val knownDefaultBranch = (uiState.value.repo ?: localOverrides.value.loadedRepo)
+                ?.defaultBranch
+                ?.ifBlank { "main" }
+            val activeBranchAtStart = localOverrides.value.activeBranch
+            val isNonDefaultBranchAtStart =
+                activeBranchAtStart != null &&
+                    knownDefaultBranch != null &&
+                    activeBranchAtStart != knownDefaultBranch
+            var refreshedBranchReadme = false
             val loaded = repository.withForceRefresh {
-                repository.getRepoOverview(key.owner, key.name)
+                if (isNonDefaultBranchAtStart) {
+                    slotJobs.remove("readme")?.cancel()
+                    refreshedBranchReadme = true
+                    coroutineScope {
+                        val overviewDeferred = async {
+                            repository.getRepoOverview(key.owner, key.name, includeReadme = false)
+                        }
+                        val readmeDeferred = async {
+                            refreshReadmeForBranch(key.owner, key.name, activeBranchAtStart)
+                        }
+                        val overview = overviewDeferred.await()
+                        readmeDeferred.await()
+                        overview
+                    }
+                } else {
+                    val overview = repository.getRepoOverview(key.owner, key.name)
+                    if (repoKey.value == key && overview != null) {
+                        val currentActiveBranch = localOverrides.value.activeBranch
+                        val resolvedDefaultBranch = overview.defaultBranch.ifBlank { "main" }
+                        if (currentActiveBranch != null && currentActiveBranch != resolvedDefaultBranch) {
+                            slotJobs.remove("readme")?.cancel()
+                            refreshedBranchReadme = true
+                            refreshReadmeForBranch(key.owner, key.name, currentActiveBranch)
+                        }
+                    }
+                    overview
+                }
             }
             if (repoKey.value != key) return@launch
             val activeBranch = localOverrides.value.activeBranch
-            if (loaded != null && activeBranch != null && activeBranch != loaded.defaultBranch) {
-                refreshReadmeForBranch(key.owner, key.name, activeBranch)
-            }
-            if (repoKey.value != key) return@launch
+            val isOnDefaultBranch = loaded != null &&
+                (activeBranch == null || activeBranch == loaded.defaultBranch.ifBlank { "main" })
             localOverrides.update { current ->
                 current.copy(
                     isRefreshing = false,
                     loadedRepo = loaded ?: current.loadedRepo,
-                    branchReadmeError = if (loaded != null &&
-                        (activeBranch == null || activeBranch == loaded.defaultBranch)
-                    ) {
+                    branchReadmeError = if (isOnDefaultBranch) {
                         null
                     } else {
                         current.branchReadmeError
@@ -940,7 +971,11 @@ class RepoViewModel internal constructor(
                             ownerAvatarUrl = loaded.ownerAvatarUrl,
                             licenseName = loaded.licenseName,
                             homepage = loaded.homepage,
-                            readmeError = loaded.readmeError,
+                            readmeError = if (refreshedBranchReadme) {
+                                current.fetchedMetadata?.readmeError
+                            } else {
+                                loaded.readmeError
+                            },
                             viewerCanPush = loaded.viewerCanPush,
                             viewerIsAdmin = loaded.viewerIsAdmin,
                             viewerCanTriage = loaded.viewerCanTriage,
@@ -1784,20 +1819,13 @@ class RepoViewModel internal constructor(
                 fetchedMetadata = it.fetchedMetadata?.copy(readmeError = null),
             )
         }
-        val result = repository.getRepoFileContent(owner, repo, "README.md", ref = branch)
-            .recoverCatching { firstError ->
-                if (GitHubErrorFormatter.isNotFoundError(firstError)) {
-                    repository.getRepoFileContent(owner, repo, "readme.md", ref = branch).getOrThrow()
-                } else {
-                    throw firstError
-                }
-            }
+        val result = repository.getRepoReadme(owner, repo, ref = branch)
         val currentBranch = localOverrides.value.activeBranch ?: uiState.value.activeBranch
         if (repoKey.value != key || currentBranch != branch) return
-        result.onSuccess { codeFile ->
+        result.onSuccess { readmeContent ->
             localOverrides.update {
                 it.copy(
-                    readmeOverride = codeFile.lines.joinToString("\n"),
+                    readmeOverride = readmeContent,
                     branchReadmeError = null,
                     fetchedMetadata = it.fetchedMetadata?.copy(readmeError = null),
                     isLoadingReadme = false,

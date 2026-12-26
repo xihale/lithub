@@ -8,6 +8,7 @@ import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CommitDetail
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.DownloadTask
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PullRequestDetail
@@ -32,6 +33,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
+import kotlin.system.measureTimeMillis
 
 class RepoViewModelBranchAndCommitRoutingTest {
     private class TestHarness(
@@ -129,9 +131,15 @@ class RepoViewModelBranchAndCommitRoutingTest {
                 ),
             )
         val downloadsFlow = MutableStateFlow<List<DownloadTask>>(emptyList())
+        var overviewHandler: suspend (includeReadme: Boolean) -> RepoSummary? = { null }
+        var readmeHandler: suspend (ref: String?) -> Result<String?> = { ref ->
+            Result.success("# README on ${ref ?: "main"}")
+        }
 
         val directoryCalls = mutableListOf<Pair<String, String?>>()
         val fileCalls = mutableListOf<Pair<String, String?>>()
+        val readmeCalls = mutableListOf<String?>()
+        val overviewIncludeReadmeCalls = mutableListOf<Boolean>()
         val commitsCalls = mutableListOf<String?>()
         var branchesCallCount = 0
         var tagsCallCount = 0
@@ -142,7 +150,7 @@ class RepoViewModelBranchAndCommitRoutingTest {
             return valueField.get(result)
         }
 
-        val repository: LitHubRepository =
+        private val proxyRepository: LitHubRepository =
             Proxy.newProxyInstance(
                 LitHubRepository::class.java.classLoader,
                 arrayOf(LitHubRepository::class.java),
@@ -205,6 +213,25 @@ class RepoViewModelBranchAndCommitRoutingTest {
                         }
                 }
             } as LitHubRepository
+
+        val repository: LitHubRepository = object : LitHubRepository by proxyRepository {
+            override suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
+
+            override suspend fun getRepoOverview(owner: String, name: String): RepoSummary? {
+                overviewIncludeReadmeCalls += true
+                return overviewHandler(true) ?: sampleRepo
+            }
+
+            override suspend fun getRepoOverview(owner: String, name: String, includeReadme: Boolean): RepoSummary? {
+                overviewIncludeReadmeCalls += includeReadme
+                return overviewHandler(includeReadme) ?: sampleRepo
+            }
+
+            override suspend fun getRepoReadme(owner: String, name: String, ref: String?): Result<String?> {
+                readmeCalls += ref
+                return readmeHandler(ref)
+            }
+        }
 
         val authRepository: AuthRepository =
             Proxy.newProxyInstance(
@@ -682,6 +709,164 @@ class RepoViewModelBranchAndCommitRoutingTest {
             } finally {
                 harness.close()
             }
+        }
+    }
+
+    @Test
+    fun `selectBranch and refresh on non-default branch use single getRepoReadme and skip overview README`() =
+        runBlocking {
+            val harness = TestHarness().apply {
+                readmeHandler = { ref -> Result.success("# Lowercase README on $ref") }
+            }
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null && it.effectiveReadme == "# LitHub" }
+                harness.overviewIncludeReadmeCalls.clear()
+                harness.readmeCalls.clear()
+                harness.fileCalls.clear()
+
+                harness.viewModel.selectBranch("release/2.0")
+                harness.awaitState {
+                    it.activeBranch == "release/2.0" &&
+                        !it.isLoadingReadme &&
+                        it.effectiveReadme == "# Lowercase README on release/2.0"
+                }
+
+                assertEquals(listOf("release/2.0"), harness.readmeCalls)
+                assertTrue("Expected zero getRepoFileContent calls", harness.fileCalls.isEmpty())
+
+                harness.overviewIncludeReadmeCalls.clear()
+                harness.readmeCalls.clear()
+                harness.fileCalls.clear()
+                harness.readmeHandler = { ref -> Result.success("# Refreshed README on $ref") }
+
+                harness.viewModel.refresh()
+                harness.awaitState {
+                    !it.isRefreshing &&
+                        !it.isLoadingReadme &&
+                        it.effectiveReadme == "# Refreshed README on release/2.0"
+                }
+
+                assertEquals(listOf(false), harness.overviewIncludeReadmeCalls)
+                assertEquals(listOf("release/2.0"), harness.readmeCalls)
+                assertTrue("Expected zero getRepoFileContent calls on refresh", harness.fileCalls.isEmpty())
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `refresh preserves cleared readmeError when parallel branch README fetch succeeds`() = runBlocking {
+        val harness = TestHarness()
+        harness.overviewHandler = { includeReadme ->
+            assertFalse("Expected includeReadme=false on non-default branch refresh", includeReadme)
+            harness.sampleRepo.copy(readmeError = GitHubError.NetworkError)
+        }
+        harness.readmeHandler = { ref -> Result.success("# Fresh branch README on $ref") }
+        try {
+            harness.viewModel.loadRepo("xihale", "lithub")
+            harness.awaitState { it.repo != null }
+
+            harness.viewModel.selectBranch("develop")
+            harness.awaitState { it.activeBranch == "develop" && !it.isLoadingReadme }
+
+            harness.viewModel.refresh()
+            harness.awaitState { !it.isRefreshing && !it.isLoadingReadme }
+
+            assertNull(harness.viewModel.uiState.value.repo?.readmeError)
+            assertEquals("# Fresh branch README on develop", harness.viewModel.uiState.value.effectiveReadme)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `refresh falls back to branch README when server changes default branch during refresh`() = runBlocking {
+        val harness = TestHarness()
+        try {
+            harness.viewModel.loadRepo("xihale", "lithub")
+            harness.awaitState { it.repo != null && it.effectiveReadme == "# LitHub" }
+
+            // User explicitly selects "main" (which currently matches defaultBranch)
+            harness.viewModel.selectBranch("main")
+            harness.awaitState { it.activeBranch == "main" }
+
+            harness.overviewIncludeReadmeCalls.clear()
+            harness.readmeCalls.clear()
+            harness.overviewHandler = { _ ->
+                harness.sampleRepo.copy(defaultBranch = "trunk", readmePreview = "# Trunk README")
+            }
+            harness.readmeHandler = { ref -> Result.success("# Main branch README on $ref") }
+
+            harness.viewModel.refresh()
+            harness.awaitState {
+                !it.isRefreshing &&
+                    !it.isLoadingReadme &&
+                    it.effectiveReadme == "# Main branch README on main"
+            }
+
+            assertEquals(listOf(true), harness.overviewIncludeReadmeCalls)
+            assertEquals(listOf("main"), harness.readmeCalls)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `non-default branch switch and refresh complete in a single parallel round-trip delay`() = runBlocking {
+        val requestDelayMs = 100L
+        val harness = TestHarness().apply {
+            overviewHandler = { _ ->
+                delay(requestDelayMs)
+                null
+            }
+            readmeHandler = { ref ->
+                delay(requestDelayMs)
+                Result.success("# Delayed README on $ref")
+            }
+        }
+        try {
+            harness.viewModel.loadRepo("xihale", "lithub")
+            harness.awaitState { it.repo != null && !it.isLoading }
+
+            val switchElapsedMs = measureTimeMillis {
+                harness.viewModel.selectBranch("feature/rst-readme")
+                harness.awaitState {
+                    it.activeBranch == "feature/rst-readme" &&
+                        !it.isLoadingReadme &&
+                        it.effectiveReadme == "# Delayed README on feature/rst-readme"
+                }
+            }
+            assertEquals(listOf("feature/rst-readme"), harness.readmeCalls)
+            assertTrue("Expected zero getRepoFileContent calls", harness.fileCalls.isEmpty())
+            assertTrue(
+                "Expected single-request branch switch (< 180ms), took ${switchElapsedMs}ms",
+                switchElapsedMs < 180L,
+            )
+
+            harness.overviewIncludeReadmeCalls.clear()
+            harness.readmeCalls.clear()
+            harness.readmeHandler = { ref ->
+                delay(requestDelayMs)
+                Result.success("# Parallel refreshed README on $ref")
+            }
+
+            val refreshElapsedMs = measureTimeMillis {
+                harness.viewModel.refresh()
+                harness.awaitState {
+                    !it.isRefreshing &&
+                        !it.isLoadingReadme &&
+                        it.effectiveReadme == "# Parallel refreshed README on feature/rst-readme"
+                }
+            }
+            assertEquals(listOf(false), harness.overviewIncludeReadmeCalls)
+            assertEquals(listOf("feature/rst-readme"), harness.readmeCalls)
+            assertTrue(
+                "Expected parallel overview + branch README refresh (< 180ms), took ${refreshElapsedMs}ms",
+                refreshElapsedMs < 180L,
+            )
+        } finally {
+            harness.close()
         }
     }
 }

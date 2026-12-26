@@ -177,6 +177,9 @@ interface LitHubRepository {
     fun searchRepositories(query: String): Flow<List<RepoSummary>> = searchRepos(query)
     fun searchUsers(query: String, sort: String? = null): Flow<List<UserSummary>>
     suspend fun getRepoOverview(owner: String, name: String): RepoSummary?
+    suspend fun getRepoOverview(owner: String, name: String, includeReadme: Boolean): RepoSummary? =
+        getRepoOverview(owner, name)
+    suspend fun getRepoReadme(owner: String, name: String, ref: String? = null): Result<String?> = Result.success(null)
     suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail?
     suspend fun getPullRequestDetailResult(repoFullName: String, number: Int): Result<PullRequestDetail> = runCatching {
         getPullRequestDetail(repoFullName, number)
