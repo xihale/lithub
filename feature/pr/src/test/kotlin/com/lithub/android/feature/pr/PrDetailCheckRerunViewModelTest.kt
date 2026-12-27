@@ -7,6 +7,7 @@ import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PrCheckRun
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrReviewSummary
@@ -276,12 +277,13 @@ class PrDetailCheckRerunViewModelTest {
                     return Result.success(pr)
                 }
 
-                override suspend fun getIssueTimeline(
+                override suspend fun getIssueTimelinePaged(
                     owner: String,
                     repo: String,
                     number: Int,
                     page: Int,
-                ) = Result.success(emptyList<PrTimelineEvent>())
+                ): Result<PagedResult<PrTimelineEvent>> =
+                    Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
 
                 override suspend fun getPullRequestReviews(
                     owner: String,

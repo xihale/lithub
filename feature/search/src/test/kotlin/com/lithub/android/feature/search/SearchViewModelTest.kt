@@ -23,7 +23,6 @@ import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.PullRequestReviewThread
-import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoLabel
@@ -38,7 +37,6 @@ import com.lithub.android.core.model.TopicSearchItem
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowJobItem
-import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -883,8 +881,6 @@ private class FakeSearchRepository : LitHubRepository {
     var returnEmptyNextPrPage: Boolean = false
     var repoPagedCallCount: Int = 0
 
-    override fun searchRepos(query: String): Flow<List<RepoSummary>> = flowOf(emptyList())
-
     override suspend fun getRepoForksPaged(
         owner: String,
         repo: String,
@@ -893,22 +889,6 @@ private class FakeSearchRepository : LitHubRepository {
         perPage: Int,
     ): Result<PagedResult<RepoSummary>> =
         Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
-
-    override fun searchRepos(
-        query: String,
-        sort: String?,
-    ): Flow<List<RepoSummary>> {
-        lastTrendingQuery = query
-        lastTrendingSort = sort
-        return flowOf(emptyList())
-    }
-
-    override fun searchUsers(
-        query: String,
-        sort: String?,
-    ): Flow<List<UserSummary>> = flowOf(emptyList())
-
-    override fun searchCode(query: String): Flow<List<CodeSearchMatch>> = flowOf(emptyList())
 
     override suspend fun searchTopicsPaged(
         query: String,
@@ -1361,19 +1341,6 @@ private class FakeSearchRepository : LitHubRepository {
 
     override suspend fun getUserProfile(username: String): Result<UserProfileDetail> = TODO()
 
-    override suspend fun getUserRepos(
-        username: String,
-        sort: String,
-    ): Result<List<RepoSummary>> = TODO()
-
-    override suspend fun getUserStarredRepos(username: String): Result<List<RepoSummary>> = TODO()
-
-    override suspend fun getAuthenticatedUserStarredRepos(): Result<List<RepoSummary>> = TODO()
-
-    override suspend fun getUserFollowers(username: String): Result<List<UserSummary>> = TODO()
-
-    override suspend fun getUserFollowing(username: String): Result<List<UserSummary>> = TODO()
-
     override suspend fun getUserPublicEvents(
         username: String,
         isOrganization: Boolean,
@@ -1403,27 +1370,11 @@ private class FakeSearchRepository : LitHubRepository {
         repo: String,
     ): Result<List<RepoBranchItem>> = TODO()
 
-    override suspend fun getRepoCommits(
-        owner: String,
-        repo: String,
-        branch: String?,
-    ): Result<List<CommitSummary>> = TODO()
-
     override suspend fun getCommitDetail(
         owner: String,
         repo: String,
         sha: String,
     ): Result<CommitDetail> = TODO()
-
-    override suspend fun getRepoReleases(
-        owner: String,
-        repo: String,
-    ): Result<List<ReleaseItem>> = TODO()
-
-    override suspend fun getRepoWorkflowRuns(
-        owner: String,
-        repo: String,
-    ): Result<List<WorkflowRunItem>> = TODO()
 
     override suspend fun getWorkflowRunJobs(
         owner: String,
@@ -1495,13 +1446,6 @@ private class FakeSearchRepository : LitHubRepository {
         repo: String,
         number: Int,
     ): Result<List<CommentReaction>> = TODO()
-
-    override suspend fun deleteIssueReaction(
-        owner: String,
-        repo: String,
-        number: Int,
-        reactionId: Long,
-    ): Result<Unit> = TODO()
 
     override suspend fun toggleIssueReaction(
         owner: String,
@@ -1601,19 +1545,6 @@ private class FakeSearchRepository : LitHubRepository {
         owner: String,
         repo: String,
         commentId: Long,
-    ): Result<Unit> = TODO()
-
-    override suspend fun getIssueCommentReactions(
-        owner: String,
-        repo: String,
-        commentId: Long,
-    ): Result<List<CommentReaction>> = TODO()
-
-    override suspend fun deleteIssueCommentReaction(
-        owner: String,
-        repo: String,
-        commentId: Long,
-        reactionId: Long,
     ): Result<Unit> = TODO()
 
     override suspend fun toggleIssueCommentReaction(

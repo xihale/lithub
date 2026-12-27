@@ -5,6 +5,7 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.GitHubUser
+import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
@@ -462,12 +463,13 @@ class PrDetailViewModelMergeAndBranchTest {
                     number: Int,
                 ) = pr
 
-                override suspend fun getIssueTimeline(
+                override suspend fun getIssueTimelinePaged(
                     owner: String,
                     repo: String,
                     number: Int,
                     page: Int,
-                ) = Result.success(emptyList<com.lithub.android.core.model.PrTimelineEvent>())
+                ): Result<PagedResult<com.lithub.android.core.model.PrTimelineEvent>> =
+                    Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
 
                 override suspend fun getPullRequestReviews(
                     owner: String,

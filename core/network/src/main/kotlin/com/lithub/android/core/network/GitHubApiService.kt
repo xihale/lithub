@@ -1091,14 +1091,6 @@ interface GitHubApiService {
         @Path("pull_number") pullNumber: Int,
     ): GitHubPullRequestDto
 
-    @GET("repos/{owner}/{repo}/issues/{issue_number}/comments")
-    suspend fun getIssueComments(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-        @Path("issue_number") issueNumber: Int,
-        @Query("per_page") perPage: Int = 50,
-    ): List<GitHubIssueCommentDto>
-
     @POST("repos/{owner}/{repo}/issues/{issue_number}/comments")
     suspend fun createIssueComment(
         @Path("owner") owner: String,
@@ -1143,14 +1135,6 @@ interface GitHubApiService {
     ): Response<GitHubCompareCommitsDto>
 
     @GET("search/repositories")
-    suspend fun searchRepositories(
-        @Query("q") query: String,
-        @Query("per_page") perPage: Int = 20,
-        @Query("sort") sort: String? = null,
-        @Query("page") page: Int = 1,
-    ): GitHubSearchReposResponseDto
-
-    @GET("search/repositories")
     suspend fun searchRepositoriesPaged(
         @Query("q") query: String,
         @Query("sort") sort: String? = null,
@@ -1160,14 +1144,6 @@ interface GitHubApiService {
     ): Response<GitHubSearchReposResponseDto>
 
     @GET("search/users")
-    suspend fun searchUsers(
-        @Query("q") query: String,
-        @Query("sort") sort: String? = null,
-        @Query("per_page") perPage: Int = 20,
-        @Query("page") page: Int = 1,
-    ): GitHubSearchUsersResponseDto
-
-    @GET("search/users")
     suspend fun searchUsersPaged(
         @Query("q") query: String,
         @Query("sort") sort: String? = null,
@@ -1175,14 +1151,6 @@ interface GitHubApiService {
         @Query("per_page") perPage: Int = 20,
         @Query("page") page: Int = 1,
     ): Response<GitHubSearchUsersResponseDto>
-
-    @Headers("Accept: application/vnd.github.text-match+json")
-    @GET("search/code")
-    suspend fun searchCode(
-        @Query("q") query: String,
-        @Query("per_page") perPage: Int = 20,
-        @Query("page") page: Int = 1,
-    ): GitHubSearchCodeResponseDto
 
     @Headers("Accept: application/vnd.github.text-match+json")
     @GET("search/code")
@@ -1335,27 +1303,12 @@ interface GitHubApiService {
     ): GitHubUserDto
 
     @GET("users/{username}/repos")
-    suspend fun getPublicUserRepos(
-        @Path("username") username: String,
-        @Query("sort") sort: String = "updated",
-        @Query("per_page") perPage: Int = 30,
-        @Query("page") page: Int = 1,
-    ): List<GitHubRepoDto>
-
-    @GET("users/{username}/repos")
     suspend fun getPublicUserReposPaged(
         @Path("username") username: String,
         @Query("sort") sort: String = "updated",
         @Query("per_page") perPage: Int = 30,
         @Query("page") page: Int = 1,
     ): Response<List<GitHubRepoDto>>
-
-    @GET("users/{username}/starred")
-    suspend fun getUserStarredRepos(
-        @Path("username") username: String,
-        @Query("per_page") perPage: Int = 30,
-        @Query("page") page: Int = 1,
-    ): List<GitHubRepoDto>
 
     @GET("users/{username}/starred")
     suspend fun getUserStarredReposPaged(
@@ -1365,25 +1318,11 @@ interface GitHubApiService {
     ): Response<List<GitHubRepoDto>>
 
     @GET("users/{username}/followers")
-    suspend fun getUserFollowers(
-        @Path("username") username: String,
-        @Query("per_page") perPage: Int = 30,
-        @Query("page") page: Int = 1,
-    ): List<GitHubUserDto>
-
-    @GET("users/{username}/followers")
     suspend fun getUserFollowersPaged(
         @Path("username") username: String,
         @Query("per_page") perPage: Int = 30,
         @Query("page") page: Int = 1,
     ): Response<List<GitHubUserDto>>
-
-    @GET("users/{username}/following")
-    suspend fun getUserFollowing(
-        @Path("username") username: String,
-        @Query("per_page") perPage: Int = 30,
-        @Query("page") page: Int = 1,
-    ): List<GitHubUserDto>
 
     @GET("users/{username}/following")
     suspend fun getUserFollowingPaged(
@@ -1449,12 +1388,6 @@ interface GitHubApiService {
     ): Response<Unit>
 
     @GET("user/starred")
-    suspend fun getAuthenticatedUserStarredRepos(
-        @Query("per_page") perPage: Int = 30,
-        @Query("page") page: Int = 1,
-    ): List<GitHubRepoDto>
-
-    @GET("user/starred")
     suspend fun getAuthenticatedUserStarredReposPaged(
         @Query("per_page") perPage: Int = 30,
         @Query("page") page: Int = 1,
@@ -1482,16 +1415,6 @@ interface GitHubApiService {
     ): List<GitHubTagDto>
 
     @GET("repos/{owner}/{repo}/commits")
-    suspend fun getRepoCommits(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-        @Query("sha") sha: String? = null,
-        @Query("per_page") perPage: Int = 30,
-        @Query("page") page: Int = 1,
-        @Query("path") path: String? = null,
-    ): List<GitHubCommitDto>
-
-    @GET("repos/{owner}/{repo}/commits")
     suspend fun getRepoCommitsPaged(
         @Path("owner") owner: String,
         @Path("repo") repo: String,
@@ -1509,28 +1432,12 @@ interface GitHubApiService {
     ): GitHubCommitDto
 
     @GET("repos/{owner}/{repo}/releases")
-    suspend fun getRepoReleases(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-        @Query("per_page") perPage: Int = 20,
-        @Query("page") page: Int = 1,
-    ): List<GitHubReleaseDto>
-
-    @GET("repos/{owner}/{repo}/releases")
     suspend fun getRepoReleasesPaged(
         @Path("owner") owner: String,
         @Path("repo") repo: String,
         @Query("per_page") perPage: Int = 20,
         @Query("page") page: Int = 1,
     ): Response<List<GitHubReleaseDto>>
-
-    @GET("repos/{owner}/{repo}/actions/runs")
-    suspend fun getRepoWorkflowRuns(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-        @Query("per_page") perPage: Int = 25,
-        @Query("page") page: Int = 1,
-    ): GitHubWorkflowRunsResponseDto
 
     @GET("repos/{owner}/{repo}/actions/runs")
     suspend fun getRepoWorkflowRunsPaged(
@@ -1790,14 +1697,6 @@ interface GitHubApiService {
         @Path("repo") repo: String,
         @Path("comment_id") commentId: Long,
     ): Response<Unit>
-
-    @GET("repos/{owner}/{repo}/issues/comments/{comment_id}/reactions")
-    suspend fun getIssueCommentReactions(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-        @Path("comment_id") commentId: Long,
-        @Query("per_page") perPage: Int = 100,
-    ): List<GitHubReactionItemDto>
 
     @POST("repos/{owner}/{repo}/issues/comments/{comment_id}/reactions")
     suspend fun createIssueCommentReaction(

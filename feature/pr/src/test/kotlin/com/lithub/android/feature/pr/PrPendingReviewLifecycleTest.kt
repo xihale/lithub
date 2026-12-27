@@ -227,12 +227,13 @@ class PrPendingReviewLifecycleTest {
             number: Int,
         ): PullRequestDetail = prDetail.copy(repoFullName = repoFullName, number = number)
 
-        override suspend fun getIssueTimeline(
+        override suspend fun getIssueTimelinePaged(
             owner: String,
             repo: String,
             number: Int,
             page: Int,
-        ) = Result.success(emptyList<com.lithub.android.core.model.PrTimelineEvent>())
+        ): Result<PagedResult<com.lithub.android.core.model.PrTimelineEvent>> =
+            Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
 
         override suspend fun getPullRequestReviews(
             owner: String,

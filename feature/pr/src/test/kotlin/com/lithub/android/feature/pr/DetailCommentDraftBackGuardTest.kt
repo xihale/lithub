@@ -249,13 +249,6 @@ class DetailCommentDraftBackGuardTest {
         ): Result<IssueDetail> =
             issueDetail?.let { Result.success(it) } ?: Result.failure(IllegalStateException("Missing issue"))
 
-        override suspend fun getIssueTimeline(
-            owner: String,
-            repo: String,
-            number: Int,
-            page: Int,
-        ): Result<List<PrTimelineEvent>> = Result.success(emptyList())
-
         override suspend fun getIssueTimelinePaged(
             owner: String,
             repo: String,

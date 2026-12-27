@@ -9,6 +9,7 @@ import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommentReaction
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.IssueDetail
+import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrReviewSummary
@@ -491,12 +492,13 @@ class TaskCheckboxToggleViewModelTest {
         ): Result<IssueDetail> =
             issueDetail?.let { Result.success(it) } ?: Result.failure(IllegalStateException("Missing issue"))
 
-        override suspend fun getIssueTimeline(
+        override suspend fun getIssueTimelinePaged(
             owner: String,
             repo: String,
             number: Int,
             page: Int,
-        ): Result<List<PrTimelineEvent>> = Result.success(emptyList())
+        ): Result<PagedResult<PrTimelineEvent>> =
+            Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
 
         override suspend fun getIssueReactions(
             owner: String,

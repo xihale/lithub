@@ -215,7 +215,7 @@ class Phase2WaveAContractTest {
     )
 
     @Test
-    fun `getIssueTimeline maps polymorphic GitHub timeline events and getPullRequestReviews maps reviews`() =
+    fun `getIssueTimelinePaged maps polymorphic GitHub timeline events and getPullRequestReviews maps reviews`() =
         runBlocking {
             val timelineJson =
                 listOf(
@@ -310,7 +310,7 @@ class Phase2WaveAContractTest {
                 }
             val repo = newRepo(api)
 
-            val events = repo.getIssueTimeline("octocat", "hello", 12, page = 1).getOrThrow()
+            val events = repo.getIssueTimelinePaged("octocat", "hello", 12, page = 1).getOrThrow().items
             assertEquals(6, events.size)
             assertEquals("committed", events[0].eventType)
             assertEquals("abc1234def5678", events[0].commitSha)
@@ -407,12 +407,6 @@ class Phase2WaveAContractTest {
             assertTrue(page1.hasNextPage)
             assertEquals(5, page1.lastPage)
             assertEquals("labeled-0", page1.items[0].id)
-
-            // Legacy getIssueTimeline(page = 1) must also execute a single HTTP call
-            requestedPages.clear()
-            val legacyPage1 = repo.getIssueTimeline("octocat", "hello", 42, page = 1).getOrThrow()
-            assertEquals(listOf(1), requestedPages)
-            assertEquals(100, legacyPage1.size)
 
             // Page 2 preserves stable ID offset = (2 - 1) * 100 + 0 = 100
             requestedPages.clear()

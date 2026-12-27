@@ -264,22 +264,6 @@ interface LitHubRepository {
 
     suspend fun setFollowingFeedPreferences(prefs: com.lithub.android.core.model.FollowingFeedPreferences) {}
 
-    fun searchCode(query: String): Flow<List<CodeSearchMatch>>
-
-    fun searchRepos(query: String): Flow<List<RepoSummary>>
-
-    fun searchRepos(
-        query: String,
-        sort: String?,
-    ): Flow<List<RepoSummary>>
-
-    fun searchRepositories(query: String): Flow<List<RepoSummary>> = searchRepos(query)
-
-    fun searchUsers(
-        query: String,
-        sort: String? = null,
-    ): Flow<List<UserSummary>>
-
     suspend fun getRepoOverview(
         owner: String,
         name: String,
@@ -454,19 +438,6 @@ interface LitHubRepository {
 
     suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> = Result.success(emptyList())
 
-    suspend fun getUserRepos(
-        username: String,
-        sort: String = "updated",
-    ): Result<List<RepoSummary>>
-
-    suspend fun getUserStarredRepos(username: String): Result<List<RepoSummary>>
-
-    suspend fun getAuthenticatedUserStarredRepos(): Result<List<RepoSummary>>
-
-    suspend fun getUserFollowers(username: String): Result<List<UserSummary>>
-
-    suspend fun getUserFollowing(username: String): Result<List<UserSummary>>
-
     suspend fun getUserPublicEvents(
         username: String,
         isOrganization: Boolean = false,
@@ -504,27 +475,11 @@ interface LitHubRepository {
         repo: String,
     ): Result<List<RepoBranchItem>>
 
-    suspend fun getRepoCommits(
-        owner: String,
-        repo: String,
-        branch: String? = null,
-    ): Result<List<CommitSummary>>
-
     suspend fun getCommitDetail(
         owner: String,
         repo: String,
         sha: String,
     ): Result<CommitDetail>
-
-    suspend fun getRepoReleases(
-        owner: String,
-        repo: String,
-    ): Result<List<ReleaseItem>>
-
-    suspend fun getRepoWorkflowRuns(
-        owner: String,
-        repo: String,
-    ): Result<List<WorkflowRunItem>>
 
     suspend fun getWorkflowRunJobs(
         owner: String,
@@ -605,13 +560,6 @@ interface LitHubRepository {
         repo: String,
         number: Int,
     ): Result<List<CommentReaction>>
-
-    suspend fun deleteIssueReaction(
-        owner: String,
-        repo: String,
-        number: Int,
-        reactionId: Long,
-    ): Result<Unit>
 
     suspend fun toggleIssueReaction(
         owner: String,
@@ -723,19 +671,6 @@ interface LitHubRepository {
         owner: String,
         repo: String,
         commentId: Long,
-    ): Result<Unit>
-
-    suspend fun getIssueCommentReactions(
-        owner: String,
-        repo: String,
-        commentId: Long,
-    ): Result<List<CommentReaction>>
-
-    suspend fun deleteIssueCommentReaction(
-        owner: String,
-        repo: String,
-        commentId: Long,
-        reactionId: Long,
     ): Result<Unit>
 
     suspend fun toggleIssueCommentReaction(
@@ -983,11 +918,8 @@ interface LitHubRepository {
     suspend fun unmarkNotificationDone(notificationId: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("Unmark notification done not supported"))
 
-    suspend fun unsubscribeNotificationThread(threadId: String): Result<Unit> =
-        Result.failure(UnsupportedOperationException("Unsubscribe notification thread not supported"))
-
     suspend fun unsubscribeNotificationThreads(threadIds: List<String>): NotificationBatchResult =
-        runFallbackNotificationBatch(threadIds) { unsubscribeNotificationThread(it) }
+        unsupportedNotificationBatch(threadIds, "Unsubscribe notification threads not supported")
 
     suspend fun syncNotificationsForBackground(): Result<List<NotificationItem>> =
         Result.failure(UnsupportedOperationException("Background notification sync not supported"))
@@ -1000,28 +932,13 @@ interface LitHubRepository {
 
     // --- Phase 2: PR Timeline, Reviews, Full Review Threads, Check Annotations, Issue Lock & Repo Search ---
 
-    suspend fun getIssueTimeline(
-        owner: String,
-        repo: String,
-        number: Int,
-        page: Int = 1,
-    ): Result<List<PrTimelineEvent>> = Result.failure(UnsupportedOperationException("Issue timeline not supported"))
-
     suspend fun getIssueTimelinePaged(
         owner: String,
         repo: String,
         number: Int,
         page: Int = 1,
     ): Result<PagedResult<PrTimelineEvent>> =
-        getIssueTimeline(owner = owner, repo = repo, number = number, page = page).map { events ->
-            val safePage = page.coerceAtLeast(1)
-            PagedResult(
-                items = events,
-                page = safePage,
-                hasNextPage = false,
-                lastPage = safePage,
-            )
-        }
+        Result.failure(UnsupportedOperationException("Issue timeline not supported"))
 
     suspend fun getPullRequestReviews(
         owner: String,

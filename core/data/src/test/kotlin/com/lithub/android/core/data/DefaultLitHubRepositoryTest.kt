@@ -569,7 +569,6 @@ class DefaultLitHubRepositoryTest {
                                 base = GitHubPullRequestBranchDto(ref = "main"),
                             )
                         }
-                        "getIssueComments" -> emptyList<GitHubIssueCommentDto>()
                         "getCheckRuns" -> GitHubCheckRunsResponseDto(totalCount = 0, checkRuns = emptyList())
                         "getRepo" -> sampleRepoDto(id = 1L, owner = "octocat", name = "repo")
                         "getPullRequestFiles" -> {
@@ -938,48 +937,6 @@ class DefaultLitHubRepositoryTest {
         }
 
     @Test
-    fun `getUserRepos fetches and maps organization repositories cleanly`() =
-        runBlocking {
-            val repoDao = InMemoryRepoDao()
-            val notificationDao = InMemoryNotificationDao()
-            var capturedUsername: String? = null
-            var capturedSort: String? = null
-
-            val api =
-                fakeApi { methodName, args ->
-                    when (methodName) {
-                        "getPublicUserRepos" -> {
-                            capturedUsername = args?.get(0) as? String
-                            capturedSort = args?.get(1) as? String
-                            listOf(
-                                sampleRepoDto(id = 101L, owner = "zigcc", name = "zig-course", stars = 1200),
-                                sampleRepoDto(id = 102L, owner = "zigcc", name = "zig-cookbook", stars = 540),
-                            )
-                        }
-                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
-                    }
-                }
-
-            val repository =
-                DefaultLitHubRepository(
-                    repoDao = repoDao,
-                    notificationDao = notificationDao,
-                    preferences = FakeUserPreferencesStore(),
-                    apiService = api,
-                )
-
-            val result = repository.getUserRepos(" zigcc ", sort = "updated")
-            assertTrue(result.isSuccess)
-            assertEquals("zigcc", capturedUsername)
-            assertEquals("updated", capturedSort)
-            val repos = result.getOrThrow()
-            assertEquals(2, repos.size)
-            assertEquals("zigcc/zig-course", repos[0].fullName)
-            assertEquals(1200, repos[0].starsCount)
-            assertEquals("zigcc/zig-cookbook", repos[1].fullName)
-        }
-
-    @Test
     fun `triage metadata queries and mutations map and forward payloads`() =
         runBlocking {
             var capturedLabels: List<String>? = null
@@ -1345,15 +1302,11 @@ class DefaultLitHubRepositoryTest {
             assertEquals("confused", createdReactionContent)
             assertEquals(listOf("createIssueReaction"), calledMethods)
 
-            assertTrue(repository.deleteIssueReaction("square", "okhttp", 42, 103L).isSuccess)
-            assertEquals(103L, deletedReactionId)
-
-            // Signed-out user can still read reactions but cannot toggle or delete
+            // Signed-out user can still read reactions but cannot toggle
             preferences.token = null
             calledMethods.clear()
             assertTrue(repository.getIssueReactions("square", "okhttp", 42).isSuccess)
             assertTrue(repository.toggleIssueReaction("square", "okhttp", 42, "+1").isFailure)
-            assertTrue(repository.deleteIssueReaction("square", "okhttp", 42, 102L).isFailure)
             assertEquals(listOf("getIssueReactions"), calledMethods)
         }
 
@@ -1455,7 +1408,6 @@ class DefaultLitHubRepositoryTest {
             assertEquals(listOf(601L), deletedCommentIds)
 
             assertFalse(calledMethods.contains("getIssueReactions"))
-            assertFalse(calledMethods.contains("getIssueCommentReactions"))
             assertFalse(calledMethods.contains("getAuthenticatedUser"))
         }
 
@@ -3438,7 +3390,6 @@ class DefaultLitHubRepositoryTest {
                                 head = GitHubPullRequestBranchDto(ref = "feat/cache", sha = "sha-42"),
                                 base = GitHubPullRequestBranchDto(ref = "main"),
                             )
-                        "getIssueComments" -> emptyList<GitHubIssueCommentDto>()
                         "getCheckRuns" -> GitHubCheckRunsResponseDto(totalCount = 0, checkRuns = emptyList())
                         else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
                     }
@@ -3558,7 +3509,6 @@ class DefaultLitHubRepositoryTest {
                                 head = GitHubPullRequestBranchDto(ref = "feat/checks", sha = "sha-checks-1"),
                                 base = GitHubPullRequestBranchDto(ref = "main"),
                             )
-                        "getIssueComments" -> emptyList<GitHubIssueCommentDto>()
                         "getRepo" -> sampleRepoDto(id = 20L, owner = "xihale", name = "lithub")
                         else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
                     }
@@ -3648,7 +3598,6 @@ class DefaultLitHubRepositoryTest {
                                 head = GitHubPullRequestBranchDto(ref = "feat/refresh", sha = currentSha.value),
                                 base = GitHubPullRequestBranchDto(ref = "main"),
                             )
-                        "getIssueComments" -> emptyList<GitHubIssueCommentDto>()
                         "getRepo" -> sampleRepoDto(id = 21L, owner = "xihale", name = "lithub")
                         else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
                     }
@@ -3763,7 +3712,6 @@ class DefaultLitHubRepositoryTest {
             val baseApi =
                 fakeApi { methodName, _ ->
                     when (methodName) {
-                        "getIssueComments" -> emptyList<GitHubIssueCommentDto>()
                         "getRepo" -> sampleRepoDto(id = 22L, owner = "xihale", name = "lithub")
                         else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
                     }
@@ -4169,9 +4117,8 @@ class DefaultLitHubRepositoryTest {
         }
 
     @Test
-    fun `getPullRequestDetail getIssueDetail and updateIssue invoke getIssueComments zero times`() =
+    fun `getPullRequestDetail getIssueDetail and updateIssue leave comments empty while timeline supplies metadata`() =
         runBlocking {
-            val getIssueCommentsCalls = AtomicInteger(0)
             val getIssueTimelineCalls = AtomicInteger(0)
             val updateIssueCalls = AtomicInteger(0)
 
@@ -4208,10 +4155,6 @@ class DefaultLitHubRepositoryTest {
                                 state = "closed",
                                 user = GitHubOwnerDto(login = "alice"),
                             )
-                        }
-                        "getIssueComments" -> {
-                            getIssueCommentsCalls.incrementAndGet()
-                            throw AssertionError("getIssueComments must not be called by detail loaders or updateIssue")
                         }
                         "getIssueTimeline" -> {
                             getIssueTimelineCalls.incrementAndGet()
@@ -4288,18 +4231,11 @@ class DefaultLitHubRepositoryTest {
             assertEquals(1, timelinePage.items.size)
             assertEquals("Member", timelinePage.items.single().authorRole)
             assertEquals(mapOf("+1" to 2, "heart" to 1), timelinePage.items.single().reactions)
-
-            assertEquals(
-                "Expected zero getIssueComments calls across PR open/refresh, issue open/refresh, and updateIssue",
-                0,
-                getIssueCommentsCalls.get(),
-            )
         }
 
     @Test
-    fun `50-comment detail load parses timeline once with zero getIssueComments calls`() =
+    fun `50-comment detail load parses timeline once with empty detail comments`() =
         runBlocking {
-            val getIssueCommentsCalls = AtomicInteger(0)
             val getIssueTimelineCalls = AtomicInteger(0)
             val json = Json { ignoreUnknownKeys = true }
 
@@ -4339,10 +4275,6 @@ class DefaultLitHubRepositoryTest {
                                 head = GitHubPullRequestBranchDto(ref = "feat/50", sha = "sha-50"),
                                 base = GitHubPullRequestBranchDto(ref = "main"),
                             )
-                        "getIssueComments" -> {
-                            getIssueCommentsCalls.incrementAndGet()
-                            throw AssertionError("getIssueComments must not be invoked")
-                        }
                         "getIssueTimeline" -> {
                             getIssueTimelineCalls.incrementAndGet()
                             val elements = json.decodeFromString<List<JsonObject>>(timelineJsonPayload)
@@ -4365,7 +4297,6 @@ class DefaultLitHubRepositoryTest {
             val detail = repository.getPullRequestDetailResult("xihale/lithub", 50).getOrThrow()
             val timeline = repository.getIssueTimelinePaged("xihale", "lithub", 50, page = 1).getOrThrow()
 
-            assertEquals(0, getIssueCommentsCalls.get())
             assertEquals(1, getIssueTimelineCalls.get())
             assertTrue(detail.comments.isEmpty())
             assertEquals(50, timeline.items.size)
