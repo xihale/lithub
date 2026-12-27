@@ -245,7 +245,9 @@ class SavedSearchViewModelTest {
                 delay(30)
 
                 val state = vm.uiState.value
-                assertEquals("review-requested:@me label:urgent", state.query)
+                assertEquals("review-requested:@me label:urgent", vm.query.value)
+                assertTrue(state.hasQuery)
+                assertEquals("review-requested:@me label:urgent", state.lastExecutedQuery)
                 assertEquals(SearchScope.PULL_REQUESTS, state.activeScope)
                 assertEquals(IssuePrStateFilter.OPEN, state.issuePrStateFilter)
                 assertEquals(IssuePrSortOption.RECENTLY_UPDATED, state.issuePrSort)

@@ -48,6 +48,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -178,7 +179,7 @@ class SearchViewModelTest {
                 vm.selectScope(SearchScope.REPOSITORIES)
                 vm.selectHistoryEntry(entry)
                 awaitIdle {
-                    vm.uiState.value.query == "compose" && vm.uiState.value.activeScope == SearchScope.PULL_REQUESTS
+                    vm.query.value == "compose" && vm.uiState.value.activeScope == SearchScope.PULL_REQUESTS
                 }
                 assertEquals(SearchScope.PULL_REQUESTS, vm.uiState.value.activeScope)
 
@@ -853,6 +854,112 @@ class SearchViewModelTest {
                 val recoveredState = vm.uiState.value
                 assertNull(recoveredState.topicsError)
                 assertFalse(recoveredState.hasMoreTopics)
+            } finally {
+                testScope.cancel()
+            }
+        }
+
+    @Test
+    fun onQueryChange_repeatedNonBlankTypingDoesNotEmitUiStateBeforeDebounce_whileBlankTransitionsFlipHasQuery() =
+        runBlocking {
+            val repo = FakeSearchRepository()
+            val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val vm =
+                    SearchViewModel.createForTest(
+                        repository = repo,
+                        scope = testScope,
+                        searchDebounceMs = SearchViewModel.SEARCH_DEBOUNCE_MS,
+                        autoLoadDiscovery = false,
+                    )
+                val uiEmissions = mutableListOf<SearchUiState>()
+                val collectorJob = testScope.launch { vm.uiState.collect { uiEmissions += it } }
+
+                assertEquals(1, uiEmissions.size)
+                assertFalse(vm.uiState.value.hasQuery)
+                assertEquals("", vm.query.value)
+
+                // Blank -> non-blank flips hasQuery once
+                vm.onQueryChange("k")
+                assertEquals("k", vm.query.value)
+                assertTrue(vm.uiState.value.hasQuery)
+                assertEquals(2, uiEmissions.size)
+
+                // Repeated non-blank keystrokes during debounce must not emit new uiState copies
+                vm.onQueryChange("ko")
+                vm.onQueryChange("kot")
+                vm.onQueryChange("kotl")
+                vm.onQueryChange("kotlin")
+                assertEquals("kotlin", vm.query.value)
+                assertEquals(2, uiEmissions.size)
+                assertNull(repo.lastRepoPagedQuery)
+
+                // Clearing to whitespace flips hasQuery back to false and cancels the pending search
+                vm.onQueryChange("   ")
+                assertEquals("   ", vm.query.value)
+                assertFalse(vm.uiState.value.hasQuery)
+                assertFalse(vm.uiState.value.isLoading)
+                assertFalse(vm.uiState.value.hasSearched)
+                assertEquals("", vm.uiState.value.lastExecutedQuery)
+                assertEquals(3, uiEmissions.size)
+
+                // Repeated whitespace keystrokes also do not emit additional uiState values
+                vm.onQueryChange("")
+                assertEquals("", vm.query.value)
+                assertEquals(3, uiEmissions.size)
+
+                delay(SearchViewModel.SEARCH_DEBOUNCE_MS + 80L)
+                assertNull(repo.lastRepoPagedQuery)
+
+                // Typing and waiting past debounce executes search and updates lastExecutedQuery
+                vm.onQueryChange("compose")
+                assertEquals(4, uiEmissions.size)
+                awaitIdle { !vm.uiState.value.isLoading && vm.uiState.value.hasSearched }
+                assertEquals("compose", vm.uiState.value.lastExecutedQuery)
+                assertEquals("compose", repo.lastRepoPagedQuery)
+
+                collectorJob.cancel()
+            } finally {
+                testScope.cancel()
+            }
+        }
+
+    @Test
+    fun onTopicSearchQueryChange_repeatedNonBlankTypingDoesNotEmitUiStateBeforeDebounce() =
+        runBlocking {
+            val repo = FakeSearchRepository()
+            val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val vm =
+                    SearchViewModel.createForTest(
+                        repository = repo,
+                        scope = testScope,
+                        searchDebounceMs = SearchViewModel.SEARCH_DEBOUNCE_MS,
+                        autoLoadDiscovery = false,
+                    )
+                val uiEmissions = mutableListOf<SearchUiState>()
+                val collectorJob = testScope.launch { vm.uiState.collect { uiEmissions += it } }
+
+                assertEquals(1, uiEmissions.size)
+                assertEquals("", vm.topicSearchQuery.value)
+
+                vm.onTopicSearchQueryChange("w")
+                vm.onTopicSearchQueryChange("wa")
+                vm.onTopicSearchQueryChange("way")
+                vm.onTopicSearchQueryChange("wayland")
+
+                assertEquals("wayland", vm.topicSearchQuery.value)
+                assertEquals(1, uiEmissions.size)
+                assertNull(repo.lastTopicsQuery)
+
+                awaitIdle {
+                    !vm.uiState.value.isTopicsLoading &&
+                        vm.uiState.value.topicCatalogItems
+                            .any { it.id == "wayland" }
+                }
+                assertEquals("wayland", repo.lastTopicsQuery)
+
+                collectorJob.cancel()
             } finally {
                 testScope.cancel()
             }

@@ -264,7 +264,8 @@ data class PrSearchItem(
 
 @Immutable
 data class SearchUiState(
-    val query: String = "",
+    val hasQuery: Boolean = false,
+    val lastExecutedQuery: String = "",
     val activeScope: SearchScope = SearchScope.REPOSITORIES,
     val repoSort: RepoSortOption = RepoSortOption.BEST_MATCH,
     val issuePrStateFilter: IssuePrStateFilter = IssuePrStateFilter.ALL,
@@ -284,7 +285,6 @@ data class SearchUiState(
     val savedSearches: ImmutableList<SavedSearch> = persistentListOf(),
     val selectedExploreTopic: ExploreTopic? = null,
     val featuredTopics: ImmutableList<ExploreTopic> = ExploreTopicsCatalog.featured.toImmutableList(),
-    val topicSearchQuery: String = "",
     val topicCatalogItems: ImmutableList<ExploreTopic> = ExploreTopicsCatalog.all.toImmutableList(),
     val isTopicsLoading: Boolean = false,
     val isLoadingMoreTopics: Boolean = false,
@@ -346,6 +346,12 @@ class SearchViewModel private constructor(
     private val _uiState = MutableStateFlow(SearchUiState())
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
 
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
+
+    private val _topicSearchQuery = MutableStateFlow("")
+    val topicSearchQuery: StateFlow<String> = _topicSearchQuery.asStateFlow()
+
     private var searchJob: Job? = null
     private var loadMoreJob: Job? = null
     private var trendingJob: Job? = null
@@ -385,24 +391,28 @@ class SearchViewModel private constructor(
 
     fun onQueryChange(newQuery: String) {
         loadMoreJob?.cancel()
+        _query.value = newQuery
         _uiState.update { state ->
             if (newQuery.isBlank()) {
                 state.copy(
-                    query = newQuery,
+                    hasQuery = false,
+                    lastExecutedQuery = "",
                     isLoading = false,
                     error = null,
                     hasSearched = false,
                     paginationByScope = persistentMapOf(),
                 )
+            } else if (state.hasQuery && state.error == null) {
+                state
             } else {
-                state.copy(query = newQuery, error = null)
+                state.copy(hasQuery = true, error = null)
             }
         }
         scheduleSearch(debounceMs = searchDebounceMs)
     }
 
     fun submitQuery(
-        rawQuery: String,
+        rawQuery: String = _query.value,
         forceReposScope: Boolean = false,
         targetScope: SearchScope? = null,
     ) {
@@ -417,9 +427,10 @@ class SearchViewModel private constructor(
                 forceReposScope -> SearchScope.REPOSITORIES
                 else -> _uiState.value.activeScope
             }
+        _query.value = trimmed
         _uiState.update { state ->
             state.copy(
-                query = trimmed,
+                hasQuery = true,
                 activeScope = resolvedScope,
                 error = null,
             )
@@ -429,7 +440,7 @@ class SearchViewModel private constructor(
 
     fun recordCurrentSearchHistory() {
         val snapshot = _uiState.value
-        val trimmed = snapshot.query.trim()
+        val trimmed = _query.value.trim()
         if (!isSearchableQuery(trimmed)) return
         val effectiveQuery = SearchQueryParser.parse(trimmed).normalizedQuery.ifBlank { trimmed }
         if (effectiveQuery.length < MIN_HISTORY_QUERY_LENGTH) return
@@ -467,11 +478,12 @@ class SearchViewModel private constructor(
             return
         }
         loadMoreJob?.cancel()
+        _query.value = trimmed
         _uiState.update { state ->
             val resolvedScope = scope ?: state.activeScope
             val supportsIssuePr = SavedSearch.supportsIssuePrFilters(resolvedScope)
             state.copy(
-                query = trimmed,
+                hasQuery = true,
                 activeScope = resolvedScope,
                 issuePrStateFilter =
                     if (supportsIssuePr) {
@@ -557,9 +569,11 @@ class SearchViewModel private constructor(
     fun clearQuery() {
         searchJob?.cancel()
         loadMoreJob?.cancel()
+        _query.value = ""
         _uiState.update {
             it.copy(
-                query = "",
+                hasQuery = false,
+                lastExecutedQuery = "",
                 isLoading = false,
                 error = null,
                 hasSearched = false,
@@ -577,7 +591,7 @@ class SearchViewModel private constructor(
     fun selectScope(scope: SearchScope) {
         if (_uiState.value.activeScope == scope) return
         loadMoreJob?.cancel()
-        val hasSearchableQuery = isSearchableQuery(_uiState.value.query.trim())
+        val hasSearchableQuery = isSearchableQuery(_query.value.trim())
         _uiState.update {
             it.copy(
                 activeScope = scope,
@@ -591,7 +605,7 @@ class SearchViewModel private constructor(
     }
 
     fun applySuggestion(suggestion: SearchSuggestionItem) {
-        val current = _uiState.value.query
+        val current = _query.value
         val safeStart = suggestion.replaceStart.coerceIn(0, current.length)
         val safeEnd = suggestion.replaceEnd.coerceIn(safeStart, current.length)
         val suffix = if (suggestion.appendSpace) " " else ""
@@ -611,7 +625,7 @@ class SearchViewModel private constructor(
     }
 
     fun removeQualifier(qualifier: ParsedSearchQualifier) {
-        val updated = SearchQueryParser.removeQualifier(_uiState.value.query, qualifier)
+        val updated = SearchQueryParser.removeQualifier(_query.value, qualifier)
         if (updated.isBlank()) {
             clearQuery()
         } else {
@@ -639,7 +653,7 @@ class SearchViewModel private constructor(
 
     fun onTopicSearchQueryChange(newQuery: String) {
         loadMoreTopicsJob?.cancel()
-        _uiState.update { it.copy(topicSearchQuery = newQuery, topicsError = null) }
+        _topicSearchQuery.value = newQuery
         val trimmed = newQuery.trim()
         lastFailedTopicsAppend = false
         if (trimmed.isEmpty()) {
@@ -655,6 +669,9 @@ class SearchViewModel private constructor(
                 )
             }
             return
+        }
+        _uiState.update { state ->
+            if (state.topicsError == null) state else state.copy(topicsError = null)
         }
         topicSearchJob?.cancel()
         topicSearchJob =
@@ -673,7 +690,7 @@ class SearchViewModel private constructor(
             return
         }
         loadMoreTopicsJob?.cancel()
-        val trimmed = state.topicSearchQuery.trim()
+        val trimmed = _topicSearchQuery.value.trim()
         if (trimmed.isEmpty()) {
             loadFeaturedTopics()
         } else {
@@ -688,7 +705,7 @@ class SearchViewModel private constructor(
     fun loadMoreTopics() {
         val state = _uiState.value
         if (state.isTopicsLoading || state.isLoadingMoreTopics || !state.hasMoreTopics) return
-        val trimmed = state.topicSearchQuery.trim()
+        val trimmed = _topicSearchQuery.value.trim()
         val isFeatured = trimmed.isEmpty()
         val effectiveQuery = if (isFeatured) FEATURED_TOPICS_QUERY else trimmed
         val nextPage = topicCatalogPage + 1
@@ -804,7 +821,7 @@ class SearchViewModel private constructor(
         if (_uiState.value.repoSort == sort) return
         loadMoreJob?.cancel()
         _uiState.update { it.copy(repoSort = sort, error = null) }
-        if (_uiState.value.activeScope == SearchScope.REPOSITORIES && _uiState.value.query.isNotBlank()) {
+        if (_uiState.value.activeScope == SearchScope.REPOSITORIES && _query.value.isNotBlank()) {
             scheduleSearch(debounceMs = 0L)
         }
     }
@@ -815,7 +832,7 @@ class SearchViewModel private constructor(
         _uiState.update { it.copy(issuePrStateFilter = filter, error = null) }
         val active = _uiState.value.activeScope
         if ((active == SearchScope.ISSUES || active == SearchScope.PULL_REQUESTS) &&
-            _uiState.value.query.isNotBlank()
+            _query.value.isNotBlank()
         ) {
             scheduleSearch(debounceMs = 0L)
         }
@@ -827,7 +844,7 @@ class SearchViewModel private constructor(
         _uiState.update { it.copy(issuePrSort = sort, error = null) }
         val active = _uiState.value.activeScope
         if ((active == SearchScope.ISSUES || active == SearchScope.PULL_REQUESTS) &&
-            _uiState.value.query.isNotBlank()
+            _query.value.isNotBlank()
         ) {
             scheduleSearch(debounceMs = 0L)
         }
@@ -836,7 +853,7 @@ class SearchViewModel private constructor(
     fun toggleOrganizationsOnly() {
         loadMoreJob?.cancel()
         _uiState.update { it.copy(organizationsOnly = !it.organizationsOnly, error = null) }
-        if (_uiState.value.activeScope == SearchScope.USERS && _uiState.value.query.isNotBlank()) {
+        if (_uiState.value.activeScope == SearchScope.USERS && _query.value.isNotBlank()) {
             scheduleSearch(debounceMs = 0L)
         }
     }
@@ -854,7 +871,7 @@ class SearchViewModel private constructor(
     }
 
     fun retrySearch() {
-        if (_uiState.value.query.isNotBlank()) {
+        if (_query.value.isNotBlank()) {
             scheduleSearch(debounceMs = 0L)
         }
     }
@@ -869,7 +886,7 @@ class SearchViewModel private constructor(
 
     fun loadNextPage() {
         val current = _uiState.value
-        val activeQuery = current.query.trim()
+        val activeQuery = _query.value.trim()
         val scope = current.activeScope
         val pagination = current.paginationByScope[scope] ?: ScopePaginationState()
         if (!isSearchableQuery(activeQuery) ||
@@ -1093,8 +1110,7 @@ class SearchViewModel private constructor(
     ) {
         searchJob?.cancel()
         loadMoreJob?.cancel()
-        val snapshot = _uiState.value
-        val trimmed = snapshot.query.trim()
+        val trimmed = _query.value.trim()
         // Avoid firing an empty query or incomplete lone qualifier like "repo:" before a value is entered
         if (!isSearchableQuery(trimmed)) return
 
@@ -1104,7 +1120,7 @@ class SearchViewModel private constructor(
                     delay(debounceMs)
                 }
                 val current = _uiState.value
-                val activeQuery = current.query.trim()
+                val activeQuery = _query.value.trim()
                 if (!isSearchableQuery(activeQuery)) return@launch
                 val effectiveQuery = SearchQueryParser.parse(activeQuery).normalizedQuery.ifBlank { activeQuery }
 
@@ -1113,6 +1129,7 @@ class SearchViewModel private constructor(
                     state.copy(
                         isLoading = true,
                         error = null,
+                        lastExecutedQuery = activeQuery,
                         paginationByScope =
                             state.paginationByScope
                                 .toMutableMap()
