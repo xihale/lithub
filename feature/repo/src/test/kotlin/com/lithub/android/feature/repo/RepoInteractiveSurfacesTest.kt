@@ -142,6 +142,15 @@ class RepoInteractiveSurfacesTest {
                         onUserClick = { clickedUsers += it },
                         onLinkClick = {},
                     )
+                    comment.replies.forEach { reply ->
+                        DiscussionReplyItem(
+                            owner = "xihale",
+                            repo = "lithub",
+                            reply = reply,
+                            onUserClick = { clickedUsers += it },
+                            onLinkClick = {},
+                        )
+                    }
                 }
             }
         }
