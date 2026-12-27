@@ -2,6 +2,7 @@ package com.lithub.android.core.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -246,5 +247,151 @@ class IssueTemplateParserTest {
         assertEquals("broken.yml", malformed.fileName)
         assertEquals(broken, malformed.rawContent)
         assertTrue(malformed.errorMessage.isNotBlank())
+    }
+
+    @Test
+    fun `rejects YAML collection aliases across config, markdown frontmatter, and YAML forms`() {
+        val configWithAlias =
+            """
+            blank_issues_enabled: false
+            contact_links:
+              - &link
+                name: Docs
+                url: https://example.com
+                about: Help
+              - *link
+            """.trimIndent()
+        val config = IssueTemplateParser.parseConfigYml(configWithAlias)
+        assertTrue(config.blankIssuesEnabled)
+        assertTrue(config.contactLinks.isEmpty())
+
+        val markdownWithAlias =
+            """
+            ---
+            name: &a ["x", "y"]
+            about: [*a, *a]
+            ---
+
+            Body content
+            """.trimIndent()
+        val markdown =
+            IssueTemplateParser.parseMarkdownTemplate(
+                fileName = "bug_report.md",
+                path = ".github/ISSUE_TEMPLATE/bug_report.md",
+                raw = markdownWithAlias,
+            )
+        assertEquals("Bug report", markdown.name)
+        assertEquals("", markdown.about)
+        assertEquals(markdownWithAlias, markdown.body)
+
+        val formWithAlias =
+            """
+            name: Bug Report
+            description: &a ["x", "x", "x"]
+            title: &b [*a, *a, *a]
+            body:
+              - type: input
+                attributes:
+                  label: Summary
+            """.trimIndent()
+        val formResult =
+            IssueTemplateParser.parseYamlFormTemplate(
+                fileName = "alias_form.yml",
+                path = ".github/ISSUE_TEMPLATE/alias_form.yml",
+                raw = formWithAlias,
+            )
+        assertTrue(formResult is IssueTemplate.Malformed)
+    }
+
+    @Test
+    fun `returns empty for non-scalar list and map values in config and markdown frontmatter`() {
+        val configRaw =
+            """
+            blank_issues_enabled: false
+            contact_links:
+              - name: [not, scalar]
+                url: https://example.com
+                about: { nested: map }
+              - name: Valid Link
+                url: https://example.com/valid
+                about: [nested, list]
+            """.trimIndent()
+        val config = IssueTemplateParser.parseConfigYml(configRaw)
+        assertEquals(1, config.contactLinks.size)
+        assertEquals("Valid Link", config.contactLinks[0].name)
+        assertEquals("", config.contactLinks[0].about)
+
+        val markdownRaw =
+            """
+            ---
+            name: { nested: name }
+            about: [nested, about]
+            title: { nested: title }
+            labels:
+              - bug
+              - [nested, label]
+              - { key: value }
+            ---
+
+            Details
+            """.trimIndent()
+        val markdown =
+            IssueTemplateParser.parseMarkdownTemplate(
+                fileName = "custom_issue.md",
+                path = ".github/ISSUE_TEMPLATE/custom_issue.md",
+                raw = markdownRaw,
+            )
+        assertEquals("Custom issue", markdown.name)
+        assertEquals("", markdown.about)
+        assertEquals("", markdown.title)
+        assertEquals(listOf("bug"), markdown.labels)
+    }
+
+    @Test
+    fun `returns empty or null for non-scalar list and map values in YAML form fields`() {
+        val formRaw =
+            """
+            name: Bug Report
+            description: [nested, description]
+            title: { nested: title }
+            body:
+              - type: input
+                id: { nested: id }
+                attributes:
+                  label: Summary
+                  description: [nested, field, desc]
+                  placeholder: { nested: placeholder }
+                  value: [nested, value]
+              - type: dropdown
+                id: os
+                attributes:
+                  label: OS
+                  options:
+                    - Android 15
+                    - [nested, option]
+                    - { key: value }
+                  default: [0]
+            """.trimIndent()
+        val form =
+            IssueTemplateParser.parseYamlFormTemplate(
+                fileName = "non_scalar.yml",
+                path = ".github/ISSUE_TEMPLATE/non_scalar.yml",
+                raw = formRaw,
+            ) as IssueTemplate.YamlForm
+
+        assertEquals("Bug Report", form.name)
+        assertEquals("", form.description)
+        assertEquals("", form.title)
+        assertEquals(2, form.elements.size)
+
+        val input = form.elements[0] as IssueFormElement.Input
+        assertNull(input.id)
+        assertEquals("", input.description)
+        assertEquals("", input.placeholder)
+        assertEquals("", input.value)
+
+        val dropdown = form.elements[1] as IssueFormElement.Dropdown
+        assertEquals(listOf("Android 15"), dropdown.options)
+        assertNull(dropdown.defaultIndex)
     }
 }

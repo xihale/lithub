@@ -8,12 +8,13 @@ object IssueTemplateParser {
     private const val NO_RESPONSE = "_No response_"
     private const val FRONTMATTER_DELIMITER = "---"
     private const val DEFAULT_CODE_FENCE_LENGTH = 3
+    private const val MAX_YAML_ALIASES = 0
 
     private val yamlSettings: LoadSettings =
         LoadSettings
             .builder()
             .setAllowDuplicateKeys(true)
-            .setMaxAliasesForCollections(50)
+            .setMaxAliasesForCollections(MAX_YAML_ALIASES)
             .build()
 
     private fun parseYamlDocument(raw: String): Any? {
@@ -388,7 +389,7 @@ object IssueTemplateParser {
         val multiple = attributes["multiple"].asBooleanOrDefault(default = false)
         val defaultIndex =
             (attributes["default"] as? Number)?.toInt()
-                ?: attributes["default"]?.toString()?.trim()?.toIntOrNull()
+                ?: attributes["default"].toYamlScalarString()?.trim()?.toIntOrNull()
         return IssueFormElement.Dropdown(
             fieldKey = fieldKey,
             id = id,
@@ -472,9 +473,9 @@ object IssueTemplateParser {
 
     private fun normalizeLineEndings(raw: String): String = raw.replace("\r\n", "\n").replace("\r", "\n")
 
-    private fun Any?.asCleanString(): String = this?.toString()?.trim().orEmpty()
+    private fun Any?.asCleanString(): String = toYamlScalarString()?.trim().orEmpty()
 
-    private fun Any?.asRawString(): String = this?.toString().orEmpty()
+    private fun Any?.asRawString(): String = toYamlScalarString().orEmpty()
 
     private fun Any?.asBooleanOrDefault(default: Boolean): Boolean =
         when (this) {

@@ -44,7 +44,7 @@ enum class WorkflowDispatchInputError {
 
 object WorkflowDispatchParser {
     const val MAX_DISPATCH_INPUTS = 25
-    private const val MAX_YAML_ALIASES = 50
+    private const val MAX_YAML_ALIASES = 0
     private const val WORKFLOW_DISPATCH_EVENT = "workflow_dispatch"
 
     private val yamlSettings: LoadSettings =
@@ -159,7 +159,7 @@ object WorkflowDispatchParser {
             is List<*> -> {
                 val hasTrigger =
                     onSection.any { item ->
-                        item?.toString()?.trim().equals(WORKFLOW_DISPATCH_EVENT, ignoreCase = true)
+                        item.toYamlScalarString()?.trim().equals(WORKFLOW_DISPATCH_EVENT, ignoreCase = true)
                     }
                 if (hasTrigger) {
                     WorkflowDispatchParseResult.Ready(emptyList())
@@ -174,7 +174,7 @@ object WorkflowDispatchParser {
     private fun parseOnMap(onMap: Map<*, *>): WorkflowDispatchParseResult {
         val dispatchEntry =
             onMap.entries.firstOrNull { (key, _) ->
-                key?.toString()?.trim().equals(WORKFLOW_DISPATCH_EVENT, ignoreCase = true)
+                key.toYamlScalarString()?.trim().equals(WORKFLOW_DISPATCH_EVENT, ignoreCase = true)
             }
         return when {
             dispatchEntry == null -> WorkflowDispatchParseResult.NoWorkflowDispatchTrigger
@@ -192,7 +192,7 @@ object WorkflowDispatchParser {
             else -> {
                 val allEntries =
                     rawInputs.entries.mapNotNull { (rawKey, rawSpec) ->
-                        val key = rawKey?.toString()?.trim().orEmpty()
+                        val key = rawKey.toYamlScalarString()?.trim().orEmpty()
                         if (key.isEmpty()) null else parseInput(key = key, rawSpec = rawSpec)
                     }
                 val capped = allEntries.take(MAX_DISPATCH_INPUTS)
@@ -207,20 +207,20 @@ object WorkflowDispatchParser {
     ): WorkflowDispatchInput {
         val spec = rawSpec as? Map<*, *> ?: emptyMap<Any?, Any?>()
         val type =
-            when (spec["type"]?.toString()?.trim()?.lowercase()) {
+            when (spec["type"].toYamlScalarString()?.trim()?.lowercase()) {
                 "boolean" -> WorkflowDispatchInputType.BOOLEAN
                 "choice" -> WorkflowDispatchInputType.CHOICE
                 "environment" -> WorkflowDispatchInputType.ENVIRONMENT
                 "number" -> WorkflowDispatchInputType.NUMBER
                 else -> WorkflowDispatchInputType.STRING
             }
-        val description = spec["description"]?.toString()?.trim().orEmpty()
+        val description = spec["description"].toYamlScalarString()?.trim().orEmpty()
         val required = parseYamlBoolean(spec["required"])
         val options =
             when (val raw = spec["options"]) {
                 is List<*> ->
                     raw
-                        .mapNotNull { item -> item?.toString()?.trim()?.takeIf { it.isNotEmpty() } }
+                        .mapNotNull { item -> item.toYamlScalarString()?.trim()?.takeIf { it.isNotEmpty() } }
                         .distinct()
                 else -> emptyList()
             }
@@ -252,10 +252,10 @@ private fun parseYamlDefault(
     } else {
         when (type) {
             WorkflowDispatchInputType.BOOLEAN -> if (parseYamlBoolean(raw)) "true" else "false"
-            WorkflowDispatchInputType.NUMBER -> raw.toString().trim().takeIf { it.isNotEmpty() }
+            WorkflowDispatchInputType.NUMBER -> raw.toYamlScalarString()?.trim()?.takeIf { it.isNotEmpty() }
             WorkflowDispatchInputType.STRING,
             WorkflowDispatchInputType.CHOICE,
             WorkflowDispatchInputType.ENVIRONMENT,
-            -> raw.toString()
+            -> raw.toYamlScalarString()
         }
     }
