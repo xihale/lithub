@@ -14,6 +14,8 @@ import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDi
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubSectionErrorRow
+import com.lithub.android.core.designsystem.component.LitHubTriagePickerContent
+import com.lithub.android.core.designsystem.component.LitHubTriagePickerSheet
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
@@ -26,6 +28,7 @@ import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 @Composable
 internal fun DetailTimelineEffects(
@@ -408,11 +411,11 @@ internal fun DetailTriageAndCommentSheets(
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     activeTriagePicker?.let { pickerKind ->
-        TriagePickerSheet(
-            kind = pickerKind,
-            isLoading = isLoadingTriageOptions,
-            isSaving = isSavingTriage,
-            errorMessage = triageLoadError,
+        DetailTriagePickerHost(
+            pickerKind = pickerKind,
+            isLoadingTriageOptions = isLoadingTriageOptions,
+            isSavingTriage = isSavingTriage,
+            triageLoadError = triageLoadError,
             availableLabels = availableLabels,
             selectedLabels = selectedLabels,
             availableUsers = availableUsers,
@@ -425,9 +428,9 @@ internal fun DetailTriageAndCommentSheets(
             onToggleUser = onToggleUser,
             onToggleTeam = onToggleTeam,
             onSelectMilestone = onSelectMilestone,
-            onRetry = onRetryTriageLoad,
-            onSave = onSaveTriageSelection,
-            onDismiss = onDismissTriagePicker,
+            onRetryTriageLoad = onRetryTriageLoad,
+            onSaveTriageSelection = onSaveTriageSelection,
+            onDismissTriagePicker = onDismissTriagePicker,
         )
     }
 
@@ -492,6 +495,80 @@ private fun DetailCommentActionDialogs(
             onConfirm = onConfirmLock,
         )
     }
+}
+
+@Composable
+private fun DetailTriagePickerHost(
+    pickerKind: TriagePickerKind,
+    isLoadingTriageOptions: Boolean,
+    isSavingTriage: Boolean,
+    triageLoadError: GitHubError?,
+    availableLabels: List<RepoLabel>,
+    selectedLabels: Set<String>,
+    availableUsers: List<SimpleUser>,
+    selectedUsers: Set<String>,
+    availableTeams: List<OrgTeamSummary>,
+    selectedTeams: Set<String>,
+    availableMilestones: List<RepoMilestone>,
+    selectedMilestoneNumber: Int?,
+    onToggleLabel: (String) -> Unit,
+    onToggleUser: (String) -> Unit,
+    onToggleTeam: (String) -> Unit,
+    onSelectMilestone: (Int?) -> Unit,
+    onRetryTriageLoad: () -> Unit,
+    onSaveTriageSelection: () -> Unit,
+    onDismissTriagePicker: () -> Unit,
+) {
+    val pickerTitle =
+        when (pickerKind) {
+            TriagePickerKind.LABELS -> stringResource(DesignSystemR.string.designsystem_triage_title_labels)
+            TriagePickerKind.ASSIGNEES -> stringResource(DesignSystemR.string.designsystem_triage_title_assignees)
+            TriagePickerKind.REVIEWERS -> stringResource(DesignSystemR.string.designsystem_triage_title_reviewers)
+            TriagePickerKind.MILESTONE -> stringResource(DesignSystemR.string.designsystem_triage_title_milestone)
+        }
+    val pickerContent =
+        when (pickerKind) {
+            TriagePickerKind.LABELS ->
+                LitHubTriagePickerContent.Labels(
+                    availableLabels = availableLabels,
+                    selectedLabels = selectedLabels,
+                    onToggleLabel = onToggleLabel,
+                )
+            TriagePickerKind.ASSIGNEES ->
+                LitHubTriagePickerContent.Users(
+                    availableUsers = availableUsers,
+                    selectedUsers = selectedUsers,
+                    onToggleUser = onToggleUser,
+                )
+            TriagePickerKind.REVIEWERS ->
+                LitHubTriagePickerContent.Users(
+                    availableUsers = availableUsers,
+                    selectedUsers = selectedUsers,
+                    onToggleUser = onToggleUser,
+                    availableTeams = availableTeams,
+                    selectedTeams = selectedTeams,
+                    onToggleTeam = onToggleTeam,
+                    showTeamSections = true,
+                )
+            TriagePickerKind.MILESTONE ->
+                LitHubTriagePickerContent.Milestones(
+                    availableMilestones = availableMilestones,
+                    selectedMilestoneNumber = selectedMilestoneNumber,
+                    onSelectMilestone = onSelectMilestone,
+                )
+        }
+    LitHubTriagePickerSheet(
+        title = pickerTitle,
+        primaryActionLabel = stringResource(DesignSystemR.string.designsystem_triage_action_save),
+        content = pickerContent,
+        isLoading = isLoadingTriageOptions,
+        errorMessage = triageLoadError,
+        onRetry = onRetryTriageLoad,
+        onPrimaryAction = onSaveTriageSelection,
+        onDismiss = onDismissTriagePicker,
+        primaryActionEnabled = !isLoadingTriageOptions && !isSavingTriage,
+        isPrimaryActionLoading = isSavingTriage,
+    )
 }
 
 @Composable

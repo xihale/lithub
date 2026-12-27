@@ -121,4 +121,24 @@
     <plurals name="designsystem_offline_sync_pending">
         <item quantity="other">%1$d 项离线更改等待同步</item>
     </plurals>
+
+    <!-- LitHubTriagePickerSheet -->
+    <string name="designsystem_triage_title_labels">标签</string>
+    <string name="designsystem_triage_title_assignees">指派人</string>
+    <string name="designsystem_triage_title_reviewers">审阅者</string>
+    <string name="designsystem_triage_title_milestone">里程碑</string>
+    <string name="designsystem_triage_action_save">保存</string>
+    <string name="designsystem_triage_action_done">完成</string>
+    <string name="designsystem_triage_action_retry">重试</string>
+    <string name="designsystem_triage_selected_cd">已选中</string>
+    <string name="designsystem_triage_no_milestone">无里程碑</string>
+    <string name="designsystem_triage_section_teams">团队</string>
+    <string name="designsystem_triage_section_people">成员</string>
+    <string name="designsystem_triage_empty_labels">此仓库中未找到标签。</string>
+    <string name="designsystem_triage_empty_users">未找到可指派的用户。</string>
+    <string name="designsystem_triage_empty_reviewers">未找到可指派的用户或团队。</string>
+    <string name="designsystem_triage_empty_milestones">此仓库中没有打开的里程碑。</string>
+    <plurals name="designsystem_triage_milestone_counts">
+        <item quantity="other">%1$d 打开 · %2$d 已关闭</item>
+    </plurals>
 </resources>

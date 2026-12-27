@@ -124,4 +124,25 @@
         <item quantity="one">1 offline change waiting to sync</item>
         <item quantity="other">%1$d offline changes waiting to sync</item>
     </plurals>
+
+    <!-- LitHubTriagePickerSheet -->
+    <string name="designsystem_triage_title_labels">Labels</string>
+    <string name="designsystem_triage_title_assignees">Assignees</string>
+    <string name="designsystem_triage_title_reviewers">Reviewers</string>
+    <string name="designsystem_triage_title_milestone">Milestone</string>
+    <string name="designsystem_triage_action_save">Save</string>
+    <string name="designsystem_triage_action_done">Done</string>
+    <string name="designsystem_triage_action_retry">Retry</string>
+    <string name="designsystem_triage_selected_cd">Selected</string>
+    <string name="designsystem_triage_no_milestone">No milestone</string>
+    <string name="designsystem_triage_section_teams">Teams</string>
+    <string name="designsystem_triage_section_people">People</string>
+    <string name="designsystem_triage_empty_labels">No labels found in this repository.</string>
+    <string name="designsystem_triage_empty_users">No assignable users found.</string>
+    <string name="designsystem_triage_empty_reviewers">No assignable users or teams found.</string>
+    <string name="designsystem_triage_empty_milestones">No open milestones in this repository.</string>
+    <plurals name="designsystem_triage_milestone_counts">
+        <item quantity="one">%1$d open · %2$d closed</item>
+        <item quantity="other">%1$d open · %2$d closed</item>
+    </plurals>
 </resources>
