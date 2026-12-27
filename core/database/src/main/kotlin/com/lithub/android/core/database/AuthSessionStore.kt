@@ -366,7 +366,6 @@ data class RootThemeSnapshot(
     val openLinksInCustomTabs: Boolean = true,
     val defaultStartTab: String = "TODAY",
     val zenMode: ZenModeConfig = ZenModeConfig.Default,
-    val onboardingCompleted: Boolean = false,
 ) {
     companion object {
         const val MIN_CODE_FONT_SIZE_SP = 11
@@ -496,10 +495,6 @@ interface AuthSessionStore {
 interface UserPreferencesStore : AuthSessionStore {
     val themeMode: Flow<ThemeMode>
 
-    fun observeCodeTheme(): Flow<CodeTheme>
-
-    fun observeDynamicColor(): Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false)
-
     val backgroundSyncEnabled: Flow<Boolean>
         get() = kotlinx.coroutines.flow.flowOf(true)
     val backgroundSyncIntervalMinutes: Flow<Int>
@@ -531,8 +526,6 @@ interface UserPreferencesStore : AuthSessionStore {
             kotlinx.coroutines.flow.flowOf(
                 com.lithub.android.core.model.DnsOptimizationSnapshot.DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES,
             )
-    val onboardingCompleted: Flow<Boolean>
-        get() = kotlinx.coroutines.flow.flowOf(false)
     val inboxNotificationPromptDismissed: Flow<Boolean>
         get() = kotlinx.coroutines.flow.flowOf(false)
     val inboxLastSelectedFilter: Flow<String?>
@@ -588,12 +581,6 @@ interface UserPreferencesStore : AuthSessionStore {
     suspend fun getDnsOptimizationSnapshotJson(): String? = null
 
     suspend fun setDnsOptimizationSnapshotJson(json: String) {}
-
-    suspend fun getOnboardingCompleted(): Boolean = false
-
-    suspend fun setOnboardingCompleted(completed: Boolean) {}
-
-    suspend fun getInboxNotificationPromptDismissed(): Boolean = false
 
     suspend fun setInboxNotificationPromptDismissed(dismissed: Boolean) {}
 
@@ -683,17 +670,6 @@ interface UserPreferencesStore : AuthSessionStore {
         kotlinx.coroutines.flow.flowOf(emptyList())
 
     suspend fun setManualTrackedItems(items: List<com.lithub.android.core.model.TrackedItemKey>) {}
-
-    fun observeCachedTrackedItems(): Flow<List<com.lithub.android.core.model.TrackedItemSummary>> =
-        kotlinx.coroutines.flow.flowOf(emptyList())
-
-    fun observeCachedTrackedItems(
-        filter: com.lithub.android.core.model.TrackedFilter,
-        kind: com.lithub.android.core.model.TrackedItemKind,
-        watchedRepos: List<String> = emptyList(),
-        perPage: Int = 20,
-        accountKey: String? = null,
-    ): Flow<List<com.lithub.android.core.model.TrackedItemSummary>> = observeCachedTrackedItems()
 
     fun observeCachedTrackedItemsEntry(
         filter: com.lithub.android.core.model.TrackedFilter,
@@ -785,8 +761,6 @@ interface UserPreferencesStore : AuthSessionStore {
     ): PendingTrackedWidgetPreset? = null
 
     suspend fun clearPendingTrackedWidgetPreset() {}
-
-    fun observeZenModeConfig(): Flow<ZenModeConfig> = kotlinx.coroutines.flow.flowOf(ZenModeConfig.Default)
 
     suspend fun setZenModeConfig(config: ZenModeConfig) {}
 

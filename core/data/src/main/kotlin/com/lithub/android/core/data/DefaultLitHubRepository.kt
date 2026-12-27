@@ -384,21 +384,6 @@ class DefaultLitHubRepository private constructor(
         return !alreadyTracked
     }
 
-    override fun observeCachedTrackedItems(): Flow<List<TrackedItemSummary>> = preferences.observeCachedTrackedItems()
-
-    override fun observeCachedTrackedItems(
-        filter: TrackedFilter,
-        kind: TrackedItemKind,
-        watchedRepos: List<String>,
-        perPage: Int,
-    ): Flow<List<TrackedItemSummary>> =
-        preferences.observeCachedTrackedItems(
-            filter = filter,
-            kind = kind,
-            watchedRepos = watchedRepos,
-            perPage = perPage,
-        )
-
     override suspend fun getCachedTrackedItemsSnapshot(
         filter: TrackedFilter,
         kind: TrackedItemKind,
@@ -1504,13 +1489,9 @@ class DefaultLitHubRepository private constructor(
         preferences.setThemeMode(mode)
     }
 
-    override fun observeCodeTheme(): Flow<CodeTheme> = preferences.observeCodeTheme()
-
     override suspend fun setCodeTheme(theme: CodeTheme) {
         preferences.setCodeTheme(theme)
     }
-
-    override fun observeDynamicColor(): Flow<Boolean> = preferences.observeDynamicColor()
 
     override suspend fun setDynamicColor(enabled: Boolean) {
         preferences.setDynamicColor(enabled)

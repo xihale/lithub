@@ -107,9 +107,6 @@ val NotificationReason.isHighSignalFocus: Boolean
 Add default-implemented members to `interface UserPreferencesStore`:
 
 ```kotlin
-fun observeZenModeConfig(): Flow<ZenModeConfig> =
-    kotlinx.coroutines.flow.flowOf(ZenModeConfig.Default)
-
 suspend fun setZenModeConfig(config: ZenModeConfig) {}
 suspend fun setZenModeEnabled(enabled: Boolean) {}
 suspend fun setZenHideSocialMetrics(enabled: Boolean) {}
@@ -129,7 +126,7 @@ val ZEN_IMMERSIVE_READING = booleanPreferencesKey("zen_mode_immersive_reading")
 val ZEN_FOCUS_FILTERING = booleanPreferencesKey("zen_mode_focus_filtering")
 ```
 
-Expose `val zenModeConfig: Flow<ZenModeConfig>` and `override fun observeZenModeConfig(): Flow<ZenModeConfig> = zenModeConfig`:
+Expose `val zenModeConfig: Flow<ZenModeConfig>`:
 
 ```kotlin
 val zenModeConfig: Flow<ZenModeConfig> = dataStore.data.map { prefs ->
