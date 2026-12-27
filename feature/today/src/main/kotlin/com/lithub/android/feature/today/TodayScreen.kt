@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -82,6 +81,7 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
+import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
@@ -2406,178 +2406,150 @@ private fun NewIssueSheetContent(
     onSubmit: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    LitHubPredictiveBackContainer(
-        enabled = true,
+    LitHubFullScreenSheetScaffold(
+        title = stringResource(R.string.today_new_issue_title),
         onBack = onCancel,
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(onClick = onCancel, enabled = !isSubmitting) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.today_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
+        navigationContentDescription = stringResource(R.string.today_back_cd),
+        navigationEnabled = !isSubmitting,
+        topBarBanner =
+            if (submitError != null) {
+                {
+                    LitHubInlineStatusPill(
+                        message = submitError.asString(),
+                        onRetry = if (isSubmitting) null else onSubmit,
+                        retryLabel = stringResource(R.string.today_retry),
+                    )
+                }
+            } else {
+                null
+            },
+    ) { innerPadding ->
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.today_new_issue_repo_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(
+                        items = repos,
+                        key = { it.id },
+                        contentType = { "repo_chip" },
+                    ) { repo ->
+                        val selected = repo.fullName.equals(selectedRepoFullName, ignoreCase = true)
+                        LitHubTouchTarget(
+                            onClick = { onSelectRepo(repo.fullName) },
+                            role = Role.Button,
+                        ) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .height(28.dp)
+                                        .clip(RoundedCornerShape(0.dp))
+                                        .background(
+                                            if (selected) {
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                            } else {
+                                                extended.surfaceInset
+                                            },
+                                        ).padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = repo.fullName,
+                                    style =
+                                        MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight =
+                                                if (selected) {
+                                                    FontWeight.SemiBold
+                                                } else {
+                                                    FontWeight.Medium
+                                                },
+                                        ),
+                                    color =
+                                        if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                        },
-                        title = {
-                            Text(
-                                text = stringResource(R.string.today_new_issue_title),
-                                style =
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
-                    if (submitError != null) {
-                        LitHubInlineStatusPill(
-                            message = submitError.asString(),
-                            onRetry = if (isSubmitting) null else onSubmit,
-                            retryLabel = stringResource(R.string.today_retry),
-                        )
+                        }
                     }
                 }
-            },
-        ) { innerPadding ->
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            }
+
+            LitHubOutlinedTextField(
+                value = title,
+                onValueChange = onTitleChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.today_field_title)) },
+                placeholder = { Text(stringResource(R.string.today_new_issue_title_placeholder)) },
+                singleLine = true,
+                enabled = !isSubmitting,
+            )
+
+            LitHubOutlinedTextField(
+                value = body,
+                onValueChange = onBodyChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.today_field_description_optional)) },
+                placeholder = { Text(stringResource(R.string.today_new_issue_desc_placeholder)) },
+                minLines = 3,
+                maxLines = 6,
+                enabled = !isSubmitting,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = stringResource(R.string.today_new_issue_repo_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(
-                            items = repos,
-                            key = { it.id },
-                            contentType = { "repo_chip" },
-                        ) { repo ->
-                            val selected = repo.fullName.equals(selectedRepoFullName, ignoreCase = true)
-                            LitHubTouchTarget(
-                                onClick = { onSelectRepo(repo.fullName) },
-                                role = Role.Button,
-                            ) {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .height(28.dp)
-                                            .clip(RoundedCornerShape(0.dp))
-                                            .background(
-                                                if (selected) {
-                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                                } else {
-                                                    extended.surfaceInset
-                                                },
-                                            ).padding(horizontal = 10.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = repo.fullName,
-                                        style =
-                                            MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight =
-                                                    if (selected) {
-                                                        FontWeight.SemiBold
-                                                    } else {
-                                                        FontWeight.Medium
-                                                    },
-                                            ),
-                                        color =
-                                            if (selected) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                LitHubOutlinedTextField(
-                    value = title,
-                    onValueChange = onTitleChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.today_field_title)) },
-                    placeholder = { Text(stringResource(R.string.today_new_issue_title_placeholder)) },
-                    singleLine = true,
+                TextButton(
+                    onClick = onCancel,
                     enabled = !isSubmitting,
-                )
-
-                LitHubOutlinedTextField(
-                    value = body,
-                    onValueChange = onBodyChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.today_field_description_optional)) },
-                    placeholder = { Text(stringResource(R.string.today_new_issue_desc_placeholder)) },
-                    minLines = 3,
-                    maxLines = 6,
-                    enabled = !isSubmitting,
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(
-                        onClick = onCancel,
-                        enabled = !isSubmitting,
-                    ) {
-                        Text(stringResource(R.string.today_action_cancel))
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = onSubmit,
-                        enabled = !isSubmitting && title.isNotBlank() && selectedRepoFullName.isNotBlank(),
-                        shape = RoundedCornerShape(0.dp),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                    ) {
-                        if (isSubmitting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Text(
-                            stringResource(
-                                if (isSubmitting) R.string.today_creating else R.string.today_create_issue,
-                            ),
+                    Text(stringResource(R.string.today_action_cancel))
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = onSubmit,
+                    enabled = !isSubmitting && title.isNotBlank() && selectedRepoFullName.isNotBlank(),
+                    shape = RoundedCornerShape(0.dp),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                ) {
+                    if (isSubmitting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
                     }
+                    Text(
+                        stringResource(
+                            if (isSubmitting) R.string.today_creating else R.string.today_create_issue,
+                        ),
+                    )
                 }
             }
         }
@@ -2599,183 +2571,155 @@ private fun CreateRepoSheetContent(
     onCancel: () -> Unit,
     onSubmit: () -> Unit,
 ) {
-    LitHubPredictiveBackContainer(
-        enabled = true,
+    LitHubFullScreenSheetScaffold(
+        title = stringResource(R.string.today_create_repo_title),
         onBack = onCancel,
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(onClick = onCancel, enabled = !isCreating) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.today_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Text(
-                                text = stringResource(R.string.today_create_repo_title),
-                                style =
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
+        navigationContentDescription = stringResource(R.string.today_back_cd),
+        navigationEnabled = !isCreating,
+        topBarBanner =
+            if (submitError != null) {
+                {
+                    LitHubInlineStatusPill(
+                        message = submitError.asString(),
+                        onRetry = if (isCreating) null else onSubmit,
+                        retryLabel = stringResource(R.string.today_retry),
                     )
-                    if (submitError != null) {
-                        LitHubInlineStatusPill(
-                            message = submitError.asString(),
-                            onRetry = if (isCreating) null else onSubmit,
-                            retryLabel = stringResource(R.string.today_retry),
-                        )
-                    }
                 }
+            } else {
+                null
             },
-        ) { innerPadding ->
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) { innerPadding ->
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LitHubOutlinedTextField(
+                value = name,
+                onValueChange = onNameChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.today_repo_name_label)) },
+                placeholder = { Text(stringResource(R.string.today_repo_name_placeholder)) },
+                singleLine = true,
+                enabled = !isCreating,
+            )
+
+            LitHubOutlinedTextField(
+                value = description,
+                onValueChange = onDescriptionChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.today_field_description_optional)) },
+                placeholder = { Text(stringResource(R.string.today_repo_desc_placeholder)) },
+                minLines = 2,
+                maxLines = 4,
+                enabled = !isCreating,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                LitHubOutlinedTextField(
-                    value = name,
-                    onValueChange = onNameChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.today_repo_name_label)) },
-                    placeholder = { Text(stringResource(R.string.today_repo_name_placeholder)) },
-                    singleLine = true,
-                    enabled = !isCreating,
-                )
-
-                LitHubOutlinedTextField(
-                    value = description,
-                    onValueChange = onDescriptionChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.today_field_description_optional)) },
-                    placeholder = { Text(stringResource(R.string.today_repo_desc_placeholder)) },
-                    minLines = 2,
-                    maxLines = 4,
-                    enabled = !isCreating,
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.today_private_repo),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = stringResource(R.string.today_private_repo_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    val sheetHaptics = rememberLitHubHaptics()
-                    Switch(
-                        checked = isPrivate,
-                        onCheckedChange = { checked ->
-                            if (checked) sheetHaptics.toggleOn() else sheetHaptics.toggleOff()
-                            onPrivateChange(checked)
-                        },
-                        enabled = !isCreating,
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.today_private_repo),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.today_private_repo_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                val sheetHaptics = rememberLitHubHaptics()
+                Switch(
+                    checked = isPrivate,
+                    onCheckedChange = { checked ->
+                        if (checked) sheetHaptics.toggleOn() else sheetHaptics.toggleOff()
+                        onPrivateChange(checked)
+                    },
+                    enabled = !isCreating,
+                )
+            }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.today_init_readme),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = stringResource(R.string.today_init_readme_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    val autoInitHaptics = rememberLitHubHaptics()
-                    Switch(
-                        checked = autoInit,
-                        onCheckedChange = { checked ->
-                            if (checked) autoInitHaptics.toggleOn() else autoInitHaptics.toggleOff()
-                            onAutoInitChange(checked)
-                        },
-                        enabled = !isCreating,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.today_init_readme),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.today_init_readme_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                val autoInitHaptics = rememberLitHubHaptics()
+                Switch(
+                    checked = autoInit,
+                    onCheckedChange = { checked ->
+                        if (checked) autoInitHaptics.toggleOn() else autoInitHaptics.toggleOff()
+                        onAutoInitChange(checked)
+                    },
+                    enabled = !isCreating,
+                )
+            }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = onCancel,
+                    enabled = !isCreating,
                 ) {
-                    TextButton(
-                        onClick = onCancel,
-                        enabled = !isCreating,
-                    ) {
-                        Text(stringResource(R.string.today_action_cancel))
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    val submitHaptics = rememberLitHubHaptics()
-                    Button(
-                        onClick = {
-                            submitHaptics.confirm()
-                            onSubmit()
-                        },
-                        enabled = !isCreating && name.isNotBlank(),
-                        shape = RoundedCornerShape(0.dp),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                    ) {
-                        if (isCreating) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Text(
-                            stringResource(
-                                if (isCreating) {
-                                    R.string.today_creating
-                                } else {
-                                    R.string.today_create_repo_action
-                                },
-                            ),
+                    Text(stringResource(R.string.today_action_cancel))
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                val submitHaptics = rememberLitHubHaptics()
+                Button(
+                    onClick = {
+                        submitHaptics.confirm()
+                        onSubmit()
+                    },
+                    enabled = !isCreating && name.isNotBlank(),
+                    shape = RoundedCornerShape(0.dp),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                ) {
+                    if (isCreating) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
                     }
+                    Text(
+                        stringResource(
+                            if (isCreating) {
+                                R.string.today_creating
+                            } else {
+                                R.string.today_create_repo_action
+                            },
+                        ),
+                    )
                 }
             }
         }
@@ -2809,249 +2753,215 @@ private fun FollowingFeedFilterSheetContent(
     var selectedKind by remember { mutableStateOf(MuteEntryKind.ORG) }
     var draftValue by remember { mutableStateOf("") }
 
-    LitHubPredictiveBackContainer(
-        enabled = true,
+    LitHubFullScreenSheetScaffold(
+        title = stringResource(R.string.today_following_filters_title),
         onBack = onDismiss,
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(onClick = onDismiss) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.today_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Text(
-                                text = stringResource(R.string.today_following_filters_title),
-                                style =
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        actions = {
-                            TextButton(onClick = onDismiss) {
-                                Text(stringResource(R.string.today_action_done))
-                            }
-                        },
-                    )
-                }
-            },
-        ) { innerPadding ->
-            val filterHaptics = rememberLitHubHaptics()
-            Column(
+        navigationContentDescription = stringResource(R.string.today_back_cd),
+        actions = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.today_action_done))
+            }
+        },
+    ) { innerPadding ->
+        val filterHaptics = rememberLitHubHaptics()
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // Toggle 1: Hide Star & Fork noise
+            Row(
                 modifier =
                     Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(0.dp))
+                        .clickable {
+                            val next = !preferences.hideStarForkNoise
+                            if (next) filterHaptics.toggleOn() else filterHaptics.toggleOff()
+                            onToggleHideStarForkNoise(next)
+                        }.padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Toggle 1: Hide Star & Fork noise
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(0.dp))
-                            .clickable {
-                                val next = !preferences.hideStarForkNoise
-                                if (next) filterHaptics.toggleOn() else filterHaptics.toggleOff()
-                                onToggleHideStarForkNoise(next)
-                            }.padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(
-                            text = stringResource(R.string.today_hide_star_fork_title),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        )
-                        Text(
-                            text = stringResource(R.string.today_hide_star_fork_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = extended.textTertiary,
-                        )
-                    }
-                    Switch(
-                        checked = preferences.hideStarForkNoise,
-                        onCheckedChange = { checked ->
-                            if (checked) filterHaptics.toggleOn() else filterHaptics.toggleOff()
-                            onToggleHideStarForkNoise(checked)
-                        },
-                    )
-                }
-
-                // Toggle 2: Collapse repeated events
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(0.dp))
-                            .clickable {
-                                val next = !preferences.collapseRepeatedEvents
-                                if (next) filterHaptics.toggleOn() else filterHaptics.toggleOff()
-                                onToggleCollapseRepeated(next)
-                            }.padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(
-                            text = stringResource(R.string.today_collapse_repeated_title),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        )
-                        Text(
-                            text = stringResource(R.string.today_collapse_repeated_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = extended.textTertiary,
-                        )
-                    }
-                    Switch(
-                        checked = preferences.collapseRepeatedEvents,
-                        onCheckedChange = { checked ->
-                            if (checked) filterHaptics.toggleOn() else filterHaptics.toggleOff()
-                            onToggleCollapseRepeated(checked)
-                        },
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = stringResource(R.string.today_add_mute_rule),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MuteEntryKind.entries.forEach { kind ->
-                        val selected = selectedKind == kind
-                        Surface(
-                            onClick = {
-                                filterHaptics.segmentTick()
-                                selectedKind = kind
-                            },
-                            shape = RoundedCornerShape(0.dp),
-                            color =
-                                if (selected) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    extended.surfaceInset
-                                },
-                        ) {
-                            Text(
-                                text = kind.localizedLabel(),
-                                style =
-                                    MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight =
-                                            if (selected) {
-                                                FontWeight.SemiBold
-                                            } else {
-                                                FontWeight.Medium
-                                            },
-                                    ),
-                                color =
-                                    if (selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    LitHubOutlinedTextField(
-                        value = draftValue,
-                        onValueChange = { draftValue = it },
-                        placeholder = { Text(selectedKind.placeholder) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Button(
-                        onClick = {
-                            val value = draftValue.trim().removePrefix("@")
-                            if (value.isNotEmpty()) {
-                                when (selectedKind) {
-                                    MuteEntryKind.ORG -> onMuteOrg(value)
-                                    MuteEntryKind.REPO -> onMuteRepo(value)
-                                    MuteEntryKind.USER -> onMuteActor(value)
-                                }
-                                draftValue = ""
-                            }
-                        },
-                        enabled = draftValue.isNotBlank(),
-                        shape = RoundedCornerShape(0.dp),
-                    ) {
-                        Text(stringResource(R.string.today_action_mute))
-                    }
-                }
-
-                if (preferences.activeMuteCount > 0) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.today_muted_count, preferences.activeMuteCount),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        )
-                        TextButton(onClick = onClearAllMutes) {
-                            Text(stringResource(R.string.today_clear_all))
-                        }
-                    }
-
-                    if (preferences.mutedOrgs.isNotEmpty()) {
-                        MutedChipGroup(
-                            label = stringResource(R.string.today_mute_orgs),
-                            items = preferences.mutedOrgs.sorted(),
-                            onRemove = onUnmuteOrg,
-                        )
-                    }
-                    if (preferences.mutedRepos.isNotEmpty()) {
-                        MutedChipGroup(
-                            label = stringResource(R.string.today_mute_repos),
-                            items = preferences.mutedRepos.sorted(),
-                            onRemove = onUnmuteRepo,
-                        )
-                    }
-                    if (preferences.mutedActors.isNotEmpty()) {
-                        MutedChipGroup(
-                            label = stringResource(R.string.today_mute_users),
-                            items = preferences.mutedActors.sorted(),
-                            onRemove = onUnmuteActor,
-                        )
-                    }
-                } else {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
-                        text = stringResource(R.string.today_mute_tip),
+                        text = stringResource(R.string.today_hide_star_fork_title),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    )
+                    Text(
+                        text = stringResource(R.string.today_hide_star_fork_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = extended.textTertiary,
                     )
                 }
+                Switch(
+                    checked = preferences.hideStarForkNoise,
+                    onCheckedChange = { checked ->
+                        if (checked) filterHaptics.toggleOn() else filterHaptics.toggleOff()
+                        onToggleHideStarForkNoise(checked)
+                    },
+                )
+            }
+
+            // Toggle 2: Collapse repeated events
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(0.dp))
+                        .clickable {
+                            val next = !preferences.collapseRepeatedEvents
+                            if (next) filterHaptics.toggleOn() else filterHaptics.toggleOff()
+                            onToggleCollapseRepeated(next)
+                        }.padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = stringResource(R.string.today_collapse_repeated_title),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    )
+                    Text(
+                        text = stringResource(R.string.today_collapse_repeated_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extended.textTertiary,
+                    )
+                }
+                Switch(
+                    checked = preferences.collapseRepeatedEvents,
+                    onCheckedChange = { checked ->
+                        if (checked) filterHaptics.toggleOn() else filterHaptics.toggleOff()
+                        onToggleCollapseRepeated(checked)
+                    },
+                )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = stringResource(R.string.today_add_mute_rule),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MuteEntryKind.entries.forEach { kind ->
+                    val selected = selectedKind == kind
+                    Surface(
+                        onClick = {
+                            filterHaptics.segmentTick()
+                            selectedKind = kind
+                        },
+                        shape = RoundedCornerShape(0.dp),
+                        color =
+                            if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                extended.surfaceInset
+                            },
+                    ) {
+                        Text(
+                            text = kind.localizedLabel(),
+                            style =
+                                MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight =
+                                        if (selected) {
+                                            FontWeight.SemiBold
+                                        } else {
+                                            FontWeight.Medium
+                                        },
+                                ),
+                            color =
+                                if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LitHubOutlinedTextField(
+                    value = draftValue,
+                    onValueChange = { draftValue = it },
+                    placeholder = { Text(selectedKind.placeholder) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = {
+                        val value = draftValue.trim().removePrefix("@")
+                        if (value.isNotEmpty()) {
+                            when (selectedKind) {
+                                MuteEntryKind.ORG -> onMuteOrg(value)
+                                MuteEntryKind.REPO -> onMuteRepo(value)
+                                MuteEntryKind.USER -> onMuteActor(value)
+                            }
+                            draftValue = ""
+                        }
+                    },
+                    enabled = draftValue.isNotBlank(),
+                    shape = RoundedCornerShape(0.dp),
+                ) {
+                    Text(stringResource(R.string.today_action_mute))
+                }
+            }
+
+            if (preferences.activeMuteCount > 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.today_muted_count, preferences.activeMuteCount),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                    TextButton(onClick = onClearAllMutes) {
+                        Text(stringResource(R.string.today_clear_all))
+                    }
+                }
+
+                if (preferences.mutedOrgs.isNotEmpty()) {
+                    MutedChipGroup(
+                        label = stringResource(R.string.today_mute_orgs),
+                        items = preferences.mutedOrgs.sorted(),
+                        onRemove = onUnmuteOrg,
+                    )
+                }
+                if (preferences.mutedRepos.isNotEmpty()) {
+                    MutedChipGroup(
+                        label = stringResource(R.string.today_mute_repos),
+                        items = preferences.mutedRepos.sorted(),
+                        onRemove = onUnmuteRepo,
+                    )
+                }
+                if (preferences.mutedActors.isNotEmpty()) {
+                    MutedChipGroup(
+                        label = stringResource(R.string.today_mute_users),
+                        items = preferences.mutedActors.sorted(),
+                        onRemove = onUnmuteActor,
+                    )
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.today_mute_tip),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.textTertiary,
+                )
             }
         }
     }

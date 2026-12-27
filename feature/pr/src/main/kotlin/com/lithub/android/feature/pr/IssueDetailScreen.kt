@@ -69,7 +69,6 @@ import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubOfflineSyncBanner
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
-import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
@@ -666,29 +665,23 @@ fun IssueDetailScreen(
     }
 
     if (isCommentFullscreen) {
-        LitHubPredictiveBackContainer(
-            enabled = true,
-            onBack = { if (!uiState.isPostingComment) isCommentFullscreen = false },
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            CommentFullscreenComposer(
-                subtitle = "$owner/$repo#$issueNumber",
-                draft = uiState.commentDraft,
-                isPosting = uiState.isPostingComment,
-                cursorToStartRequestId = uiState.commentCursorToStartId,
-                onDraftChange = viewModel::updateCommentDraft,
-                onCollapse = { isCommentFullscreen = false },
-                onSend = {
-                    viewModel.postComment()
-                    isCommentFullscreen = false
-                },
-                savedReplies = savedReplies,
-                onOpenSavedRepliesSettings = onOpenSavedReplies,
-                suggestions = composerAutocomplete.suggestions,
-                isLoadingSuggestions = composerAutocomplete.isLoading,
-                onTriggerChanged = onComposerTriggerChanged,
-            )
-        }
+        CommentFullscreenComposer(
+            subtitle = "$owner/$repo#$issueNumber",
+            draft = uiState.commentDraft,
+            isPosting = uiState.isPostingComment,
+            cursorToStartRequestId = uiState.commentCursorToStartId,
+            onDraftChange = viewModel::updateCommentDraft,
+            onCollapse = { isCommentFullscreen = false },
+            onSend = {
+                viewModel.postComment()
+                isCommentFullscreen = false
+            },
+            savedReplies = savedReplies,
+            onOpenSavedRepliesSettings = onOpenSavedReplies,
+            suggestions = composerAutocomplete.suggestions,
+            isLoadingSuggestions = composerAutocomplete.isLoading,
+            onTriggerChanged = onComposerTriggerChanged,
+        )
     }
 
     if (uiState.isEditSheetOpen) {

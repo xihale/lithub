@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -47,7 +46,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -97,6 +95,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
@@ -106,11 +105,9 @@ import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
-import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
-import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
@@ -1828,58 +1825,25 @@ private fun CreatePullRequestSheetContent(
             !sameBranchError &&
             !isSubmitting
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubTopAppBar(
-                    modifier = Modifier.statusBarsPadding(),
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    navigationIcon = {
-                        IconButton(
-                            onClick = { if (!isSubmitting) onCancel() },
-                            enabled = !isSubmitting,
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.ArrowBack,
-                                contentDescription = stringResource(R.string.repo_back_cd),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    },
-                    title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = "New Pull Request",
-                                style =
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = repoFullName,
-                                style = LitHubMonoMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                )
-                if (isLoadingPrTemplates) {
+    LitHubFullScreenSheetScaffold(
+        title = "New Pull Request",
+        subtitle = repoFullName,
+        onBack = { if (!isSubmitting) onCancel() },
+        backEnabled = !isSubmitting,
+        navigationContentDescription = stringResource(R.string.repo_back_cd),
+        navigationEnabled = !isSubmitting,
+        topBarBanner =
+            if (isLoadingPrTemplates) {
+                {
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = extended.codeWell,
                     )
                 }
-            }
-        },
+            } else {
+                null
+            },
     ) { innerPadding ->
         Column(
             modifier =
@@ -3137,287 +3101,243 @@ internal fun ReleaseDetailSheet(
     var confirmDelete by remember { mutableStateOf(false) }
     var overflowExpanded by remember(release.id) { mutableStateOf(false) }
 
-    LitHubPredictiveBackContainer(
-        enabled = true,
+    val showReleaseTag =
+        release.name.isNotBlank() &&
+            release.tagName.isNotBlank() &&
+            release.name != release.tagName
+
+    LitHubFullScreenSheetScaffold(
+        title = releaseTitle,
+        subtitle = release.tagName.takeIf { showReleaseTag },
+        subtitleStyle = MaterialTheme.typography.bodySmall,
         onBack = { if (!isDeleting) onDismiss() },
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            snackbarHost = { LitHubSnackbarHost(hostState = snackbarHostState) },
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(
-                                onClick = { if (!isDeleting) onDismiss() },
-                                enabled = !isDeleting,
-                            ) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.repo_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(
-                                    text = releaseTitle,
-                                    style =
-                                        MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                val showReleaseTag =
-                                    release.name.isNotBlank() &&
-                                        release.tagName.isNotBlank() &&
-                                        release.name != release.tagName
-                                if (showReleaseTag) {
-                                    Text(
-                                        text = release.tagName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        },
-                        actions = {
-                            if (canManageReleases) {
-                                IconButton(
-                                    onClick = onEdit,
-                                    enabled = !isDeleting,
-                                ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.Edit,
-                                        contentDescription = "Edit release",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { confirmDelete = true },
-                                    enabled = !isDeleting,
-                                ) {
-                                    if (isDeleting) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp,
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = LitHubIcons.DeleteOutline,
-                                            contentDescription = "Delete release",
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            if (release.htmlUrl.isNotBlank()) {
-                                val externalUrlOpener = LocalExternalUrlOpener.current
-                                Box {
-                                    IconButton(onClick = { overflowExpanded = true }) {
-                                        Icon(
-                                            imageVector = LitHubIcons.MoreVert,
-                                            contentDescription =
-                                                stringResource(
-                                                    DesignSystemR.string.designsystem_action_more_options,
-                                                ),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                    LitHubDropdownMenu(
-                                        expanded = overflowExpanded,
-                                        onDismissRequest = { overflowExpanded = false },
-                                        offset = DpOffset((-12).dp, 4.dp),
-                                    ) {
-                                        LitHubDropdownMenuItem(
-                                            text = stringResource(DesignSystemR.string.designsystem_action_share),
-                                            leadingIcon = LitHubIcons.Share,
-                                            onClick = {
-                                                overflowExpanded = false
-                                                shareTextUrl(
-                                                    context = context,
-                                                    url = release.htmlUrl,
-                                                    title = shareTitle,
-                                                    subject = releaseTitle,
-                                                )
-                                            },
-                                        )
-                                        LitHubDropdownMenuItem(
-                                            text = stringResource(DesignSystemR.string.designsystem_action_copy_url),
-                                            leadingIcon = LitHubIcons.ContentCopy,
-                                            onClick = {
-                                                overflowExpanded = false
-                                                copyTextWithFeedback(
-                                                    context = context,
-                                                    request =
-                                                        ClipboardCopyRequest(
-                                                            label = "Release URL",
-                                                            text = release.htmlUrl,
-                                                        ),
-                                                    messages =
-                                                        ClipboardFeedbackMessages(
-                                                            copied = String.format(copiedValueFormat, release.htmlUrl),
-                                                            failed = copyFailedMessage,
-                                                        ),
-                                                    feedbackHost =
-                                                        ClipboardFeedbackHost(
-                                                            coroutineScope,
-                                                            snackbarHostState,
-                                                            haptics,
-                                                        ),
-                                                )
-                                            },
-                                        )
-                                        LitHubDropdownMenuItem(
-                                            text =
-                                                stringResource(
-                                                    DesignSystemR.string.designsystem_action_open_in_browser,
-                                                ),
-                                            leadingIcon = LitHubIcons.OpenInNew,
-                                            onClick = {
-                                                overflowExpanded = false
-                                                externalUrlOpener?.invoke(release.htmlUrl) ?: onOpenUrl(release.htmlUrl)
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        },
+        navigationContentDescription = stringResource(R.string.repo_back_cd),
+        navigationEnabled = !isDeleting,
+        snackbarHost = { LitHubSnackbarHost(hostState = snackbarHostState) },
+        actions = {
+            if (canManageReleases) {
+                IconButton(
+                    onClick = onEdit,
+                    enabled = !isDeleting,
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Edit,
+                        contentDescription = "Edit release",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
-            },
-        ) { innerPadding ->
-            val releaseListState = rememberLazyListState()
-            val releaseKeyPrefix = "release_md_${release.id}"
-            val onReleaseAnchorClick =
-                rememberMarkdownAnchorNavigator(
-                    listState = releaseListState,
+                IconButton(
+                    onClick = { confirmDelete = true },
+                    enabled = !isDeleting,
+                ) {
+                    if (isDeleting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = LitHubIcons.DeleteOutline,
+                            contentDescription = "Delete release",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+            if (release.htmlUrl.isNotBlank()) {
+                val externalUrlOpener = LocalExternalUrlOpener.current
+                Box {
+                    IconButton(onClick = { overflowExpanded = true }) {
+                        Icon(
+                            imageVector = LitHubIcons.MoreVert,
+                            contentDescription =
+                                stringResource(
+                                    DesignSystemR.string.designsystem_action_more_options,
+                                ),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    LitHubDropdownMenu(
+                        expanded = overflowExpanded,
+                        onDismissRequest = { overflowExpanded = false },
+                        offset = DpOffset((-12).dp, 4.dp),
+                    ) {
+                        LitHubDropdownMenuItem(
+                            text = stringResource(DesignSystemR.string.designsystem_action_share),
+                            leadingIcon = LitHubIcons.Share,
+                            onClick = {
+                                overflowExpanded = false
+                                shareTextUrl(
+                                    context = context,
+                                    url = release.htmlUrl,
+                                    title = shareTitle,
+                                    subject = releaseTitle,
+                                )
+                            },
+                        )
+                        LitHubDropdownMenuItem(
+                            text = stringResource(DesignSystemR.string.designsystem_action_copy_url),
+                            leadingIcon = LitHubIcons.ContentCopy,
+                            onClick = {
+                                overflowExpanded = false
+                                copyTextWithFeedback(
+                                    context = context,
+                                    request =
+                                        ClipboardCopyRequest(
+                                            label = "Release URL",
+                                            text = release.htmlUrl,
+                                        ),
+                                    messages =
+                                        ClipboardFeedbackMessages(
+                                            copied = String.format(copiedValueFormat, release.htmlUrl),
+                                            failed = copyFailedMessage,
+                                        ),
+                                    feedbackHost =
+                                        ClipboardFeedbackHost(
+                                            coroutineScope,
+                                            snackbarHostState,
+                                            haptics,
+                                        ),
+                                )
+                            },
+                        )
+                        LitHubDropdownMenuItem(
+                            text =
+                                stringResource(
+                                    DesignSystemR.string.designsystem_action_open_in_browser,
+                                ),
+                            leadingIcon = LitHubIcons.OpenInNew,
+                            onClick = {
+                                overflowExpanded = false
+                                externalUrlOpener?.invoke(release.htmlUrl) ?: onOpenUrl(release.htmlUrl)
+                            },
+                        )
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        val releaseListState = rememberLazyListState()
+        val releaseKeyPrefix = "release_md_${release.id}"
+        val onReleaseAnchorClick =
+            rememberMarkdownAnchorNavigator(
+                listState = releaseListState,
+                blocks = releaseMarkdownBlocks,
+                keyPrefix = releaseKeyPrefix,
+                headerItemCount = { 1 },
+                detailsState = releaseDetailsState,
+            )
+        LazyColumn(
+            state = releaseListState,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding(),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+        ) {
+            item(key = "release_detail_header") {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ReleaseTagBadgesRow(
+                        release = release,
+                        isLatest = isLatest,
+                        horizontalSpacing = 6.dp,
+                        onTagClick = onTagClick,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    ReleaseAuthorMetaRow(
+                        authorLogin = release.authorLogin,
+                        publishedRelative = publishedRelative,
+                        onUserClick = onUserClick,
+                    )
+                }
+            }
+
+            if (release.body.isNotBlank()) {
+                litHubMarkdownItems(
                     blocks = releaseMarkdownBlocks,
                     keyPrefix = releaseKeyPrefix,
-                    headerItemCount = { 1 },
+                    onLinkClick = onOpenUrl,
+                    onUserClick = onUserClick,
+                    onAnchorClick = onReleaseAnchorClick,
+                    baseRawImageUrl = baseRawImageUrl,
+                    baseWebUrl = baseWebUrl,
+                    pageWebUrl = pageWebUrl,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                     detailsState = releaseDetailsState,
                 )
-            LazyColumn(
-                state = releaseListState,
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .navigationBarsPadding(),
-                contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
-            ) {
-                item(key = "release_detail_header") {
+            } else {
+                item(key = "release_detail_no_notes") {
+                    Text(
+                        text = "No release notes provided.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
+            }
+
+            if (release.assets.isNotEmpty()) {
+                item(key = "release_detail_assets_header") {
                     Column(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
+                                .padding(horizontal = 16.dp)
+                                .padding(top = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        ReleaseTagBadgesRow(
-                            release = release,
-                            isLatest = isLatest,
-                            horizontalSpacing = 6.dp,
-                            onTagClick = onTagClick,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-
-                        ReleaseAuthorMetaRow(
-                            authorLogin = release.authorLogin,
-                            publishedRelative = publishedRelative,
-                            onUserClick = onUserClick,
-                        )
-                    }
-                }
-
-                if (release.body.isNotBlank()) {
-                    litHubMarkdownItems(
-                        blocks = releaseMarkdownBlocks,
-                        keyPrefix = releaseKeyPrefix,
-                        onLinkClick = onOpenUrl,
-                        onUserClick = onUserClick,
-                        onAnchorClick = onReleaseAnchorClick,
-                        baseRawImageUrl = baseRawImageUrl,
-                        baseWebUrl = baseWebUrl,
-                        pageWebUrl = pageWebUrl,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        detailsState = releaseDetailsState,
-                    )
-                } else {
-                    item(key = "release_detail_no_notes") {
                         Text(
-                            text = "No release notes provided.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = "ASSETS (${release.assets.size})",
+                            style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                     }
                 }
-
-                if (release.assets.isNotEmpty()) {
-                    item(key = "release_detail_assets_header") {
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                                    .padding(top = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text(
-                                text = "ASSETS (${release.assets.size})",
-                                style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    itemsIndexed(
-                        items = release.assets,
-                        key = { index, asset -> "release_asset_${index}_${asset.downloadUrl.ifBlank { asset.name }}" },
-                        contentType = { _, _ -> "release_asset" },
-                    ) { index, asset ->
-                        val isFirst = index == 0
-                        val isLast = index == release.assets.lastIndex
-                        val topRadius = if (isFirst) 10.dp else 0.dp
-                        val bottomRadius = if (isLast) 10.dp else 0.dp
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                                    .padding(top = if (isFirst) 12.dp else 0.dp)
-                                    .clip(
-                                        RoundedCornerShape(
-                                            topStart = topRadius,
-                                            topEnd = topRadius,
-                                            bottomStart = bottomRadius,
-                                            bottomEnd = bottomRadius,
-                                        ),
-                                    ).background(extended.surfaceInset),
-                        ) {
-                            ReleaseAssetRow(
-                                asset = asset,
-                                downloadTask = downloadsByUrl[asset.downloadUrl],
-                                onDownloadAsset = onDownloadAsset,
-                                onPauseDownload = onPauseDownload,
-                                onResumeDownload = onResumeDownload,
-                                onRetryDownload = onRetryDownload,
-                                onCancelDownload = onCancelDownload,
-                                onOpenUrl = onOpenUrl,
-                            )
-                        }
+                itemsIndexed(
+                    items = release.assets,
+                    key = { index, asset -> "release_asset_${index}_${asset.downloadUrl.ifBlank { asset.name }}" },
+                    contentType = { _, _ -> "release_asset" },
+                ) { index, asset ->
+                    val isFirst = index == 0
+                    val isLast = index == release.assets.lastIndex
+                    val topRadius = if (isFirst) 10.dp else 0.dp
+                    val bottomRadius = if (isLast) 10.dp else 0.dp
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .padding(top = if (isFirst) 12.dp else 0.dp)
+                                .clip(
+                                    RoundedCornerShape(
+                                        topStart = topRadius,
+                                        topEnd = topRadius,
+                                        bottomStart = bottomRadius,
+                                        bottomEnd = bottomRadius,
+                                    ),
+                                ).background(extended.surfaceInset),
+                    ) {
+                        ReleaseAssetRow(
+                            asset = asset,
+                            downloadTask = downloadsByUrl[asset.downloadUrl],
+                            onDownloadAsset = onDownloadAsset,
+                            onPauseDownload = onPauseDownload,
+                            onResumeDownload = onResumeDownload,
+                            onRetryDownload = onRetryDownload,
+                            onCancelDownload = onCancelDownload,
+                            onOpenUrl = onOpenUrl,
+                        )
                     }
                 }
             }
@@ -3471,198 +3391,162 @@ private fun ReleaseComposerSheet(
     var isPrerelease by remember(editingRelease) { mutableStateOf(editingRelease?.isPrerelease ?: false) }
     val isEditing = editingRelease != null
 
-    LitHubPredictiveBackContainer(
-        enabled = true,
+    LitHubFullScreenSheetScaffold(
+        title = if (isEditing) "Edit release" else "New release",
         onBack = { if (!isSaving) onDismiss() },
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(
-                                onClick = { if (!isSaving) onDismiss() },
-                                enabled = !isSaving,
-                            ) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.repo_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Text(
-                                text = if (isEditing) "Edit release" else "New release",
-                                style =
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
-                }
-            },
-        ) { innerPadding ->
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+        navigationContentDescription = stringResource(R.string.repo_back_cd),
+        navigationEnabled = !isSaving,
+    ) { innerPadding ->
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LitHubOutlinedTextField(
+                value = tagName,
+                onValueChange = { tagName = it },
+                label = { Text("Tag name") },
+                placeholder = { Text("v1.0.0") },
+                singleLine = true,
+                enabled = !isSaving,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            LitHubOutlinedTextField(
+                value = releaseName,
+                onValueChange = { releaseName = it },
+                label = { Text("Release title") },
+                placeholder = { Text("Optional title (defaults to tag)") },
+                singleLine = true,
+                enabled = !isSaving,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                LitHubOutlinedTextField(
-                    value = tagName,
-                    onValueChange = { tagName = it },
-                    label = { Text("Tag name") },
-                    placeholder = { Text("v1.0.0") },
-                    singleLine = true,
-                    enabled = !isSaving,
-                    modifier = Modifier.fillMaxWidth(),
+                Text(
+                    text = "RELEASE NOTES",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-
-                LitHubOutlinedTextField(
-                    value = releaseName,
-                    onValueChange = { releaseName = it },
-                    label = { Text("Release title") },
-                    placeholder = { Text("Optional title (defaults to tag)") },
-                    singleLine = true,
-                    enabled = !isSaving,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "RELEASE NOTES",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(
-                        onClick = {
-                            onGenerateNotes(tagName.trim()) { generated ->
-                                releaseBody =
-                                    if (releaseBody.isBlank()) {
-                                        generated
-                                    } else {
-                                        "${releaseBody.trimEnd()}\n\n$generated"
-                                    }
-                            }
-                        },
-                        enabled = tagName.isNotBlank() && !isSaving && !isGeneratingNotes,
-                    ) {
-                        if (isGeneratingNotes) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                        } else {
-                            Icon(
-                                imageVector = LitHubIcons.EditNote,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
+                TextButton(
+                    onClick = {
+                        onGenerateNotes(tagName.trim()) { generated ->
+                            releaseBody =
+                                if (releaseBody.isBlank()) {
+                                    generated
+                                } else {
+                                    "${releaseBody.trimEnd()}\n\n$generated"
+                                }
                         }
-                        Text("Auto-generate notes")
-                    }
-                }
-
-                LitHubOutlinedTextField(
-                    value = releaseBody,
-                    onValueChange = { releaseBody = it },
-                    placeholder = { Text("Describe changes in this release (Markdown supported)") },
-                    minLines = 5,
-                    maxLines = 14,
-                    enabled = !isSaving,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    },
+                    enabled = tagName.isNotBlank() && !isSaving && !isGeneratingNotes,
                 ) {
-                    Text(
-                        text = "Save as draft",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Switch(
-                        checked = isDraft,
-                        onCheckedChange = { isDraft = it },
-                        enabled = !isSaving,
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "Mark as pre-release",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Switch(
-                        checked = isPrerelease,
-                        onCheckedChange = { isPrerelease = it },
-                        enabled = !isSaving,
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    Button(
-                        onClick = {
-                            onSave(
-                                tagName.trim(),
-                                releaseName.trim(),
-                                releaseBody.trim(),
-                                isDraft,
-                                isPrerelease,
-                            )
-                        },
-                        enabled = tagName.isNotBlank() && !isSaving,
-                        shape = LitHubControlShape,
-                    ) {
-                        if (isSaving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Text(
-                            if (isEditing) {
-                                "Save changes"
-                            } else if (isDraft) {
-                                "Save draft"
-                            } else {
-                                "Publish release"
-                            },
+                    if (isGeneratingNotes) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    } else {
+                        Icon(
+                            imageVector = LitHubIcons.EditNote,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
                     }
+                    Text("Auto-generate notes")
+                }
+            }
+
+            LitHubOutlinedTextField(
+                value = releaseBody,
+                onValueChange = { releaseBody = it },
+                placeholder = { Text("Describe changes in this release (Markdown supported)") },
+                minLines = 5,
+                maxLines = 14,
+                enabled = !isSaving,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Save as draft",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Switch(
+                    checked = isDraft,
+                    onCheckedChange = { isDraft = it },
+                    enabled = !isSaving,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Mark as pre-release",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Switch(
+                    checked = isPrerelease,
+                    onCheckedChange = { isPrerelease = it },
+                    enabled = !isSaving,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Button(
+                    onClick = {
+                        onSave(
+                            tagName.trim(),
+                            releaseName.trim(),
+                            releaseBody.trim(),
+                            isDraft,
+                            isPrerelease,
+                        )
+                    },
+                    enabled = tagName.isNotBlank() && !isSaving,
+                    shape = LitHubControlShape,
+                ) {
+                    if (isSaving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(
+                        if (isEditing) {
+                            "Save changes"
+                        } else if (isDraft) {
+                            "Save draft"
+                        } else {
+                            "Publish release"
+                        },
+                    )
                 }
             }
         }
