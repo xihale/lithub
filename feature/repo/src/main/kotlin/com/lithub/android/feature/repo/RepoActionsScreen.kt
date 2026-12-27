@@ -33,7 +33,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,7 +53,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -68,7 +67,6 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -112,6 +110,9 @@ import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowStepItem
 import com.lithub.android.core.model.WorkflowSummary
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -1898,6 +1899,7 @@ private fun WorkflowJobLogsViewer(
             }
     }
 
+    val searchFieldState = remember(logs) { TextFieldState() }
     var searchQuery by remember(logs) { mutableStateOf("") }
     var activeMatchIndex by remember(logs) { mutableIntStateOf(0) }
     var activeErrorIndex by remember(logs) { mutableIntStateOf(-1) }
@@ -1905,6 +1907,18 @@ private fun WorkflowJobLogsViewer(
     var collapsedGroupIds by remember(logs) { mutableStateOf<Set<Int>>(emptySet()) }
     var targetOriginalLine by remember(logs) { mutableStateOf<Int?>(null) }
     var scrollRequestId by remember(logs) { mutableIntStateOf(0) }
+
+    LaunchedEffect(searchFieldState) {
+        snapshotFlow { searchFieldState.text.toString() }
+            .collectLatest { updated ->
+                if (updated.isEmpty()) {
+                    searchQuery = ""
+                } else if (updated != searchQuery) {
+                    delay(LOG_SEARCH_DEBOUNCE_MS)
+                    searchQuery = updated
+                }
+            }
+    }
 
     val searchMatches by produceState(
         initialValue = emptyList<Int>(),
@@ -1916,7 +1930,11 @@ private fun WorkflowJobLogsViewer(
                 emptyList()
             } else {
                 withContext(Dispatchers.Default) {
-                    findSearchMatchLineIndices(parsedLog, searchQuery)
+                    findSearchMatchLineIndices(
+                        parsedLog = parsedLog,
+                        query = searchQuery,
+                        checkCancelled = coroutineContext::ensureActive,
+                    )
                 }
             }
     }
@@ -1985,20 +2003,30 @@ private fun WorkflowJobLogsViewer(
     val activeMatchHighlightBg = MaterialTheme.colorScheme.primary
     val activeMatchHighlightFg = MaterialTheme.colorScheme.onPrimary
 
+    val logRowColors =
+        remember(
+            defaultColor,
+            timestampColor,
+            errorColor,
+            errorBgColor,
+            warningColor,
+            warningBgColor,
+            groupColor,
+            groupBgColor,
+        ) {
+            LogRowColors(
+                defaultColor = defaultColor,
+                timestampColor = timestampColor,
+                error = LogToneColors(foreground = errorColor, background = errorBgColor),
+                warning = LogToneColors(foreground = warningColor, background = warningBgColor),
+                group = LogToneColors(foreground = groupColor, background = groupBgColor),
+            )
+        }
+
     val styledState by produceState(
         initialValue = StyledLogDisplayData.EMPTY,
         visibleRows,
-        searchQuery,
-        defaultColor,
-        timestampColor,
-        errorColor,
-        errorBgColor,
-        warningColor,
-        warningBgColor,
-        groupColor,
-        groupBgColor,
-        matchHighlightBg,
-        matchHighlightFg,
+        logRowColors,
     ) {
         if (visibleRows.isEmpty()) {
             value = StyledLogDisplayData.EMPTY
@@ -2006,28 +2034,17 @@ private fun WorkflowJobLogsViewer(
         }
         value =
             withContext(Dispatchers.Default) {
-                val trimmedQuery = searchQuery.trim()
                 val lines = ArrayList<AnnotatedString>(visibleRows.size)
                 val backgrounds = ArrayList<Color>(visibleRows.size)
                 val lineNumbers = ArrayList<Int>(visibleRows.size)
-                visibleRows.forEach { row ->
+                visibleRows.forEachIndexed { index, row ->
+                    if (index and LOG_CANCELLATION_CHECK_MASK == 0) {
+                        coroutineContext.ensureActive()
+                    }
                     val (styled, bg) =
-                        styleVisibleLogRow(
+                        styleVisibleLogRowBase(
                             row = row,
-                            searchQuery = trimmedQuery,
-                            isActiveTarget = false,
-                            defaultColor = defaultColor,
-                            timestampColor = timestampColor,
-                            errorColor = errorColor,
-                            errorBgColor = errorBgColor,
-                            warningColor = warningColor,
-                            warningBgColor = warningBgColor,
-                            groupColor = groupColor,
-                            groupBgColor = groupBgColor,
-                            matchHighlightBg = matchHighlightBg,
-                            matchHighlightFg = matchHighlightFg,
-                            activeMatchHighlightBg = activeMatchHighlightBg,
-                            activeMatchHighlightFg = activeMatchHighlightFg,
+                            colors = logRowColors,
                         )
                     lines.add(styled)
                     backgrounds.add(bg)
@@ -2057,45 +2074,37 @@ private fun WorkflowJobLogsViewer(
         } else {
             null
         }
-    val activeTargetOverrideLine =
+    val trimmedSearchQuery = remember(searchQuery) { searchQuery.trim() }
+    val searchMatchLineSet = remember(searchMatches) { searchMatches.toHashSet() }
+    val highlightLineTransform: ((Int, AnnotatedString) -> AnnotatedString)? =
         remember(
+            trimmedSearchQuery,
+            searchMatchLineSet,
             visibleRows,
             readyScrollIndex,
-            searchQuery,
-            defaultColor,
-            timestampColor,
-            errorColor,
-            errorBgColor,
-            warningColor,
-            warningBgColor,
-            groupColor,
-            groupBgColor,
             matchHighlightBg,
             matchHighlightFg,
             activeMatchHighlightBg,
             activeMatchHighlightFg,
         ) {
-            val index = readyScrollIndex ?: return@remember null
-            val trimmedQuery = searchQuery.trim()
-            if (trimmedQuery.isEmpty()) return@remember null
-            val row = visibleRows.getOrNull(index) ?: return@remember null
-            styleVisibleLogRow(
-                row = row,
-                searchQuery = trimmedQuery,
-                isActiveTarget = true,
-                defaultColor = defaultColor,
-                timestampColor = timestampColor,
-                errorColor = errorColor,
-                errorBgColor = errorBgColor,
-                warningColor = warningColor,
-                warningBgColor = warningBgColor,
-                groupColor = groupColor,
-                groupBgColor = groupBgColor,
-                matchHighlightBg = matchHighlightBg,
-                matchHighlightFg = matchHighlightFg,
-                activeMatchHighlightBg = activeMatchHighlightBg,
-                activeMatchHighlightFg = activeMatchHighlightFg,
-            ).first
+            if (trimmedSearchQuery.isEmpty() || searchMatchLineSet.isEmpty()) {
+                null
+            } else {
+                { visibleIndex, baseLine ->
+                    val row = visibleRows.getOrNull(visibleIndex)
+                    if (row != null && row.originalLineIndex in searchMatchLineSet) {
+                        val isActive = visibleIndex == readyScrollIndex
+                        applySearchHighlights(
+                            base = baseLine,
+                            searchQuery = trimmedSearchQuery,
+                            highlightBg = if (isActive) activeMatchHighlightBg else matchHighlightBg,
+                            highlightFg = if (isActive) activeMatchHighlightFg else matchHighlightFg,
+                        )
+                    } else {
+                        baseLine
+                    }
+                }
+            }
         }
 
     Column(
@@ -2136,7 +2145,7 @@ private fun WorkflowJobLogsViewer(
                     modifier = Modifier.weight(1f),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    if (searchQuery.isEmpty()) {
+                    if (searchFieldState.text.isEmpty()) {
                         Text(
                             text = "Search logs…",
                             style = MaterialTheme.typography.bodySmall,
@@ -2144,24 +2153,6 @@ private fun WorkflowJobLogsViewer(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                    val searchFieldState = rememberTextFieldState(initialText = searchQuery)
-                    val currentSearchQuery by rememberUpdatedState(searchQuery)
-                    LaunchedEffect(searchQuery) {
-                        if (searchFieldState.text.toString() != searchQuery) {
-                            searchFieldState.edit {
-                                replace(0, length, searchQuery)
-                                selection = TextRange(searchQuery.length)
-                            }
-                        }
-                    }
-                    LaunchedEffect(searchFieldState) {
-                        snapshotFlow { searchFieldState.text.toString() }
-                            .collect { updated ->
-                                if (updated != currentSearchQuery) {
-                                    searchQuery = updated
-                                }
-                            }
                     }
                     BasicTextField(
                         state = searchFieldState,
@@ -2173,7 +2164,10 @@ private fun WorkflowJobLogsViewer(
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         onKeyboardAction = {
-                            if (searchMatches.isNotEmpty()) {
+                            val pendingText = searchFieldState.text.toString()
+                            if (pendingText != searchQuery) {
+                                searchQuery = pendingText
+                            } else if (searchMatches.isNotEmpty()) {
                                 val next = (activeMatchIndex + 1) % searchMatches.size
                                 activeMatchIndex = next
                                 activeErrorIndex = -1
@@ -2183,25 +2177,30 @@ private fun WorkflowJobLogsViewer(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                if (searchQuery.isNotEmpty()) {
-                    Text(
-                        text =
-                            if (searchMatches.isEmpty()) {
-                                "0 / 0"
-                            } else {
-                                "${activeMatchIndex + 1} / ${searchMatches.size}"
-                            },
-                        style = LitHubMonoMetaTextStyle.tabularNumbers(),
-                        color =
-                            if (searchMatches.isEmpty()) {
-                                extended.coral
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        maxLines = 1,
-                    )
+                if (searchFieldState.text.isNotEmpty()) {
+                    if (searchQuery.isNotEmpty()) {
+                        Text(
+                            text =
+                                if (searchMatches.isEmpty()) {
+                                    "0 / 0"
+                                } else {
+                                    "${activeMatchIndex + 1} / ${searchMatches.size}"
+                                },
+                            style = LitHubMonoMetaTextStyle.tabularNumbers(),
+                            color =
+                                if (searchMatches.isEmpty()) {
+                                    extended.coral
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            maxLines = 1,
+                        )
+                    }
                     LitHubIconButton(
-                        onClick = { searchQuery = "" },
+                        onClick = {
+                            searchFieldState.edit { replace(0, length, "") }
+                            searchQuery = ""
+                        },
                     ) {
                         Icon(
                             imageVector = LitHubIcons.Close,
@@ -2336,8 +2335,7 @@ private fun WorkflowJobLogsViewer(
             lineNumbers = styledState.lineNumbers,
             lineBackgrounds = styledState.backgrounds,
             selectedLineRange = readyScrollIndex?.let { it..it },
-            overrideLineIndex = if (activeTargetOverrideLine != null) readyScrollIndex else null,
-            overrideLine = activeTargetOverrideLine,
+            lineTransform = highlightLineTransform,
             listState = logListState,
             scrollToLineIndex = readyScrollIndex,
             scrollToLineRequestId = scrollRequestId,
@@ -2360,6 +2358,9 @@ private fun WorkflowJobLogsViewer(
     }
 }
 
+private const val LOG_SEARCH_DEBOUNCE_MS = 180L
+private const val LOG_CANCELLATION_CHECK_MASK = 0xFF
+
 private data class StyledLogDisplayData(
     val lines: List<AnnotatedString>,
     val backgrounds: List<Color>,
@@ -2367,6 +2368,104 @@ private data class StyledLogDisplayData(
 ) {
     companion object {
         val EMPTY = StyledLogDisplayData(emptyList(), emptyList(), emptyList())
+    }
+}
+
+internal data class LogToneColors(
+    val foreground: Color,
+    val background: Color,
+)
+
+internal data class LogRowColors(
+    val defaultColor: Color,
+    val timestampColor: Color,
+    val error: LogToneColors,
+    val warning: LogToneColors,
+    val group: LogToneColors,
+)
+
+internal fun styleVisibleLogRowBase(
+    row: VisibleLogRow,
+    colors: LogRowColors,
+): Pair<AnnotatedString, Color> {
+    val parsed = row.line
+    val groupInfo = row.groupInfo
+    val rowBackground =
+        when {
+            parsed.isError -> colors.error.background
+            parsed.isWarning -> colors.warning.background
+            groupInfo != null -> colors.group.background
+            else -> Color.Transparent
+        }
+
+    val styled =
+        buildAnnotatedString {
+            if (parsed.timestampEndIndex > 0) {
+                pushStyle(SpanStyle(color = colors.timestampColor))
+                append(parsed.cleanLine.substring(0, parsed.timestampEndIndex))
+                pop()
+            }
+            when {
+                groupInfo != null -> {
+                    val chevron = if (row.isGroupCollapsed) "▸ " else "▾ "
+                    pushStyle(SpanStyle(color = colors.group.foreground, fontWeight = FontWeight.SemiBold))
+                    append(chevron)
+                    append(groupInfo.title)
+                    pop()
+                    if (row.isGroupCollapsed && groupInfo.childLineCount > 0) {
+                        pushStyle(SpanStyle(color = colors.timestampColor))
+                        append("  (${groupInfo.childLineCount} lines)")
+                        pop()
+                    }
+                }
+                parsed.isError -> {
+                    pushStyle(SpanStyle(color = colors.error.foreground))
+                    append(parsed.content)
+                    pop()
+                }
+                parsed.isWarning -> {
+                    pushStyle(SpanStyle(color = colors.warning.foreground))
+                    append(parsed.content)
+                    pop()
+                }
+                else -> {
+                    pushStyle(SpanStyle(color = colors.defaultColor))
+                    append(parsed.content)
+                    pop()
+                }
+            }
+        }
+
+    return styled to rowBackground
+}
+
+internal fun applySearchHighlights(
+    base: AnnotatedString,
+    searchQuery: String,
+    highlightBg: Color,
+    highlightFg: Color,
+): AnnotatedString {
+    val text = base.text
+    var found =
+        if (searchQuery.isEmpty() || text.isEmpty()) {
+            -1
+        } else {
+            text.indexOf(searchQuery, startIndex = 0, ignoreCase = true)
+        }
+    if (found < 0) return base
+    val highlightSpan =
+        SpanStyle(
+            background = highlightBg,
+            color = highlightFg,
+            fontWeight = FontWeight.SemiBold,
+        )
+    return buildAnnotatedString {
+        append(base)
+        while (found >= 0) {
+            val end = found + searchQuery.length
+            addStyle(highlightSpan, start = found, end = end)
+            found = text.indexOf(searchQuery, startIndex = end, ignoreCase = true)
+        }
     }
 }
 
@@ -2387,71 +2486,25 @@ internal fun styleVisibleLogRow(
     activeMatchHighlightBg: Color,
     activeMatchHighlightFg: Color,
 ): Pair<AnnotatedString, Color> {
-    val parsed = row.line
-    val groupInfo = row.groupInfo
-    val rowBackground =
-        when {
-            parsed.isError -> errorBgColor
-            parsed.isWarning -> warningBgColor
-            groupInfo != null -> groupBgColor
-            else -> Color.Transparent
-        }
-
+    val (base, rowBackground) =
+        styleVisibleLogRowBase(
+            row = row,
+            colors =
+                LogRowColors(
+                    defaultColor = defaultColor,
+                    timestampColor = timestampColor,
+                    error = LogToneColors(foreground = errorColor, background = errorBgColor),
+                    warning = LogToneColors(foreground = warningColor, background = warningBgColor),
+                    group = LogToneColors(foreground = groupColor, background = groupBgColor),
+                ),
+        )
     val styled =
-        buildAnnotatedString {
-            if (parsed.timestampEndIndex > 0) {
-                pushStyle(SpanStyle(color = timestampColor))
-                append(parsed.cleanLine.substring(0, parsed.timestampEndIndex))
-                pop()
-            }
-            when {
-                groupInfo != null -> {
-                    val chevron = if (row.isGroupCollapsed) "▸ " else "▾ "
-                    pushStyle(SpanStyle(color = groupColor, fontWeight = FontWeight.SemiBold))
-                    append(chevron)
-                    append(groupInfo.title)
-                    pop()
-                    if (row.isGroupCollapsed && groupInfo.childLineCount > 0) {
-                        pushStyle(SpanStyle(color = timestampColor))
-                        append("  (${groupInfo.childLineCount} lines)")
-                        pop()
-                    }
-                }
-                parsed.isError -> {
-                    pushStyle(SpanStyle(color = errorColor))
-                    append(parsed.content)
-                    pop()
-                }
-                parsed.isWarning -> {
-                    pushStyle(SpanStyle(color = warningColor))
-                    append(parsed.content)
-                    pop()
-                }
-                else -> {
-                    pushStyle(SpanStyle(color = defaultColor))
-                    append(parsed.content)
-                    pop()
-                }
-            }
-            if (searchQuery.isNotEmpty()) {
-                val renderedText = toAnnotatedString().text
-                val highlightSpan =
-                    SpanStyle(
-                        background = if (isActiveTarget) activeMatchHighlightBg else matchHighlightBg,
-                        color = if (isActiveTarget) activeMatchHighlightFg else matchHighlightFg,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                var searchStart = 0
-                while (searchStart < renderedText.length) {
-                    val found = renderedText.indexOf(searchQuery, startIndex = searchStart, ignoreCase = true)
-                    if (found < 0) break
-                    val end = found + searchQuery.length
-                    addStyle(highlightSpan, start = found, end = end)
-                    searchStart = end
-                }
-            }
-        }
-
+        applySearchHighlights(
+            base = base,
+            searchQuery = searchQuery,
+            highlightBg = if (isActiveTarget) activeMatchHighlightBg else matchHighlightBg,
+            highlightFg = if (isActiveTarget) activeMatchHighlightFg else matchHighlightFg,
+        )
     return styled to rowBackground
 }
 

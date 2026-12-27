@@ -185,14 +185,20 @@ internal fun isLogWarningContent(content: String): Boolean =
         content.contains("Warning:", ignoreCase = true) ||
         content.contains("WARN:", ignoreCase = true)
 
+private const val CANCELLATION_CHECK_MASK = 0xFF
+
 internal fun findSearchMatchLineIndices(
     parsedLog: ParsedJobLog,
     query: String,
+    checkCancelled: () -> Unit = {},
 ): List<Int> {
     val trimmed = query.trim()
     if (trimmed.isEmpty() || parsedLog.lines.isEmpty()) return emptyList()
     val matches = ArrayList<Int>()
-    parsedLog.lines.forEach { line ->
+    parsedLog.lines.forEachIndexed { index, line ->
+        if (index and CANCELLATION_CHECK_MASK == 0) {
+            checkCancelled()
+        }
         if (!line.isGroupEnd && line.cleanLine.contains(trimmed, ignoreCase = true)) {
             matches.add(line.originalIndex)
         }
