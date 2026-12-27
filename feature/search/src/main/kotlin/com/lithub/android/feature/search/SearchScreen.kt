@@ -150,6 +150,7 @@ import com.lithub.android.core.model.SearchHistoryEntry
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 @Composable
@@ -225,8 +226,7 @@ fun SearchCodeScreen(
     var showTopicPickerSheet by remember { mutableStateOf(false) }
     var saveSearchDraft by remember { mutableStateOf<SaveSearchDraft?>(null) }
     var hasAppliedInitialQuery by rememberSaveable { mutableStateOf(false) }
-    val isSearchMode = isStandaloneSearch || isSearchFocused || uiState.query.isNotBlank()
-    val parsedQuery = remember(uiState.query) { SearchQueryParser.parse(uiState.query) }
+    val isSearchMode = isStandaloneSearch || isSearchFocused || uiState.hasQuery
     val parsedHistoryQualifiers =
         remember(uiState.searchHistory) {
             uiState.searchHistory.map { SearchQueryParser.parse(it.query).qualifiers }
@@ -263,15 +263,6 @@ fun SearchCodeScreen(
                 }
             }.distinctBy { it.lowercase() }.take(20)
         }
-    val liveSuggestions =
-        remember(uiState.query, uiState.activeScope, recentRepoSlugs, recentOwners) {
-            SearchQueryParser.suggest(
-                rawQuery = uiState.query,
-                activeScope = uiState.activeScope,
-                recentRepoSlugs = recentRepoSlugs,
-                recentOwners = recentOwners,
-            )
-        }
 
     LaunchedEffect(isStandaloneSearch) {
         if (!isStandaloneSearch) {
@@ -299,19 +290,150 @@ fun SearchCodeScreen(
         }
     }
 
-    val dismissKeyboard: () -> Unit = {
-        focusManager.clearFocus()
-        keyboardController?.hide()
-    }
+    val currentOnBack by rememberUpdatedState(onBack)
+    val currentOnOpenRepo by rememberUpdatedState(onOpenRepo)
+    val currentOnUserClick by rememberUpdatedState(onUserClick)
+    val currentOnIssueClick by rememberUpdatedState(onIssueClick)
+    val currentOnOpenPr by rememberUpdatedState(onOpenPr)
+    val currentOnOpenCodeFile by rememberUpdatedState(onOpenCodeFile)
+    val currentOnOpenCommit by rememberUpdatedState(onOpenCommit)
+    val currentOnOpenCodeViewer by rememberUpdatedState(onOpenCodeViewer)
 
-    val exitSearchMode: () -> Unit = {
-        dismissKeyboard()
-        if (isStandaloneSearch && onBack != null) {
-            onBack()
-        } else {
-            viewModel.clearQuery()
+    val dismissKeyboard: () -> Unit =
+        remember(focusManager, keyboardController) {
+            {
+                focusManager.clearFocus()
+                keyboardController?.hide()
+            }
         }
-    }
+
+    val exitSearchMode: () -> Unit =
+        remember(dismissKeyboard, isStandaloneSearch, viewModel) {
+            {
+                dismissKeyboard()
+                val back = currentOnBack
+                if (isStandaloneSearch && back != null) {
+                    back()
+                } else {
+                    viewModel.clearQuery()
+                }
+            }
+        }
+
+    val onClearResultsQuery: () -> Unit =
+        remember(isStandaloneSearch, viewModel, searchFocusRequester, keyboardController, exitSearchMode) {
+            {
+                if (isStandaloneSearch) {
+                    viewModel.clearQuery()
+                    runCatching { searchFocusRequester.requestFocus() }
+                        .fold(onSuccess = {}, onFailure = {})
+                    keyboardController?.show()
+                } else {
+                    exitSearchMode()
+                }
+            }
+        }
+
+    val onOpenResultRepo: (String, String) -> Unit =
+        remember(dismissKeyboard, viewModel) {
+            { owner, name ->
+                dismissKeyboard()
+                viewModel.recordCurrentSearchHistory()
+                currentOnOpenRepo(owner, name)
+            }
+        }
+
+    val onResultUserClick: (String) -> Unit =
+        remember(dismissKeyboard, viewModel) {
+            { login ->
+                dismissKeyboard()
+                viewModel.recordCurrentSearchHistory()
+                currentOnUserClick(login)
+            }
+        }
+
+    val onResultIssueClick: (IssueSearchItem) -> Unit =
+        remember(dismissKeyboard, viewModel, coroutineScope, snackbarHostState) {
+            { issue ->
+                dismissKeyboard()
+                if (issue.owner.isNotBlank() && issue.repo.isNotBlank()) {
+                    viewModel.recordCurrentSearchHistory()
+                    currentOnIssueClick(issue.owner, issue.repo, issue.number)
+                } else {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar("Unable to open issue #${issue.number}")
+                    }
+                }
+            }
+        }
+
+    val onOpenResultPr: (String, Int) -> Unit =
+        remember(dismissKeyboard, viewModel) {
+            { repoFullName, number ->
+                dismissKeyboard()
+                viewModel.recordCurrentSearchHistory()
+                currentOnOpenPr(repoFullName, number)
+            }
+        }
+
+    val onOpenResultCodeFile: (String, String, String, Int?) -> Unit =
+        remember(dismissKeyboard, viewModel) {
+            { owner, repo, path, lineNumber ->
+                dismissKeyboard()
+                viewModel.recordCurrentSearchHistory()
+                val openCodeFile = currentOnOpenCodeFile
+                if (openCodeFile != null) {
+                    openCodeFile(owner, repo, path, lineNumber)
+                } else {
+                    currentOnOpenRepo(owner, repo)
+                }
+            }
+        }
+
+    val onOpenResultCommit: (CommitSearchResult) -> Unit =
+        remember(dismissKeyboard, viewModel, coroutineScope, snackbarHostState) {
+            { commit ->
+                dismissKeyboard()
+                val parts = commit.repoFullName.split("/")
+                if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                    viewModel.recordCurrentSearchHistory()
+                    val openCommit = currentOnOpenCommit
+                    if (openCommit != null) {
+                        openCommit(parts[0], parts[1], commit.sha)
+                    } else {
+                        currentOnOpenRepo(parts[0], parts[1])
+                    }
+                } else {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar("Unable to open commit ${commit.shortSha}")
+                    }
+                }
+            }
+        }
+
+    val onOpenResultCodeMatch: (CodeSearchMatch) -> Unit =
+        remember(dismissKeyboard, viewModel) {
+            { match ->
+                dismissKeyboard()
+                val parts = match.repoFullName.split("/")
+                if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                    viewModel.recordCurrentSearchHistory()
+                    val path = match.filePath.trim()
+                    val openCodeViewer = currentOnOpenCodeViewer
+                    if (path.isNotBlank() && openCodeViewer != null) {
+                        openCodeViewer(
+                            parts[0],
+                            parts[1],
+                            "",
+                            path,
+                            match.lineNumber.takeIf { it > 0 },
+                        )
+                    } else {
+                        currentOnOpenRepo(parts[0], parts[1])
+                    }
+                }
+            }
+        }
 
     LitHubBackHandler(
         enabled = !isStandaloneSearch && isSearchMode,
@@ -383,9 +505,8 @@ fun SearchCodeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        SearchInputBar(
-                            query = uiState.query,
-                            parsedQuery = parsedQuery,
+                        SearchInputBarSection(
+                            queryFlow = viewModel.query,
                             isFocused = isSearchFocused,
                             placeholder =
                                 if (isSearchMode) {
@@ -398,11 +519,11 @@ fun SearchCodeScreen(
                             onFocusChanged = { isSearchFocused = it },
                             onSearchSubmit = {
                                 dismissKeyboard()
-                                viewModel.submitQuery(uiState.query)
+                                viewModel.submitQuery()
                             },
-                            onSaveSearch = {
+                            onSaveSearch = { currentQuery ->
                                 dismissKeyboard()
-                                val normalized = SavedSearch.normalizeQuery(uiState.query)
+                                val normalized = SavedSearch.normalizeQuery(currentQuery)
                                 if (normalized.isNotEmpty()) {
                                     val supportsIssuePr = SavedSearch.supportsIssuePrFilters(uiState.activeScope)
                                     saveSearchDraft =
@@ -436,22 +557,18 @@ fun SearchCodeScreen(
                 }
             }
 
-            AnimatedVisibility(
-                visible = (isSearchFocused || isStandaloneSearch) && liveSuggestions.isNotEmpty(),
-                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
-                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
-            ) {
-                Column {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    SearchSuggestionsStrip(
-                        suggestions = liveSuggestions,
-                        onSelectSuggestion = { suggestion ->
-                            haptics.segmentTick()
-                            viewModel.applySuggestion(suggestion)
-                        },
-                    )
-                }
-            }
+            SearchSuggestionsSection(
+                queryFlow = viewModel.query,
+                showSuggestions = isSearchFocused || isStandaloneSearch,
+                activeScope = uiState.activeScope,
+                recentRepoSlugs = recentRepoSlugs,
+                recentOwners = recentOwners,
+                reducedMotion = reducedMotion,
+                onSelectSuggestion = { suggestion ->
+                    haptics.segmentTick()
+                    viewModel.applySuggestion(suggestion)
+                },
+            )
 
             AnimatedVisibility(
                 visible = isSearchMode,
@@ -470,52 +587,20 @@ fun SearchCodeScreen(
                 }
             }
 
-            AnimatedVisibility(
-                visible = isSearchMode && parsedQuery.qualifiers.isNotEmpty(),
-                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
-                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
-            ) {
-                Column {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    ParsedQualifiersStrip(
-                        qualifiers = parsedQuery.qualifiers,
-                        onRemoveQualifier = { qualifier ->
-                            haptics.segmentTick()
-                            viewModel.removeQualifier(qualifier)
-                        },
-                    )
-                }
-            }
+            SearchQueryAuxStrips(
+                queryFlow = viewModel.query,
+                isSearchMode = isSearchMode,
+                reducedMotion = reducedMotion,
+                onRemoveQualifier = { qualifier ->
+                    haptics.segmentTick()
+                    viewModel.removeQualifier(qualifier)
+                },
+                onOpenRepo = onOpenResultRepo,
+                onOpenUser = onResultUserClick,
+            )
 
             AnimatedVisibility(
-                visible =
-                    isSearchMode &&
-                        (parsedQuery.directRepoTarget != null || parsedQuery.directUserTarget != null),
-                enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
-                exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
-            ) {
-                Column {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    DirectJumpBanner(
-                        repoTarget = parsedQuery.directRepoTarget,
-                        userTarget = parsedQuery.directUserTarget,
-                        onOpenRepo = { owner, name ->
-                            dismissKeyboard()
-                            viewModel.recordCurrentSearchHistory()
-                            onOpenRepo(owner, name)
-                        },
-                        onOpenUser = { login ->
-                            dismissKeyboard()
-                            viewModel.recordCurrentSearchHistory()
-                            onUserClick(login)
-                        },
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
-            }
-
-            AnimatedVisibility(
-                visible = uiState.query.isNotBlank() && uiState.activeScope == SearchScope.REPOSITORIES,
+                visible = uiState.hasQuery && uiState.activeScope == SearchScope.REPOSITORIES,
                 enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
                 exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
@@ -530,7 +615,7 @@ fun SearchCodeScreen(
             }
 
             AnimatedVisibility(
-                visible = uiState.query.isNotBlank() && uiState.activeScope == SearchScope.USERS,
+                visible = uiState.hasQuery && uiState.activeScope == SearchScope.USERS,
                 enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
                 exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
             ) {
@@ -546,7 +631,7 @@ fun SearchCodeScreen(
 
             AnimatedVisibility(
                 visible =
-                    uiState.query.isNotBlank() &&
+                    uiState.hasQuery &&
                         (uiState.activeScope == SearchScope.ISSUES || uiState.activeScope == SearchScope.PULL_REQUESTS),
                 enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
                 exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
@@ -567,13 +652,13 @@ fun SearchCodeScreen(
             }
 
             val isPullRefreshing =
-                if (uiState.query.isBlank()) {
+                if (!uiState.hasQuery) {
                     uiState.isTrendingLoading && uiState.trendingRepos.isNotEmpty()
                 } else {
                     uiState.isLoading && !uiState.activeScopeIsEmpty()
                 }
 
-            if ((isSearchFocused || isStandaloneSearch) && uiState.query.isBlank()) {
+            if ((isSearchFocused || isStandaloneSearch) && !uiState.hasQuery) {
                 SearchFocusPane(
                     savedSearches = uiState.savedSearches,
                     searchHistory = uiState.searchHistory,
@@ -635,7 +720,7 @@ fun SearchCodeScreen(
                 LitHubPullToRefreshBox(
                     isRefreshing = isPullRefreshing,
                     onRefresh = {
-                        if (uiState.query.isBlank()) {
+                        if (!uiState.hasQuery) {
                             viewModel.retryTrending()
                         } else {
                             viewModel.retrySearch()
@@ -647,7 +732,7 @@ fun SearchCodeScreen(
                             .fillMaxWidth()
                             .nestedScroll(scrollDismissKeyboardConnection),
                 ) {
-                    if (uiState.query.isBlank()) {
+                    if (!uiState.hasQuery) {
                         ExploreDiscoveryFeed(
                             listState = exploreListState,
                             featuredTopics = uiState.featuredTopics,
@@ -685,90 +770,17 @@ fun SearchCodeScreen(
                     } else {
                         ActiveSearchResultsPane(
                             uiState = uiState,
-                            parsedQuery = parsedQuery,
                             onRetry = viewModel::retrySearch,
-                            onClearQuery = {
-                                if (isStandaloneSearch) {
-                                    viewModel.clearQuery()
-                                    runCatching { searchFocusRequester.requestFocus() }
-                                        .fold(onSuccess = {}, onFailure = {})
-                                    keyboardController?.show()
-                                } else {
-                                    exitSearchMode()
-                                }
-                            },
+                            onClearQuery = onClearResultsQuery,
                             onSwitchScope = viewModel::selectScope,
                             onLoadMore = viewModel::loadNextPage,
-                            onOpenRepo = { owner, name ->
-                                dismissKeyboard()
-                                viewModel.recordCurrentSearchHistory()
-                                onOpenRepo(owner, name)
-                            },
-                            onUserClick = { login ->
-                                dismissKeyboard()
-                                viewModel.recordCurrentSearchHistory()
-                                onUserClick(login)
-                            },
-                            onIssueClick = { issue ->
-                                dismissKeyboard()
-                                if (issue.owner.isNotBlank() && issue.repo.isNotBlank()) {
-                                    viewModel.recordCurrentSearchHistory()
-                                    onIssueClick(issue.owner, issue.repo, issue.number)
-                                } else {
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("Unable to open issue #${issue.number}")
-                                    }
-                                }
-                            },
-                            onOpenPr = { repoFullName, number ->
-                                dismissKeyboard()
-                                viewModel.recordCurrentSearchHistory()
-                                onOpenPr(repoFullName, number)
-                            },
-                            onOpenCodeFile = { owner, repo, path, lineNumber ->
-                                dismissKeyboard()
-                                viewModel.recordCurrentSearchHistory()
-                                if (onOpenCodeFile != null) {
-                                    onOpenCodeFile(owner, repo, path, lineNumber)
-                                } else {
-                                    onOpenRepo(owner, repo)
-                                }
-                            },
-                            onOpenCommit = { commit ->
-                                dismissKeyboard()
-                                val parts = commit.repoFullName.split("/")
-                                if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-                                    viewModel.recordCurrentSearchHistory()
-                                    if (onOpenCommit != null) {
-                                        onOpenCommit(parts[0], parts[1], commit.sha)
-                                    } else {
-                                        onOpenRepo(parts[0], parts[1])
-                                    }
-                                } else {
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("Unable to open commit ${commit.shortSha}")
-                                    }
-                                }
-                            },
-                            onOpenCodeMatch = { match ->
-                                dismissKeyboard()
-                                val parts = match.repoFullName.split("/")
-                                if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-                                    viewModel.recordCurrentSearchHistory()
-                                    val path = match.filePath.trim()
-                                    if (path.isNotBlank() && onOpenCodeViewer != null) {
-                                        onOpenCodeViewer(
-                                            parts[0],
-                                            parts[1],
-                                            "",
-                                            path,
-                                            match.lineNumber.takeIf { it > 0 },
-                                        )
-                                    } else {
-                                        onOpenRepo(parts[0], parts[1])
-                                    }
-                                }
-                            },
+                            onOpenRepo = onOpenResultRepo,
+                            onUserClick = onResultUserClick,
+                            onIssueClick = onResultIssueClick,
+                            onOpenPr = onOpenResultPr,
+                            onOpenCodeFile = onOpenResultCodeFile,
+                            onOpenCommit = onOpenResultCommit,
+                            onOpenCodeMatch = onOpenResultCodeMatch,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -777,9 +789,9 @@ fun SearchCodeScreen(
         }
 
         if (showTopicPickerSheet) {
-            ExploreTopicPickerSheet(
+            ExploreTopicPickerSheetSection(
                 selectedTopic = uiState.selectedExploreTopic,
-                searchQuery = uiState.topicSearchQuery,
+                topicSearchQueryFlow = viewModel.topicSearchQuery,
                 topics = uiState.topicCatalogItems,
                 isLoading = uiState.isTopicsLoading,
                 isLoadingMore = uiState.isLoadingMoreTopics,
@@ -856,6 +868,151 @@ fun SearchCodeScreen(
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
+}
+
+@Composable
+private fun SearchInputBarSection(
+    queryFlow: StateFlow<String>,
+    isFocused: Boolean,
+    placeholder: String,
+    focusRequester: FocusRequester,
+    onQueryChange: (String) -> Unit,
+    onFocusChanged: (Boolean) -> Unit,
+    onSearchSubmit: () -> Unit,
+    onSaveSearch: (String) -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val query by queryFlow.collectAsStateWithLifecycle()
+    val parsedQuery = remember(query) { SearchQueryParser.parse(query) }
+    SearchInputBar(
+        query = query,
+        parsedQuery = parsedQuery,
+        isFocused = isFocused,
+        placeholder = placeholder,
+        focusRequester = focusRequester,
+        onQueryChange = onQueryChange,
+        onFocusChanged = onFocusChanged,
+        onSearchSubmit = onSearchSubmit,
+        onSaveSearch = { onSaveSearch(query) },
+        onClear = onClear,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun SearchSuggestionsSection(
+    queryFlow: StateFlow<String>,
+    showSuggestions: Boolean,
+    activeScope: SearchScope,
+    recentRepoSlugs: List<String>,
+    recentOwners: List<String>,
+    reducedMotion: Boolean,
+    onSelectSuggestion: (SearchSuggestionItem) -> Unit,
+) {
+    val query by queryFlow.collectAsStateWithLifecycle()
+    val liveSuggestions =
+        remember(query, activeScope, recentRepoSlugs, recentOwners) {
+            SearchQueryParser.suggest(
+                rawQuery = query,
+                activeScope = activeScope,
+                recentRepoSlugs = recentRepoSlugs,
+                recentOwners = recentOwners,
+            )
+        }
+    AnimatedVisibility(
+        visible = showSuggestions && liveSuggestions.isNotEmpty(),
+        enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+        exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
+    ) {
+        Column {
+            Spacer(modifier = Modifier.height(8.dp))
+            SearchSuggestionsStrip(
+                suggestions = liveSuggestions,
+                onSelectSuggestion = onSelectSuggestion,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchQueryAuxStrips(
+    queryFlow: StateFlow<String>,
+    isSearchMode: Boolean,
+    reducedMotion: Boolean,
+    onRemoveQualifier: (ParsedSearchQualifier) -> Unit,
+    onOpenRepo: (owner: String, name: String) -> Unit,
+    onOpenUser: (String) -> Unit,
+) {
+    val query by queryFlow.collectAsStateWithLifecycle()
+    val parsedQuery = remember(query) { SearchQueryParser.parse(query) }
+
+    AnimatedVisibility(
+        visible = isSearchMode && parsedQuery.qualifiers.isNotEmpty(),
+        enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+        exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
+    ) {
+        Column {
+            Spacer(modifier = Modifier.height(8.dp))
+            ParsedQualifiersStrip(
+                qualifiers = parsedQuery.qualifiers,
+                onRemoveQualifier = onRemoveQualifier,
+            )
+        }
+    }
+
+    AnimatedVisibility(
+        visible =
+            isSearchMode &&
+                (parsedQuery.directRepoTarget != null || parsedQuery.directUserTarget != null),
+        enter = LitHubMotion.expandEnter(reducedMotion = reducedMotion),
+        exit = LitHubMotion.collapseExit(reducedMotion = reducedMotion),
+    ) {
+        Column {
+            Spacer(modifier = Modifier.height(8.dp))
+            DirectJumpBanner(
+                repoTarget = parsedQuery.directRepoTarget,
+                userTarget = parsedQuery.directUserTarget,
+                onOpenRepo = onOpenRepo,
+                onOpenUser = onOpenUser,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExploreTopicPickerSheetSection(
+    selectedTopic: ExploreTopic?,
+    topicSearchQueryFlow: StateFlow<String>,
+    topics: ImmutableList<ExploreTopic>,
+    isLoading: Boolean,
+    isLoadingMore: Boolean,
+    hasMore: Boolean,
+    error: GitHubError?,
+    onSearchQueryChange: (String) -> Unit,
+    onSelectTopic: (ExploreTopic?) -> Unit,
+    onSelectCustomSlug: (String) -> Unit,
+    onLoadMore: () -> Unit,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val topicSearchQuery by topicSearchQueryFlow.collectAsStateWithLifecycle()
+    ExploreTopicPickerSheet(
+        selectedTopic = selectedTopic,
+        searchQuery = topicSearchQuery,
+        topics = topics,
+        isLoading = isLoading,
+        isLoadingMore = isLoadingMore,
+        hasMore = hasMore,
+        error = error,
+        onSearchQueryChange = onSearchQueryChange,
+        onSelectTopic = onSelectTopic,
+        onSelectCustomSlug = onSelectCustomSlug,
+        onLoadMore = onLoadMore,
+        onRetry = onRetry,
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable
@@ -2792,7 +2949,6 @@ internal fun SearchUiState.activeScopeIsEmpty(): Boolean =
 @Composable
 internal fun ActiveSearchResultsPane(
     uiState: SearchUiState,
-    parsedQuery: ParsedSearchQuery,
     onRetry: () -> Unit,
     onClearQuery: () -> Unit,
     onSwitchScope: (SearchScope) -> Unit,
@@ -2862,7 +3018,7 @@ internal fun ActiveSearchResultsPane(
                             if (uiState.repos.isEmpty() && uiState.hasSearched) {
                                 ScopeEmptyResult(
                                     scopeName = "repositories",
-                                    query = uiState.query,
+                                    query = uiState.lastExecutedQuery,
                                     onClearQuery = onClearQuery,
                                 )
                             } else {
@@ -2908,17 +3064,22 @@ internal fun ActiveSearchResultsPane(
                         }
                         SearchScope.USERS -> {
                             if (uiState.users.isEmpty() && uiState.hasSearched) {
+                                val parsedExecutedQuery =
+                                    remember(uiState.lastExecutedQuery) {
+                                        SearchQueryParser.parse(uiState.lastExecutedQuery)
+                                    }
                                 val scopedOwner =
-                                    parsedQuery.qualifiers
+                                    parsedExecutedQuery.qualifiers
                                         .firstOrNull { (it.key == "user" || it.key == "org") && !it.negated }
                                         ?.value
-                                val suggestReposScope = scopedOwner != null && parsedQuery.freeText.isNotBlank()
+                                val suggestReposScope =
+                                    scopedOwner != null && parsedExecutedQuery.freeText.isNotBlank()
                                 ScopeEmptyResult(
                                     scopeName = if (uiState.organizationsOnly) "organizations" else "users",
-                                    query = uiState.query,
+                                    query = uiState.lastExecutedQuery,
                                     subtitleOverride =
                                         if (suggestReposScope) {
-                                            "Looking for \"${parsedQuery.freeText}\" under $scopedOwner? " +
+                                            "Looking for \"${parsedExecutedQuery.freeText}\" under $scopedOwner? " +
                                                 "Try searching Repositories instead."
                                         } else {
                                             null
@@ -2982,7 +3143,7 @@ internal fun ActiveSearchResultsPane(
                             if (uiState.issues.isEmpty() && uiState.hasSearched) {
                                 ScopeEmptyResult(
                                     scopeName = "issues",
-                                    query = uiState.query,
+                                    query = uiState.lastExecutedQuery,
                                     onClearQuery = onClearQuery,
                                 )
                             } else {
@@ -3029,7 +3190,7 @@ internal fun ActiveSearchResultsPane(
                             if (uiState.pullRequests.isEmpty() && uiState.hasSearched) {
                                 ScopeEmptyResult(
                                     scopeName = "pull requests",
-                                    query = uiState.query,
+                                    query = uiState.lastExecutedQuery,
                                     onClearQuery = onClearQuery,
                                 )
                             } else {
@@ -3076,7 +3237,7 @@ internal fun ActiveSearchResultsPane(
                             if (uiState.codeMatches.isEmpty() && uiState.hasSearched) {
                                 ScopeEmptyResult(
                                     scopeName = "code matches",
-                                    query = uiState.query,
+                                    query = uiState.lastExecutedQuery,
                                     onClearQuery = onClearQuery,
                                 )
                             } else {
@@ -3123,7 +3284,7 @@ internal fun ActiveSearchResultsPane(
                             if (uiState.commits.isEmpty() && uiState.hasSearched) {
                                 ScopeEmptyResult(
                                     scopeName = "commits",
-                                    query = uiState.query,
+                                    query = uiState.lastExecutedQuery,
                                     onClearQuery = onClearQuery,
                                 )
                             } else {

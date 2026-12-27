@@ -27,7 +27,8 @@ class SearchResultsStateAndRoutingTest {
     fun activeSearchResultsPane_preservesCachedResultsDuringReload() {
         val uiState =
             SearchUiState(
-                query = "lithub",
+                hasQuery = true,
+                lastExecutedQuery = "lithub",
                 activeScope = SearchScope.REPOSITORIES,
                 isLoading = true,
                 hasSearched = true,
@@ -41,7 +42,6 @@ class SearchResultsStateAndRoutingTest {
             LitHubTheme {
                 ActiveSearchResultsPane(
                     uiState = uiState,
-                    parsedQuery = SearchQueryParser.parse(uiState.query),
                     onRetry = {},
                     onClearQuery = {},
                     onSwitchScope = {},
@@ -64,7 +64,8 @@ class SearchResultsStateAndRoutingTest {
         var retryClicks = 0
         val uiState =
             SearchUiState(
-                query = "lithub",
+                hasQuery = true,
+                lastExecutedQuery = "lithub",
                 activeScope = SearchScope.REPOSITORIES,
                 isLoading = false,
                 hasSearched = true,
@@ -79,7 +80,6 @@ class SearchResultsStateAndRoutingTest {
             LitHubTheme {
                 ActiveSearchResultsPane(
                     uiState = uiState,
-                    parsedQuery = SearchQueryParser.parse(uiState.query),
                     onRetry = { retryClicks++ },
                     onClearQuery = {},
                     onSwitchScope = {},
@@ -106,7 +106,8 @@ class SearchResultsStateAndRoutingTest {
         val openedRepos = mutableListOf<Pair<String, String>>()
         val uiState =
             SearchUiState(
-                query = "LitHubInlineStatusPill",
+                hasQuery = true,
+                lastExecutedQuery = "LitHubInlineStatusPill",
                 activeScope = SearchScope.CODE,
                 isLoading = false,
                 hasSearched = true,
@@ -137,7 +138,6 @@ class SearchResultsStateAndRoutingTest {
             LitHubTheme {
                 ActiveSearchResultsPane(
                     uiState = uiState,
-                    parsedQuery = SearchQueryParser.parse(uiState.query),
                     onRetry = {},
                     onClearQuery = {},
                     onSwitchScope = {},
@@ -175,6 +175,43 @@ class SearchResultsStateAndRoutingTest {
             ),
             openedCodeFiles,
         )
+    }
+
+    @Test
+    fun activeSearchResultsPane_usersEmptyResult_parsesLastExecutedQueryForRepoScopeSuggestion() {
+        val switchedScopes = mutableListOf<SearchScope>()
+        val uiState =
+            SearchUiState(
+                hasQuery = true,
+                lastExecutedQuery = "compose user:xihale",
+                activeScope = SearchScope.USERS,
+                isLoading = false,
+                hasSearched = true,
+            )
+
+        composeRule.setContent {
+            LitHubTheme {
+                ActiveSearchResultsPane(
+                    uiState = uiState,
+                    onRetry = {},
+                    onClearQuery = {},
+                    onSwitchScope = { switchedScopes += it },
+                    onLoadMore = {},
+                    onOpenRepo = { _, _ -> },
+                    onUserClick = {},
+                    onIssueClick = {},
+                    onOpenPr = { _, _ -> },
+                    onOpenCommit = {},
+                    onOpenCodeMatch = {},
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithText("Looking for \"compose\" under xihale? Try searching Repositories instead.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Search in Repos").assertIsDisplayed().performClick()
+        assertEquals(listOf(SearchScope.REPOSITORIES), switchedScopes)
     }
 
     private fun sampleSearchRepo(
