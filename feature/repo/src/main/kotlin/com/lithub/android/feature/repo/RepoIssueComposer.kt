@@ -67,7 +67,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -80,10 +79,12 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubMarkdownFormattingToolbar
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.applyMarkdownFormat
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.parseGitHubHexColor
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -102,15 +103,6 @@ import com.lithub.android.core.model.IssueTemplateParser
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.SimpleUser
-
-private val COMPOSER_MARKDOWN_SHORTCUTS: List<Pair<String, Pair<String, Int>>> =
-    listOf(
-        "H" to ("## " to "## ".length),
-        "B" to ("****" to 2),
-        "`" to ("``" to 1),
-        "Task" to ("- [ ] " to "- [ ] ".length),
-        "Code" to ("```\n\n```" to "```\n".length),
-    )
 
 private const val ISSUE_COMPOSER_MODE_CHOOSER = "chooser"
 private const val ISSUE_COMPOSER_MODE_MARKDOWN = "markdown"
@@ -378,20 +370,6 @@ internal fun NewIssueComposerFlow(
     val bodyFocusRequester = remember { FocusRequester() }
     val scrollState = rememberScrollState()
     val canSubmit = title.isNotBlank() && !state.isCreatingIssue
-
-    val insertMarkdown: (String, Int) -> Unit = { snippet, cursorOffset ->
-        val text = bodyValue.text
-        val start = bodyValue.selection.start.coerceIn(0, text.length)
-        val end = bodyValue.selection.end.coerceIn(start, text.length)
-        val updated = text.substring(0, start) + snippet + text.substring(end)
-        val nextCursor = (start + cursorOffset).coerceIn(0, updated.length)
-        bodyValue =
-            TextFieldValue(
-                text = updated,
-                selection = TextRange(nextCursor),
-            )
-        bodyFocusRequester.requestFocus()
-    }
 
     val submitAction: () -> Unit = {
         if (activeYamlForm != null) {
@@ -736,9 +714,13 @@ internal fun NewIssueComposerFlow(
             }
 
             if (activeTab == 0 && activeYamlForm == null) {
-                ComposerMarkdownToolbar(
+                LitHubHairlineDivider()
+                LitHubMarkdownFormattingToolbar(
+                    onFormatAction = { action ->
+                        bodyValue = applyMarkdownFormat(bodyValue, action)
+                        runCatching { bodyFocusRequester.requestFocus() }.fold(onSuccess = {}, onFailure = {})
+                    },
                     enabled = !state.isCreatingIssue,
-                    onInsert = insertMarkdown,
                 )
             }
         }
@@ -757,60 +739,6 @@ internal fun ComposerWritePreviewToggle(
         onSelect = onSelectTab,
         modifier = modifier,
     )
-}
-
-@Composable
-internal fun ComposerMarkdownToolbar(
-    enabled: Boolean,
-    onInsert: (snippet: String, cursorOffset: Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    Column(modifier = modifier.fillMaxWidth()) {
-        LitHubHairlineDivider()
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(extended.codeWell)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                COMPOSER_MARKDOWN_SHORTCUTS.forEach { (label, insertion) ->
-                    val (snippet, offset) = insertion
-                    Text(
-                        text = label,
-                        style =
-                            MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier =
-                            Modifier
-                                .clickable(enabled = enabled) {
-                                    onInsert(snippet, offset)
-                                }.padding(horizontal = 10.dp, vertical = 10.dp),
-                    )
-                }
-            }
-            Text(
-                text = "Markdown",
-                style = MaterialTheme.typography.labelSmall,
-                color = extended.textTertiary,
-                modifier = Modifier.padding(end = 8.dp),
-            )
-        }
-    }
 }
 
 @Composable
