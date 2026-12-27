@@ -1,7 +1,11 @@
 package com.lithub.android.feature.today
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -10,8 +14,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.FollowingEventDisplayItem
+import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKind
+import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -129,4 +137,104 @@ class TodayTouchTargetTest {
 
         assertEquals(1, clearClicks)
     }
+
+    @Test
+    fun followingActivitySubpage_paginationFooter_rendersLoadingErrorAndEndOfList() {
+        var loadMoreClicks = 0
+        val events = sampleFollowingEvents()
+        var feedState by mutableStateOf(
+            FollowingFeedState(
+                isOpen = true,
+                events = events,
+                rawEventCount = events.size,
+                currentPage = 1,
+                hasNextPage = true,
+                isLoadingMore = true,
+            ),
+        )
+        setFollowingActivityContent(stateProvider = { feedState }, onLoadMore = { loadMoreClicks++ })
+
+        composeRule.onNodeWithText("Loading more…").assertIsDisplayed()
+        composeRule.onNodeWithText("Retry").assertDoesNotExist()
+        composeRule.onNodeWithText("You're all caught up").assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            feedState =
+                feedState.copy(
+                    isLoadingMore = false,
+                    loadMoreError = GitHubError.CustomMessage("Page 2 failed"),
+                )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Loading more…").assertDoesNotExist()
+        composeRule.onNodeWithText("Page 2 failed").assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Retry")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, loadMoreClicks)
+
+        composeRule.runOnIdle {
+            feedState = feedState.copy(hasNextPage = false, isLoadingMore = false, loadMoreError = null)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("You're all caught up").assertIsDisplayed()
+        composeRule.onNodeWithText("Retry").assertDoesNotExist()
+        composeRule.onNodeWithText("Loading more…").assertDoesNotExist()
+    }
+
+    @Test
+    fun followingActivitySubpage_seededCacheBeforePage1_doesNotFlashEndOfListLabel() {
+        val events = sampleFollowingEvents()
+        val state =
+            FollowingFeedState(
+                isOpen = true,
+                events = events,
+                rawEventCount = events.size,
+                currentPage = 0,
+                hasNextPage = false,
+            )
+        setFollowingActivityContent(stateProvider = { state })
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("You're all caught up").assertDoesNotExist()
+    }
+
+    private fun setFollowingActivityContent(
+        stateProvider: () -> FollowingFeedState,
+        onLoadMore: () -> Unit = {},
+    ) {
+        composeRule.setContent {
+            LitHubTheme {
+                FollowingActivitySubpage(
+                    state = stateProvider(),
+                    onBack = {},
+                    onRefresh = {},
+                    onRetry = {},
+                    onLoadMore = onLoadMore,
+                    onOpenFilters = {},
+                    onMuteEvent = {},
+                    onOpenEvent = {},
+                    onUserClick = {},
+                )
+            }
+        }
+    }
+
+    private fun sampleFollowingEvents() =
+        persistentListOf(
+            FollowingEventDisplayItem(
+                event =
+                    GitHubEventItem(
+                        id = "evt-1",
+                        type = "PushEvent",
+                        actorLogin = "octocat",
+                        repoFullName = "octocat/hello-world",
+                        summary = "pushed to main in octocat/hello-world",
+                    ),
+            ),
+        )
 }

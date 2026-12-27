@@ -54,7 +54,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -91,7 +90,8 @@ import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
-import com.lithub.android.core.designsystem.component.LitHubPaginationLoadingFooter
+import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
+import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
@@ -110,6 +110,7 @@ import com.lithub.android.core.designsystem.component.RelativeTimeStyle
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -137,7 +138,6 @@ import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
 import com.lithub.android.core.model.dispatchTarget
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 fun TodayScreen(
@@ -1302,7 +1302,7 @@ fun TodayScreen(
 }
 
 @Composable
-private fun FollowingActivitySubpage(
+internal fun FollowingActivitySubpage(
     state: FollowingFeedState,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
@@ -1314,29 +1314,21 @@ private fun FollowingActivitySubpage(
     onUserClick: (String) -> Unit,
 ) {
     val listState = rememberLazyListState()
-    LaunchedEffect(
-        listState,
-        state.events.size,
-        state.hasNextPage,
-        state.isLoadingMore,
-        state.loadMoreError,
-    ) {
-        if (!state.hasNextPage || state.isLoadingMore || state.loadMoreError != null || state.events.isEmpty()) {
-            return@LaunchedEffect
-        }
-        snapshotFlow {
-            val lastVisible =
-                listState.layoutInfo.visibleItemsInfo
-                    .lastOrNull()
-                    ?.index ?: -1
-            lastVisible >= (state.events.size - 4).coerceAtLeast(0)
-        }.distinctUntilChanged()
-            .collect { nearBottom ->
-                if (nearBottom) {
-                    onLoadMore()
-                }
-            }
-    }
+    val paginationState =
+        LitHubPaginationState(
+            hasMore = state.hasNextPage,
+            isLoading = state.isLoading || state.isRefreshing,
+            isLoadingMore = state.isLoadingMore,
+            loadMoreError = state.loadMoreError,
+            hasLoadedAdditionalPage = state.events.isNotEmpty() && state.currentPage > 0,
+        )
+    LitHubPaginationEffect(
+        listState = listState,
+        itemCount = state.events.size,
+        state = paginationState,
+        onLoadMore = onLoadMore,
+        prefetchDistance = 4,
+    )
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -1440,7 +1432,7 @@ private fun FollowingActivitySubpage(
                     }
                 }
                 else -> {
-                    val extended = LitHubTheme.extendedColors
+                    val endOfListLabel = stringResource(R.string.today_all_caught_up)
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -1500,73 +1492,13 @@ private fun FollowingActivitySubpage(
                                 }
                             }
                         }
-                        item(key = "following-feed-footer", contentType = "pagination-footer") {
-                            if (state.isLoadingMore) {
-                                LitHubPaginationLoadingFooter(
-                                    verticalPadding = 16.dp,
-                                    textStyle = MaterialTheme.typography.labelMedium,
-                                    textColor = extended.textTertiary,
-                                    indicatorColor = MaterialTheme.colorScheme.primary,
-                                )
-                            } else {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 16.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    when {
-                                        state.loadMoreError != null -> {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            ) {
-                                                Text(
-                                                    text = state.loadMoreError.asString(),
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.error,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f, fill = false),
-                                                )
-                                                LitHubTouchTarget(
-                                                    onClick = onLoadMore,
-                                                    role = Role.Button,
-                                                ) {
-                                                    Surface(
-                                                        shape = RoundedCornerShape(0.dp),
-                                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                                        modifier = Modifier.height(28.dp),
-                                                    ) {
-                                                        Box(
-                                                            modifier = Modifier.padding(horizontal = 12.dp),
-                                                            contentAlignment = Alignment.Center,
-                                                        ) {
-                                                            Text(
-                                                                text = stringResource(R.string.today_retry),
-                                                                style =
-                                                                    MaterialTheme.typography.labelMedium.copy(
-                                                                        fontWeight = FontWeight.SemiBold,
-                                                                    ),
-                                                                color = MaterialTheme.colorScheme.primary,
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        !state.hasNextPage -> {
-                                            Text(
-                                                text = stringResource(R.string.today_all_caught_up),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = extended.textTertiary,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        litHubPaginationFooter(
+                            state = paginationState,
+                            onRetry = onLoadMore,
+                            key = "following-feed-footer",
+                            contentType = "pagination-footer",
+                            endOfListLabel = endOfListLabel,
+                        )
                     }
                 }
             }
