@@ -144,6 +144,7 @@
     <string name="today_shortcuts_sheet_title">快捷搜索</string>
     <string name="today_shortcuts_sheet_subtitle">调整顺序或取消置顶显示在「今日」中的已保存搜索。</string>
     <string name="today_shortcuts_empty">暂无置顶快捷搜索。保存任意搜索并开启「置顶到今日」即可添加。</string>
+    <string name="today_shortcuts_none_pinned_prompt">暂无置顶快捷搜索。点击「管理」以置顶已保存的搜索。</string>
     <string name="today_more_saved_searches">已保存的搜索</string>
     <plurals name="today_shortcut_count_cd">
         <item quantity="other">%1$d 条结果</item>

@@ -571,7 +571,8 @@ class TodayViewModel
                         activity.isNotEmpty() ||
                         following.rawCount > 0 ||
                         tracked.items.isNotEmpty() ||
-                        savedSearches.pinnedShortcuts.isNotEmpty()
+                        savedSearches.pinnedShortcuts.isNotEmpty() ||
+                        savedSearches.allSavedSearches.isNotEmpty()
                 val feedError = feedStatus.error ?: if (!hasAnyContent) feedStatus.followingEventsError else null
                 val isLoading =
                     !hasAnyContent &&

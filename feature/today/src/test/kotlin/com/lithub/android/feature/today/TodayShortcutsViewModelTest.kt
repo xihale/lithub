@@ -168,6 +168,41 @@ class TodayShortcutsViewModelTest {
         }
 
     @Test
+    fun unpinnedSavedSearchesKeepTodayInContentStateForShortcutsManagement() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val vmScope = CoroutineScope(SupervisorJob() + dispatcher)
+            val savedFlow =
+                MutableStateFlow(
+                    listOf(
+                        sampleSavedSearch(id = 2L, name = "Unpinned", pinnedToHome = false, sortOrder = 0),
+                    ),
+                )
+            val repo = FakeShortcutsRepository(savedFlow)
+            val viewModel =
+                TodayViewModel(
+                    repository = repo,
+                    customScope = vmScope,
+                    ioDispatcher = dispatcher,
+                    computeDispatcher = dispatcher,
+                    initialTrackedDelayMs = 0L,
+                    initialFollowingDelayMs = 0L,
+                )
+            val collector = vmScope.launch { viewModel.uiState.collect {} }
+            try {
+                advanceUntilIdle()
+
+                val state = viewModel.uiState.value
+                assertTrue(state.pinnedShortcuts.isEmpty())
+                assertEquals(listOf(2L), state.allSavedSearches.map { it.id })
+                assertTrue(state.feedLoadState is com.lithub.android.core.model.LoadState.Content)
+            } finally {
+                collector.cancel()
+                vmScope.cancel()
+            }
+        }
+
+    @Test
     fun formatShortcutMatchCountFormatsSmallAndLargeNumbers() {
         assertEquals("0", formatShortcutMatchCount(0))
         assertEquals("42", formatShortcutMatchCount(42))

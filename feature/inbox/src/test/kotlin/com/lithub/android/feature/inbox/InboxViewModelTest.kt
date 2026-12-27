@@ -1767,6 +1767,8 @@ class InboxViewModelTest {
                     .isEmpty(),
             )
             assertNull(vm2.uiState.value.activePresetId)
+            assertNull(vm2.uiState.value.snackbarMessage)
+            assertEquals(R.string.inbox_filter_deleted_feedback, vm2.uiState.value.snackbarMessageRes)
             assertEquals(InboxFilter.ALL, vm2.uiState.value.selectedFilter)
             assertNull(vm2.uiState.value.selectedRepo)
             assertNull(vm2.uiState.value.selectedReason)

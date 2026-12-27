@@ -118,6 +118,10 @@
     <string name="inbox_filter_criteria_error">请至少选择一个非“全部”的筛选条件。</string>
     <string name="inbox_action_save">保存</string>
     <string name="inbox_action_cancel">取消</string>
+    <string name="inbox_action_delete">删除</string>
+    <string name="inbox_filter_deleted_feedback">已删除保存的筛选</string>
+    <string name="inbox_filter_delete_dialog_title">删除已保存的筛选？</string>
+    <string name="inbox_filter_delete_dialog_message">要删除「%1$s」吗？之后仍可在筛选栏重新创建。</string>
     <string name="inbox_mark_all_read_dialog_title">全部通知标为已读？</string>
     <plurals name="inbox_mark_all_read_dialog_message">
         <item quantity="other">要将你的 GitHub 账号下 %1$d 条未读通知全部标为已读吗？此操作无法撤销。</item>

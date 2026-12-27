@@ -67,6 +67,8 @@
     <string name="search_action_save">保存</string>
     <string name="search_action_delete">删除</string>
     <string name="search_saved_feedback">已保存「%1$s」</string>
+    <string name="search_saved_delete_dialog_title">删除已保存的搜索？</string>
+    <string name="search_saved_delete_dialog_message">要删除「%1$s」吗？如果已固定到「今日」快捷方式，也会一并移除。</string>
     <string name="search_saved_error_empty_name">请输入名称后再保存。</string>
     <string name="search_saved_error_generic">无法保存搜索。</string>
 </resources>

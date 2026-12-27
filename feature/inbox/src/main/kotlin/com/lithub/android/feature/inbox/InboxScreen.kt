@@ -105,6 +105,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -223,6 +224,7 @@ fun InboxScreen(
     val haptics = rememberLitHubHaptics()
     val hapticFeedbackEnabled = LitHubTheme.hapticFeedbackEnabled
     val context = LocalContext.current
+    val resources = LocalResources.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var displayedPendingBatch by remember { mutableStateOf<PendingInboxBatch?>(null) }
     if (uiState.pendingBatch != null) {
@@ -319,11 +321,16 @@ fun InboxScreen(
 
     LaunchedEffect(
         uiState.snackbarMessage,
+        uiState.snackbarMessageRes,
         uiState.snackbarError,
         uiState.snackbarActionLabel,
         uiState.snackbarEventId,
     ) {
-        val message = uiState.snackbarError?.resolve(context) ?: uiState.snackbarMessage ?: return@LaunchedEffect
+        val message =
+            uiState.snackbarError?.resolve(context)
+                ?: uiState.snackbarMessageRes?.let(resources::getString)
+                ?: uiState.snackbarMessage
+                ?: return@LaunchedEffect
         val actionLabel = uiState.snackbarActionLabel
         try {
             val result =
@@ -404,6 +411,7 @@ fun InboxScreen(
                 uiState.isSelectionMode -> 96.dp
                 uiState.pendingBatch != null ||
                     uiState.snackbarMessage != null ||
+                    uiState.snackbarMessageRes != null ||
                     uiState.snackbarError != null -> 84.dp
                 else -> 24.dp
             },
