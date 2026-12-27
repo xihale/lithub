@@ -115,6 +115,7 @@ import com.lithub.android.core.model.DiscussionSummary
 import com.lithub.android.core.model.GitHubEmoji
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SimpleUser
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -1585,6 +1586,14 @@ private fun DiscussionDetailLoadedContent(
                     .fillMaxWidth()
                     .weight(1f),
         )
+        val composerBaseWebUrl =
+            remember(owner, repo) {
+                if (owner.isNotBlank() && repo.isNotBlank()) {
+                    GitHubUrlBuilder.blobBaseUrl(owner, repo, "HEAD")
+                } else {
+                    null
+                }
+            }
         DiscussionCommentComposer(
             discussionNumber = uiState.activeDiscussionNumber,
             replyingTo = uiState.replyingToComment,
@@ -1597,6 +1606,7 @@ private fun DiscussionDetailLoadedContent(
             composerSuggestions = composerSuggestions,
             isLoadingComposerSuggestions = isLoadingComposerSuggestions,
             onComposerTriggerChanged = onComposerTriggerChanged,
+            baseWebUrl = composerBaseWebUrl,
         )
     }
 }
@@ -2220,6 +2230,7 @@ private fun DiscussionCommentComposer(
     composerSuggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingComposerSuggestions: Boolean = false,
     onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    baseWebUrl: String? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     var commentDraft by remember(discussionNumber) { mutableStateOf("") }
@@ -2243,6 +2254,7 @@ private fun DiscussionCommentComposer(
         suggestions = composerSuggestions,
         isLoadingSuggestions = isLoadingComposerSuggestions,
         onTriggerChanged = onComposerTriggerChanged,
+        baseWebUrl = baseWebUrl,
         contextBanner =
             if (replyingTo != null) {
                 {
@@ -2425,6 +2437,10 @@ private fun CreateDiscussionComposerContent(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
+                val composerBaseWebUrl =
+                    remember(repoFullName) {
+                        GitHubUrlBuilder.blobBaseUrlOrNull(repoFullName)
+                    }
                 LitHubMarkdownComposer(
                     text = body,
                     onTextChange = { body = it },
@@ -2437,6 +2453,7 @@ private fun CreateDiscussionComposerContent(
                     isLoadingSuggestions = isLoadingComposerSuggestions,
                     onTriggerChanged = onComposerTriggerChanged,
                     horizontalContentPadding = 0.dp,
+                    baseWebUrl = composerBaseWebUrl,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

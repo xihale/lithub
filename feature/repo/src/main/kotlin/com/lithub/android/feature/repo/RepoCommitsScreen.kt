@@ -107,6 +107,7 @@ import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLineType
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubUrlBuilder
 import kotlinx.collections.immutable.ImmutableList
 import java.util.Locale
 import com.lithub.android.core.designsystem.R as DesignSystemR
@@ -178,6 +179,14 @@ internal fun RepoCommitsScreen(
             !scrollChromeState.isChromeVisible &&
             !isAtBottom
     val canComment = selectedSha != null && resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()
+    val commitBaseWebUrl =
+        remember(resolvedOwner, resolvedRepo, selectedSha) {
+            if (selectedSha != null && resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()) {
+                GitHubUrlBuilder.blobBaseUrl(resolvedOwner, resolvedRepo, selectedSha)
+            } else {
+                null
+            }
+        }
     val composerFocusRequester = remember(selectedSha) { FocusRequester() }
 
     LaunchedEffect(zenMode.isImmersiveReadingActive, selectedSha) {
@@ -443,6 +452,7 @@ internal fun RepoCommitsScreen(
                     onTriggerChanged = { trigger ->
                         repoViewModel.onComposerTriggerChanged(trigger?.kind, trigger?.query.orEmpty())
                     },
+                    baseWebUrl = commitBaseWebUrl,
                     onDraftChange = powerViewModel::updateCommitCommentDraft,
                     onSubmit = {
                         selectedSha?.let { sha ->
@@ -461,10 +471,6 @@ internal fun RepoCommitsScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             if (selectedSha != null) {
-                val baseWebUrl =
-                    remember(resolvedOwner, resolvedRepo, canComment) {
-                        if (canComment) "https://github.com/$resolvedOwner/$resolvedRepo" else null
-                    }
                 val pageWebUrl =
                     remember(resolvedOwner, resolvedRepo, selectedSha, canComment) {
                         if (canComment) {
@@ -497,7 +503,7 @@ internal fun RepoCommitsScreen(
                         } else {
                             null
                         },
-                    baseWebUrl = baseWebUrl,
+                    baseWebUrl = commitBaseWebUrl,
                     pageWebUrl = pageWebUrl,
                     bottomPadding = 24.dp,
                     listState = detailListState,

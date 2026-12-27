@@ -2008,8 +2008,16 @@ private fun CreatePullRequestSheetContent(
                                 color = extended.textTertiary,
                             )
                         } else {
+                            val baseWebUrl =
+                                remember(repoFullName, baseBranch, defaultBranch) {
+                                    GitHubUrlBuilder.blobBaseUrlOrNull(
+                                        repoFullName = repoFullName,
+                                        ref = baseBranch.ifBlank { defaultBranch.ifBlank { "HEAD" } },
+                                    )
+                                }
                             LitHubMarkdown(
                                 markdown = bodyValue.text,
+                                baseWebUrl = baseWebUrl,
                                 onLinkClick = onOpenUrl,
                                 onUserClick = onUserClick,
                             )

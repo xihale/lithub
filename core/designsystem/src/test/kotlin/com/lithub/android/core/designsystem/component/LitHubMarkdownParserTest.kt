@@ -2115,4 +2115,36 @@ class LitHubMarkdownParserTest {
             listElapsedMs < 2_000L,
         )
     }
+
+    @Test
+    fun `commit blobBaseUrl resolves relative links and enables repo-local issue autolinks`() {
+        val sha = "0d5400d3abcdef1234567890"
+        val commitBlobBase = "https://github.com/xihale/lithub/blob/$sha/"
+        val md = "See [Guide](docs/guide.md), [Root](/README.md), #123, and GH-456."
+
+        val sections =
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseWebUrl = commitBlobBase,
+            )
+        val content = (sections.single() as MarkdownSection.Content).markdown
+        assertTrue(content.contains("[Guide](https://github.com/xihale/lithub/blob/$sha/docs/guide.md)"))
+        assertTrue(content.contains("[Root](https://github.com/xihale/lithub/blob/$sha/README.md)"))
+        assertTrue(content.contains("[#123](https://github.com/xihale/lithub/issues/123)"))
+        assertTrue(content.contains("[GH-456](https://github.com/xihale/lithub/issues/456)"))
+    }
+
+    @Test
+    fun `null baseWebUrl skips repo-local issue autolinks and leaves relative paths unresolved`() {
+        val md = "See [Guide](docs/guide.md), #123, and GH-456."
+
+        val sections =
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseWebUrl = null,
+            )
+        val content = (sections.single() as MarkdownSection.Content).markdown
+        assertTrue(content.contains("[Guide](docs/guide.md)"))
+        assertFalse(content.contains("https://github.com/"))
+    }
 }
