@@ -125,9 +125,7 @@ private fun SettingsCategoryOverlayLayer(
                         }
                     },
                     label = "settings_container_progress",
-                ) { state ->
-                    if (state == androidx.compose.animation.EnterExitState.Visible) 1f else 0f
-                }
+                ) { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
                 Surface(
                     modifier =
                         Modifier
