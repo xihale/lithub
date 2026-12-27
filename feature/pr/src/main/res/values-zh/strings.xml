@@ -2,6 +2,7 @@
 <resources>
     <string name="pr_back_cd">返回</string>
     <string name="pr_diff_review_title">差异审阅</string>
+    <string name="pr_diff_review_comment_not_found">在此差异中未找到所引用的审阅评论。</string>
     <string name="pr_viewed_count_progress">· 已审阅 %1$d/%2$d</string>
     <string name="pr_immersive_reading_cd">沉浸阅读</string>
     <string name="pr_viewed">已审阅</string>

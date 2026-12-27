@@ -50,6 +50,7 @@ sealed interface LitHubRoute : NavKey {
         val number: Int,
         val baseSha: String? = null,
         val headSha: String? = null,
+        val targetReviewCommentId: Long? = null,
     ) : LitHubRoute
 
     @Serializable

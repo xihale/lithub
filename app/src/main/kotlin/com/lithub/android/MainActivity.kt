@@ -1320,6 +1320,18 @@ private fun LitHubAppShell(
                 pushDetail(LitHubRoute.PrDetail(repoFullName, number, targetCommentId))
             }
         }
+    val onOpenPrReviewComment =
+        remember(pushDetail) {
+            { repoFullName: String, number: Int, targetReviewCommentId: Long ->
+                pushDetail(
+                    LitHubRoute.DiffReview(
+                        repoFullName = repoFullName,
+                        number = number,
+                        targetReviewCommentId = targetReviewCommentId,
+                    ),
+                )
+            }
+        }
     val onOpenIssueComment =
         remember(pushDetail) {
             { owner: String, repo: String, number: Int, targetCommentId: Long? ->
@@ -1743,6 +1755,7 @@ private fun LitHubAppShell(
                                         InboxScreen(
                                             onOpenPr = onOpenPr,
                                             onOpenPrComment = onOpenPrComment,
+                                            onOpenPrReviewComment = onOpenPrReviewComment,
                                             onOpenRepo = onOpenRepo,
                                             onOpenRelease = { owner, repo, releaseId ->
                                                 onOpenRelease(owner, repo, null, releaseId)
@@ -2205,6 +2218,7 @@ private fun LitHubAppShell(
                                                         prNumber = route.number,
                                                         baseSha = route.baseSha,
                                                         headSha = route.headSha,
+                                                        targetReviewCommentId = route.targetReviewCommentId,
                                                         onBack = popBack,
                                                         onUserClick = onOpenUser,
                                                         onOpenUrl = currentOnOpenUrl,

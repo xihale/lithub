@@ -1,5 +1,7 @@
 package com.lithub.android.navigation
 
+import com.lithub.android.core.model.NotificationCommentAnchor
+import com.lithub.android.core.model.NotificationCommentKind
 import com.lithub.android.feature.user.UserProfileTab
 import com.lithub.android.feature.user.UserSocialSegment
 import java.net.URI
@@ -263,13 +265,26 @@ object GitHubDeepLinkParser {
                 }
                 val number = segments.getOrNull(3)?.toIntOrNull()
                 if (number == null || number <= 0) return null
+                val commentAnchor = parseCommentAnchor(uri.fragment)
+                val reviewCommentId =
+                    commentAnchor
+                        ?.takeIf { it.kind == NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT }
+                        ?.id
                 when {
                     segments.size == 4 ->
-                        LitHubRoute.PrDetail(
-                            repoFullName = repoFullName,
-                            number = number,
-                            targetCommentId = parseCommentId(uri.fragment),
-                        )
+                        if (reviewCommentId != null) {
+                            LitHubRoute.DiffReview(
+                                repoFullName = repoFullName,
+                                number = number,
+                                targetReviewCommentId = reviewCommentId,
+                            )
+                        } else {
+                            LitHubRoute.PrDetail(
+                                repoFullName = repoFullName,
+                                number = number,
+                                targetCommentId = commentAnchor?.id,
+                            )
+                        }
                     segments.size == 5 && segments[4].equals("commits", ignoreCase = true) ->
                         LitHubRoute.PrDetail(
                             repoFullName = repoFullName,
@@ -289,7 +304,11 @@ object GitHubDeepLinkParser {
                             segments[4].equals("files", ignoreCase = true) ||
                                 segments[4].equals("changes", ignoreCase = true)
                         ) ->
-                        LitHubRoute.DiffReview(repoFullName = repoFullName, number = number)
+                        LitHubRoute.DiffReview(
+                            repoFullName = repoFullName,
+                            number = number,
+                            targetReviewCommentId = reviewCommentId,
+                        )
                     segments.size == 6 &&
                         (
                             segments[4].equals("files", ignoreCase = true) ||
@@ -302,10 +321,15 @@ object GitHubDeepLinkParser {
                                 number = number,
                                 baseSha = range.first,
                                 headSha = range.second,
+                                targetReviewCommentId = reviewCommentId,
                             )
                         } else {
                             // Gracefully fall back to the PR diff when the segment isn't a valid base..head range
-                            LitHubRoute.DiffReview(repoFullName = repoFullName, number = number)
+                            LitHubRoute.DiffReview(
+                                repoFullName = repoFullName,
+                                number = number,
+                                targetReviewCommentId = reviewCommentId,
+                            )
                         }
                     }
                     else -> null
@@ -485,19 +509,31 @@ object GitHubDeepLinkParser {
         }
     }
 
-    private fun parseCommentId(rawFragment: String?): Long? {
-        val fragment = rawFragment?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val idPart =
+    private fun parseCommentAnchor(rawFragment: String?): NotificationCommentAnchor? {
+        val fragment = rawFragment?.trim()?.takeIf { it.isNotEmpty() }
+        val kindAndIdPart =
             when {
+                fragment == null -> null
                 fragment.startsWith("issuecomment-", ignoreCase = true) ->
-                    fragment.substring("issuecomment-".length)
+                    NotificationCommentKind.ISSUE_COMMENT to fragment.substring("issuecomment-".length)
                 fragment.startsWith("discussion_r", ignoreCase = true) ->
-                    fragment.substring("discussion_r".length)
-                else -> return null
+                    NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT to fragment.substring("discussion_r".length)
+                else -> null
             }
-        if (idPart.isEmpty() || !idPart.all { it.isDigit() }) return null
-        return idPart.toLongOrNull()?.takeIf { it > 0L }
+        val id =
+            kindAndIdPart
+                ?.second
+                ?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+                ?.toLongOrNull()
+                ?.takeIf { it > 0L }
+        return if (kindAndIdPart != null && id != null) {
+            NotificationCommentAnchor(id = id, kind = kindAndIdPart.first)
+        } else {
+            null
+        }
     }
+
+    private fun parseCommentId(rawFragment: String?): Long? = parseCommentAnchor(rawFragment)?.id
 
     private val LINE_ANCHOR_REGEX = Regex("^L(\\d+)(?:-L(\\d+))?$", RegexOption.IGNORE_CASE)
 

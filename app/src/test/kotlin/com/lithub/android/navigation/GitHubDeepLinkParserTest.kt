@@ -54,7 +54,11 @@ class GitHubDeepLinkParserTest {
             GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234"),
         )
         assertEquals(
-            LitHubRoute.PrDetail(repoFullName = "google/guava", number = 1234, targetCommentId = 55L),
+            LitHubRoute.DiffReview(
+                repoFullName = "google/guava",
+                number = 1234,
+                targetReviewCommentId = 55L,
+            ),
             GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/#discussion_r55"),
         )
         assertEquals(
@@ -62,8 +66,40 @@ class GitHubDeepLinkParserTest {
             GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234#issuecomment-999"),
         )
         assertEquals(
-            LitHubRoute.PrDetail(repoFullName = "google/guava", number = 1234, targetCommentId = 456L),
+            LitHubRoute.DiffReview(
+                repoFullName = "google/guava",
+                number = 1234,
+                targetReviewCommentId = 456L,
+            ),
             GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234#DISCUSSION_R456"),
+        )
+        assertEquals(
+            LitHubRoute.DiffReview(
+                repoFullName = "google/guava",
+                number = 1234,
+                targetReviewCommentId = 789L,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/files#discussion_r789"),
+        )
+        assertEquals(
+            LitHubRoute.DiffReview(
+                repoFullName = "xihale/puremail",
+                number = 37,
+                baseSha = "dee8fa0f",
+                headSha = "5a8cb5f6",
+                targetReviewCommentId = 321L,
+            ),
+            GitHubDeepLinkParser.parse(
+                "https://github.com/xihale/puremail/pull/37/changes/dee8fa0f..5a8cb5f6#discussion_r321",
+            ),
+        )
+        assertEquals(
+            LitHubRoute.DiffReview(
+                repoFullName = "google/guava",
+                number = 1234,
+                targetReviewCommentId = null,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/files#issuecomment-999"),
         )
         assertEquals(
             LitHubRoute.PrDetail(repoFullName = "D4vidDf/HyperBridge", number = 511),

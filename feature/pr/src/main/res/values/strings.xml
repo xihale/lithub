@@ -2,6 +2,7 @@
 <resources>
     <string name="pr_back_cd">Back</string>
     <string name="pr_diff_review_title">Diff Review</string>
+    <string name="pr_diff_review_comment_not_found">Couldn\'t find the referenced review comment in this diff.</string>
     <string name="pr_viewed_count_progress">· %1$d/%2$d viewed</string>
     <string name="pr_immersive_reading_cd">Immersive reading</string>
     <string name="pr_viewed">Viewed</string>
