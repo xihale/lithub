@@ -37,11 +37,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -55,13 +58,8 @@ data class IssueDetailUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val errorMessage: GitHubError? = null,
-    val commentDraft: String = "",
     val isPostingComment: Boolean = false,
     val isEditSheetOpen: Boolean = false,
-    val editTitleDraft: String = "",
-    val editBodyDraft: String = "",
-    val editInitialTitle: String = "",
-    val editInitialBody: String = "",
     val showEditIssueDiscardDialog: Boolean = false,
     val isSavingEdit: Boolean = false,
     val isUpdatingState: Boolean = false,
@@ -83,8 +81,6 @@ data class IssueDetailUiState(
     val triageSelectedMilestoneNumber: Int? = null,
     // Comment edit & delete state
     val editingCommentId: Long? = null,
-    val editCommentDraft: String = "",
-    val editCommentInitialDraft: String = "",
     val showEditCommentDiscardDialog: Boolean = false,
     val isSavingCommentEdit: Boolean = false,
     val deletingCommentId: Long? = null,
@@ -114,14 +110,6 @@ data class IssueDetailUiState(
 
     val isOpen: Boolean
         get() = !issue?.state.equals("CLOSED", ignoreCase = true)
-
-    val hasUnsavedIssueEdit: Boolean
-        get() =
-            isEditSheetOpen &&
-                (editTitleDraft != editInitialTitle || editBodyDraft != editInitialBody)
-
-    val hasUnsavedCommentEdit: Boolean
-        get() = editingCommentId != null && editCommentDraft != editCommentInitialDraft
 
     val isSubscribed: Boolean
         get() = subscriptionState == ThreadSubscriptionState.SUBSCRIBED
@@ -156,6 +144,70 @@ class IssueDetailViewModel internal constructor(
             ),
         )
     val uiState: StateFlow<IssueDetailUiState> = _uiState.asStateFlow()
+
+    private val _commentDraft = MutableStateFlow("")
+    val commentDraft: StateFlow<String> = _commentDraft.asStateFlow()
+
+    private val _editTitleDraft = MutableStateFlow("")
+    val editTitleDraft: StateFlow<String> = _editTitleDraft.asStateFlow()
+
+    private val _editBodyDraft = MutableStateFlow("")
+    val editBodyDraft: StateFlow<String> = _editBodyDraft.asStateFlow()
+
+    private val editInitialTitle = MutableStateFlow("")
+    private val editInitialBody = MutableStateFlow("")
+
+    private val _editCommentDraft = MutableStateFlow("")
+    val editCommentDraft: StateFlow<String> = _editCommentDraft.asStateFlow()
+
+    private val editCommentInitialDraft = MutableStateFlow("")
+
+    private val draftSharingStarted: SharingStarted =
+        if (externalScope != null) {
+            SharingStarted.Eagerly
+        } else {
+            SharingStarted.WhileSubscribed(5_000)
+        }
+
+    val hasCommentDraft: StateFlow<Boolean> =
+        _commentDraft
+            .map { it.isNotBlank() }
+            .distinctUntilChanged()
+            .stateIn(
+                scope = scope,
+                started = draftSharingStarted,
+                initialValue = false,
+            )
+
+    val hasUnsavedIssueEdit: StateFlow<Boolean> =
+        combine(
+            _uiState.map { it.isEditSheetOpen }.distinctUntilChanged(),
+            _editTitleDraft,
+            editInitialTitle,
+            _editBodyDraft,
+            editInitialBody,
+        ) { isOpen, titleDraft, initialTitle, bodyDraft, initialBody ->
+            isOpen && (titleDraft != initialTitle || bodyDraft != initialBody)
+        }.distinctUntilChanged()
+            .stateIn(
+                scope = scope,
+                started = draftSharingStarted,
+                initialValue = false,
+            )
+
+    val hasUnsavedCommentEdit: StateFlow<Boolean> =
+        combine(
+            _uiState.map { it.editingCommentId }.distinctUntilChanged(),
+            _editCommentDraft,
+            editCommentInitialDraft,
+        ) { editingId, draft, initial ->
+            editingId != null && draft != initial
+        }.distinctUntilChanged()
+            .stateIn(
+                scope = scope,
+                started = draftSharingStarted,
+                initialValue = false,
+            )
 
     private val _savedReplies = MutableStateFlow<List<SavedReply>>(emptyList())
     val savedReplies: StateFlow<List<SavedReply>> = _savedReplies.asStateFlow()
@@ -294,13 +346,8 @@ class IssueDetailViewModel internal constructor(
                     isLoading = true,
                     isRefreshing = false,
                     errorMessage = null,
-                    commentDraft = "",
                     isPostingComment = false,
                     isEditSheetOpen = false,
-                    editTitleDraft = "",
-                    editBodyDraft = "",
-                    editInitialTitle = "",
-                    editInitialBody = "",
                     showEditIssueDiscardDialog = false,
                     isSavingEdit = false,
                     isUpdatingState = false,
@@ -317,8 +364,6 @@ class IssueDetailViewModel internal constructor(
                     triageSelectedAssignees = persistentSetOf(),
                     triageSelectedMilestoneNumber = null,
                     editingCommentId = null,
-                    editCommentDraft = "",
-                    editCommentInitialDraft = "",
                     showEditCommentDiscardDialog = false,
                     isSavingCommentEdit = false,
                     deletingCommentId = null,
@@ -341,6 +386,13 @@ class IssueDetailViewModel internal constructor(
                     snackbarError = null,
                 )
             }
+            _commentDraft.value = ""
+            _editTitleDraft.value = ""
+            _editBodyDraft.value = ""
+            editInitialTitle.value = ""
+            editInitialBody.value = ""
+            _editCommentDraft.value = ""
+            editCommentInitialDraft.value = ""
         } else {
             _uiState.update {
                 it.copy(
@@ -819,13 +871,13 @@ class IssueDetailViewModel internal constructor(
     }
 
     fun updateCommentDraft(draft: String) {
-        _uiState.update { it.copy(commentDraft = draft) }
+        _commentDraft.value = draft
     }
 
     fun startReply(authorLogin: String) {
+        _commentDraft.update { current -> appendReplyMention(current, authorLogin) }
         _uiState.update { state ->
             state.copy(
-                commentDraft = appendReplyMention(state.commentDraft, authorLogin),
                 commentFocusRequestId = state.commentFocusRequestId + 1,
             )
         }
@@ -834,16 +886,17 @@ class IssueDetailViewModel internal constructor(
     fun quoteReply(body: String) {
         val quote = formatQuoteReply(body)
         if (quote.isEmpty()) return
+        var wasBlank = false
+        _commentDraft.update { current ->
+            wasBlank = current.isBlank()
+            if (wasBlank) {
+                quote
+            } else {
+                "${current.trimEnd()}\n\n$quote"
+            }
+        }
         _uiState.update { state ->
-            val wasBlank = state.commentDraft.isBlank()
-            val nextDraft =
-                if (wasBlank) {
-                    quote
-                } else {
-                    "${state.commentDraft.trimEnd()}\n\n$quote"
-                }
             state.copy(
-                commentDraft = nextDraft,
                 commentFocusRequestId = state.commentFocusRequestId + 1,
                 commentCursorToStartId =
                     if (wasBlank) {
@@ -858,11 +911,11 @@ class IssueDetailViewModel internal constructor(
     fun openEditComment(comment: TimelineComment) {
         val currentLogin = _uiState.value.currentUserLogin
         if (comment.databaseId <= 0L || !comment.authorLogin.equals(currentLogin, ignoreCase = true)) return
+        editCommentInitialDraft.value = comment.body
+        _editCommentDraft.value = comment.body
         _uiState.update {
             it.copy(
                 editingCommentId = comment.databaseId,
-                editCommentDraft = comment.body,
-                editCommentInitialDraft = comment.body,
                 showEditCommentDiscardDialog = false,
                 isSavingCommentEdit = false,
             )
@@ -872,7 +925,7 @@ class IssueDetailViewModel internal constructor(
     fun requestDismissEditComment() {
         val state = _uiState.value
         if (state.editingCommentId == null || state.isSavingCommentEdit) return
-        if (state.hasUnsavedCommentEdit) {
+        if (_editCommentDraft.value != editCommentInitialDraft.value) {
             _uiState.update { it.copy(showEditCommentDiscardDialog = true) }
         } else {
             dismissEditComment()
@@ -888,22 +941,22 @@ class IssueDetailViewModel internal constructor(
         _uiState.update {
             it.copy(
                 editingCommentId = null,
-                editCommentDraft = "",
-                editCommentInitialDraft = "",
                 showEditCommentDiscardDialog = false,
                 isSavingCommentEdit = false,
             )
         }
+        _editCommentDraft.value = ""
+        editCommentInitialDraft.value = ""
     }
 
     fun updateEditCommentDraft(body: String) {
-        _uiState.update { it.copy(editCommentDraft = body) }
+        _editCommentDraft.value = body
     }
 
     fun saveCommentEdit() {
         val state = _uiState.value
         val commentId = state.editingCommentId ?: return
-        val body = state.editCommentDraft.trim()
+        val body = _editCommentDraft.value.trim()
         if (body.isEmpty() || state.isSavingCommentEdit || state.owner.isBlank() || state.repo.isBlank()) return
 
         scope.launch {
@@ -911,10 +964,12 @@ class IssueDetailViewModel internal constructor(
             repository
                 .updateIssueComment(state.owner, state.repo, commentId, body)
                 .onSuccess { updated ->
+                    var matched = false
                     _uiState.update { current ->
                         if (!current.matchesIssue(state)) {
                             return@update current
                         }
+                        matched = true
                         val updatedIssue =
                             current.issue?.let { existing ->
                                 existing.copy(
@@ -944,12 +999,14 @@ class IssueDetailViewModel internal constructor(
                             issue = updatedIssue,
                             timelineEvents = updatedTimeline,
                             editingCommentId = null,
-                            editCommentDraft = "",
-                            editCommentInitialDraft = "",
                             showEditCommentDiscardDialog = false,
                             isSavingCommentEdit = false,
                             snackbar = plainSnackbar("Comment updated"),
                         )
+                    }
+                    if (matched) {
+                        _editCommentDraft.value = ""
+                        editCommentInitialDraft.value = ""
                     }
                 }.onFailure { error ->
                     _uiState.update {
@@ -1489,7 +1546,7 @@ class IssueDetailViewModel internal constructor(
 
     fun postComment() {
         val state = _uiState.value
-        val body = state.commentDraft.trim()
+        val body = _commentDraft.value.trim()
         if (body.isEmpty() || state.isPostingComment || state.owner.isBlank() || state.repo.isBlank()) return
 
         scope.launch {
@@ -1497,54 +1554,66 @@ class IssueDetailViewModel internal constructor(
             repository
                 .postIssueComment(state.owner, state.repo, state.issueNumber, body)
                 .onSuccess { newComment ->
+                    var matched = false
                     _uiState.update { current ->
                         if (!current.matchesIssue(state)) {
                             return@update current
                         }
+                        matched = true
                         val updatedIssue =
                             current.issue?.let { existing ->
                                 existing.copy(comments = existing.comments + newComment)
                             }
                         current.copy(
                             issue = updatedIssue,
-                            commentDraft = "",
                             isPostingComment = false,
                             snackbar = plainSnackbar("Comment posted to #${current.issueNumber}"),
                         )
                     }
-                    refreshTimelineTail(state.owner, state.repo, state.issueNumber)
-                }.onFailure { error ->
-                    if (error is OfflineActionQueuedException) {
-                        val queuedMessage =
-                            if (error.isTimeout) {
-                                "Request timed out — comment queued for sync. Check the thread once online to avoid duplicates."
-                            } else {
-                                "Offline — comment queued and will post when online"
-                            }
-                        _uiState.update { current ->
-                            if (current.owner != state.owner ||
-                                current.repo != state.repo ||
-                                current.issueNumber != state.issueNumber
-                            ) {
-                                return@update current.copy(isPostingComment = false)
-                            }
-                            current.copy(
-                                commentDraft = "",
-                                isPostingComment = false,
-                                snackbar = plainSnackbar(queuedMessage),
-                                snackbarError = null,
-                            )
-                        }
-                    } else {
-                        _uiState.update {
-                            it.copy(
-                                isPostingComment = false,
-                                snackbarError = GitHubErrorFormatter.classify(error),
-                                snackbar = null,
-                            )
-                        }
+                    if (matched) {
+                        _commentDraft.value = ""
+                        refreshTimelineTail(state.owner, state.repo, state.issueNumber)
                     }
+                }.onFailure { error ->
+                    handlePostCommentFailure(state, error)
                 }
+        }
+    }
+
+    private fun handlePostCommentFailure(
+        state: IssueDetailUiState,
+        error: Throwable,
+    ) {
+        if (error is OfflineActionQueuedException) {
+            val queuedMessage =
+                if (error.isTimeout) {
+                    "Request timed out — comment queued for sync. Check the thread once online to avoid duplicates."
+                } else {
+                    "Offline — comment queued and will post when online"
+                }
+            var matched = false
+            _uiState.update { current ->
+                if (!current.matchesIssue(state)) {
+                    return@update current.copy(isPostingComment = false)
+                }
+                matched = true
+                current.copy(
+                    isPostingComment = false,
+                    snackbar = plainSnackbar(queuedMessage),
+                    snackbarError = null,
+                )
+            }
+            if (matched) {
+                _commentDraft.value = ""
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    isPostingComment = false,
+                    snackbarError = GitHubErrorFormatter.classify(error),
+                    snackbar = null,
+                )
+            }
         }
     }
 
@@ -1633,13 +1702,13 @@ class IssueDetailViewModel internal constructor(
     fun openEditSheet() {
         val issue = _uiState.value.issue ?: return
         if (!issue.viewerCanEdit) return
+        editInitialTitle.value = issue.title
+        editInitialBody.value = issue.body
+        _editTitleDraft.value = issue.title
+        _editBodyDraft.value = issue.body
         _uiState.update {
             it.copy(
                 isEditSheetOpen = true,
-                editTitleDraft = issue.title,
-                editBodyDraft = issue.body,
-                editInitialTitle = issue.title,
-                editInitialBody = issue.body,
                 showEditIssueDiscardDialog = false,
             )
         }
@@ -1648,7 +1717,9 @@ class IssueDetailViewModel internal constructor(
     fun requestDismissEditSheet() {
         val state = _uiState.value
         if (!state.isEditSheetOpen || state.isSavingEdit) return
-        if (state.hasUnsavedIssueEdit) {
+        if (_editTitleDraft.value != editInitialTitle.value ||
+            _editBodyDraft.value != editInitialBody.value
+        ) {
             _uiState.update { it.copy(showEditIssueDiscardDialog = true) }
         } else {
             dismissEditSheet()
@@ -1664,29 +1735,29 @@ class IssueDetailViewModel internal constructor(
         _uiState.update {
             it.copy(
                 isEditSheetOpen = false,
-                editTitleDraft = "",
-                editBodyDraft = "",
-                editInitialTitle = "",
-                editInitialBody = "",
                 showEditIssueDiscardDialog = false,
             )
         }
+        _editTitleDraft.value = ""
+        _editBodyDraft.value = ""
+        editInitialTitle.value = ""
+        editInitialBody.value = ""
     }
 
     fun updateEditTitle(title: String) {
-        _uiState.update { it.copy(editTitleDraft = title) }
+        _editTitleDraft.value = title
     }
 
     fun updateEditBody(body: String) {
-        _uiState.update { it.copy(editBodyDraft = body) }
+        _editBodyDraft.value = body
     }
 
     fun saveIssueEdit() {
         val state = _uiState.value
         val issue = state.issue ?: return
         if (!issue.viewerCanEdit) return
-        val title = state.editTitleDraft.trim()
-        val body = state.editBodyDraft
+        val title = _editTitleDraft.value.trim()
+        val body = _editBodyDraft.value
         if (title.isEmpty() || state.isSavingEdit || state.owner.isBlank()) return
 
         scope.launch {
@@ -1699,7 +1770,12 @@ class IssueDetailViewModel internal constructor(
                     title = title,
                     body = body,
                 ).onSuccess { updated ->
+                    var matched = false
                     _uiState.update { current ->
+                        if (!current.matchesIssue(state)) {
+                            return@update current
+                        }
+                        matched = true
                         val merged =
                             updated.copy(
                                 comments = updated.comments.ifEmpty { current.issue?.comments.orEmpty() },
@@ -1710,13 +1786,15 @@ class IssueDetailViewModel internal constructor(
                             issue = merged,
                             isSavingEdit = false,
                             isEditSheetOpen = false,
-                            editTitleDraft = "",
-                            editBodyDraft = "",
-                            editInitialTitle = "",
-                            editInitialBody = "",
                             showEditIssueDiscardDialog = false,
                             snackbar = plainSnackbar("Updated issue #${current.issueNumber}"),
                         )
+                    }
+                    if (matched) {
+                        _editTitleDraft.value = ""
+                        _editBodyDraft.value = ""
+                        editInitialTitle.value = ""
+                        editInitialBody.value = ""
                     }
                 }.onFailure { error ->
                     _uiState.update {
