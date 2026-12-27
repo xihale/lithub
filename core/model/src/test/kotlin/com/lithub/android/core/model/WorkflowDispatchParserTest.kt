@@ -218,4 +218,75 @@ class WorkflowDispatchParserTest {
         )
         assertFalse(payload.containsKey("notes"))
     }
+
+    @Test
+    fun `rejects YAML collection aliases as Malformed`() {
+        val yaml =
+            """
+            on:
+              workflow_dispatch:
+                inputs:
+                  payload:
+                    description: &a ["x", "x", "x", "x"]
+                    default: &b [*a, *a, *a, *a]
+            """.trimIndent()
+
+        val result = WorkflowDispatchParser.parse(yaml)
+        assertTrue(result is WorkflowDispatchParseResult.Malformed)
+    }
+
+    @Test
+    fun `ignores non-scalar list and map values instead of stringifying them`() {
+        val yaml =
+            """
+            on:
+              workflow_dispatch:
+                inputs:
+                  text_input:
+                    type: [nested, list]
+                    description: { nested: map }
+                    default: [a, b]
+                    options:
+                      - valid_option
+                      - [nested_option]
+                      - { key: value }
+                  number_input:
+                    type: number
+                    description: [not, a, scalar]
+                    default: { count: 5 }
+                  choice_input:
+                    type: choice
+                    default: { selected: alpha }
+                    options: [alpha, beta]
+                  env_input:
+                    type: environment
+                    default: [prod]
+            """.trimIndent()
+
+        val result = WorkflowDispatchParser.parse(yaml) as WorkflowDispatchParseResult.Ready
+        assertEquals(4, result.inputs.size)
+
+        val textInput = result.inputs[0]
+        assertEquals("text_input", textInput.key)
+        assertEquals(WorkflowDispatchInputType.STRING, textInput.type)
+        assertEquals("", textInput.description)
+        assertNull(textInput.defaultValue)
+        assertEquals(listOf("valid_option"), textInput.options)
+
+        val numberInput = result.inputs[1]
+        assertEquals("number_input", numberInput.key)
+        assertEquals(WorkflowDispatchInputType.NUMBER, numberInput.type)
+        assertEquals("", numberInput.description)
+        assertNull(numberInput.defaultValue)
+
+        val choiceInput = result.inputs[2]
+        assertEquals("choice_input", choiceInput.key)
+        assertEquals(WorkflowDispatchInputType.CHOICE, choiceInput.type)
+        assertNull(choiceInput.defaultValue)
+
+        val envInput = result.inputs[3]
+        assertEquals("env_input", envInput.key)
+        assertEquals(WorkflowDispatchInputType.ENVIRONMENT, envInput.type)
+        assertNull(envInput.defaultValue)
+    }
 }

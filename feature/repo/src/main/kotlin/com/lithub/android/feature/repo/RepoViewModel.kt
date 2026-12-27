@@ -85,6 +85,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import javax.inject.Inject
 
@@ -5276,7 +5277,11 @@ class RepoViewModel internal constructor(
                         ref = cleanRef,
                     ).onSuccess { codeFile ->
                         if (!isActive || repoKey.value != key) return@onSuccess
-                        val parsed = WorkflowDispatchParser.parse(codeFile.lines.joinToString("\n"))
+                        val parsed =
+                            withContext(Dispatchers.Default) {
+                                WorkflowDispatchParser.parse(codeFile.lines.joinToString("\n"))
+                            }
+                        if (!isActive || repoKey.value != key) return@onSuccess
                         applyParsedWorkflowDispatchInputs(
                             key = key,
                             workflowPath = cleanPath,
