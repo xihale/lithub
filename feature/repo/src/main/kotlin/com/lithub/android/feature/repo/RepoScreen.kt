@@ -162,6 +162,8 @@ sealed interface RepoInitialDestination {
 
     data class Actions(
         val runId: Long? = null,
+        val jobId: Long? = null,
+        val workflowFile: String? = null,
     ) : RepoInitialDestination
 
     data class Releases(
@@ -170,7 +172,13 @@ sealed interface RepoInitialDestination {
         val selectLatest: Boolean = false,
     ) : RepoInitialDestination
 
-    data object Issues : RepoInitialDestination
+    data class Issues(
+        val openComposer: Boolean = false,
+        val preferChooser: Boolean = false,
+        val initialTitle: String? = null,
+        val initialBody: String? = null,
+        val initialLabels: List<String> = emptyList(),
+    ) : RepoInitialDestination
 
     data object PullRequests : RepoInitialDestination
 

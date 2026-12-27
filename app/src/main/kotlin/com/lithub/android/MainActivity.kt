@@ -179,6 +179,7 @@ import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.SavedSearch
+import com.lithub.android.core.model.SearchScope
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.ZenModeConfig
 import com.lithub.android.feature.inbox.InboxScreen
@@ -993,9 +994,13 @@ internal fun shareableGitHubUrlFor(key: NavKey?): String? =
                 path = key.path,
             )
         is LitHubRoute.WorkflowRunDetail ->
-            "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/actions/runs/${key.runId}"
-        is LitHubRoute.RepoActions -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/actions"
-        is LitHubRoute.RepoIssues -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/issues"
+            if (key.jobId != null && key.jobId > 0L) {
+                "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/actions/runs/${key.runId}/job/${key.jobId}"
+            } else {
+                "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/actions/runs/${key.runId}"
+            }
+        is LitHubRoute.RepoActions -> shareableRepoActionsUrl(key)
+        is LitHubRoute.RepoIssues -> shareableRepoIssuesUrl(key)
         is LitHubRoute.RepoPullRequests -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/pulls"
         is LitHubRoute.RepoCompare ->
             when {
@@ -1037,13 +1042,77 @@ internal fun shareableGitHubUrlFor(key: NavKey?): String? =
             } else {
                 "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/graphs/contributors"
             }
-        is LitHubRoute.Search ->
-            if (key.query.isNullOrBlank()) {
-                "https://github.com/search"
-            } else {
-                "https://github.com/search?q=${GitHubUrlBuilder.encodeSegment(key.query)}"
-            }
+        is LitHubRoute.Search -> shareableSearchUrl(key)
         else -> null
+    }
+
+private fun shareableRepoActionsUrl(key: LitHubRoute.RepoActions): String {
+    val workflowFile = key.workflowFile?.trim()?.takeIf { it.isNotEmpty() }
+    return if (workflowFile != null) {
+        "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/actions/workflows/" +
+            GitHubUrlBuilder.encodeSegment(workflowFile)
+    } else {
+        "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/actions"
+    }
+}
+
+private fun shareableRepoIssuesUrl(key: LitHubRoute.RepoIssues): String {
+    val baseIssuesUrl = "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/issues"
+    return when {
+        !key.openComposer -> baseIssuesUrl
+        key.preferChooser -> "$baseIssuesUrl/new/choose"
+        else -> {
+            val params =
+                buildList {
+                    key.initialTitle?.takeIf { it.isNotBlank() }?.let {
+                        add("title=${GitHubUrlBuilder.encodeSegment(it)}")
+                    }
+                    key.initialBody?.takeIf { it.isNotBlank() }?.let {
+                        add("body=${GitHubUrlBuilder.encodeSegment(it)}")
+                    }
+                    val labels =
+                        key.initialLabels
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                    if (labels.isNotEmpty()) {
+                        add("labels=${labels.joinToString(",") { GitHubUrlBuilder.encodeSegment(it) }}")
+                    }
+                }
+            if (params.isEmpty()) {
+                "$baseIssuesUrl/new"
+            } else {
+                "$baseIssuesUrl/new?${params.joinToString("&")}"
+            }
+        }
+    }
+}
+
+private fun shareableSearchUrl(key: LitHubRoute.Search): String {
+    val params =
+        buildList {
+            key.query?.takeIf { it.isNotBlank() }?.let {
+                add("q=${GitHubUrlBuilder.encodeSegment(it)}")
+            }
+            key.scope?.let { scope ->
+                add("type=${searchScopeQueryParam(scope)}")
+            }
+        }
+    return if (params.isEmpty()) {
+        "https://github.com/search"
+    } else {
+        "https://github.com/search?${params.joinToString("&")}"
+    }
+}
+
+private fun searchScopeQueryParam(scope: SearchScope): String =
+    when (scope) {
+        SearchScope.REPOSITORIES -> "repositories"
+        SearchScope.USERS -> "users"
+        SearchScope.ISSUES -> "issues"
+        SearchScope.PULL_REQUESTS -> "pullrequests"
+        SearchScope.CODE -> "code"
+        SearchScope.COMMITS -> "commits"
     }
 
 @Composable
@@ -1946,6 +2015,7 @@ private fun LitHubAppShell(
                                                         initialDestination =
                                                             RepoInitialDestination.Actions(
                                                                 runId = route.runId,
+                                                                jobId = route.jobId,
                                                             ),
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
@@ -1965,7 +2035,10 @@ private fun LitHubAppShell(
                                                     RepoScreen(
                                                         owner = route.owner,
                                                         name = route.repo,
-                                                        initialDestination = RepoInitialDestination.Actions(),
+                                                        initialDestination =
+                                                            RepoInitialDestination.Actions(
+                                                                workflowFile = route.workflowFile,
+                                                            ),
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
                                                         onOpenCode = onOpenCode,
@@ -1984,7 +2057,14 @@ private fun LitHubAppShell(
                                                     RepoScreen(
                                                         owner = route.owner,
                                                         name = route.repo,
-                                                        initialDestination = RepoInitialDestination.Issues,
+                                                        initialDestination =
+                                                            RepoInitialDestination.Issues(
+                                                                openComposer = route.openComposer,
+                                                                preferChooser = route.preferChooser,
+                                                                initialTitle = route.initialTitle,
+                                                                initialBody = route.initialBody,
+                                                                initialLabels = route.initialLabels,
+                                                            ),
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
                                                         onOpenCode = onOpenCode,
