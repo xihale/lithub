@@ -9,6 +9,8 @@ import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.UserSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -194,7 +196,21 @@ class ComposerAutocompleteController(
         activeQueryJob =
             scope.launch {
                 delay(debounceMs.coerceAtLeast(MIN_DEBOUNCE_MS))
-                val issuesResult =
+                val remote = fetchRemoteReferences(owner = owner, repo = repo, query = query)
+                if (!isCurrentReferenceRequest(owner = owner, repo = repo, query = query)) return@launch
+                val merged = mergeSuggestions(filterLocalReferences(query), remote)
+                _state.value = ComposerAutocompleteUiState(suggestions = merged, isLoading = false)
+            }
+    }
+
+    private suspend fun fetchRemoteReferences(
+        owner: String,
+        repo: String,
+        query: String,
+    ): List<ComposerSuggestion> =
+        coroutineScope {
+            val issuesDeferred =
+                async {
                     repository
                         .searchRepoIssuesPaged(
                             owner = owner,
@@ -205,7 +221,9 @@ class ComposerAutocompleteController(
                         ).getOrNull()
                         ?.items
                         .orEmpty()
-                val prsResult =
+                }
+            val prsDeferred =
+                async {
                     repository
                         .searchRepoIssuesPaged(
                             owner = owner,
@@ -216,12 +234,20 @@ class ComposerAutocompleteController(
                         ).getOrNull()
                         ?.items
                         .orEmpty()
-                if (activeKind != ComposerTriggerKind.REFERENCE || activeQuery != query) return@launch
-                val remote = (issuesResult + prsResult).map { it.toReferenceSuggestion() }
-                val merged = mergeSuggestions(filterLocalReferences(query), remote)
-                _state.value = ComposerAutocompleteUiState(suggestions = merged, isLoading = false)
-            }
-    }
+                }
+            (issuesDeferred.await() + prsDeferred.await()).map { it.toReferenceSuggestion() }
+        }
+
+    private fun isCurrentReferenceRequest(
+        owner: String,
+        repo: String,
+        query: String,
+    ): Boolean = isBoundRepo(owner, repo) && activeKind == ComposerTriggerKind.REFERENCE && activeQuery == query
+
+    private fun isBoundRepo(
+        owner: String,
+        repo: String,
+    ): Boolean = owner == boundOwner && repo == boundRepo
 
     private fun ensureRepoPeopleLoaded() {
         if (hasLoadedRepoPeople || repoPeopleJob?.isActive == true) return
@@ -230,19 +256,25 @@ class ComposerAutocompleteController(
         if (owner.isBlank() || repo.isBlank()) return
         repoPeopleJob =
             scope.launch {
-                if (assigneeCache.isEmpty()) {
-                    repository.getRepoAssignees(owner, repo).onSuccess { assignees ->
-                        if (owner == boundOwner && repo == boundRepo) {
-                            assigneeCache = assignees.filter { it.login.isNotBlank() }
-                        }
+                val (assigneesResult, contributorsResult) =
+                    coroutineScope {
+                        val assigneesDeferred =
+                            if (assigneeCache.isEmpty()) {
+                                async { repository.getRepoAssignees(owner, repo) }
+                            } else {
+                                null
+                            }
+                        val contributorsDeferred =
+                            async { repository.getRepoContributors(owner, repo) }
+                        assigneesDeferred?.await() to contributorsDeferred.await()
                     }
-                }
-                repository.getRepoContributors(owner, repo).onSuccess { contributors ->
-                    if (owner == boundOwner && repo == boundRepo) {
+                if (owner == boundOwner && repo == boundRepo) {
+                    assigneesResult?.onSuccess { assignees ->
+                        assigneeCache = assignees.filter { it.login.isNotBlank() }
+                    }
+                    contributorsResult.onSuccess { contributors ->
                         contributorCache = contributors.filter { it.login.isNotBlank() }
                     }
-                }
-                if (owner == boundOwner && repo == boundRepo) {
                     hasLoadedRepoPeople = true
                     if (activeKind == ComposerTriggerKind.MENTION) {
                         refreshLocalOnly()
