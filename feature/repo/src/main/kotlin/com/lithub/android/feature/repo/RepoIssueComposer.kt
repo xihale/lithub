@@ -7,7 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -169,7 +168,6 @@ private sealed interface PendingTemplateSelection {
     ) : PendingTemplateSelection
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NewIssueComposerFlow(
     repoFullName: String,
@@ -1405,7 +1403,6 @@ private fun YamlFormCheckboxesField(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IssueComposerTriageBar(
     availableLabels: List<RepoLabel>,

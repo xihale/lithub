@@ -130,7 +130,6 @@ private data class SignInStageState(
     val errorMessage: String?,
 )
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SignInScreen(
     isAddingAccount: Boolean = false,
