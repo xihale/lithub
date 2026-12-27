@@ -653,6 +653,7 @@ class RepoViewModelBranchAndCommitRoutingTest {
                 )
                 harness.awaitState {
                     it.activeSubpage == RepoActiveSubpage.COMMITS &&
+                        it.activeBranch == "feature/auth-v2" &&
                         it.commitsSheet.loadedBranch == "feature/auth-v2"
                 }
 
