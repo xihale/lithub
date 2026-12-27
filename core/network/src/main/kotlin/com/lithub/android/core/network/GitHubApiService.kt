@@ -329,6 +329,7 @@ data class GitHubEventNumberRefDto(
 @Serializable
 data class GitHubEventCommentRefDto(
     val id: Long? = null,
+    @SerialName("commit_id") val commitId: String? = null,
 )
 
 @Serializable

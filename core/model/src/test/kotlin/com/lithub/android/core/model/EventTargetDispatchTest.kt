@@ -18,6 +18,20 @@ class EventTargetDispatchTest {
             target = target,
         )
 
+    private fun activityWith(
+        target: EventTarget,
+        repoFullName: String = "octocat/hello-world",
+    ): ActivityEvent =
+        ActivityEvent(
+            id = "act-1",
+            actorLogin = "octocat",
+            actionSummary = "summary",
+            repoFullName = repoFullName,
+            targetRef = "main",
+            timestampRelative = "5m",
+            target = target,
+        )
+
     @Test
     fun `dispatches each typed EventTarget to matching callback`() {
         val routed = mutableListOf<String>()
@@ -29,6 +43,7 @@ class EventTargetDispatchTest {
                 onOpenRelease = { o, r, tag, id -> routed += "release:$o/$r:$tag:$id" },
                 onOpenCommit = { o, r, sha -> routed += "commit:$o/$r@$sha" },
                 onOpenDiscussions = { o, r, num -> routed += "discussions:$o/$r:$num" },
+                onOpenCodeBrowser = { o, r, ref -> routed += "code:$o/$r@$ref" },
             )
         }
 
@@ -40,6 +55,7 @@ class EventTargetDispatchTest {
         dispatch(eventWith(EventTarget.Discussion(number = null)))
         dispatch(eventWith(EventTarget.Discussion(number = 0)))
         dispatch(eventWith(EventTarget.Discussion(number = -5)))
+        dispatch(eventWith(EventTarget.CodeBrowser(ref = "feature/unified-routing")))
         dispatch(eventWith(EventTarget.Repository))
 
         assertEquals(
@@ -52,6 +68,44 @@ class EventTargetDispatchTest {
                 "discussions:octocat/hello-world:null",
                 "discussions:octocat/hello-world:null",
                 "discussions:octocat/hello-world:null",
+                "code:octocat/hello-world@feature/unified-routing",
+                "repo:octocat/hello-world",
+            ),
+            routed,
+        )
+    }
+
+    @Test
+    fun `ActivityEvent dispatchTarget shares EventTarget routing with GitHubEventItem`() {
+        val routed = mutableListOf<String>()
+        val dispatch: (ActivityEvent) -> Unit = { event ->
+            event.dispatchTarget(
+                onOpenRepo = { o, r -> routed += "repo:$o/$r" },
+                onOpenPr = { full, num, cId -> routed += "pr:$full#$num:$cId" },
+                onOpenIssue = { o, r, num, cId -> routed += "issue:$o/$r#$num:$cId" },
+                onOpenRelease = { o, r, tag, id -> routed += "release:$o/$r:$tag:$id" },
+                onOpenCommit = { o, r, sha -> routed += "commit:$o/$r@$sha" },
+                onOpenDiscussions = { o, r, num -> routed += "discussions:$o/$r:$num" },
+                onOpenCodeBrowser = { o, r, ref -> routed += "code:$o/$r@$ref" },
+            )
+        }
+
+        dispatch(activityWith(EventTarget.PullRequest(number = 10, commentId = 500L)))
+        dispatch(activityWith(EventTarget.Issue(number = 11, commentId = 600L)))
+        dispatch(activityWith(EventTarget.Release(releaseId = 77L, tagName = "v2.0.0")))
+        dispatch(activityWith(EventTarget.Commit(sha = "deadbeef")))
+        dispatch(activityWith(EventTarget.Discussion(number = 8)))
+        dispatch(activityWith(EventTarget.CodeBrowser(ref = "v2.0.0")))
+        dispatch(activityWith(EventTarget.Repository))
+
+        assertEquals(
+            listOf(
+                "pr:octocat/hello-world#10:500",
+                "issue:octocat/hello-world#11:600",
+                "release:octocat/hello-world:v2.0.0:77",
+                "commit:octocat/hello-world@deadbeef",
+                "discussions:octocat/hello-world:8",
+                "code:octocat/hello-world@v2.0.0",
                 "repo:octocat/hello-world",
             ),
             routed,
@@ -73,9 +127,18 @@ class EventTargetDispatchTest {
         eventWith(EventTarget.Discussion(number = 9)).dispatchTarget(
             onOpenRepo = { o, r -> routed += "repo:$o/$r" },
         )
+        eventWith(EventTarget.CodeBrowser(ref = "feature/new-branch")).dispatchTarget(
+            onOpenRepo = { o, r -> routed += "repo:$o/$r" },
+        )
+        eventWith(EventTarget.CodeBrowser(ref = "   ")).dispatchTarget(
+            onOpenRepo = { o, r -> routed += "repo:$o/$r" },
+            onOpenCodeBrowser = { o, r, ref -> routed += "code:$o/$r@$ref" },
+        )
 
         assertEquals(
             listOf(
+                "repo:octocat/hello-world",
+                "repo:octocat/hello-world",
                 "repo:octocat/hello-world",
                 "repo:octocat/hello-world",
                 "repo:octocat/hello-world",
@@ -87,11 +150,16 @@ class EventTargetDispatchTest {
     @Test
     fun `ignores malformed repoFullName without crashing`() {
         val routed = mutableListOf<String>()
-        listOf("", "noslash", "/onlyrepo", "onlyowner/", " / ").forEach { badRepo ->
+        listOf("", "noslash", "/onlyrepo", "onlyowner/", " / ", "a/b/c").forEach { badRepo ->
             assertNull(eventWith(EventTarget.Repository, repoFullName = badRepo).repoOwnerAndName())
+            assertNull(activityWith(EventTarget.Repository, repoFullName = badRepo).repoOwnerAndName())
             eventWith(EventTarget.PullRequest(number = 1), repoFullName = badRepo).dispatchTarget(
                 onOpenRepo = { o, r -> routed += "repo:$o/$r" },
                 onOpenPr = { full, num, _ -> routed += "pr:$full#$num" },
+            )
+            activityWith(EventTarget.CodeBrowser(ref = "main"), repoFullName = badRepo).dispatchTarget(
+                onOpenRepo = { o, r -> routed += "repo:$o/$r" },
+                onOpenCodeBrowser = { o, r, ref -> routed += "code:$o/$r@$ref" },
             )
         }
         assertEquals(emptyList<String>(), routed)

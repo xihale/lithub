@@ -392,6 +392,7 @@ data class ActivityEventEntity(
     val timestampRelative: String,
     val orderIndex: Int,
     val targetKind: String = "REPOSITORY",
+    val targetJson: String? = null,
 )
 
 @Entity(
@@ -880,7 +881,7 @@ fun interface DatabaseCleaner {
         DownloadTaskEntity::class,
         DownloadChunkEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = true,
 )
 abstract class LitHubDatabase :
@@ -1366,6 +1367,13 @@ abstract class LitHubDatabase :
                         "CREATE INDEX IF NOT EXISTS `index_saved_searches_pinnedToHome_sortOrder_id` " +
                             "ON `saved_searches` (`pinnedToHome`, `sortOrder`, `id`)",
                     )
+                }
+            }
+
+        val MIGRATION_13_14: Migration =
+            object : Migration(13, 14) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE `activity_events` ADD COLUMN `targetJson` TEXT")
                 }
             }
     }

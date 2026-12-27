@@ -112,6 +112,7 @@ fun ProfileScreen(
     onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
     onOpenDiscussions: ((owner: String, repo: String, discussionNumber: Int?) -> Unit)? = null,
+    onOpenCodeBrowser: ((owner: String, repo: String, ref: String) -> Unit)? = null,
     onOpenInbox: () -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     onAddAccount: () -> Unit = {},
@@ -133,6 +134,7 @@ fun ProfileScreen(
             onOpenRelease,
             onOpenCommit,
             onOpenDiscussions,
+            onOpenCodeBrowser,
         ) {
             { event: GitHubEventItem ->
                 event.dispatchTarget(
@@ -148,6 +150,7 @@ fun ProfileScreen(
                     onOpenRelease = onOpenRelease,
                     onOpenCommit = onOpenCommit,
                     onOpenDiscussions = onOpenDiscussions,
+                    onOpenCodeBrowser = onOpenCodeBrowser,
                 )
             }
         }

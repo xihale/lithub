@@ -78,6 +78,7 @@ fun UserProfileScreen(
     onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
     onOpenDiscussions: ((owner: String, repo: String, discussionNumber: Int?) -> Unit)? = null,
+    onOpenCodeBrowser: ((owner: String, repo: String, ref: String) -> Unit)? = null,
     onOpenUrl: (String) -> Unit = {},
     initialTab: UserProfileTab = UserProfileTab.OVERVIEW,
     initialSocialSegment: UserSocialSegment = UserSocialSegment.FOLLOWERS,
@@ -105,6 +106,7 @@ fun UserProfileScreen(
             onOpenRelease,
             onOpenCommit,
             onOpenDiscussions,
+            onOpenCodeBrowser,
         ) {
             { event: GitHubEventItem ->
                 event.dispatchTarget(
@@ -114,6 +116,7 @@ fun UserProfileScreen(
                     onOpenRelease = onOpenRelease,
                     onOpenCommit = onOpenCommit,
                     onOpenDiscussions = onOpenDiscussions,
+                    onOpenCodeBrowser = onOpenCodeBrowser,
                 )
             }
         }

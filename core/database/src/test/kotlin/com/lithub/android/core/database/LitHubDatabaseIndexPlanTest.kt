@@ -61,6 +61,7 @@ class LitHubDatabaseIndexPlanTest {
                             LitHubDatabase.MIGRATION_10_11,
                             LitHubDatabase.MIGRATION_11_12,
                             LitHubDatabase.MIGRATION_12_13,
+                            LitHubDatabase.MIGRATION_13_14,
                         ).allowMainThreadQueries()
                         .build()
                 try {
@@ -102,12 +103,30 @@ class LitHubDatabaseIndexPlanTest {
                     assertEquals(1, savedReplies.size)
                     assertEquals("LGTM", savedReplies.first().title)
 
-                    // Verify activity_events rows migrated from v8 default targetKind to REPOSITORY.
+                    // Verify migrated activity_events rows default targetKind and targetJson.
                     val activityEvents = migratedDb.homeCacheDao().getActivityEventsOnce()
                     assertEquals(1, activityEvents.size)
                     assertEquals("evt-1", activityEvents.first().id)
                     assertEquals("#42", activityEvents.first().targetRef)
                     assertEquals("REPOSITORY", activityEvents.first().targetKind)
+                    assertEquals(null, activityEvents.first().targetJson)
+
+                    // Verify MIGRATION_13_14 allows persisting targetJson on activity_events.
+                    val targetJson =
+                        """{"type":"com.lithub.android.core.model.EventTarget.PullRequest",""" +
+                            """"number":42,"commentId":99}"""
+                    val typedActivityRow =
+                        activityEvents.first().copy(
+                            id = "evt-2",
+                            orderIndex = 1,
+                            targetKind = "PULL_REQUEST",
+                            targetJson = targetJson,
+                        )
+                    migratedDb.homeCacheDao().upsertActivityEvents(listOf(typedActivityRow))
+                    val updatedActivityEvents = migratedDb.homeCacheDao().getActivityEventsOnce()
+                    assertEquals(2, updatedActivityEvents.size)
+                    assertEquals(null, updatedActivityEvents[0].targetJson)
+                    assertEquals(typedActivityRow.targetJson, updatedActivityEvents[1].targetJson)
 
                     // Verify EXPLAIN QUERY PLAN on the upgraded v8->v9 database uses all new/rebuilt indexes.
                     assertIndexedQueryPlans(migratedDb.openHelper.readableDatabase)
@@ -159,6 +178,7 @@ class LitHubDatabaseIndexPlanTest {
                             LitHubDatabase.MIGRATION_10_11,
                             LitHubDatabase.MIGRATION_11_12,
                             LitHubDatabase.MIGRATION_12_13,
+                            LitHubDatabase.MIGRATION_13_14,
                         ).allowMainThreadQueries()
                         .build()
                 try {
