@@ -462,8 +462,10 @@ internal fun GitHubPullRequestDto.toPullRequestDetail(
         milestone = milestone?.title?.takeIf { it.isNotBlank() },
         milestoneNumber = milestone?.number?.takeIf { it > 0 },
         requestedReviewers = requestedReviewers.map { it.login },
-        requestedTeamReviewers = requestedTeams.mapNotNull { it.slug.trim().takeIf { slug -> slug.isNotEmpty() } }
-            .distinct(),
+        requestedTeamReviewers =
+            requestedTeams
+                .mapNotNull { it.slug.trim().takeIf { slug -> slug.isNotEmpty() } }
+                .distinct(),
         isDraft = draft,
         locked = locked,
         activeLockReason = activeLockReason,

@@ -786,7 +786,12 @@ private object DeepLinkSubpaths {
     }
 
     fun parseTopicPath(segments: List<String>): LitHubRoute? {
-        val topic = segments.getOrNull(1)?.trim()?.lowercase(Locale.ROOT)?.takeIf(::isValidTopic)
+        val topic =
+            segments
+                .getOrNull(1)
+                ?.trim()
+                ?.lowercase(Locale.ROOT)
+                ?.takeIf(::isValidTopic)
         return if (segments.size == 2 && topic != null) {
             LitHubRoute.Search(query = "topic:$topic")
         } else {
@@ -797,6 +802,7 @@ private object DeepLinkSubpaths {
     private fun isValidTopic(segment: String): Boolean =
         segment.length in 1..MAX_TOPIC_LENGTH && TOPIC_SEGMENT_REGEX.matches(segment)
 }
+
 private const val GIT_SUFFIX = ".git"
 
 private fun stripGitSuffix(segment: String): String =

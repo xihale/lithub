@@ -199,12 +199,13 @@ class GitHubRequestDtoSerializationTest {
 
     @Test
     fun `requested reviewers encodes team_reviewers alongside reviewers`() {
-        val raw = json.encodeToString(
-            GitHubRequestedReviewersRequestDto(
-                reviewers = listOf("maya"),
-                teamReviewers = listOf("android-core", "security-review"),
-            ),
-        )
+        val raw =
+            json.encodeToString(
+                GitHubRequestedReviewersRequestDto(
+                    reviewers = listOf("maya"),
+                    teamReviewers = listOf("android-core", "security-review"),
+                ),
+            )
         val obj = json.decodeFromString<JsonObject>(raw)
         assertEquals(listOf("maya"), obj.getValue("reviewers").jsonArray.map { it.jsonPrimitive.content })
         assertEquals(
@@ -222,7 +223,8 @@ class GitHubRequestDtoSerializationTest {
 
     @Test
     fun `pull request dto deserializes mergeable_state and requested_teams`() {
-        val payload = """
+        val payload =
+            """
             {
               "id": 418,
               "number": 418,
@@ -235,7 +237,7 @@ class GitHubRequestDtoSerializationTest {
                 { "id": 10, "name": "Android Core", "slug": "android-core" }
               ]
             }
-        """.trimIndent()
+            """.trimIndent()
         val dto = json.decodeFromString<GitHubPullRequestDto>(payload)
         assertEquals("behind", dto.mergeableState)
         assertEquals("deadbeef123", dto.head.sha)

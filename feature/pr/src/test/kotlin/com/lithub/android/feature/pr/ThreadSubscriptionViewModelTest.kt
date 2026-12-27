@@ -39,16 +39,17 @@ import java.io.IOException
 import java.lang.reflect.Proxy
 
 class ThreadSubscriptionViewModelTest {
-
     @Test
     fun issueDetail_loadsSubscriptionAndOptimisticallyTogglesIncludingIgnored() {
         val gate = CompletableDeferred<Result<ThreadSubscriptionState>>()
-        val repo = FakeSubscriptionRepo(
-            subscriptionResult = Result.success(
-                ThreadSubscriptionStatus(state = ThreadSubscriptionState.IGNORED, viewerCanSubscribe = true),
-            ),
-            updateHandler = { _, _ -> gate.await() },
-        )
+        val repo =
+            FakeSubscriptionRepo(
+                subscriptionResult =
+                    Result.success(
+                        ThreadSubscriptionStatus(state = ThreadSubscriptionState.IGNORED, viewerCanSubscribe = true),
+                    ),
+                updateHandler = { _, _ -> gate.await() },
+            )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = IssueDetailViewModel.createForTest(repo, FakeAuthRepo("octocat"), scope)
 
@@ -78,12 +79,14 @@ class ThreadSubscriptionViewModelTest {
 
     @Test
     fun issueDetail_rollsBackAndShowsSnackbarErrorWhenMutationFails() {
-        val repo = FakeSubscriptionRepo(
-            subscriptionResult = Result.success(
-                ThreadSubscriptionStatus(state = ThreadSubscriptionState.SUBSCRIBED, viewerCanSubscribe = true),
-            ),
-            updateHandler = { _, _ -> Result.failure(IOException("Network unavailable")) },
-        )
+        val repo =
+            FakeSubscriptionRepo(
+                subscriptionResult =
+                    Result.success(
+                        ThreadSubscriptionStatus(state = ThreadSubscriptionState.SUBSCRIBED, viewerCanSubscribe = true),
+                    ),
+                updateHandler = { _, _ -> Result.failure(IOException("Network unavailable")) },
+            )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = IssueDetailViewModel.createForTest(repo, FakeAuthRepo("octocat"), scope)
 
@@ -104,11 +107,16 @@ class ThreadSubscriptionViewModelTest {
 
     @Test
     fun issueDetail_hidesToggleWhenSignedOutOrViewerCannotSubscribe() {
-        val repo = FakeSubscriptionRepo(
-            subscriptionResult = Result.success(
-                ThreadSubscriptionStatus(state = ThreadSubscriptionState.UNSUBSCRIBED, viewerCanSubscribe = false),
-            ),
-        )
+        val repo =
+            FakeSubscriptionRepo(
+                subscriptionResult =
+                    Result.success(
+                        ThreadSubscriptionStatus(
+                            state = ThreadSubscriptionState.UNSUBSCRIBED,
+                            viewerCanSubscribe = false,
+                        ),
+                    ),
+            )
         val auth = FakeAuthRepo(signedInLogin = null)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = IssueDetailViewModel.createForTest(repo, auth, scope)
@@ -128,19 +136,22 @@ class ThreadSubscriptionViewModelTest {
 
     @Test
     fun prDetail_togglesSubscriptionAndKeepsLocalTrackingIndependent() {
-        val repo = FakeSubscriptionRepo(
-            subscriptionResult = Result.success(
-                ThreadSubscriptionStatus(state = ThreadSubscriptionState.SUBSCRIBED, viewerCanSubscribe = true),
-            ),
-            updateHandler = { _, state -> Result.success(state) },
-        )
+        val repo =
+            FakeSubscriptionRepo(
+                subscriptionResult =
+                    Result.success(
+                        ThreadSubscriptionStatus(state = ThreadSubscriptionState.SUBSCRIBED, viewerCanSubscribe = true),
+                    ),
+                updateHandler = { _, state -> Result.success(state) },
+            )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm = PrDetailViewModel(
-            repository = repo,
-            authRepository = FakeAuthRepo("octocat"),
-            externalScope = scope,
-            computeDispatcher = Dispatchers.Unconfined,
-        )
+        val vm =
+            PrDetailViewModel(
+                repository = repo,
+                authRepository = FakeAuthRepo("octocat"),
+                externalScope = scope,
+                computeDispatcher = Dispatchers.Unconfined,
+            )
 
         try {
             vm.bind("xihale/lithub", 42)
@@ -165,20 +176,26 @@ class ThreadSubscriptionViewModelTest {
 
     @Test
     fun prDetail_rollsBackOnFailureAndHidesWhenSignedOut() {
-        val repo = FakeSubscriptionRepo(
-            subscriptionResult = Result.success(
-                ThreadSubscriptionStatus(state = ThreadSubscriptionState.UNSUBSCRIBED, viewerCanSubscribe = true),
-            ),
-            updateHandler = { _, _ -> Result.failure(IOException("Timeout")) },
-        )
+        val repo =
+            FakeSubscriptionRepo(
+                subscriptionResult =
+                    Result.success(
+                        ThreadSubscriptionStatus(
+                            state = ThreadSubscriptionState.UNSUBSCRIBED,
+                            viewerCanSubscribe = true,
+                        ),
+                    ),
+                updateHandler = { _, _ -> Result.failure(IOException("Timeout")) },
+            )
         val auth = FakeAuthRepo("octocat")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm = PrDetailViewModel(
-            repository = repo,
-            authRepository = auth,
-            externalScope = scope,
-            computeDispatcher = Dispatchers.Unconfined,
-        )
+        val vm =
+            PrDetailViewModel(
+                repository = repo,
+                authRepository = auth,
+                externalScope = scope,
+                computeDispatcher = Dispatchers.Unconfined,
+            )
 
         try {
             vm.bind("xihale/lithub", 42)
@@ -196,14 +213,17 @@ class ThreadSubscriptionViewModelTest {
         }
     }
 
-    private class FakeAuthRepo(signedInLogin: String?) : AuthRepository {
-        private val state = MutableStateFlow<AuthState>(
-            if (signedInLogin != null) {
-                AuthState.SignedIn(GitHubUser(login = signedInLogin, name = signedInLogin, avatarUrl = ""))
-            } else {
-                AuthState.SignedOut
-            },
-        )
+    private class FakeAuthRepo(
+        signedInLogin: String?,
+    ) : AuthRepository {
+        private val state =
+            MutableStateFlow<AuthState>(
+                if (signedInLogin != null) {
+                    AuthState.SignedIn(GitHubUser(login = signedInLogin, name = signedInLogin, avatarUrl = ""))
+                } else {
+                    AuthState.SignedOut
+                },
+            )
         override val authState: StateFlow<AuthState> = state
         override val configuredClientId: Flow<String> = flowOf("")
 
@@ -216,13 +236,21 @@ class ThreadSubscriptionViewModelTest {
         }
 
         override suspend fun startDeviceFlow(clientIdOverride: String?): Result<Unit> = Result.success(Unit)
+
         override fun cancelDeviceFlow() = Unit
+
         override suspend fun buildPkceAuthUri(clientIdOverride: String?): String? = null
-        override suspend fun completePkceCallback(code: String, state: String): Result<AuthSession> =
-            Result.failure(UnsupportedOperationException("unused"))
+
+        override suspend fun completePkceCallback(
+            code: String,
+            state: String,
+        ): Result<AuthSession> = Result.failure(UnsupportedOperationException("unused"))
+
         override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> =
             Result.failure(UnsupportedOperationException("unused"))
+
         override suspend fun saveCustomClientId(clientId: String) = Unit
+
         override suspend fun signOut() {
             state.value = AuthState.SignedOut
         }
@@ -230,7 +258,8 @@ class ThreadSubscriptionViewModelTest {
 
     private class FakeSubscriptionRepo(
         private val subscriptionResult: Result<ThreadSubscriptionStatus>,
-        private val updateHandler: suspend (String, ThreadSubscriptionState) -> Result<ThreadSubscriptionState> =
+        private val updateHandler:
+            suspend (String, ThreadSubscriptionState) -> Result<ThreadSubscriptionState> =
             { _, state -> Result.success(state) },
     ) : LitHubRepository by unimplementedRepo {
         var getSubscriptionCalls: Int = 0
@@ -239,6 +268,7 @@ class ThreadSubscriptionViewModelTest {
         private val trackedItems = MutableStateFlow<List<TrackedItemKey>>(emptyList())
 
         override fun observeSavedReplies(): Flow<List<SavedReply>> = flowOf(emptyList())
+
         override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = trackedItems
 
         override suspend fun toggleManualTrackedItem(item: TrackedItemKey): Boolean {
@@ -247,7 +277,11 @@ class ThreadSubscriptionViewModelTest {
             return true
         }
 
-        override suspend fun getIssueDetail(owner: String, repo: String, number: Int): Result<IssueDetail> =
+        override suspend fun getIssueDetail(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<IssueDetail> =
             Result.success(
                 IssueDetail(
                     owner = owner,
@@ -274,11 +308,15 @@ class ThreadSubscriptionViewModelTest {
             number: Int,
         ): Result<List<CommentReaction>> = Result.success(emptyList())
 
-        override fun observePullRequest(repoFullName: String, number: Int): Flow<PullRequestDetail?> =
-            flowOf(samplePr(repoFullName, number))
+        override fun observePullRequest(
+            repoFullName: String,
+            number: Int,
+        ): Flow<PullRequestDetail?> = flowOf(samplePr(repoFullName, number))
 
-        override suspend fun getPullRequestDetail(repoFullName: String, number: Int): PullRequestDetail =
-            samplePr(repoFullName, number)
+        override suspend fun getPullRequestDetail(
+            repoFullName: String,
+            number: Int,
+        ): PullRequestDetail = samplePr(repoFullName, number)
 
         override suspend fun getPullRequestReviews(
             owner: String,
@@ -297,8 +335,10 @@ class ThreadSubscriptionViewModelTest {
             prNumber: Int,
         ): Flow<PendingPullRequestReview?> = flowOf(null)
 
-        override suspend fun getRepoSettings(owner: String, repo: String): Result<RepoSettings> =
-            Result.success(RepoSettings(owner = owner, name = repo))
+        override suspend fun getRepoSettings(
+            owner: String,
+            repo: String,
+        ): Result<RepoSettings> = Result.success(RepoSettings(owner = owner, name = repo))
 
         override suspend fun getThreadSubscription(
             owner: String,
@@ -318,7 +358,10 @@ class ThreadSubscriptionViewModelTest {
             return updateHandler(subscribableId, state)
         }
 
-        private fun samplePr(repoFullName: String, number: Int) = PullRequestDetail(
+        private fun samplePr(
+            repoFullName: String,
+            number: Int,
+        ) = PullRequestDetail(
             id = "pr-$number",
             repoFullName = repoFullName,
             number = number,
@@ -337,12 +380,13 @@ class ThreadSubscriptionViewModelTest {
         )
 
         companion object {
-            private val unimplementedRepo: LitHubRepository = Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
-            } as LitHubRepository
+            private val unimplementedRepo: LitHubRepository =
+                Proxy.newProxyInstance(
+                    LitHubRepository::class.java.classLoader,
+                    arrayOf(LitHubRepository::class.java),
+                ) { _, method, _ ->
+                    throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
+                } as LitHubRepository
         }
     }
 }

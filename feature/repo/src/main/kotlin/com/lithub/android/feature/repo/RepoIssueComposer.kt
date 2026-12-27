@@ -116,35 +116,40 @@ private const val ISSUE_COMPOSER_MODE_CHOOSER = "chooser"
 private const val ISSUE_COMPOSER_MODE_MARKDOWN = "markdown"
 private const val ISSUE_COMPOSER_MODE_YAML_PREFIX = "yaml:"
 
-private val StringSetSaver = listSaver<Set<String>, String>(
-    save = { it.toList() },
-    restore = { it.toSet() },
-)
+private val StringSetSaver =
+    listSaver<Set<String>, String>(
+        save = { it.toList() },
+        restore = { it.toSet() },
+    )
 
-private val IssueFormValuesSaver = listSaver<IssueFormValues, Any>(
-    save = { values ->
-        listOf(
-            HashMap(values.textValues),
-            HashMap(values.dropdownSelections.mapValues { ArrayList(it.value) }),
-            HashMap(values.checkboxSelections.mapValues { ArrayList(it.value) }),
-        )
-    },
-    restore = { saved ->
-        @Suppress("UNCHECKED_CAST")
-        val textValues = (saved.getOrNull(0) as? Map<String, String>).orEmpty()
-        @Suppress("UNCHECKED_CAST")
-        val dropdownSelections = (saved.getOrNull(1) as? Map<String, List<String>>).orEmpty()
-        @Suppress("UNCHECKED_CAST")
-        val checkboxSelections = (saved.getOrNull(2) as? Map<String, List<Int>>)
-            .orEmpty()
-            .mapValues { it.value.toSet() }
-        IssueFormValues(
-            textValues = textValues,
-            dropdownSelections = dropdownSelections,
-            checkboxSelections = checkboxSelections,
-        )
-    },
-)
+private val IssueFormValuesSaver =
+    listSaver<IssueFormValues, Any>(
+        save = { values ->
+            listOf(
+                HashMap(values.textValues),
+                HashMap(values.dropdownSelections.mapValues { ArrayList(it.value) }),
+                HashMap(values.checkboxSelections.mapValues { ArrayList(it.value) }),
+            )
+        },
+        restore = { saved ->
+            @Suppress("UNCHECKED_CAST")
+            val textValues = (saved.getOrNull(0) as? Map<String, String>).orEmpty()
+
+            @Suppress("UNCHECKED_CAST")
+            val dropdownSelections = (saved.getOrNull(1) as? Map<String, List<String>>).orEmpty()
+
+            @Suppress("UNCHECKED_CAST")
+            val checkboxSelections =
+                (saved.getOrNull(2) as? Map<String, List<Int>>)
+                    .orEmpty()
+                    .mapValues { it.value.toSet() }
+            IssueFormValues(
+                textValues = textValues,
+                dropdownSelections = dropdownSelections,
+                checkboxSelections = checkboxSelections,
+            )
+        },
+    )
 
 private sealed interface IssueComposerMode {
     data object Chooser : IssueComposerMode
@@ -204,17 +209,19 @@ internal fun NewIssueComposerFlow(
             },
         )
     }
-    val mode = when {
-        modeKey == ISSUE_COMPOSER_MODE_CHOOSER -> IssueComposerMode.Chooser
-        modeKey.startsWith(ISSUE_COMPOSER_MODE_YAML_PREFIX) -> {
-            val templateId = modeKey.removePrefix(ISSUE_COMPOSER_MODE_YAML_PREFIX)
-            val form = state.issueTemplates
-                .filterIsInstance<IssueTemplate.YamlForm>()
-                .firstOrNull { it.id == templateId }
-            if (form != null) IssueComposerMode.YamlForm(form) else IssueComposerMode.Markdown
+    val mode =
+        when {
+            modeKey == ISSUE_COMPOSER_MODE_CHOOSER -> IssueComposerMode.Chooser
+            modeKey.startsWith(ISSUE_COMPOSER_MODE_YAML_PREFIX) -> {
+                val templateId = modeKey.removePrefix(ISSUE_COMPOSER_MODE_YAML_PREFIX)
+                val form =
+                    state.issueTemplates
+                        .filterIsInstance<IssueTemplate.YamlForm>()
+                        .firstOrNull { it.id == templateId }
+                if (form != null) IssueComposerMode.YamlForm(form) else IssueComposerMode.Markdown
+            }
+            else -> IssueComposerMode.Markdown
         }
-        else -> IssueComposerMode.Markdown
-    }
     var hasAutoOpenedChooser by rememberSaveable {
         mutableStateOf(state.hasLoadedTemplates && hasChooserOptions)
     }

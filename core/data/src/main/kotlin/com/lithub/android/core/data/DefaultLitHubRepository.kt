@@ -3845,14 +3845,16 @@ class DefaultLitHubRepository private constructor(
             require(owner.isNotBlank() && repo.isNotBlank() && number > 0) {
                 "Valid repository and thread number are required"
             }
-            val response = executeGraphQlChecked(
-                query = if (isPullRequest) GRAPHQL_FETCH_PR_SUBSCRIPTION else GRAPHQL_FETCH_ISSUE_SUBSCRIPTION,
-                variables = buildJsonObject {
-                    put("owner", owner)
-                    put("repo", repo)
-                    put("number", number)
-                },
-            )
+            val response =
+                executeGraphQlChecked(
+                    query = if (isPullRequest) GRAPHQL_FETCH_PR_SUBSCRIPTION else GRAPHQL_FETCH_ISSUE_SUBSCRIPTION,
+                    variables =
+                        buildJsonObject {
+                            put("owner", owner)
+                            put("repo", repo)
+                            put("number", number)
+                        },
+                )
             response.parseThreadSubscriptionStatus(isPullRequest = isPullRequest)
         }
 
@@ -3863,13 +3865,15 @@ class DefaultLitHubRepository private constructor(
         runCatchingLogged("Failed to update thread subscription %s to %s", subscribableId, state.name) {
             requireSignedIn("update thread subscription")
             require(subscribableId.isNotBlank()) { "Subscribable node ID is required" }
-            val response = executeGraphQlChecked(
-                query = GRAPHQL_UPDATE_THREAD_SUBSCRIPTION,
-                variables = buildJsonObject {
-                    put("subscribableId", subscribableId)
-                    put("state", state.name)
-                },
-            )
+            val response =
+                executeGraphQlChecked(
+                    query = GRAPHQL_UPDATE_THREAD_SUBSCRIPTION,
+                    variables =
+                        buildJsonObject {
+                            put("subscribableId", subscribableId)
+                            put("state", state.name)
+                        },
+                )
             response.parseUpdatedThreadSubscriptionState() ?: state
         }
 
@@ -7869,10 +7873,12 @@ internal fun JsonObject.parseThreadSubscriptionStatus(isPullRequest: Boolean): T
     val data = this["data"] as? JsonObject
     val repoObj = data?.get("repository") as? JsonObject
     val fieldName = if (isPullRequest) "pullRequest" else "issue"
-    val threadObj = repoObj?.get(fieldName) as? JsonObject
-        ?: error("Missing $fieldName subscription payload")
-    val state = parseThreadSubscriptionState(threadObj["viewerSubscription"]?.jsonPrimitive?.contentOrNull)
-        ?: ThreadSubscriptionState.UNSUBSCRIBED
+    val threadObj =
+        repoObj?.get(fieldName) as? JsonObject
+            ?: error("Missing $fieldName subscription payload")
+    val state =
+        parseThreadSubscriptionState(threadObj["viewerSubscription"]?.jsonPrimitive?.contentOrNull)
+            ?: ThreadSubscriptionState.UNSUBSCRIBED
     val viewerCanSubscribe = threadObj["viewerCanSubscribe"]?.jsonPrimitive?.booleanOrNull ?: false
     return ThreadSubscriptionStatus(
         state = state,

@@ -43,12 +43,12 @@ import com.lithub.android.core.model.WorkflowSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.HttpException
 import retrofit2.Response
 import java.io.IOException
@@ -612,6 +612,7 @@ private class FakeTriageAndTailRepository : LitHubRepository {
         reviewers: List<String>,
         teamReviewers: List<String>,
     ): Result<Unit> = TODO()
+
     override suspend fun getOrgTeams(org: String): Result<List<OrgTeamSummary>> {
         failureToThrow?.let { return Result.failure(it) }
         orgTeamsError?.let { return Result.failure(it) }

@@ -203,9 +203,10 @@ class IssueDetailViewModel internal constructor(
                     val previousLogin = _uiState.value.currentUserLogin
                     _uiState.update { it.copy(currentUserLogin = login) }
                     val current = _uiState.value
-                    val hasBoundIssue = current.owner.isNotBlank() &&
-                        current.repo.isNotBlank() &&
-                        current.issueNumber > 0
+                    val hasBoundIssue =
+                        current.owner.isNotBlank() &&
+                            current.repo.isNotBlank() &&
+                            current.issueNumber > 0
                     if (previousLogin == null && hasBoundIssue) {
                         loadThreadSubscription(current.owner, current.repo, current.issueNumber)
                     }
@@ -418,13 +419,15 @@ class IssueDetailViewModel internal constructor(
             )
         }
         scope.launch {
-            repository.updateThreadSubscription(subscribableId = nodeId, state = targetState)
+            repository
+                .updateThreadSubscription(subscribableId = nodeId, state = targetState)
                 .onSuccess { confirmedState ->
                     _uiState.update { current ->
-                        val isCurrent = current.owner == owner &&
-                            current.repo == repo &&
-                            current.issueNumber == issueNumber &&
-                            subscriptionMutationVersion == mutationVersion
+                        val isCurrent =
+                            current.owner == owner &&
+                                current.repo == repo &&
+                                current.issueNumber == issueNumber &&
+                                subscriptionMutationVersion == mutationVersion
                         if (isCurrent) {
                             current.copy(
                                 subscriptionState = confirmedState,
@@ -436,13 +439,13 @@ class IssueDetailViewModel internal constructor(
                             current
                         }
                     }
-                }
-                .onFailure { error ->
+                }.onFailure { error ->
                     _uiState.update { current ->
-                        val isCurrent = current.owner == owner &&
-                            current.repo == repo &&
-                            current.issueNumber == issueNumber &&
-                            subscriptionMutationVersion == mutationVersion
+                        val isCurrent =
+                            current.owner == owner &&
+                                current.repo == repo &&
+                                current.issueNumber == issueNumber &&
+                                subscriptionMutationVersion == mutationVersion
                         if (isCurrent) {
                             current.copy(
                                 subscriptionState = previousState,
@@ -458,37 +461,44 @@ class IssueDetailViewModel internal constructor(
         }
     }
 
-    private fun loadThreadSubscription(owner: String, repo: String, issueNumber: Int) {
+    private fun loadThreadSubscription(
+        owner: String,
+        repo: String,
+        issueNumber: Int,
+    ) {
         subscriptionJob?.cancel()
         if (authRepository.authState.value !is AuthState.SignedIn) return
         val capturedVersion = subscriptionMutationVersion
-        subscriptionJob = scope.launch {
-            val result = runCatching {
-                repository.getThreadSubscription(owner, repo, issueNumber, isPullRequest = false)
-            }.fold(
-                onSuccess = { it },
-                onFailure = { error ->
-                    if (error is CancellationException) throw error
-                    Result.failure(error)
-                },
-            )
-            result.onSuccess { status ->
-                _uiState.update { state ->
-                    val isCurrent = state.owner == owner &&
-                        state.repo == repo &&
-                        state.issueNumber == issueNumber &&
-                        subscriptionMutationVersion == capturedVersion
-                    if (isCurrent) {
-                        state.copy(
-                            subscriptionState = status.state,
-                            viewerCanSubscribe = status.viewerCanSubscribe,
-                        )
-                    } else {
-                        state
+        subscriptionJob =
+            scope.launch {
+                val result =
+                    runCatching {
+                        repository.getThreadSubscription(owner, repo, issueNumber, isPullRequest = false)
+                    }.fold(
+                        onSuccess = { it },
+                        onFailure = { error ->
+                            if (error is CancellationException) throw error
+                            Result.failure(error)
+                        },
+                    )
+                result.onSuccess { status ->
+                    _uiState.update { state ->
+                        val isCurrent =
+                            state.owner == owner &&
+                                state.repo == repo &&
+                                state.issueNumber == issueNumber &&
+                                subscriptionMutationVersion == capturedVersion
+                        if (isCurrent) {
+                            state.copy(
+                                subscriptionState = status.state,
+                                viewerCanSubscribe = status.viewerCanSubscribe,
+                            )
+                        } else {
+                            state
+                        }
                     }
                 }
             }
-        }
     }
 
     fun refresh() {

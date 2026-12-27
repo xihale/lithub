@@ -88,7 +88,9 @@ class PrTouchTargetTest {
         bellNode.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         assertFalse(
             "Subscribe bell button and local pin button must not overlap",
-            bellNode.fetchSemanticsNode().touchBoundsInRoot
+            bellNode
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
                 .overlaps(pinNode.fetchSemanticsNode().touchBoundsInRoot),
         )
 
