@@ -1,6 +1,7 @@
 package com.lithub.android.core.designsystem.component
 
 import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.DecayAnimationSpec
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.background
@@ -29,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -49,6 +51,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -67,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -167,11 +172,7 @@ private fun WrappedCodeSurface(
     overrideLine: AnnotatedString? = null,
     lineTransform: ((index: Int, line: AnnotatedString) -> AnnotatedString)? = null,
 ) {
-    val extended = LitHubTheme.extendedColors
     val codeTextStyle = LitHubTheme.codeTextStyle
-    val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
-    val selectedLineBg = MaterialTheme.colorScheme.primary.copy(alpha = if (extended.isDark) 0.14f else 0.09f)
-    val selectedAccent = MaterialTheme.colorScheme.primary
     val gutterWidthDp =
         rememberCodeGutterWidthDp(
             lineCount = lines.size,
@@ -209,56 +210,22 @@ private fun WrappedCodeSurface(
             ) { index, line ->
                 val isSelected = selectedLineRange != null && index in selectedLineRange
                 val displayLineNumber = lineNumbers?.getOrNull(index) ?: (index + 1)
-                val bgColor =
+                val renderedLine =
                     when {
-                        isSelected -> selectedLineBg
-                        else -> lineBackgrounds?.getOrNull(index) ?: Color.Transparent
+                        overrideLine != null && index == overrideLineIndex -> overrideLine
+                        lineTransform != null -> lineTransform(index, line)
+                        else -> line
                     }
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .background(bgColor)
-                            .then(
-                                if (onRowClick != null) {
-                                    Modifier.clickable { onRowClick(index) }
-                                } else {
-                                    Modifier
-                                },
-                            ).codeSelectionAccentBar(
-                                isSelected = isSelected,
-                                accentColor = selectedAccent,
-                            ).padding(end = 12.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    if (showLineNumbers) {
-                        CodeLineNumberCell(
-                            lineNumber = displayLineNumber,
-                            isSelected = isSelected,
-                            selectedAccent = selectedAccent,
-                            defaultTextColor = extended.textTertiary,
-                            modifier = Modifier.width(gutterWidthDp),
-                            textStyle = codeTextStyle,
-                            onClick = onLineClick?.let { callback -> { callback(index) } },
-                        )
-                    }
-                    val renderedLine =
-                        when {
-                            overrideLine != null && index == overrideLineIndex -> overrideLine
-                            lineTransform != null -> lineTransform(index, line)
-                            else -> line
-                        }
-                    Text(
-                        text = renderedLine,
-                        style = codeTextStyle,
-                        color = plainTextColor,
-                        softWrap = true,
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .padding(start = if (showLineNumbers) 0.dp else 12.dp),
-                    )
-                }
+                WrappedCodeLineRow(
+                    line = renderedLine,
+                    displayLineNumber = displayLineNumber,
+                    showLineNumbers = showLineNumbers,
+                    gutterWidthDp = gutterWidthDp,
+                    isSelected = isSelected,
+                    lineBackground = lineBackgrounds?.getOrNull(index) ?: Color.Transparent,
+                    onRowClick = onRowClick?.let { callback -> { callback(index) } },
+                    onLineNumberClick = onLineClick?.let { callback -> { callback(index) } },
+                )
             }
         }
     }
@@ -401,9 +368,8 @@ private fun FreePan2DCodeSurface(
 
     fun applyDragDelta(delta: Offset) {
         if (delta.x != 0f) {
-            val maxScrollX = currentMaxScrollX()
-            val prevX = scrollXState.floatValue.coerceIn(0f, maxScrollX)
-            scrollXState.floatValue = (prevX - delta.x).coerceIn(0f, maxScrollX)
+            scrollXState.floatValue =
+                clampHorizontalScrollStep(scrollXState.floatValue, delta.x, currentMaxScrollX()).nextScrollX
         }
         if (delta.y != 0f) {
             val consumedY = listState.dispatchRawDelta(-delta.y)
@@ -438,29 +404,13 @@ private fun FreePan2DCodeSurface(
                     }
                 }
         }
-        if (velocity.x.isFinite() && abs(velocity.x) > MIN_FLING_VELOCITY_PX_PER_SEC) {
-            flingJobs.x =
-                coroutineScope.launch {
-                    var lastValue = 0f
-                    AnimationState(
-                        initialValue = 0f,
-                        initialVelocity = velocity.x,
-                    ).animateDecay(splineDecay) {
-                        val stepX = value - lastValue
-                        lastValue = value
-                        if (stepX != 0f) {
-                            val maxScrollX = currentMaxScrollX()
-                            val prevX = scrollXState.floatValue.coerceIn(0f, maxScrollX)
-                            val nextX = (prevX - stepX).coerceIn(0f, maxScrollX)
-                            scrollXState.floatValue = nextX
-                            val consumedX = prevX - nextX
-                            if (abs(stepX - consumedX) > FLING_STOP_EPSILON_PX) {
-                                cancelAnimation()
-                            }
-                        }
-                    }
-                }
-        }
+        flingJobs.x =
+            coroutineScope.launchHorizontalDecayFling(
+                velocityX = velocity.x,
+                splineDecay = splineDecay,
+                scrollXState = scrollXState,
+                currentMaxScrollX = ::currentMaxScrollX,
+            )
     }
 
     Box(
@@ -499,96 +449,22 @@ private fun FreePan2DCodeSurface(
                             )
                         }
                     }
-                }.pointerInput(listState, splineDecay) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = true)
-                        flingJobs.cancelAll()
-
-                        val velocityTracker = VelocityTracker()
-                        velocityTracker.addPointerInputChange(down)
-
-                        val touchSlop = viewConfiguration.touchSlop
-                        var activePointerId = down.id
-                        var dragStarted = false
-                        var accumulated = Offset.Zero
-                        var cancelled = false
-
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change =
-                                event.changes.firstOrNull { it.id == activePointerId }
-                                    ?: event.changes.firstOrNull { it.pressed }
-                                    ?: break
-
-                            if (change.id != activePointerId) {
-                                activePointerId = change.id
-                                velocityTracker.resetTracking()
-                                velocityTracker.addPointerInputChange(change)
-                                continue
-                            }
-
-                            if (!change.pressed) {
-                                val nextPressed = event.changes.firstOrNull { it.pressed }
-                                if (nextPressed != null) {
-                                    activePointerId = nextPressed.id
-                                    velocityTracker.resetTracking()
-                                    velocityTracker.addPointerInputChange(nextPressed)
-                                    continue
-                                }
-                                if (change.isConsumed) {
-                                    cancelled = true
-                                } else {
-                                    velocityTracker.addPointerInputChange(change)
-                                }
-                                break
-                            }
-
-                            if (change.isConsumed) {
-                                cancelled = true
-                                break
-                            }
-
-                            val delta = change.positionChange()
-                            velocityTracker.addPointerInputChange(change)
-
-                            if (!dragStarted) {
-                                accumulated += delta
-                                if (accumulated.getDistance() >= touchSlop) {
-                                    val primarilyVertical = abs(accumulated.y) > abs(accumulated.x)
-                                    val atVerticalEdge =
-                                        (accumulated.y > 0f && !listState.canScrollBackward) ||
-                                            (accumulated.y < 0f && !listState.canScrollForward)
-                                    val maxScrollX = currentMaxScrollX()
-                                    val currentX = scrollXState.floatValue.coerceIn(0f, maxScrollX)
-                                    val atHorizontalEdge =
-                                        maxScrollX <= 0f ||
-                                            (accumulated.x > 0f && currentX <= 0f) ||
-                                            (accumulated.x < 0f && currentX >= maxScrollX)
-                                    if ((primarilyVertical && atVerticalEdge) ||
-                                        (!primarilyVertical && atHorizontalEdge)
-                                    ) {
-                                        cancelled = true
-                                        break
-                                    }
-                                    dragStarted = true
-                                    if (delta != Offset.Zero) {
-                                        applyDragDelta(delta)
-                                        change.consume()
-                                    }
-                                }
-                            } else if (delta != Offset.Zero) {
-                                applyDragDelta(delta)
-                                change.consume()
-                            }
-                        }
-
-                        if (dragStarted && !cancelled) {
-                            val maxV = viewConfiguration.maximumFlingVelocity
-                            val velocity = velocityTracker.calculateVelocity(Velocity(maxV, maxV))
-                            launchIndependentFlings(velocity)
-                        }
-                    }
-                },
+                }.freePanPointerInput(
+                    listState,
+                    splineDecay,
+                    onGestureStart = flingJobs::cancelAll,
+                    shouldCancelOnSlop = { accumulated ->
+                        shouldCancelFreePan2DOnSlop(
+                            accumulated = accumulated,
+                            canScrollBackwardY = listState.canScrollBackward,
+                            canScrollForwardY = listState.canScrollForward,
+                            scrollX = scrollXState.floatValue,
+                            maxScrollX = currentMaxScrollX(),
+                        )
+                    },
+                    onDragDelta = ::applyDragDelta,
+                    onFling = ::launchIndependentFlings,
+                ),
     ) {
         OptionalSelectionContainer(
             enabled = lines.size <= SELECTION_CONTAINER_MAX_LINES,
@@ -740,11 +616,9 @@ fun LitHubFreePanInlineCodeViewport(
     fun applyDragDelta(delta: Offset) {
         var consumedX = 0f
         if (delta.x != 0f) {
-            val maxScrollX = currentMaxScrollX()
-            val prevX = scrollXState.floatValue.coerceIn(0f, maxScrollX)
-            val nextX = (prevX - delta.x).coerceIn(0f, maxScrollX)
-            scrollXState.floatValue = nextX
-            consumedX = prevX - nextX
+            val step = clampHorizontalScrollStep(scrollXState.floatValue, delta.x, currentMaxScrollX())
+            scrollXState.floatValue = step.nextScrollX
+            consumedX = step.consumedX
         }
         if (delta.y != 0f) {
             val availableY = Offset(0f, delta.y)
@@ -764,29 +638,13 @@ fun LitHubFreePanInlineCodeViewport(
 
     fun launchIndependentFlings(velocity: Velocity) {
         flingJobs.cancelAll()
-        if (velocity.x.isFinite() && abs(velocity.x) > MIN_FLING_VELOCITY_PX_PER_SEC) {
-            flingJobs.x =
-                coroutineScope.launch {
-                    var lastValue = 0f
-                    AnimationState(
-                        initialValue = 0f,
-                        initialVelocity = velocity.x,
-                    ).animateDecay(splineDecay) {
-                        val stepX = value - lastValue
-                        lastValue = value
-                        if (stepX != 0f) {
-                            val maxScrollX = currentMaxScrollX()
-                            val prevX = scrollXState.floatValue.coerceIn(0f, maxScrollX)
-                            val nextX = (prevX - stepX).coerceIn(0f, maxScrollX)
-                            scrollXState.floatValue = nextX
-                            val consumedX = prevX - nextX
-                            if (abs(stepX - consumedX) > FLING_STOP_EPSILON_PX) {
-                                cancelAnimation()
-                            }
-                        }
-                    }
-                }
-        }
+        flingJobs.x =
+            coroutineScope.launchHorizontalDecayFling(
+                velocityX = velocity.x,
+                splineDecay = splineDecay,
+                scrollXState = scrollXState,
+                currentMaxScrollX = ::currentMaxScrollX,
+            )
         if (velocity.y.isFinite() && abs(velocity.y) > MIN_FLING_VELOCITY_PX_PER_SEC) {
             flingJobs.y =
                 coroutineScope.launch {
@@ -809,94 +667,19 @@ fun LitHubFreePanInlineCodeViewport(
                 .onSizeChanged { size ->
                     viewportWidthPxState.intValue = size.width
                     scrollXState.floatValue = scrollXState.floatValue.coerceIn(0f, currentMaxScrollX())
-                }.pointerInput(splineDecay) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = true)
-                        flingJobs.cancelAll()
-
-                        val velocityTracker = VelocityTracker()
-                        velocityTracker.addPointerInputChange(down)
-
-                        val touchSlop = viewConfiguration.touchSlop
-                        var activePointerId = down.id
-                        var dragStarted = false
-                        var accumulated = Offset.Zero
-                        var cancelled = false
-
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change =
-                                event.changes.firstOrNull { it.id == activePointerId }
-                                    ?: event.changes.firstOrNull { it.pressed }
-                                    ?: break
-
-                            if (change.id != activePointerId) {
-                                activePointerId = change.id
-                                velocityTracker.resetTracking()
-                                velocityTracker.addPointerInputChange(change)
-                                continue
-                            }
-
-                            if (!change.pressed) {
-                                val nextPressed = event.changes.firstOrNull { it.pressed }
-                                if (nextPressed != null) {
-                                    activePointerId = nextPressed.id
-                                    velocityTracker.resetTracking()
-                                    velocityTracker.addPointerInputChange(nextPressed)
-                                    continue
-                                }
-                                if (change.isConsumed) {
-                                    cancelled = true
-                                } else {
-                                    velocityTracker.addPointerInputChange(change)
-                                }
-                                break
-                            }
-
-                            if (change.isConsumed) {
-                                cancelled = true
-                                break
-                            }
-
-                            val delta = change.positionChange()
-                            velocityTracker.addPointerInputChange(change)
-
-                            if (!dragStarted) {
-                                accumulated += delta
-                                if (accumulated.getDistance() >= touchSlop) {
-                                    val maxScrollX = currentMaxScrollX()
-                                    if (maxScrollX <= 0f) {
-                                        cancelled = true
-                                        break
-                                    }
-                                    val primarilyHorizontal = abs(accumulated.x) >= abs(accumulated.y)
-                                    val currentX = scrollXState.floatValue.coerceIn(0f, maxScrollX)
-                                    val atHorizontalEdge =
-                                        (accumulated.x > 0f && currentX <= 0f) ||
-                                            (accumulated.x < 0f && currentX >= maxScrollX)
-                                    if (primarilyHorizontal && atHorizontalEdge) {
-                                        cancelled = true
-                                        break
-                                    }
-                                    dragStarted = true
-                                    if (delta != Offset.Zero) {
-                                        applyDragDelta(delta)
-                                        change.consume()
-                                    }
-                                }
-                            } else if (delta != Offset.Zero) {
-                                applyDragDelta(delta)
-                                change.consume()
-                            }
-                        }
-
-                        if (dragStarted && !cancelled) {
-                            val maxV = viewConfiguration.maximumFlingVelocity
-                            val velocity = velocityTracker.calculateVelocity(Velocity(maxV, maxV))
-                            launchIndependentFlings(velocity)
-                        }
-                    }
-                },
+                }.freePanPointerInput(
+                    splineDecay,
+                    onGestureStart = flingJobs::cancelAll,
+                    shouldCancelOnSlop = { accumulated ->
+                        shouldCancelInlineFreePanOnSlop(
+                            accumulated = accumulated,
+                            scrollX = scrollXState.floatValue,
+                            maxScrollX = currentMaxScrollX(),
+                        )
+                    },
+                    onDragDelta = ::applyDragDelta,
+                    onFling = ::launchIndependentFlings,
+                ),
     ) {
         Box(
             modifier =
@@ -954,39 +737,14 @@ fun LitHubInlineCodeBlock(
                 lines.forEachIndexed { index, line ->
                     val isSelected = selectedLineRange != null && index in selectedLineRange
                     val displayLineNumber = lineNumbers?.getOrNull(index) ?: (index + 1)
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .background(if (isSelected) selectedLineBg else Color.Transparent)
-                                .codeSelectionAccentBar(
-                                    isSelected = isSelected,
-                                    accentColor = selectedAccent,
-                                ).padding(end = 12.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        if (showLineNumbers) {
-                            CodeLineNumberCell(
-                                lineNumber = displayLineNumber,
-                                isSelected = isSelected,
-                                selectedAccent = selectedAccent,
-                                defaultTextColor = extended.textTertiary,
-                                modifier = Modifier.width(gutterWidthDp),
-                                textStyle = codeTextStyle,
-                                onClick = onLineClick?.let { callback -> { callback(index) } },
-                            )
-                        }
-                        Text(
-                            text = line,
-                            style = codeTextStyle,
-                            color = plainTextColor,
-                            softWrap = true,
-                            modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .padding(start = if (showLineNumbers) 0.dp else 12.dp),
-                        )
-                    }
+                    WrappedCodeLineRow(
+                        line = line,
+                        displayLineNumber = displayLineNumber,
+                        showLineNumbers = showLineNumbers,
+                        gutterWidthDp = gutterWidthDp,
+                        isSelected = isSelected,
+                        onLineNumberClick = onLineClick?.let { callback -> { callback(index) } },
+                    )
                 }
             }
         }
@@ -1144,6 +902,235 @@ internal fun CodeLineNumberCell(
                     ).padding(start = 8.dp, end = 10.dp),
         )
     }
+}
+
+@Composable
+private fun WrappedCodeLineRow(
+    line: AnnotatedString,
+    displayLineNumber: Int,
+    showLineNumbers: Boolean,
+    gutterWidthDp: Dp,
+    isSelected: Boolean,
+    modifier: Modifier = Modifier,
+    lineBackground: Color = Color.Transparent,
+    onRowClick: (() -> Unit)? = null,
+    onLineNumberClick: (() -> Unit)? = null,
+) {
+    val extended = LitHubTheme.extendedColors
+    val codeTextStyle = LitHubTheme.codeTextStyle
+    val plainTextColor = LitHubSyntaxHighlighter.plainColor(extended.isDark, LocalCodeTheme.current)
+    val selectedAccent = MaterialTheme.colorScheme.primary
+    val selectedLineBg = selectedAccent.copy(alpha = if (extended.isDark) 0.14f else 0.09f)
+    val bgColor = if (isSelected) selectedLineBg else lineBackground
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(bgColor)
+                .then(if (onRowClick != null) Modifier.clickable(onClick = onRowClick) else Modifier)
+                .codeSelectionAccentBar(isSelected = isSelected, accentColor = selectedAccent)
+                .padding(end = 12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        if (showLineNumbers) {
+            CodeLineNumberCell(
+                lineNumber = displayLineNumber,
+                isSelected = isSelected,
+                selectedAccent = selectedAccent,
+                defaultTextColor = extended.textTertiary,
+                modifier = Modifier.width(gutterWidthDp),
+                textStyle = codeTextStyle,
+                onClick = onLineNumberClick,
+            )
+        }
+        Text(
+            text = line,
+            style = codeTextStyle,
+            color = plainTextColor,
+            softWrap = true,
+            modifier = Modifier.weight(1f).padding(start = if (showLineNumbers) 0.dp else 12.dp),
+        )
+    }
+}
+
+private fun CoroutineScope.launchHorizontalDecayFling(
+    velocityX: Float,
+    splineDecay: DecayAnimationSpec<Float>,
+    scrollXState: MutableFloatState,
+    currentMaxScrollX: () -> Float,
+): Job? {
+    if (!velocityX.isFinite() || abs(velocityX) <= MIN_FLING_VELOCITY_PX_PER_SEC) return null
+    return launch {
+        var lastValue = 0f
+        AnimationState(initialValue = 0f, initialVelocity = velocityX).animateDecay(splineDecay) {
+            val stepX = value - lastValue
+            lastValue = value
+            if (stepX != 0f) {
+                val step = clampHorizontalScrollStep(scrollXState.floatValue, stepX, currentMaxScrollX())
+                scrollXState.floatValue = step.nextScrollX
+                if (step.shouldStopFling) cancelAnimation()
+            }
+        }
+    }
+}
+
+private fun Modifier.freePanPointerInput(
+    vararg keys: Any?,
+    onGestureStart: () -> Unit,
+    shouldCancelOnSlop: (Offset) -> Boolean,
+    onDragDelta: (Offset) -> Unit,
+    onFling: (Velocity) -> Unit,
+): Modifier =
+    pointerInput(*keys) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = true)
+            onGestureStart()
+            val velocityTracker = VelocityTracker().apply { addPointerInputChange(down) }
+            val tracker =
+                FreePanDragTracker(
+                    activePointerId = down.id,
+                    touchSlop = viewConfiguration.touchSlop,
+                    velocityTracker = velocityTracker,
+                    shouldCancelOnSlop = shouldCancelOnSlop,
+                    onDragDelta = onDragDelta,
+                )
+            while (tracker.processChanges(awaitPointerEvent().changes)) {
+                // Continue tracking until the gesture ends or is cancelled.
+            }
+            if (tracker.isFlingEligible) {
+                val maxV = viewConfiguration.maximumFlingVelocity
+                onFling(velocityTracker.calculateVelocity(Velocity(maxV, maxV)))
+            }
+        }
+    }
+
+private class FreePanDragTracker(
+    private var activePointerId: PointerId,
+    private val touchSlop: Float,
+    private val velocityTracker: VelocityTracker,
+    private val shouldCancelOnSlop: (Offset) -> Boolean,
+    private val onDragDelta: (Offset) -> Unit,
+) {
+    private var dragStarted = false
+    private var accumulated = Offset.Zero
+    private var cancelled = false
+
+    val isFlingEligible: Boolean
+        get() = dragStarted && !cancelled
+
+    fun processChanges(changes: List<PointerInputChange>): Boolean {
+        val change = changes.findActiveOrPressed(activePointerId) ?: return false
+        return when {
+            change.id != activePointerId -> {
+                switchPointer(change)
+                true
+            }
+            !change.pressed -> handlePointerRelease(change, changes)
+            change.isConsumed -> {
+                cancelled = true
+                false
+            }
+            else -> handleActiveMove(change)
+        }
+    }
+
+    private fun handlePointerRelease(
+        change: PointerInputChange,
+        changes: List<PointerInputChange>,
+    ): Boolean {
+        val nextPressed = changes.firstOrNull { it.pressed }
+        if (nextPressed != null) {
+            switchPointer(nextPressed)
+            return true
+        }
+        cancelled = change.isConsumed
+        if (!cancelled) velocityTracker.addPointerInputChange(change)
+        return false
+    }
+
+    private fun handleActiveMove(change: PointerInputChange): Boolean {
+        val delta = change.positionChange()
+        velocityTracker.addPointerInputChange(change)
+        if (!dragStarted) {
+            accumulated += delta
+            if (accumulated.getDistance() < touchSlop) return true
+            if (shouldCancelOnSlop(accumulated)) {
+                cancelled = true
+            } else {
+                dragStarted = true
+            }
+        }
+        if (dragStarted && delta != Offset.Zero) {
+            onDragDelta(delta)
+            change.consume()
+        }
+        return !cancelled
+    }
+
+    private fun switchPointer(change: PointerInputChange) {
+        activePointerId = change.id
+        velocityTracker.resetTracking()
+        velocityTracker.addPointerInputChange(change)
+    }
+}
+
+private fun List<PointerInputChange>.findActiveOrPressed(activePointerId: PointerId): PointerInputChange? =
+    firstOrNull { it.id == activePointerId } ?: firstOrNull { it.pressed }
+
+internal data class HorizontalScrollStep(
+    val nextScrollX: Float,
+    val consumedX: Float,
+    val shouldStopFling: Boolean,
+)
+
+internal fun clampHorizontalScrollStep(
+    currentScrollX: Float,
+    deltaX: Float,
+    maxScrollX: Float,
+): HorizontalScrollStep {
+    val safeMaxScrollX = if (maxScrollX.isFinite() && maxScrollX > 0f) maxScrollX else 0f
+    val prevX = if (currentScrollX.isFinite()) currentScrollX.coerceIn(0f, safeMaxScrollX) else 0f
+    val nextX = (prevX - deltaX).coerceIn(0f, safeMaxScrollX)
+    val consumedX = prevX - nextX
+    return HorizontalScrollStep(nextX, consumedX, abs(deltaX - consumedX) > FLING_STOP_EPSILON_PX)
+}
+
+internal fun shouldCancelFreePan2DOnSlop(
+    accumulated: Offset,
+    canScrollBackwardY: Boolean,
+    canScrollForwardY: Boolean,
+    scrollX: Float,
+    maxScrollX: Float,
+): Boolean =
+    if (abs(accumulated.y) > abs(accumulated.x)) {
+        val atTopEdge = accumulated.y > 0f && !canScrollBackwardY
+        val atBottomEdge = accumulated.y < 0f && !canScrollForwardY
+        atTopEdge || atBottomEdge
+    } else {
+        isAtHorizontalEdge(deltaX = accumulated.x, scrollX = scrollX, maxScrollX = maxScrollX)
+    }
+
+internal fun shouldCancelInlineFreePanOnSlop(
+    accumulated: Offset,
+    scrollX: Float,
+    maxScrollX: Float,
+): Boolean {
+    if (!maxScrollX.isFinite() || maxScrollX <= 0f) return true
+    return abs(accumulated.x) >= abs(accumulated.y) &&
+        isAtHorizontalEdge(deltaX = accumulated.x, scrollX = scrollX, maxScrollX = maxScrollX)
+}
+
+private fun isAtHorizontalEdge(
+    deltaX: Float,
+    scrollX: Float,
+    maxScrollX: Float,
+): Boolean {
+    val safeMaxScrollX = if (maxScrollX.isFinite() && maxScrollX > 0f) maxScrollX else 0f
+    if (safeMaxScrollX <= 0f) return true
+    val currentX = if (scrollX.isFinite()) scrollX.coerceIn(0f, safeMaxScrollX) else 0f
+    val atStartEdge = deltaX > 0f && currentX <= 0f
+    val atEndEdge = deltaX < 0f && currentX >= safeMaxScrollX
+    return atStartEdge || atEndEdge
 }
 
 @Composable
