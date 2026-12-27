@@ -1,9 +1,14 @@
 package com.lithub.android.core.network
 
 import com.lithub.android.core.model.NetworkAccelerationConfigProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.Dns
 import okhttp3.EventListener
 import okhttp3.MediaType.Companion.toMediaType
@@ -19,6 +24,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetAddress
 import java.net.Socket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLSocketFactory
@@ -449,6 +459,196 @@ class NetworkAccelerationTest {
         assertEquals(1, nonHandshakeAttempts)
         assertTrue(factory.shouldUseEmptySni("api.github.com"))
     }
+
+    @Test
+    fun `controller offloads pool eviction and provider invalidation to ioDispatcher without blocking caller`() =
+        runBlocking {
+            val callerDispatcher =
+                Executors.newSingleThreadExecutor { r -> Thread(r, "test-main-caller") }.asCoroutineDispatcher()
+            val ioDispatcher =
+                Executors.newSingleThreadExecutor { r -> Thread(r, "test-io-evict") }.asCoroutineDispatcher()
+            try {
+                var sniEnabled = true
+                val config =
+                    object : NetworkAccelerationConfigProvider {
+                        override val isSniDisguiseEnabled: Boolean get() = sniEnabled
+                    }
+                val dns = newTestDohDns(config)
+                val pool = ConnectionPool()
+                val dnsThread = AtomicReference<String>()
+                val fallbackThread = AtomicReference<String>()
+                val poolThread = AtomicReference<String>()
+                val evictionStarted = CountDownLatch(1)
+                val allowEvictionToFinish = CountDownLatch(1)
+                val callerUnblocked = CountDownLatch(1)
+
+                val controller =
+                    NetworkAccelerationController(
+                        dnsProvider = {
+                            dnsThread.set(Thread.currentThread().name)
+                            dns
+                        },
+                        connectionPoolProvider = {
+                            poolThread.set(Thread.currentThread().name)
+                            evictionStarted.countDown()
+                            assertTrue(allowEvictionToFinish.await(5, TimeUnit.SECONDS))
+                            pool
+                        },
+                        clearSniFallbacks = { fallbackThread.set(Thread.currentThread().name) },
+                        configProvider = config,
+                        ioDispatcher = ioDispatcher,
+                    )
+
+                sniEnabled = false
+                val job = launch(callerDispatcher) { controller.onSettingsChanged() }
+                assertTrue(evictionStarted.await(5, TimeUnit.SECONDS))
+
+                // Caller dispatcher remains responsive while IO eviction is in progress.
+                val callerProbe =
+                    launch(callerDispatcher) {
+                        assertTrue(Thread.currentThread().name.startsWith("test-main-caller"))
+                        callerUnblocked.countDown()
+                    }
+                assertTrue(callerUnblocked.await(5, TimeUnit.SECONDS))
+                callerProbe.join()
+
+                allowEvictionToFinish.countDown()
+                job.join()
+
+                assertTrue(dnsThread.get().orEmpty().startsWith("test-io-evict"))
+                assertTrue(fallbackThread.get().orEmpty().startsWith("test-io-evict"))
+                assertTrue(poolThread.get().orEmpty().startsWith("test-io-evict"))
+            } finally {
+                callerDispatcher.close()
+                ioDispatcher.close()
+            }
+        }
+
+    @Test
+    fun `controller skips pool eviction and fallback clear when SNI setting is unchanged`() =
+        runBlocking {
+            val ioDispatcher =
+                Executors.newSingleThreadExecutor { r -> Thread(r, "test-io-unchanged") }.asCoroutineDispatcher()
+            try {
+                val config =
+                    object : NetworkAccelerationConfigProvider {
+                        override val isSniDisguiseEnabled: Boolean = true
+                    }
+                val dns = newTestDohDns(config)
+                val dnsCalls = AtomicInteger(0)
+                val fallbackCalls = AtomicInteger(0)
+                val poolCalls = AtomicInteger(0)
+                val dnsThread = AtomicReference<String>()
+
+                val controller =
+                    NetworkAccelerationController(
+                        dnsProvider = {
+                            dnsCalls.incrementAndGet()
+                            dnsThread.set(Thread.currentThread().name)
+                            dns
+                        },
+                        connectionPoolProvider = {
+                            poolCalls.incrementAndGet()
+                            ConnectionPool()
+                        },
+                        clearSniFallbacks = { fallbackCalls.incrementAndGet() },
+                        configProvider = config,
+                        ioDispatcher = ioDispatcher,
+                    )
+
+                controller.onSettingsChanged()
+
+                assertEquals(1, dnsCalls.get())
+                assertTrue(dnsThread.get().orEmpty().startsWith("test-io-unchanged"))
+                assertEquals(0, fallbackCalls.get())
+                assertEquals(0, poolCalls.get())
+            } finally {
+                ioDispatcher.close()
+            }
+        }
+
+    @Test
+    fun `controller rethrows CancellationException from invalidation steps`() =
+        runBlocking {
+            val ioDispatcher =
+                Executors.newSingleThreadExecutor { r -> Thread(r, "test-io-cancel") }.asCoroutineDispatcher()
+            try {
+                var sniEnabled = true
+                val config =
+                    object : NetworkAccelerationConfigProvider {
+                        override val isSniDisguiseEnabled: Boolean get() = sniEnabled
+                    }
+                val dns = newTestDohDns(config)
+
+                val dnsCancelController =
+                    NetworkAccelerationController(
+                        dnsProvider = { throw CancellationException("dns cancelled") },
+                        connectionPoolProvider = { ConnectionPool() },
+                        configProvider = config,
+                        ioDispatcher = ioDispatcher,
+                    )
+                val dnsCaught = runCatching { dnsCancelController.onSettingsChanged() }.exceptionOrNull()
+                assertTrue(dnsCaught is CancellationException)
+
+                val poolCancelController =
+                    NetworkAccelerationController(
+                        dnsProvider = { dns },
+                        connectionPoolProvider = { throw CancellationException("pool cancelled") },
+                        configProvider = config,
+                        ioDispatcher = ioDispatcher,
+                    )
+                sniEnabled = false
+                val poolCaught = runCatching { poolCancelController.onSettingsChanged() }.exceptionOrNull()
+                assertTrue(poolCaught is CancellationException)
+            } finally {
+                ioDispatcher.close()
+            }
+        }
+
+    @Test
+    fun `controller isolates non-cancellation exceptions across invalidation steps`() =
+        runBlocking {
+            val ioDispatcher =
+                Executors.newSingleThreadExecutor { r -> Thread(r, "test-io-isolate") }.asCoroutineDispatcher()
+            try {
+                var sniEnabled = true
+                val config =
+                    object : NetworkAccelerationConfigProvider {
+                        override val isSniDisguiseEnabled: Boolean get() = sniEnabled
+                    }
+                val poolCalls = AtomicInteger(0)
+                val poolThread = AtomicReference<String>()
+
+                val controller =
+                    NetworkAccelerationController(
+                        dnsProvider = { error("dns init failed") },
+                        connectionPoolProvider = {
+                            poolCalls.incrementAndGet()
+                            poolThread.set(Thread.currentThread().name)
+                            ConnectionPool()
+                        },
+                        clearSniFallbacks = { throw IllegalStateException("fallback clear failed") },
+                        configProvider = config,
+                        ioDispatcher = ioDispatcher,
+                    )
+
+                sniEnabled = false
+                controller.onSettingsChanged()
+
+                assertEquals(1, poolCalls.get())
+                assertTrue(poolThread.get().orEmpty().startsWith("test-io-isolate"))
+            } finally {
+                ioDispatcher.close()
+            }
+        }
+
+    private fun newTestDohDns(config: NetworkAccelerationConfigProvider): DohGitHubDns =
+        DohGitHubDns(
+            configProvider = config,
+            json = json,
+            fallbackDns = Dns.SYSTEM,
+            dohFetcher = { null },
+        )
 
     private fun fakeCall(request: Request): Call =
         object : Call {

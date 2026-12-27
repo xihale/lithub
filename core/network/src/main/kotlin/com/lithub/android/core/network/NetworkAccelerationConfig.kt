@@ -1,8 +1,14 @@
 package com.lithub.android.core.network
 
+import android.util.Log
 import com.lithub.android.core.model.NetworkAccelerationConfigProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Singleton
 
 /**
@@ -131,18 +137,45 @@ class NetworkAccelerationController(
     private val connectionPoolProvider: () -> ConnectionPool,
     private val clearSniFallbacks: () -> Unit = {},
     private val configProvider: NetworkAccelerationConfigProvider = NetworkAccelerationConfigProvider.Default,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    @Volatile
-    private var lastSniDisguiseEnabled: Boolean = configProvider.isSniDisguiseEnabled
+    private val lastSniDisguiseEnabled = AtomicBoolean(configProvider.isSniDisguiseEnabled)
 
-    fun onSettingsChanged() {
+    suspend fun onSettingsChanged() {
         val currentSniDisguiseEnabled = configProvider.isSniDisguiseEnabled
-        val sniSettingsChanged = currentSniDisguiseEnabled != lastSniDisguiseEnabled
-        lastSniDisguiseEnabled = currentSniDisguiseEnabled
-        runCatching { dnsProvider().clearCache() }.getOrElse { }
-        if (sniSettingsChanged) {
-            runCatching { clearSniFallbacks() }.getOrElse { }
-            runCatching { connectionPoolProvider().evictAll() }.getOrElse { }
+        val sniSettingsChanged =
+            lastSniDisguiseEnabled.getAndSet(currentSniDisguiseEnabled) != currentSniDisguiseEnabled
+        withContext(ioDispatcher) {
+            runSafely("clear DNS cache") { dnsProvider().clearCache() }
+            if (sniSettingsChanged) {
+                runSafely("clear SNI fallbacks") { clearSniFallbacks() }
+                runSafely("evict connection pool") { connectionPoolProvider().evictAll() }
+            }
         }
+    }
+
+    private inline fun runSafely(
+        operation: String,
+        block: () -> Unit,
+    ) {
+        runCatching(block).onFailure { error ->
+            if (error is CancellationException) throw error
+            logWarning("Failed to $operation after network acceleration settings change", error)
+        }
+    }
+
+    private fun logWarning(
+        message: String,
+        error: Throwable,
+    ) {
+        runCatching {
+            Log.w(TAG, message, error)
+        }.onFailure {
+            // android.util.Log is stubbed in JVM unit tests; never fail settings invalidation on logging.
+        }
+    }
+
+    private companion object {
+        private const val TAG = "LitHubNetAccel"
     }
 }
