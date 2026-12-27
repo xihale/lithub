@@ -415,6 +415,8 @@ fun IssueDetailScreen(
                             suggestions = composerAutocomplete.suggestions,
                             isLoadingSuggestions = composerAutocomplete.isLoading,
                             onTriggerChanged = onComposerTriggerChanged,
+                            onOpenUrl = onOpenUrl,
+                            onUserClick = onUserClick,
                         )
                     }
                 }
@@ -685,6 +687,8 @@ fun IssueDetailScreen(
                 suggestions = composerAutocomplete.suggestions,
                 isLoadingSuggestions = composerAutocomplete.isLoading,
                 onTriggerChanged = onComposerTriggerChanged,
+                onOpenUrl = onOpenUrl,
+                onUserClick = onUserClick,
             )
         }
     }
@@ -699,6 +703,8 @@ fun IssueDetailScreen(
             suggestions = composerAutocomplete.suggestions,
             isLoadingSuggestions = composerAutocomplete.isLoading,
             onTriggerChanged = onComposerTriggerChanged,
+            onOpenUrl = onOpenUrl,
+            onUserClick = onUserClick,
         )
     }
 
@@ -742,6 +748,8 @@ fun IssueDetailScreen(
         suggestions = composerAutocomplete.suggestions,
         isLoadingSuggestions = composerAutocomplete.isLoading,
         onTriggerChanged = onComposerTriggerChanged,
+        onOpenUrl = onOpenUrl,
+        onUserClick = onUserClick,
     )
 }
 
@@ -942,6 +950,8 @@ private fun IssueDetailFloatingCommentBar(
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    onOpenUrl: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
     IssueFloatingCommentBar(
@@ -958,6 +968,8 @@ private fun IssueDetailFloatingCommentBar(
         suggestions = suggestions,
         isLoadingSuggestions = isLoadingSuggestions,
         onTriggerChanged = onTriggerChanged,
+        onOpenUrl = onOpenUrl,
+        onUserClick = onUserClick,
     )
 }
 
@@ -974,6 +986,8 @@ private fun IssueDetailCommentFullscreenComposer(
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    onOpenUrl: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
     CommentFullscreenComposer(
@@ -989,11 +1003,13 @@ private fun IssueDetailCommentFullscreenComposer(
         suggestions = suggestions,
         isLoadingSuggestions = isLoadingSuggestions,
         onTriggerChanged = onTriggerChanged,
+        onOpenUrl = onOpenUrl,
+        onUserClick = onUserClick,
     )
 }
 
 @Composable
-private fun IssueFloatingCommentBar(
+internal fun IssueFloatingCommentBar(
     draft: String,
     isPosting: Boolean,
     focusRequester: FocusRequester,
@@ -1007,6 +1023,8 @@ private fun IssueFloatingCommentBar(
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    onOpenUrl: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     LitHubCommentComposerBar(
         draft = draft,
@@ -1022,7 +1040,11 @@ private fun IssueFloatingCommentBar(
         surfaceColor = LitHubTheme.extendedColors.codeWell,
         cursorToStartRequestId = cursorToStartRequestId,
         previewContent = {
-            LitHubMarkdown(markdown = draft)
+            LitHubMarkdown(
+                markdown = draft,
+                onLinkClick = onOpenUrl,
+                onUserClick = onUserClick,
+            )
         },
         onExpand = onExpand,
         savedReplies = savedReplies,
@@ -1031,6 +1053,8 @@ private fun IssueFloatingCommentBar(
         suggestions = suggestions,
         isLoadingSuggestions = isLoadingSuggestions,
         onTriggerChanged = onTriggerChanged,
+        onLinkClick = onOpenUrl,
+        onUserClick = onUserClick,
         modifier = modifier,
     )
 }
@@ -1045,6 +1069,8 @@ private fun EditIssueBottomSheet(
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    onOpenUrl: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     val titleDraft by viewModel.editTitleDraft.collectAsStateWithLifecycle()
     val bodyDraft by viewModel.editBodyDraft.collectAsStateWithLifecycle()
@@ -1085,6 +1111,8 @@ private fun EditIssueBottomSheet(
             isLoadingSuggestions = isLoadingSuggestions,
             onTriggerChanged = onTriggerChanged,
             horizontalContentPadding = 20.dp,
+            onLinkClick = onOpenUrl,
+            onUserClick = onUserClick,
         )
     }
 }

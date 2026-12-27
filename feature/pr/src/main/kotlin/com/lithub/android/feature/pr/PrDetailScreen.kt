@@ -504,6 +504,8 @@ fun PrDetailScreen(
                             suggestions = composerAutocomplete.suggestions,
                             isLoadingSuggestions = composerAutocomplete.isLoading,
                             onTriggerChanged = onComposerTriggerChanged,
+                            onOpenUrl = onOpenUrl,
+                            onUserClick = onUserClick,
                         )
                     }
                 }
@@ -941,6 +943,8 @@ fun PrDetailScreen(
             suggestions = composerAutocomplete.suggestions,
             isLoadingSuggestions = composerAutocomplete.isLoading,
             onTriggerChanged = onComposerTriggerChanged,
+            onOpenUrl = onOpenUrl,
+            onUserClick = onUserClick,
         )
     }
 
@@ -1077,6 +1081,8 @@ fun PrDetailScreen(
         suggestions = composerAutocomplete.suggestions,
         isLoadingSuggestions = composerAutocomplete.isLoading,
         onTriggerChanged = onComposerTriggerChanged,
+        onOpenUrl = onOpenUrl,
+        onUserClick = onUserClick,
     )
 }
 
@@ -1102,6 +1108,8 @@ private fun PrDetailActionFloatingDock(
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    onOpenUrl: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
     PrActionFloatingDock(
@@ -1129,6 +1137,8 @@ private fun PrDetailActionFloatingDock(
         suggestions = suggestions,
         isLoadingSuggestions = isLoadingSuggestions,
         onTriggerChanged = onTriggerChanged,
+        onOpenUrl = onOpenUrl,
+        onUserClick = onUserClick,
     )
 }
 
@@ -1145,6 +1155,8 @@ private fun PrDetailCommentFullscreenComposer(
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    onOpenUrl: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
     CommentFullscreenComposer(
@@ -1160,6 +1172,8 @@ private fun PrDetailCommentFullscreenComposer(
         suggestions = suggestions,
         isLoadingSuggestions = isLoadingSuggestions,
         onTriggerChanged = onTriggerChanged,
+        onOpenUrl = onOpenUrl,
+        onUserClick = onUserClick,
     )
 }
 
@@ -1943,6 +1957,8 @@ internal fun PrActionFloatingDock(
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    onOpenUrl: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -1964,7 +1980,11 @@ internal fun PrActionFloatingDock(
         surfaceColor = extended.codeWell,
         cursorToStartRequestId = cursorToStartRequestId,
         previewContent = {
-            LitHubMarkdown(markdown = draft)
+            LitHubMarkdown(
+                markdown = draft,
+                onLinkClick = onOpenUrl,
+                onUserClick = onUserClick,
+            )
         },
         onExpand = onExpand,
         savedReplies = savedReplies,
@@ -1973,6 +1993,8 @@ internal fun PrActionFloatingDock(
         suggestions = suggestions,
         isLoadingSuggestions = isLoadingSuggestions,
         onTriggerChanged = onTriggerChanged,
+        onLinkClick = onOpenUrl,
+        onUserClick = onUserClick,
         contextBanner = {
             Row(
                 modifier = Modifier.fillMaxWidth(),

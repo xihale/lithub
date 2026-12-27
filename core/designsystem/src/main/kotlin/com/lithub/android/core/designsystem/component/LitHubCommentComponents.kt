@@ -260,6 +260,8 @@ fun LitHubCommentComposerBar(
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
     showFormattingToolbar: Boolean = true,
+    onLinkClick: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val haptics = rememberLitHubHaptics()
@@ -476,7 +478,11 @@ fun LitHubCommentComposerBar(
                             if (previewContent != null) {
                                 previewContent()
                             } else {
-                                LitHubMarkdown(markdown = draft)
+                                LitHubMarkdown(
+                                    markdown = draft,
+                                    onLinkClick = onLinkClick,
+                                    onUserClick = onUserClick,
+                                )
                             }
                         }
                     } else {

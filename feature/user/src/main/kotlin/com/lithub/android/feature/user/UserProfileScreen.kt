@@ -588,6 +588,7 @@ fun UserProfileScreen(
                     onRefresh = viewModel::refreshGistDetail,
                     onOpenUrl = onOpenUrl,
                     onBack = viewModel::dismissGist,
+                    onUserClick = onUserClick,
                     isOwnProfile = isOwnProfile,
                     comments = uiState.gistComments,
                     isLoadingComments = uiState.isLoadingGistComments,

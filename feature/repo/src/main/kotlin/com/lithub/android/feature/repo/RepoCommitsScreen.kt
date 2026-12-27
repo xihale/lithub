@@ -126,6 +126,7 @@ internal fun RepoCommitsScreen(
     onCopySha: (String) -> Unit,
     onCopyCommitUrl: ((String) -> Unit)? = null,
     onOpenCommitInBrowser: (String) -> Unit = {},
+    onOpenUrl: ((String) -> Unit)? = null,
     onOpenBranchSwitcher: (() -> Unit)? = null,
     onOpenCompare: (() -> Unit)? = null,
     onUserClick: (String) -> Unit,
@@ -443,6 +444,8 @@ internal fun RepoCommitsScreen(
                     onTriggerChanged = { trigger ->
                         repoViewModel.onComposerTriggerChanged(trigger?.kind, trigger?.query.orEmpty())
                     },
+                    onLinkClick = onOpenUrl,
+                    onUserClick = onUserClick,
                     onDraftChange = powerViewModel::updateCommitCommentDraft,
                     onSubmit = {
                         selectedSha?.let { sha ->
@@ -480,6 +483,7 @@ internal fun RepoCommitsScreen(
                     errorMessage = state.detailErrorMessage,
                     onRetry = onRetryCommitDetail,
                     onUserClick = onUserClick,
+                    onOpenUrl = onOpenUrl,
                     comments = powerState.commitComments,
                     isLoadingComments = powerState.isLoadingCommitComments,
                     commentsError = powerState.commitCommentsError,
@@ -698,6 +702,7 @@ private fun CommitDetailDiffView(
     errorMessage: GitHubError?,
     onRetry: () -> Unit,
     onUserClick: (String) -> Unit,
+    onOpenUrl: ((String) -> Unit)? = null,
     comments: ImmutableList<CommitCommentItem>,
     isLoadingComments: Boolean,
     commentsError: GitHubError?,
@@ -899,9 +904,10 @@ private fun CommitDetailDiffView(
                                 baseWebUrl = baseWebUrl,
                                 pageWebUrl = pageWebUrl,
                                 onUserClick = onUserClick,
-                                onLinkClick = { url ->
-                                    runCatching { uriHandler.openUri(url) }.getOrElse {}
-                                },
+                                onLinkClick =
+                                    onOpenUrl ?: { url ->
+                                        runCatching { uriHandler.openUri(url) }.getOrElse {}
+                                    },
                             )
                         }
                     }

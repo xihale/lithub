@@ -546,6 +546,8 @@ fun LitHubMarkdownComposer(
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
     horizontalContentPadding: Dp = 16.dp,
+    onLinkClick: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     var isPreview by remember { mutableStateOf(false) }
@@ -615,7 +617,11 @@ fun LitHubMarkdownComposer(
                         color = extended.textTertiary,
                     )
                 } else {
-                    LitHubMarkdown(markdown = value.text)
+                    LitHubMarkdown(
+                        markdown = value.text,
+                        onLinkClick = onLinkClick,
+                        onUserClick = onUserClick,
+                    )
                 }
             } else {
                 if (value.text.isEmpty()) {
@@ -762,6 +768,8 @@ fun LitHubMarkdownComposer(
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
     horizontalContentPadding: Dp = 16.dp,
+    onLinkClick: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     var textFieldValue by remember {
         mutableStateOf(
@@ -802,6 +810,8 @@ fun LitHubMarkdownComposer(
         isLoadingSuggestions = isLoadingSuggestions,
         onTriggerChanged = onTriggerChanged,
         horizontalContentPadding = horizontalContentPadding,
+        onLinkClick = onLinkClick,
+        onUserClick = onUserClick,
     )
 }
 

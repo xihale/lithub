@@ -148,4 +148,57 @@ class LitHubMarkdownComposerUiTest {
         assertEquals("cc @alice ", value.text)
         assertEquals(TextRange(10), value.selection)
     }
+
+    @Test
+    fun previewTab_tappingLinkAndMention_invokesCallbacks() {
+        val clickedLinks = mutableListOf<String>()
+        val clickedUsers = mutableListOf<String>()
+        var text by mutableStateOf("[Issue 42](https://github.com/xihale/lithub/issues/42)\n\n@octocat")
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubMarkdownComposer(
+                    text = text,
+                    onTextChange = { text = it },
+                    onLinkClick = { clickedLinks += it },
+                    onUserClick = { clickedUsers += it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Preview").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Issue 42").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("@octocat").assertIsDisplayed().performClick()
+
+        assertEquals(listOf("https://github.com/xihale/lithub/issues/42"), clickedLinks)
+        assertEquals(listOf("octocat"), clickedUsers)
+    }
+
+    @Test
+    fun commentComposerBarPreview_tappingLinkAndMention_invokesCallbacks() {
+        val clickedLinks = mutableListOf<String>()
+        val clickedUsers = mutableListOf<String>()
+        var draft by mutableStateOf("[PR 12](https://github.com/xihale/lithub/pull/12)\n\n@hubot")
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubCommentComposerBar(
+                    draft = draft,
+                    onDraftChange = { draft = it },
+                    onSubmit = {},
+                    onLinkClick = { clickedLinks += it },
+                    onUserClick = { clickedUsers += it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Preview").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("PR 12").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("@hubot").assertIsDisplayed().performClick()
+
+        assertEquals(listOf("https://github.com/xihale/lithub/pull/12"), clickedLinks)
+        assertEquals(listOf("hubot"), clickedUsers)
+    }
 }

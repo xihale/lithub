@@ -3,18 +3,24 @@ package com.lithub.android.feature.repo
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CodeFile
+import com.lithub.android.core.model.DiscussionCategory
+import com.lithub.android.core.model.DiscussionComment
 import com.lithub.android.core.model.IssueContactLink
 import com.lithub.android.core.model.IssueFormElement
 import com.lithub.android.core.model.IssueTemplate
@@ -247,6 +253,130 @@ class RepoMarkdownRoutingTest {
 
         composeRule.onNodeWithText("Unsaved title").assertIsDisplayed()
         composeRule.onNodeWithText("Saved Link").assertIsDisplayed()
+    }
+
+    @Test
+    fun discussionCommentAndReply_routeLinksAndMentionsDirectly() {
+        val openedInApp = mutableListOf<String>()
+        val clickedUsers = mutableListOf<String>()
+
+        composeRule.setContent {
+            LitHubTheme {
+                androidx.compose.foundation.layout.Column {
+                    DiscussionCommentItem(
+                        owner = "xihale",
+                        repo = "lithub",
+                        comment =
+                            DiscussionComment(
+                                id = "c1",
+                                authorLogin = "alice",
+                                body = "[Spec](https://ghe.example.com/xihale/lithub/issues/5)\n\n@ghe-user",
+                            ),
+                        canToggleAnswer = false,
+                        isMarkingAnswer = false,
+                        onReply = {},
+                        onToggleAnswer = {},
+                        onUserClick = { clickedUsers += it },
+                        onLinkClick = { openedInApp += it },
+                    )
+                    DiscussionReplyItem(
+                        owner = "xihale",
+                        repo = "lithub",
+                        reply =
+                            DiscussionComment(
+                                id = "r1",
+                                authorLogin = "bob",
+                                body = "[PR 6](https://ghe.example.com/xihale/lithub/pull/6)\n\n@ghe-reviewer",
+                            ),
+                        onUserClick = { clickedUsers += it },
+                        onLinkClick = { openedInApp += it },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Spec").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("@ghe-user").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("PR 6").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("@ghe-reviewer").assertIsDisplayed().performClick()
+
+        assertEquals(
+            listOf(
+                "https://ghe.example.com/xihale/lithub/issues/5",
+                "https://ghe.example.com/xihale/lithub/pull/6",
+            ),
+            openedInApp,
+        )
+        assertEquals(listOf("ghe-user", "ghe-reviewer"), clickedUsers)
+    }
+
+    @Test
+    fun discussionCommentComposerPreview_routesLinksAndMentionsInApp() {
+        val openedInApp = mutableListOf<String>()
+        val clickedUsers = mutableListOf<String>()
+
+        composeRule.setContent {
+            LitHubTheme {
+                DiscussionCommentComposer(
+                    discussionNumber = 1,
+                    replyingTo = null,
+                    onCancelReply = {},
+                    isSubmitting = false,
+                    focusRequester = remember { FocusRequester() },
+                    onSubmitComment = { _, _ -> },
+                    onLinkClick = { openedInApp += it },
+                    onUserClick = { clickedUsers += it },
+                )
+            }
+        }
+
+        composeRule
+            .onNode(hasSetTextAction())
+            .performTextInput("[Discussion 1](https://github.com/xihale/lithub/discussions/1)\n\n@octocat")
+        composeRule.onNodeWithText("Preview").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Discussion 1").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("@octocat").assertIsDisplayed().performClick()
+
+        assertEquals(listOf("https://github.com/xihale/lithub/discussions/1"), openedInApp)
+        assertEquals(listOf("octocat"), clickedUsers)
+    }
+
+    @Test
+    fun createDiscussionComposerPreview_routesLinksAndMentionsInApp() {
+        val openedInApp = mutableListOf<String>()
+        val clickedUsers = mutableListOf<String>()
+
+        composeRule.setContent {
+            LitHubTheme {
+                CreateDiscussionComposerContent(
+                    repoFullName = "xihale/lithub",
+                    categories = listOf(DiscussionCategory(id = "cat-1", name = "General")),
+                    initialCategoryId = "cat-1",
+                    isSubmitting = false,
+                    errorMessage = null,
+                    isScopeError = false,
+                    onDismiss = {},
+                    onCreate = { _, _, _ -> },
+                    onLinkClick = { openedInApp += it },
+                    onUserClick = { clickedUsers += it },
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithText("Body (Markdown)")
+            .performClick()
+        composeRule
+            .onAllNodes(hasSetTextAction())[1]
+            .performTextInput("[Roadmap](https://github.com/xihale/lithub/issues/88)\n\n@hubot")
+        composeRule.onNodeWithText("Preview").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Roadmap").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("@hubot").assertIsDisplayed().performClick()
+
+        assertEquals(listOf("https://github.com/xihale/lithub/issues/88"), openedInApp)
+        assertEquals(listOf("hubot"), clickedUsers)
     }
 
     private fun sampleMarkdownBrowserState(): RepoCodeBrowserState =

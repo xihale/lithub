@@ -759,6 +759,7 @@ fun RepoDiscussionsSheet(
     repo: String,
     onUserClick: (String) -> Unit = {},
     onDismiss: () -> Unit,
+    onOpenUrl: ((String) -> Unit)? = null,
     onOpenSavedReplies: (() -> Unit)? = null,
     onNestedLayerOpenChanged: (Boolean) -> Unit = {},
     initialDiscussionNumber: Int? = null,
@@ -898,8 +899,8 @@ fun RepoDiscussionsSheet(
                     )
                 } else {
                     val onLinkClick =
-                        remember(uriHandler) {
-                            { url: String -> runCatching { uriHandler.openUri(url) }.getOrElse {} }
+                        remember(onOpenUrl, uriHandler) {
+                            onOpenUrl ?: { url: String -> runCatching { uriHandler.openUri(url) }.getOrElse {} }
                         }
                     val onRetryDetail =
                         remember(viewModel) {
@@ -944,6 +945,10 @@ fun RepoDiscussionsSheet(
         )
 
         if (showCreateDialog) {
+            val onCreateLinkClick =
+                remember(onOpenUrl, uriHandler) {
+                    onOpenUrl ?: { url: String -> runCatching { uriHandler.openUri(url) }.getOrElse {} }
+                }
             CreateDiscussionComposerContent(
                 repoFullName = "$owner/$repo",
                 categories = uiState.categories,
@@ -972,6 +977,8 @@ fun RepoDiscussionsSheet(
                 onComposerTriggerChanged = { trigger ->
                     viewModel.onComposerTriggerChanged(trigger?.kind, trigger?.query.orEmpty())
                 },
+                onLinkClick = onCreateLinkClick,
+                onUserClick = onUserClick,
             )
         }
     }
@@ -1597,6 +1604,8 @@ private fun DiscussionDetailLoadedContent(
             composerSuggestions = composerSuggestions,
             isLoadingComposerSuggestions = isLoadingComposerSuggestions,
             onComposerTriggerChanged = onComposerTriggerChanged,
+            onLinkClick = onLinkClick,
+            onUserClick = onUserClick,
         )
     }
 }
@@ -1795,6 +1804,7 @@ private fun CollapsibleDiscussionMarkdown(
     baseWebUrl: String,
     pageWebUrl: String? = null,
     onLinkClick: (String) -> Unit,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     val isLong = markdown.length > DISCUSSION_COMMENT_COLLAPSE_THRESHOLD
     var expanded by remember(itemKey) { mutableStateOf(false) }
@@ -1813,6 +1823,7 @@ private fun CollapsibleDiscussionMarkdown(
         baseWebUrl = baseWebUrl,
         pageWebUrl = pageWebUrl,
         onLinkClick = onLinkClick,
+        onUserClick = onUserClick,
     )
     if (isLong) {
         TextButton(
@@ -2031,6 +2042,7 @@ internal fun DiscussionCommentItem(
                 baseWebUrl = "https://github.com/$owner/$repo/blob/HEAD/",
                 pageWebUrl = pageWebUrl,
                 onLinkClick = onLinkClick,
+                onUserClick = onUserClick,
             )
         }
 
@@ -2202,13 +2214,14 @@ internal fun DiscussionReplyItem(
                 baseWebUrl = "https://github.com/$owner/$repo/blob/HEAD/",
                 pageWebUrl = pageWebUrl,
                 onLinkClick = onLinkClick,
+                onUserClick = onUserClick,
             )
         }
     }
 }
 
 @Composable
-private fun DiscussionCommentComposer(
+internal fun DiscussionCommentComposer(
     discussionNumber: Int?,
     replyingTo: DiscussionComment?,
     onCancelReply: () -> Unit,
@@ -2220,6 +2233,8 @@ private fun DiscussionCommentComposer(
     composerSuggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingComposerSuggestions: Boolean = false,
     onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    onLinkClick: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     var commentDraft by remember(discussionNumber) { mutableStateOf("") }
@@ -2243,6 +2258,8 @@ private fun DiscussionCommentComposer(
         suggestions = composerSuggestions,
         isLoadingSuggestions = isLoadingComposerSuggestions,
         onTriggerChanged = onComposerTriggerChanged,
+        onLinkClick = onLinkClick,
+        onUserClick = onUserClick,
         contextBanner =
             if (replyingTo != null) {
                 {
@@ -2278,7 +2295,7 @@ private fun DiscussionCommentComposer(
 }
 
 @Composable
-private fun CreateDiscussionComposerContent(
+internal fun CreateDiscussionComposerContent(
     repoFullName: String,
     categories: List<DiscussionCategory>,
     initialCategoryId: String?,
@@ -2292,6 +2309,8 @@ private fun CreateDiscussionComposerContent(
     composerSuggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingComposerSuggestions: Boolean = false,
     onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    onLinkClick: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val initialResolvedCategoryId =
@@ -2437,6 +2456,8 @@ private fun CreateDiscussionComposerContent(
                     isLoadingSuggestions = isLoadingComposerSuggestions,
                     onTriggerChanged = onComposerTriggerChanged,
                     horizontalContentPadding = 0.dp,
+                    onLinkClick = onLinkClick,
+                    onUserClick = onUserClick,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
