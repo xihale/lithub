@@ -125,6 +125,10 @@
     <string name="inbox_filter_criteria_error">Choose at least one filter criterion beyond All.</string>
     <string name="inbox_action_save">Save</string>
     <string name="inbox_action_cancel">Cancel</string>
+    <string name="inbox_action_delete">Delete</string>
+    <string name="inbox_filter_deleted_feedback">Deleted saved filter</string>
+    <string name="inbox_filter_delete_dialog_title">Delete saved filter?</string>
+    <string name="inbox_filter_delete_dialog_message">Delete \"%1$s\"? You can recreate it later from the filter bar.</string>
     <string name="inbox_mark_all_read_dialog_title">Mark all notifications read?</string>
     <plurals name="inbox_mark_all_read_dialog_message">
         <item quantity="one">Mark %1$d unread notification as read across your GitHub account? This action cannot be undone.</item>

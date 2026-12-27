@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -39,6 +40,7 @@ import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -46,7 +48,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
@@ -57,6 +58,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -90,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
@@ -110,6 +113,7 @@ import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
+import com.lithub.android.core.designsystem.component.LitHubPresetRowActions
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
@@ -117,6 +121,7 @@ import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.LitHubSwitchRow
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
@@ -126,6 +131,7 @@ import com.lithub.android.core.designsystem.component.rememberFormattedRelativeT
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
+import com.lithub.android.core.designsystem.component.searchScopeIcon
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
 import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
@@ -217,7 +223,9 @@ fun SearchCodeScreen(
     val motionScheme = MaterialTheme.motionScheme
     var isSearchFocused by remember { mutableStateOf(false) }
     var showTopicPickerSheet by remember { mutableStateOf(false) }
-    var saveSearchDraft by remember { mutableStateOf<SaveSearchDraft?>(null) }
+    var saveSearchDraft by rememberSaveable(stateSaver = SaveSearchDraftSaver) {
+        mutableStateOf<SaveSearchDraft?>(null)
+    }
     var hasAppliedInitialQuery by rememberSaveable { mutableStateOf(false) }
     val isSearchMode = isStandaloneSearch || isSearchFocused || uiState.hasQuery
     val parsedHistoryQualifiers =
@@ -1730,6 +1738,7 @@ internal fun SearchFocusPane(
     onSaveHistory: ((SearchHistoryEntry) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
+    var pendingDeleteSavedSearchId by rememberSaveable { mutableStateOf<Long?>(null) }
     val visibleHistory = remember(searchHistory) { searchHistory.take(MAX_VISIBLE_SEARCH_HISTORY) }
     val shortOperators =
         remember {
@@ -1767,7 +1776,7 @@ internal fun SearchFocusPane(
                             onEdit = { onEditSavedSearch(saved) },
                             onMoveUp = { onMoveSavedSearchUp(saved.id) },
                             onMoveDown = { onMoveSavedSearchDown(saved.id) },
-                            onDelete = { onDeleteSavedSearch(saved.id) },
+                            onDelete = { pendingDeleteSavedSearchId = saved.id },
                         )
                         if (index < savedSearches.lastIndex) {
                             LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
@@ -2026,6 +2035,18 @@ internal fun SearchFocusPane(
                 }
             }
         }
+    }
+
+    val pendingDelete = savedSearches.firstOrNull { it.id == pendingDeleteSavedSearchId }
+    if (pendingDelete != null) {
+        ConfirmDeleteSavedSearchDialog(
+            name = pendingDelete.name,
+            onDismiss = { pendingDeleteSavedSearchId = null },
+            onConfirm = {
+                pendingDeleteSavedSearchId = null
+                onDeleteSavedSearch(pendingDelete.id)
+            },
+        )
     }
 }
 
@@ -3826,7 +3847,7 @@ private fun ScopeEmptyResult(
     }
 }
 
-private data class SaveSearchDraft(
+internal data class SaveSearchDraft(
     val id: Long,
     val initialName: String,
     val query: String,
@@ -3836,15 +3857,71 @@ private data class SaveSearchDraft(
     val initialPinnedToHome: Boolean,
 )
 
-private fun searchScopeIcon(scope: SearchScope): ImageVector =
-    when (scope) {
-        SearchScope.REPOSITORIES -> LitHubIcons.Folder
-        SearchScope.USERS -> LitHubIcons.Person
-        SearchScope.ISSUES -> LitHubIcons.IssueOpened
-        SearchScope.PULL_REQUESTS -> LitHubIcons.GitPullRequest
-        SearchScope.CODE -> LitHubIcons.Code
-        SearchScope.COMMITS -> LitHubIcons.Commit
-    }
+internal val SaveSearchDraftSaver: Saver<SaveSearchDraft?, Any> =
+    Saver(
+        save = { draft ->
+            if (draft == null) {
+                emptyList<Any?>()
+            } else {
+                listOf(
+                    draft.id,
+                    draft.initialName,
+                    draft.query,
+                    draft.scope.name,
+                    draft.issuePrStateFilter?.name,
+                    draft.issuePrSort?.name,
+                    draft.initialPinnedToHome,
+                )
+            }
+        },
+        restore = { raw ->
+            val values = raw as? List<*> ?: return@Saver null
+            if (values.size < 7) return@Saver null
+            val scopeName = values[3] as? String ?: return@Saver null
+            val scope = SearchScope.entries.firstOrNull { it.name == scopeName } ?: return@Saver null
+            SaveSearchDraft(
+                id = (values[0] as? Number)?.toLong() ?: return@Saver null,
+                initialName = values[1] as? String ?: return@Saver null,
+                query = values[2] as? String ?: return@Saver null,
+                scope = scope,
+                issuePrStateFilter =
+                    (values[4] as? String)?.let { key ->
+                        IssuePrStateFilter.entries.firstOrNull { it.name == key }
+                    },
+                issuePrSort =
+                    (values[5] as? String)?.let { key ->
+                        IssuePrSortOption.entries.firstOrNull { it.name == key }
+                    },
+                initialPinnedToHome = values[6] as? Boolean ?: false,
+            )
+        },
+    )
+
+@Composable
+private fun ConfirmDeleteSavedSearchDialog(
+    name: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    LitHubAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.search_saved_delete_dialog_title)) },
+        text = { Text(stringResource(R.string.search_saved_delete_dialog_message, name)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    text = stringResource(R.string.search_action_delete),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.search_action_cancel))
+            }
+        },
+    )
+}
 
 @Composable
 private fun SavedSearchFocusRow(
@@ -3911,212 +3988,236 @@ private fun SavedSearchFocusRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (canMoveUp) {
-            LitHubIconButton(onClick = onMoveUp) {
-                Icon(
-                    imageVector = LitHubIcons.KeyboardArrowUp,
-                    contentDescription = stringResource(R.string.search_saved_move_up_cd, savedSearch.name),
-                    modifier = Modifier.size(18.dp),
-                    tint = extended.textTertiary,
-                )
-            }
-        }
-        if (canMoveDown) {
-            LitHubIconButton(onClick = onMoveDown) {
-                Icon(
-                    imageVector = LitHubIcons.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.search_saved_move_down_cd, savedSearch.name),
-                    modifier = Modifier.size(18.dp),
-                    tint = extended.textTertiary,
-                )
-            }
-        }
-        LitHubIconButton(onClick = onEdit) {
-            Icon(
-                imageVector = LitHubIcons.Edit,
-                contentDescription = stringResource(R.string.search_saved_edit_cd, savedSearch.name),
-                modifier = Modifier.size(16.dp),
-                tint = extended.textTertiary,
-            )
-        }
-        LitHubIconButton(onClick = onDelete) {
-            Icon(
-                imageVector = LitHubIcons.DeleteOutline,
-                contentDescription = stringResource(R.string.search_saved_delete_cd, savedSearch.name),
-                modifier = Modifier.size(16.dp),
-                tint = extended.textTertiary,
-            )
-        }
+        LitHubPresetRowActions(
+            canMoveUp = canMoveUp,
+            canMoveDown = canMoveDown,
+            onMoveUp = onMoveUp,
+            onMoveDown = onMoveDown,
+            moveUpContentDescription = stringResource(R.string.search_saved_move_up_cd, savedSearch.name),
+            moveDownContentDescription = stringResource(R.string.search_saved_move_down_cd, savedSearch.name),
+            onEdit = onEdit,
+            editContentDescription = stringResource(R.string.search_saved_edit_cd, savedSearch.name),
+            onDelete = onDelete,
+            deleteContentDescription = stringResource(R.string.search_saved_delete_cd, savedSearch.name),
+            reorderIconSize = 18.dp,
+            actionIconSize = 16.dp,
+        )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SaveSearchSheet(
+internal fun SaveSearchSheet(
     draft: SaveSearchDraft,
     onDismiss: () -> Unit,
     onSave: (name: String, pinnedToHome: Boolean) -> Unit,
     onDelete: (() -> Unit)?,
 ) {
-    val extended = LitHubTheme.extendedColors
     val sheetState =
         rememberBottomSheetState(
             SheetValue.Hidden,
             setOf(SheetValue.Hidden, SheetValue.Expanded),
         )
-    var name by remember(draft.id, draft.initialName) { mutableStateOf(draft.initialName) }
-    var pinnedToHome by remember(draft.id, draft.initialPinnedToHome) { mutableStateOf(draft.initialPinnedToHome) }
-    var showEmptyNameError by remember(draft.id) { mutableStateOf(false) }
+    var name by rememberSaveable(draft.id, draft.initialName) { mutableStateOf(draft.initialName) }
+    var pinnedToHome by rememberSaveable(draft.id, draft.initialPinnedToHome) {
+        mutableStateOf(draft.initialPinnedToHome)
+    }
+    var showEmptyNameError by rememberSaveable(draft.id) { mutableStateOf(false) }
+    var showDeleteConfirm by rememberSaveable(draft.id) { mutableStateOf(false) }
 
     val normalizedName = SavedSearch.normalizeName(name)
     val canSave = normalizedName.isNotEmpty() && normalizedName.length <= SavedSearch.MAX_NAME_LENGTH
 
-    LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    LitHubModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        SaveSearchSheetContent(
+            isEditing = draft.id > 0L,
+            name = name,
+            normalizedLength = normalizedName.length,
+            query = draft.query,
+            pinnedToHome = pinnedToHome,
+            showEmptyNameError = showEmptyNameError,
+            canDelete = onDelete != null,
+            onNameChange = { updated ->
+                name = updated.take(SavedSearch.MAX_NAME_LENGTH)
+                if (showEmptyNameError && name.isNotBlank()) showEmptyNameError = false
+            },
+            onPinnedChange = { pinnedToHome = it },
+            onRequestDelete = { showDeleteConfirm = true },
+            onDismiss = onDismiss,
+            onSaveClick = {
+                if (canSave) onSave(normalizedName, pinnedToHome) else showEmptyNameError = true
+            },
+        )
+    }
+
+    if (showDeleteConfirm && onDelete != null) {
+        ConfirmDeleteSavedSearchDialog(
+            name = draft.initialName.ifBlank { normalizedName },
+            onDismiss = { showDeleteConfirm = false },
+            onConfirm = {
+                showDeleteConfirm = false
+                onDelete()
+            },
+        )
+    }
+}
+
+@Composable
+private fun SaveSearchSheetContent(
+    isEditing: Boolean,
+    name: String,
+    normalizedLength: Int,
+    query: String,
+    pinnedToHome: Boolean,
+    showEmptyNameError: Boolean,
+    canDelete: Boolean,
+    onNameChange: (String) -> Unit,
+    onPinnedChange: (Boolean) -> Unit,
+    onRequestDelete: () -> Unit,
+    onDismiss: () -> Unit,
+    onSaveClick: () -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(
-                text =
-                    stringResource(
-                        if (draft.id > 0L) R.string.search_edit_sheet_title else R.string.search_save_sheet_title,
-                    ),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+        Text(
+            text =
+                stringResource(
+                    if (isEditing) R.string.search_edit_sheet_title else R.string.search_save_sheet_title,
+                ),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        SaveSearchSheetNameField(
+            name = name,
+            normalizedLength = normalizedLength,
+            showEmptyNameError = showEmptyNameError,
+            onNameChange = onNameChange,
+        )
+        SaveSearchSheetQueryPreview(query = query)
+        LitHubSwitchRow(
+            title = stringResource(R.string.search_save_pin_to_today),
+            subtitle = stringResource(R.string.search_save_pin_to_today_desc),
+            checked = pinnedToHome,
+            onCheckedChange = onPinnedChange,
+        )
+        SaveSearchSheetActions(
+            canDelete = canDelete,
+            onRequestDelete = onRequestDelete,
+            onDismiss = onDismiss,
+            onSaveClick = onSaveClick,
+        )
+    }
+}
 
-            LitHubOutlinedTextField(
-                value = name,
-                onValueChange = { updated ->
-                    name = updated.take(SavedSearch.MAX_NAME_LENGTH)
-                    if (showEmptyNameError && name.isNotBlank()) {
-                        showEmptyNameError = false
-                    }
-                },
-                label = { Text(stringResource(R.string.search_save_name_label)) },
-                placeholder = { Text(stringResource(R.string.search_save_name_placeholder)) },
-                singleLine = true,
-                isError = showEmptyNameError,
-                supportingText = {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text =
-                                if (showEmptyNameError) {
-                                    stringResource(R.string.search_saved_error_empty_name)
-                                } else {
-                                    ""
-                                },
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        Text(
-                            text =
-                                stringResource(
-                                    R.string.search_save_name_counter,
-                                    normalizedName.length,
-                                    SavedSearch.MAX_NAME_LENGTH,
-                                ),
-                            color = extended.textTertiary,
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Surface(
-                shape = LitHubControlShape,
-                color = extended.surfaceInset,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.search_save_query_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = extended.textTertiary,
-                    )
-                    Text(
-                        text = draft.query,
-                        style = LitHubInlineCodeTextStyle,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
+@Composable
+private fun SaveSearchSheetNameField(
+    name: String,
+    normalizedLength: Int,
+    showEmptyNameError: Boolean,
+    onNameChange: (String) -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    LitHubOutlinedTextField(
+        value = name,
+        onValueChange = onNameChange,
+        label = { Text(stringResource(R.string.search_save_name_label)) },
+        placeholder = { Text(stringResource(R.string.search_save_name_placeholder)) },
+        singleLine = true,
+        isError = showEmptyNameError,
+        supportingText = {
             Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { pinnedToHome = !pinnedToHome }
-                        .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.search_save_pin_to_today),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.search_save_pin_to_today_desc),
-                        style = LitHubMetaTextStyle,
-                        color = extended.textTertiary,
-                    )
-                }
-                Switch(
-                    checked = pinnedToHome,
-                    onCheckedChange = { pinnedToHome = it },
+                Text(
+                    text =
+                        if (showEmptyNameError) {
+                            stringResource(R.string.search_saved_error_empty_name)
+                        } else {
+                            ""
+                        },
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Text(
+                    text =
+                        stringResource(
+                            R.string.search_save_name_counter,
+                            normalizedLength,
+                            SavedSearch.MAX_NAME_LENGTH,
+                        ),
+                    color = extended.textTertiary,
                 )
             }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
 
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Text(
-                            text = stringResource(R.string.search_action_delete),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = onDismiss) {
-                    Text(text = stringResource(R.string.search_action_cancel))
-                }
-                Button(
-                    onClick = {
-                        if (canSave) {
-                            onSave(normalizedName, pinnedToHome)
-                        } else {
-                            showEmptyNameError = true
-                        }
-                    },
-                ) {
-                    Text(text = stringResource(R.string.search_action_save))
-                }
+@Composable
+private fun SaveSearchSheetQueryPreview(query: String) {
+    val extended = LitHubTheme.extendedColors
+    Surface(
+        shape = LitHubControlShape,
+        color = extended.surfaceInset,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.search_save_query_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = extended.textTertiary,
+            )
+            Text(
+                text = query,
+                style = LitHubInlineCodeTextStyle,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SaveSearchSheetActions(
+    canDelete: Boolean,
+    onRequestDelete: () -> Unit,
+    onDismiss: () -> Unit,
+    onSaveClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (canDelete) {
+            TextButton(onClick = onRequestDelete) {
+                Text(
+                    text = stringResource(R.string.search_action_delete),
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        TextButton(onClick = onDismiss) {
+            Text(text = stringResource(R.string.search_action_cancel))
+        }
+        Button(onClick = onSaveClick) {
+            Text(text = stringResource(R.string.search_action_save))
         }
     }
 }

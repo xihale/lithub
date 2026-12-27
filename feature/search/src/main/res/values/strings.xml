@@ -67,6 +67,8 @@
     <string name="search_action_save">Save</string>
     <string name="search_action_delete">Delete</string>
     <string name="search_saved_feedback">Saved \"%1$s\"</string>
+    <string name="search_saved_delete_dialog_title">Delete saved search?</string>
+    <string name="search_saved_delete_dialog_message">Delete \"%1$s\"? This also removes it from Today Shortcuts if pinned.</string>
     <string name="search_saved_error_empty_name">Enter a label to save this search.</string>
     <string name="search_saved_error_generic">Couldn\'t save search.</string>
 </resources>

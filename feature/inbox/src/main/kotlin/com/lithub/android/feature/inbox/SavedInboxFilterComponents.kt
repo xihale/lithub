@@ -26,7 +26,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -53,6 +52,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubPresetRowActions
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.SavedInboxFilter
@@ -79,6 +79,8 @@ internal fun ManageInboxFiltersSheet(
     onDeletePreset: (Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var pendingDeletePresetId by rememberSaveable { mutableStateOf<Long?>(null) }
+
     LitHubModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier =
@@ -199,41 +201,20 @@ internal fun ManageInboxFiltersSheet(
                                 }
                             }
 
-                            IconButton(
-                                onClick = { onMovePreset(preset.id, true) },
-                                enabled = index > 0,
-                            ) {
-                                Icon(
-                                    imageVector = LitHubIcons.KeyboardArrowUp,
-                                    contentDescription = stringResource(R.string.inbox_filter_move_up_cd),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            IconButton(
-                                onClick = { onMovePreset(preset.id, false) },
-                                enabled = index < savedFilters.lastIndex,
-                            ) {
-                                Icon(
-                                    imageVector = LitHubIcons.KeyboardArrowDown,
-                                    contentDescription = stringResource(R.string.inbox_filter_move_down_cd),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            IconButton(onClick = { onEditPreset(preset) }) {
-                                Icon(
-                                    imageVector = LitHubIcons.Edit,
-                                    contentDescription = stringResource(R.string.inbox_filter_edit_cd),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            IconButton(onClick = { onDeletePreset(preset.id) }) {
-                                Icon(
-                                    imageVector = LitHubIcons.DeleteOutline,
-                                    contentDescription = stringResource(R.string.inbox_filter_delete_cd),
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
+                            LitHubPresetRowActions(
+                                canMoveUp = index > 0,
+                                canMoveDown = index < savedFilters.lastIndex,
+                                onMoveUp = { onMovePreset(preset.id, true) },
+                                onMoveDown = { onMovePreset(preset.id, false) },
+                                moveUpContentDescription = stringResource(R.string.inbox_filter_move_up_cd),
+                                moveDownContentDescription = stringResource(R.string.inbox_filter_move_down_cd),
+                                onEdit = { onEditPreset(preset) },
+                                editContentDescription = stringResource(R.string.inbox_filter_edit_cd),
+                                onDelete = { pendingDeletePresetId = preset.id },
+                                deleteContentDescription = stringResource(R.string.inbox_filter_delete_cd),
+                                reorderIconSize = 18.dp,
+                                actionIconSize = 18.dp,
+                            )
                         }
                         if (index < savedFilters.lastIndex) {
                             LitHubHairlineDivider(startIndent = 20.dp)
@@ -242,6 +223,33 @@ internal fun ManageInboxFiltersSheet(
                 }
             }
         }
+    }
+
+    val pendingDelete = savedFilters.firstOrNull { it.id == pendingDeletePresetId }
+    if (pendingDelete != null) {
+        LitHubAlertDialog(
+            onDismissRequest = { pendingDeletePresetId = null },
+            title = { Text(stringResource(R.string.inbox_filter_delete_dialog_title)) },
+            text = { Text(stringResource(R.string.inbox_filter_delete_dialog_message, pendingDelete.name)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDeletePresetId = null
+                        onDeletePreset(pendingDelete.id)
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.inbox_action_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeletePresetId = null }) {
+                    Text(stringResource(R.string.inbox_action_cancel))
+                }
+            },
+        )
     }
 }
 

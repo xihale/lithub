@@ -1,5 +1,6 @@
 package com.lithub.android.feature.inbox
 
+import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
@@ -161,6 +162,7 @@ data class InboxUiState(
     val error: GitHubError? = null,
     val loadState: LoadState<Unit> = LoadState.Loading,
     val snackbarMessage: String? = null,
+    @param:StringRes val snackbarMessageRes: Int? = null,
     val snackbarError: GitHubError? = null,
     val snackbarActionLabel: String? = null,
     val snackbarEventId: Long = 0L,
@@ -230,6 +232,7 @@ private data class InboxStatusState(
     val isRefreshing: Boolean = false,
     val error: GitHubError? = null,
     val snackbarMessage: String? = null,
+    @param:StringRes val snackbarMessageRes: Int? = null,
     val snackbarActionLabel: String? = null,
     val snackbarEventId: Long = 0L,
     val snackbarError: GitHubError? = null,
@@ -444,6 +447,7 @@ private fun assembleInboxUiState(
         error = statusError,
         loadState = loadState,
         snackbarMessage = status.snackbarMessage,
+        snackbarMessageRes = status.snackbarMessageRes,
         snackbarError = status.snackbarError,
         snackbarActionLabel = status.snackbarActionLabel,
         snackbarEventId = status.snackbarEventId,
@@ -871,7 +875,7 @@ class InboxViewModel
                             filterState.value = InboxFilterState()
                             persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
                         }
-                        emitTransientSnackbar("Deleted saved filter")
+                        emitTransientSnackbarRes(R.string.inbox_filter_deleted_feedback)
                     }.onFailure { error ->
                         emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
                     }
@@ -1377,6 +1381,23 @@ class InboxViewModel
             statusState.update {
                 it.copy(
                     snackbarMessage = message,
+                    snackbarMessageRes = null,
+                    snackbarError = null,
+                    snackbarActionLabel = null,
+                    snackbarEventId = nextSnackbarEventId++,
+                )
+            }
+        }
+
+        private fun emitTransientSnackbarRes(
+            @StringRes messageRes: Int,
+        ) {
+            if (!isScreenActive) return
+            pendingSnackbarRetryAction = null
+            statusState.update {
+                it.copy(
+                    snackbarMessage = null,
+                    snackbarMessageRes = messageRes,
                     snackbarError = null,
                     snackbarActionLabel = null,
                     snackbarEventId = nextSnackbarEventId++,
@@ -1390,6 +1411,7 @@ class InboxViewModel
             statusState.update {
                 it.copy(
                     snackbarMessage = null,
+                    snackbarMessageRes = null,
                     snackbarError = error,
                     snackbarActionLabel = null,
                     snackbarEventId = nextSnackbarEventId++,
@@ -1402,6 +1424,7 @@ class InboxViewModel
             statusState.update {
                 it.copy(
                     snackbarMessage = null,
+                    snackbarMessageRes = null,
                     snackbarError = null,
                     snackbarActionLabel = null,
                 )

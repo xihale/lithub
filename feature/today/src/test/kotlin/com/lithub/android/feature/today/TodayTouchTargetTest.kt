@@ -1,11 +1,14 @@
 package com.lithub.android.feature.today
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -17,6 +20,8 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.FollowingEventDisplayItem
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.SavedSearch
+import com.lithub.android.core.model.SearchScope
 import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKind
 import kotlinx.collections.immutable.persistentListOf
@@ -208,6 +213,97 @@ class TodayTouchTargetTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithText("You're all caught up").assertDoesNotExist()
+    }
+
+    @Test
+    fun shortcutsSection_showsHeaderManageActionAndPromptWhenZeroPinnedAndSavedSearchesExist() {
+        var manageClicks = 0
+        val unpinned =
+            SavedSearch(
+                id = 1L,
+                name = "Bug triage",
+                query = "is:open label:bug",
+                scope = SearchScope.ISSUES,
+                pinnedToHome = false,
+            )
+
+        composeRule.setContent {
+            LitHubTheme {
+                LazyColumn {
+                    todayShortcutsSection(
+                        pinnedShortcuts = emptyList(),
+                        allSavedSearches = listOf(unpinned),
+                        onManageShortcuts = { manageClicks++ },
+                        onOpenSavedSearch = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("SHORTCUTS").assertIsDisplayed()
+        composeRule
+            .onNodeWithText("No shortcuts pinned yet. Tap Manage to pin a saved search.")
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Manage")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(1, manageClicks)
+    }
+
+    @Test
+    fun pinnedShortcutSheetRow_rendersPersistentAligned48dpControls() {
+        var moveDownClicks = 0
+        var unpinClicks = 0
+        val shortcut =
+            SavedSearch(
+                id = 2L,
+                name = "Open issues",
+                query = "is:open",
+                scope = SearchScope.ISSUES,
+                pinnedToHome = true,
+            )
+
+        composeRule.setContent {
+            LitHubTheme {
+                PinnedShortcutSheetRow(
+                    shortcut = shortcut,
+                    canMoveUp = false,
+                    canMoveDown = true,
+                    onMoveUp = {},
+                    onMoveDown = { moveDownClicks++ },
+                    onUnpin = { unpinClicks++ },
+                )
+            }
+        }
+
+        val moveUp = composeRule.onNodeWithContentDescription("Move up")
+        val moveDown = composeRule.onNodeWithContentDescription("Move down")
+        val unpin = composeRule.onNodeWithContentDescription("Unpin")
+
+        moveUp.assertIsNotEnabled().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        moveDown.assertIsEnabled().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        unpin.assertIsEnabled().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+
+        assertFalse(
+            moveUp
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
+                .overlaps(moveDown.fetchSemanticsNode().touchBoundsInRoot),
+        )
+        assertFalse(
+            moveDown
+                .fetchSemanticsNode()
+                .touchBoundsInRoot
+                .overlaps(unpin.fetchSemanticsNode().touchBoundsInRoot),
+        )
+
+        moveDown.performClick()
+        unpin.performClick()
+        assertEquals(1, moveDownClicks)
+        assertEquals(1, unpinClicks)
     }
 
     private fun setFollowingActivityContent(
