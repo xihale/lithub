@@ -1,6 +1,9 @@
 package com.lithub.android.core.designsystem.component
 
+import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LitHubFreePanCodeSurfaceTest {
@@ -51,5 +54,221 @@ class LitHubFreePanCodeSurfaceTest {
                 lineNumbers = listOf(-100, -1),
             ),
         )
+    }
+
+    @Test
+    fun shouldCancelFreePan2DOnSlop_handlesVerticalEdgesWhenPrimarilyVertical() {
+        assertTrue(
+            shouldCancelFreePan2DOnSlop(
+                accumulated = Offset(x = 4f, y = 20f),
+                canScrollBackwardY = false,
+                canScrollForwardY = true,
+                scrollX = 50f,
+                maxScrollX = 200f,
+            ),
+        )
+        assertFalse(
+            shouldCancelFreePan2DOnSlop(
+                accumulated = Offset(x = 4f, y = 20f),
+                canScrollBackwardY = true,
+                canScrollForwardY = false,
+                scrollX = 0f,
+                maxScrollX = 0f,
+            ),
+        )
+        assertTrue(
+            shouldCancelFreePan2DOnSlop(
+                accumulated = Offset(x = -4f, y = -20f),
+                canScrollBackwardY = true,
+                canScrollForwardY = false,
+                scrollX = 50f,
+                maxScrollX = 200f,
+            ),
+        )
+        assertFalse(
+            shouldCancelFreePan2DOnSlop(
+                accumulated = Offset(x = -4f, y = -20f),
+                canScrollBackwardY = false,
+                canScrollForwardY = true,
+                scrollX = 0f,
+                maxScrollX = 0f,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldCancelFreePan2DOnSlop_handlesHorizontalEdgesAndEqualDiagonal() {
+        assertTrue(
+            shouldCancelFreePan2DOnSlop(
+                accumulated = Offset(x = -20f, y = 4f),
+                canScrollBackwardY = true,
+                canScrollForwardY = true,
+                scrollX = 0f,
+                maxScrollX = 0f,
+            ),
+        )
+        assertTrue(
+            shouldCancelFreePan2DOnSlop(
+                accumulated = Offset(x = 20f, y = 4f),
+                canScrollBackwardY = true,
+                canScrollForwardY = true,
+                scrollX = 0f,
+                maxScrollX = 200f,
+            ),
+        )
+        assertFalse(
+            shouldCancelFreePan2DOnSlop(
+                accumulated = Offset(x = 20f, y = 4f),
+                canScrollBackwardY = false,
+                canScrollForwardY = false,
+                scrollX = 25f,
+                maxScrollX = 200f,
+            ),
+        )
+        assertTrue(
+            shouldCancelFreePan2DOnSlop(
+                accumulated = Offset(x = -20f, y = 20f),
+                canScrollBackwardY = true,
+                canScrollForwardY = true,
+                scrollX = 200f,
+                maxScrollX = 200f,
+            ),
+        )
+        assertFalse(
+            shouldCancelFreePan2DOnSlop(
+                accumulated = Offset(x = -20f, y = 20f),
+                canScrollBackwardY = false,
+                canScrollForwardY = false,
+                scrollX = 100f,
+                maxScrollX = 200f,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldCancelInlineFreePanOnSlop_cancelsWhenNoHorizontalOverflow() {
+        assertTrue(
+            shouldCancelInlineFreePanOnSlop(
+                accumulated = Offset(x = 0f, y = -20f),
+                scrollX = 0f,
+                maxScrollX = 0f,
+            ),
+        )
+        assertTrue(
+            shouldCancelInlineFreePanOnSlop(
+                accumulated = Offset(x = -20f, y = 0f),
+                scrollX = 0f,
+                maxScrollX = -10f,
+            ),
+        )
+        assertTrue(
+            shouldCancelInlineFreePanOnSlop(
+                accumulated = Offset(x = -20f, y = 0f),
+                scrollX = 0f,
+                maxScrollX = Float.NaN,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldCancelInlineFreePanOnSlop_respectsHorizontalEdgesAndAllowsVerticalPan() {
+        assertTrue(
+            shouldCancelInlineFreePanOnSlop(
+                accumulated = Offset(x = 20f, y = 10f),
+                scrollX = 0f,
+                maxScrollX = 200f,
+            ),
+        )
+        assertTrue(
+            shouldCancelInlineFreePanOnSlop(
+                accumulated = Offset(x = -20f, y = 20f),
+                scrollX = 200f,
+                maxScrollX = 200f,
+            ),
+        )
+        assertFalse(
+            shouldCancelInlineFreePanOnSlop(
+                accumulated = Offset(x = -20f, y = 10f),
+                scrollX = 50f,
+                maxScrollX = 200f,
+            ),
+        )
+        assertFalse(
+            shouldCancelInlineFreePanOnSlop(
+                accumulated = Offset(x = 10f, y = 25f),
+                scrollX = 0f,
+                maxScrollX = 200f,
+            ),
+        )
+        assertFalse(
+            shouldCancelInlineFreePanOnSlop(
+                accumulated = Offset(x = -10f, y = -25f),
+                scrollX = 200f,
+                maxScrollX = 200f,
+            ),
+        )
+    }
+
+    @Test
+    fun clampHorizontalScrollStep_clampsBoundsAndDetectsFlingStopThreshold() {
+        val inBounds =
+            clampHorizontalScrollStep(
+                currentScrollX = 50f,
+                deltaX = -20f,
+                maxScrollX = 200f,
+            )
+        assertEquals(70f, inBounds.nextScrollX, 0.001f)
+        assertEquals(-20f, inBounds.consumedX, 0.001f)
+        assertFalse(inBounds.shouldStopFling)
+
+        val withinStartEpsilon =
+            clampHorizontalScrollStep(
+                currentScrollX = 10f,
+                deltaX = 10.5f,
+                maxScrollX = 200f,
+            )
+        assertEquals(0f, withinStartEpsilon.nextScrollX, 0.001f)
+        assertEquals(10f, withinStartEpsilon.consumedX, 0.001f)
+        assertFalse(withinStartEpsilon.shouldStopFling)
+
+        val beyondStartEpsilon =
+            clampHorizontalScrollStep(
+                currentScrollX = 10f,
+                deltaX = 10.6f,
+                maxScrollX = 200f,
+            )
+        assertEquals(0f, beyondStartEpsilon.nextScrollX, 0.001f)
+        assertEquals(10f, beyondStartEpsilon.consumedX, 0.001f)
+        assertTrue(beyondStartEpsilon.shouldStopFling)
+
+        val withinEndEpsilon =
+            clampHorizontalScrollStep(
+                currentScrollX = 195f,
+                deltaX = -5.5f,
+                maxScrollX = 200f,
+            )
+        assertEquals(200f, withinEndEpsilon.nextScrollX, 0.001f)
+        assertEquals(-5f, withinEndEpsilon.consumedX, 0.001f)
+        assertFalse(withinEndEpsilon.shouldStopFling)
+
+        val beyondEndEpsilon =
+            clampHorizontalScrollStep(
+                currentScrollX = 195f,
+                deltaX = -5.6f,
+                maxScrollX = 200f,
+            )
+        assertEquals(200f, beyondEndEpsilon.nextScrollX, 0.001f)
+        assertEquals(-5f, beyondEndEpsilon.consumedX, 0.001f)
+        assertTrue(beyondEndEpsilon.shouldStopFling)
+
+        val nonPositiveMax =
+            clampHorizontalScrollStep(
+                currentScrollX = 10f,
+                deltaX = -5f,
+                maxScrollX = 0f,
+            )
+        assertEquals(0f, nonPositiveMax.nextScrollX, 0.001f)
+        assertEquals(0f, nonPositiveMax.consumedX, 0.001f)
+        assertTrue(nonPositiveMax.shouldStopFling)
     }
 }
