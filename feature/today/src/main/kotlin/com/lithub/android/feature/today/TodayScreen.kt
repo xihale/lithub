@@ -124,12 +124,14 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.FollowingEventDisplayItem
 import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
@@ -1958,9 +1960,12 @@ private fun FollowingEventRow(
     val extended = LitHubTheme.extendedColors
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
     val avatarUrl =
-        remember(event.actorLogin, event.actorAvatarUrl) {
-            event.actorAvatarUrl.ifBlank { "https://github.com/${event.actorLogin}.png?size=64" }
+        remember(event.actorLogin, event.actorAvatarUrl, webBaseUrl) {
+            event.actorAvatarUrl.ifBlank {
+                "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/${event.actorLogin}.png?size=64"
+            }
         }
     val relativeTime =
         rememberFormattedRelativeTime(
@@ -2138,9 +2143,10 @@ private fun ActivityEventRow(
                 }
             }
         }
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
     val avatarUrl =
-        remember(event.actorLogin) {
-            "https://github.com/${event.actorLogin}.png?size=64"
+        remember(event.actorLogin, webBaseUrl) {
+            "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/${event.actorLogin}.png?size=64"
         }
     val compactTimestamp =
         rememberFormattedRelativeTime(

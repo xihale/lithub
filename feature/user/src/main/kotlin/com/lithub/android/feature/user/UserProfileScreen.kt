@@ -63,7 +63,9 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.dispatchTarget
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
@@ -275,7 +277,8 @@ fun UserProfileScreen(
                                     }
                                 }
                                 if (!isSocialSubview && activeLogin.isNotBlank()) {
-                                    val profileUrl = "https://github.com/$activeLogin"
+                                    val webBaseUrl = LocalGitHubWebBaseUrl.current
+                                    val profileUrl = GitHubUrlBuilder.userUrl(activeLogin, webBaseUrl)
                                     val shareProfileTitle =
                                         stringResource(
                                             DesignSystemR.string.designsystem_share_chooser_title,

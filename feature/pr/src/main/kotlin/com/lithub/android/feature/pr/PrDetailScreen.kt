@@ -128,6 +128,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommitSummary
@@ -293,7 +294,9 @@ fun PrDetailScreen(
                         val canMerge = pr?.viewerCanMerge == true && uiState.effectivePrState == PrState.OPEN
                         val canClose = pr?.viewerCanClose == true && uiState.effectivePrState != PrState.MERGED
                         val isLocked = pr?.locked == true
-                        val prUrl = "https://github.com/$effectiveRepo/pull/$effectiveNumber"
+                        val webBaseUrl = LocalGitHubWebBaseUrl.current
+                        val normalizedWebBase = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+                        val prUrl = "$normalizedWebBase/$effectiveRepo/pull/$effectiveNumber"
                         val prShareTitle =
                             stringResource(
                                 DesignSystemR.string.designsystem_share_chooser_title,
@@ -572,22 +575,25 @@ fun PrDetailScreen(
 
                     else -> {
                         val loadedPr = pr ?: return@LitHubAnimatedContent
+                        val webBaseUrl = LocalGitHubWebBaseUrl.current
                         val baseRawImageUrl =
-                            remember(loadedPr.repoFullName) {
-                                loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
-                                    "https://raw.githubusercontent.com/$it/HEAD/"
+                            remember(loadedPr.repoFullName, webBaseUrl) {
+                                loadedPr.repoFullName.takeIf { it.contains("/") }?.let { full ->
+                                    val parts = full.split("/", limit = 2)
+                                    GitHubUrlBuilder.rawBaseUrl(parts[0], parts[1], "HEAD", webBaseUrl = webBaseUrl)
                                 }
                             }
                         val baseWebUrl =
-                            remember(loadedPr.repoFullName) {
-                                loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
-                                    "https://github.com/$it/blob/HEAD/"
+                            remember(loadedPr.repoFullName, webBaseUrl) {
+                                loadedPr.repoFullName.takeIf { it.contains("/") }?.let { full ->
+                                    val parts = full.split("/", limit = 2)
+                                    GitHubUrlBuilder.blobBaseUrl(parts[0], parts[1], "HEAD", webBaseUrl = webBaseUrl)
                                 }
                             }
                         val pageWebUrl =
-                            remember(loadedPr.repoFullName, loadedPr.number) {
+                            remember(loadedPr.repoFullName, loadedPr.number, webBaseUrl) {
                                 loadedPr.repoFullName.takeIf { it.contains("/") }?.let {
-                                    "https://github.com/$it/pull/${loadedPr.number}"
+                                    "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$it/pull/${loadedPr.number}"
                                 }
                             }
                         val prBodySegments =
@@ -808,6 +814,7 @@ fun PrDetailScreen(
                                             baseRawImageUrl = baseRawImageUrl,
                                             baseWebUrl = baseWebUrl,
                                             pageWebUrl = pageWebUrl,
+                                            webBaseUrl = webBaseUrl,
                                             contentPadding = PaddingValues(horizontal = 16.dp),
                                             detailsState = prBodyDetailsState,
                                             onTaskCheckboxToggle = onPrBodyTaskCheckboxToggle,
@@ -897,11 +904,12 @@ fun PrDetailScreen(
         )
 
         uiState.selectedCheckRun?.let { selectedCheck ->
+            val normalizedWebBase = GitHubUrlBuilder.normalizeWebBaseUrl(LocalGitHubWebBaseUrl.current)
             val checkUrl =
                 if (selectedCheck.checkRunId > 0L) {
-                    "https://github.com/$effectiveRepo/runs/${selectedCheck.checkRunId}"
+                    "$normalizedWebBase/$effectiveRepo/runs/${selectedCheck.checkRunId}"
                 } else {
-                    "https://github.com/$effectiveRepo/pull/$effectiveNumber/checks"
+                    "$normalizedWebBase/$effectiveRepo/pull/$effectiveNumber/checks"
                 }
             CheckRunDetailSheet(
                 check = selectedCheck,
@@ -1471,9 +1479,10 @@ private fun PrHeaderBlock(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    val webBaseUrl = LocalGitHubWebBaseUrl.current
                     val prAvatarUrl =
-                        remember(pr.authorLogin, pr.authorAvatarUrl) {
-                            pr.authorAvatarUrl.ifBlank { githubAvatarUrl(pr.authorLogin) }
+                        remember(pr.authorLogin, pr.authorAvatarUrl, webBaseUrl) {
+                            pr.authorAvatarUrl.ifBlank { githubAvatarUrl(pr.authorLogin, webBaseUrl) }
                         }
                     LitHubAvatar(
                         avatarUrl = prAvatarUrl,
@@ -2546,7 +2555,9 @@ internal fun PrCommitsBottomSheet(
                                     .trim()
                                     .takeIf { it.isNotEmpty() && !it.equals("ghost", ignoreCase = true) }
                             val commitSha = commit.sha.trim().takeIf { it.isNotEmpty() }
-                            val avatarUrl = commit.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
+                            val webBaseUrl = LocalGitHubWebBaseUrl.current
+                            val avatarUrl =
+                                commit.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin, webBaseUrl) }
                             val relativeDate = rememberFormattedRelativeTime(commit.authoredAt)
 
                             Column(modifier = Modifier.fillMaxWidth()) {

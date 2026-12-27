@@ -59,14 +59,19 @@ private val GitHubLoginRegex = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-
 private fun resolveAvatarUrl(
     avatarUrl: String?,
     fallbackName: String,
+    webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
 ): String? {
     val explicit = avatarUrl?.trim()
     if (!explicit.isNullOrEmpty()) return explicit
     val login = fallbackName.trim()
-    if (login.isNotEmpty() && GitHubLoginRegex.matches(login)) {
-        return "https://github.com/$login.png?size=128"
+    return if (login.isNotEmpty() && GitHubLoginRegex.matches(login)) {
+        val base =
+            com.lithub.android.core.model.GitHubUrlBuilder
+                .normalizeWebBaseUrl(webBaseUrl)
+        "$base/$login.png?size=128"
+    } else {
+        null
     }
-    return null
 }
 
 /**
@@ -84,10 +89,11 @@ fun LitHubAvatar(
 ) {
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
+    val webBaseUrl = com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl.current
     val sizePx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
     val resolvedUrl =
-        remember(avatarUrl, fallbackName) {
-            resolveAvatarUrl(avatarUrl, fallbackName)
+        remember(avatarUrl, fallbackName, webBaseUrl) {
+            resolveAvatarUrl(avatarUrl, fallbackName, webBaseUrl)
         }
 
     val palette = if (extended.isDark) DarkMonogramPalette else LightMonogramPalette

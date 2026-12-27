@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import com.lithub.android.core.model.CodeTheme
+import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.ZenModeConfig
 
 enum class ThemeContrast(
@@ -49,6 +50,7 @@ val LocalThemeContrast = staticCompositionLocalOf { ThemeContrast.STANDARD }
 val LocalPureBlackDarkMode = staticCompositionLocalOf { false }
 val LocalZenMode = staticCompositionLocalOf { ZenModeConfig.Default }
 val LocalZenStatusBarHidden = staticCompositionLocalOf { false }
+val LocalGitHubWebBaseUrl = staticCompositionLocalOf { GitHubEndpointProvider.DEFAULT_WEB_BASE_URL }
 
 private object NoOpHapticFeedback : HapticFeedback {
     override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit

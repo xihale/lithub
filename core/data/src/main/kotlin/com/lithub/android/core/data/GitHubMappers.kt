@@ -1925,13 +1925,27 @@ internal fun JsonObject.toPrTimelineEvent(index: Int = 0): PrTimelineEvent? {
     )
 }
 
-private fun normalizeGitHubWebUrl(url: String): String {
-    val web = url.replaceFirst("https://api.github.com/repos/", "https://github.com/")
+private val API_GITHUB_REPOS_PREFIX_REGEX =
+    Regex("""^https?://api\.github\.com/repos/""", RegexOption.IGNORE_CASE)
+private val GHES_API_V3_REPOS_PREFIX_REGEX =
+    Regex("""^(https?://[^/?#]+)/api/v3/repos/""", RegexOption.IGNORE_CASE)
+
+private fun stripGitHubApiReposPrefix(url: String): String =
+    when {
+        API_GITHUB_REPOS_PREFIX_REGEX.containsMatchIn(url) ->
+            API_GITHUB_REPOS_PREFIX_REGEX.replaceFirst(url, "https://github.com/")
+        GHES_API_V3_REPOS_PREFIX_REGEX.containsMatchIn(url) ->
+            GHES_API_V3_REPOS_PREFIX_REGEX.replaceFirst(url, "$1/")
+        else -> url
+    }
+
+internal fun normalizeGitHubWebUrl(url: String): String {
+    val web = stripGitHubApiReposPrefix(url)
     return web.replace(Regex("""/pulls/(\d+)(?=$|[/?#])"""), "/pull/$1")
 }
 
-private fun normalizeGitHubCommitUrl(url: String): String {
-    val web = url.replaceFirst("https://api.github.com/repos/", "https://github.com/")
+internal fun normalizeGitHubCommitUrl(url: String): String {
+    val web = stripGitHubApiReposPrefix(url)
     return web.replace(Regex("""/commits/([0-9a-fA-F]{7,40})(?=$|[/?#])"""), "/commit/$1")
 }
 

@@ -279,6 +279,7 @@ class MainActivity : AppCompatActivity() {
 
     private var screenCaptureCallback: Any? = null
     private var pendingUnlockedIntent: Intent? = null
+    private var pendingPreloadJob: kotlinx.coroutines.Job? = null
 
     override fun onStart() {
         super.onStart()
@@ -534,6 +535,8 @@ class MainActivity : AppCompatActivity() {
                         ),
                     LocalZenMode provides themeState.zenMode,
                     LocalZenStatusBarHidden provides themeState.hideStatusBar,
+                    com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl provides
+                        prefs.activeWebBaseUrl.collectAsStateWithLifecycle().value,
                 ) {
                     val appLockState by appLockManager.lockState.collectAsStateWithLifecycle()
                     val appLockSaveableStateHolder = rememberSaveableStateHolder()
@@ -621,17 +624,43 @@ class MainActivity : AppCompatActivity() {
 
     private fun hasActionableIncomingIntent(intent: Intent?): Boolean = intent?.data != null
 
+    private fun isHttpOrHttpsIntent(intent: Intent?): Boolean {
+        val scheme = intent?.data?.scheme?.lowercase()
+        return scheme == "http" || scheme == "https"
+    }
+
+    private fun awaitPreloadForPendingIntent() {
+        if (pendingPreloadJob?.isActive == true) return
+        pendingPreloadJob =
+            lifecycleScope.launch {
+                userPreferencesDataStore.get().awaitPreload()
+                drainPendingIncomingIntent()
+            }
+    }
+
     private fun drainPendingIncomingIntent() {
-        if (appLockManager.lockState.value != AppLockState.Unlocked) return
-        val pending = pendingUnlockedIntent ?: return
+        val pending =
+            if (appLockManager.lockState.value == AppLockState.Unlocked) {
+                pendingUnlockedIntent
+            } else {
+                null
+            } ?: return
+        if (isHttpOrHttpsIntent(pending) && !userPreferencesDataStore.get().isPreloadComplete) {
+            awaitPreloadForPendingIntent()
+            return
+        }
         pendingUnlockedIntent = null
         processIncomingIntent(pending)
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (!hasActionableIncomingIntent(intent)) return
-        if (appLockManager.lockState.value != AppLockState.Unlocked) {
+        val needsPreload = isHttpOrHttpsIntent(intent) && !userPreferencesDataStore.get().isPreloadComplete
+        if (appLockManager.lockState.value != AppLockState.Unlocked || needsPreload) {
             pendingUnlockedIntent = intent
+            if (needsPreload) {
+                awaitPreloadForPendingIntent()
+            }
             return
         }
         pendingUnlockedIntent = null
@@ -756,10 +785,7 @@ private fun LitHubApp(
     val resolvedPrefs = remember(userPreferencesDataStore) { userPreferencesDataStore.get() }
     val authState by resolvedAuthRepository.authState.collectAsStateWithLifecycle()
     val activeAccountKey by resolvedPrefs.activeAccountKey.collectAsStateWithLifecycle()
-    val webBaseUrl =
-        remember(resolvedPrefs, activeAccountKey, authState, hasLoadedPrefs) {
-            resolvedPrefs.webBaseUrl
-        }
+    val webBaseUrl = com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl.current
 
     ReportDrawnWhen { authState !is AuthState.Restoring }
 
@@ -948,35 +974,43 @@ private fun LitHubApp(
     }
 }
 
-internal fun shareableGitHubUrlFor(key: NavKey?): String? =
-    when (key) {
-        is LitHubRoute.Repo -> GitHubUrlBuilder.repoUrl(key.owner, key.name)
+@Suppress("LongMethod", "CyclomaticComplexMethod")
+internal fun shareableGitHubUrlFor(
+    key: NavKey?,
+    webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+): String? {
+    val base = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+    return when (key) {
+        is LitHubRoute.Repo -> GitHubUrlBuilder.repoUrl(key.owner, key.name, webBaseUrl = webBaseUrl)
         is LitHubRoute.PrDetail ->
             when (key.initialSection) {
-                PrInitialSection.COMMITS -> "https://github.com/${key.repoFullName}/pull/${key.number}/commits"
-                PrInitialSection.CHECKS -> "https://github.com/${key.repoFullName}/pull/${key.number}/checks"
-                PrInitialSection.CONVERSATION -> "https://github.com/${key.repoFullName}/pull/${key.number}"
+                PrInitialSection.COMMITS -> "$base/${key.repoFullName}/pull/${key.number}/commits"
+                PrInitialSection.CHECKS -> "$base/${key.repoFullName}/pull/${key.number}/checks"
+                PrInitialSection.CONVERSATION -> "$base/${key.repoFullName}/pull/${key.number}"
             }
         is LitHubRoute.DiffReview ->
             if (key.baseSha != null && key.headSha != null) {
-                "https://github.com/${key.repoFullName}/pull/${key.number}/changes/" +
+                "$base/${key.repoFullName}/pull/${key.number}/changes/" +
                     "${GitHubUrlBuilder.encodeSegment(key.baseSha)}..${GitHubUrlBuilder.encodeSegment(key.headSha)}"
             } else {
-                "https://github.com/${key.repoFullName}/pull/${key.number}/files"
+                "$base/${key.repoFullName}/pull/${key.number}/files"
             }
-        is IssueDetailRoute -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/issues/${key.number}"
+        is IssueDetailRoute ->
+            "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/issues/${key.number}"
         is GistDetailRoute -> {
+            val gistBase = GitHubUrlBuilder.gistBaseUrl(webBaseUrl)
             val encodedId = GitHubUrlBuilder.encodeSegment(key.gistId)
             val owner = key.owner?.trim()?.takeIf { it.isNotEmpty() }
             if (owner != null) {
-                "https://gist.github.com/${GitHubUrlBuilder.encodeSegment(owner)}/$encodedId"
+                "$gistBase/${GitHubUrlBuilder.encodeSegment(owner)}/$encodedId"
             } else {
-                "https://gist.github.com/$encodedId"
+                "$gistBase/$encodedId"
             }
         }
-        is UserProfileRoute -> "https://github.com/${GitHubUrlBuilder.encodeSegment(key.username)}"
+        is UserProfileRoute -> GitHubUrlBuilder.userUrl(key.username, webBaseUrl = webBaseUrl)
         is LitHubRoute.CommitDetail ->
-            "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/commit/${GitHubUrlBuilder.encodeSegment(key.sha)}"
+            "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/commit/" +
+                GitHubUrlBuilder.encodeSegment(key.sha)
         is LitHubRoute.CodeViewer ->
             GitHubUrlBuilder.blobUrl(
                 owner = key.owner,
@@ -985,6 +1019,7 @@ internal fun shareableGitHubUrlFor(key: NavKey?): String? =
                 path = key.path,
                 startLine = key.startLine,
                 endLine = key.endLine,
+                webBaseUrl = webBaseUrl,
             )
         is LitHubRoute.CodeBrowser ->
             GitHubUrlBuilder.treeUrl(
@@ -992,72 +1027,90 @@ internal fun shareableGitHubUrlFor(key: NavKey?): String? =
                 repo = key.repo,
                 ref = key.ref,
                 path = key.path,
+                webBaseUrl = webBaseUrl,
             )
-        is LitHubRoute.WorkflowRunDetail ->
+        is LitHubRoute.WorkflowRunDetail -> {
+            val repoUrl = GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)
             if (key.jobId != null && key.jobId > 0L) {
-                "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/actions/runs/${key.runId}/job/${key.jobId}"
+                "$repoUrl/actions/runs/${key.runId}/job/${key.jobId}"
             } else {
-                "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/actions/runs/${key.runId}"
+                "$repoUrl/actions/runs/${key.runId}"
             }
-        is LitHubRoute.RepoActions -> shareableRepoActionsUrl(key)
-        is LitHubRoute.RepoIssues -> shareableRepoIssuesUrl(key)
-        is LitHubRoute.RepoPullRequests -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/pulls"
-        is LitHubRoute.RepoCompare ->
+        }
+        is LitHubRoute.RepoActions -> shareableRepoActionsUrl(key, webBaseUrl)
+        is LitHubRoute.RepoIssues -> shareableRepoIssuesUrl(key, webBaseUrl)
+        is LitHubRoute.RepoPullRequests ->
+            "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/pulls"
+        is LitHubRoute.RepoCompare -> {
+            val repoUrl = GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)
             when {
                 !key.base.isNullOrBlank() && !key.head.isNullOrBlank() ->
-                    "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/compare/" +
+                    "$repoUrl/compare/" +
                         "${GitHubUrlBuilder.encodePathSegments(key.base)}..." +
                         GitHubUrlBuilder.encodePathSegments(key.head)
                 !key.head.isNullOrBlank() ->
-                    "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/compare/" +
-                        GitHubUrlBuilder.encodePathSegments(key.head)
-                else ->
-                    "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/compare"
+                    "$repoUrl/compare/${GitHubUrlBuilder.encodePathSegments(key.head)}"
+                else -> "$repoUrl/compare"
             }
-        is LitHubRoute.RepoCommits ->
+        }
+        is LitHubRoute.RepoCommits -> {
+            val repoUrl = GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)
             if (key.branch.isNullOrBlank()) {
-                "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/commits"
+                "$repoUrl/commits"
             } else {
-                "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/commits/" +
-                    GitHubUrlBuilder.encodePathSegments(key.branch)
+                "$repoUrl/commits/${GitHubUrlBuilder.encodePathSegments(key.branch)}"
             }
-        is LitHubRoute.RepoDiscussions ->
+        }
+        is LitHubRoute.RepoDiscussions -> {
+            val repoUrl = GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)
             if (key.discussionNumber != null && key.discussionNumber > 0) {
-                "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/discussions/${key.discussionNumber}"
+                "$repoUrl/discussions/${key.discussionNumber}"
             } else {
-                "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/discussions"
+                "$repoUrl/discussions"
             }
-        is LitHubRoute.RepoReleases ->
+        }
+        is LitHubRoute.RepoReleases -> {
+            val repoUrl = GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)
             when {
-                !key.tag.isNullOrBlank() -> GitHubUrlBuilder.releaseTagUrl(key.owner, key.repo, key.tag)
-                key.selectLatest -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/releases/latest"
-                else -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/releases"
+                !key.tag.isNullOrBlank() ->
+                    GitHubUrlBuilder.releaseTagUrl(key.owner, key.repo, key.tag, webBaseUrl = webBaseUrl)
+                key.selectLatest -> "$repoUrl/releases/latest"
+                else -> "$repoUrl/releases"
             }
-        is LitHubRoute.RepoSecurity -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/security"
-        is LitHubRoute.RepoSettings -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/settings"
-        is LitHubRoute.RepoForks -> "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/forks"
-        is LitHubRoute.RepoPeople ->
-            if (key.initialTab == 1) {
-                "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/stargazers"
-            } else {
-                "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/graphs/contributors"
-            }
-        is LitHubRoute.Search -> shareableSearchUrl(key)
+        }
+        is LitHubRoute.RepoSecurity ->
+            "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/security"
+        is LitHubRoute.RepoSettings ->
+            "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/settings"
+        is LitHubRoute.RepoForks ->
+            "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/forks"
+        is LitHubRoute.RepoPeople -> {
+            val repoUrl = GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)
+            if (key.initialTab == 1) "$repoUrl/stargazers" else "$repoUrl/graphs/contributors"
+        }
+        is LitHubRoute.Search -> shareableSearchUrl(key, base)
         else -> null
-    }
-
-private fun shareableRepoActionsUrl(key: LitHubRoute.RepoActions): String {
-    val workflowFile = key.workflowFile?.trim()?.takeIf { it.isNotEmpty() }
-    return if (workflowFile != null) {
-        "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/actions/workflows/" +
-            GitHubUrlBuilder.encodeSegment(workflowFile)
-    } else {
-        "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/actions"
     }
 }
 
-private fun shareableRepoIssuesUrl(key: LitHubRoute.RepoIssues): String {
-    val baseIssuesUrl = "${GitHubUrlBuilder.repoUrl(key.owner, key.repo)}/issues"
+private fun shareableRepoActionsUrl(
+    key: LitHubRoute.RepoActions,
+    webBaseUrl: String,
+): String {
+    val repoUrl = GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)
+    val workflowFile = key.workflowFile?.trim()?.takeIf { it.isNotEmpty() }
+    return if (workflowFile != null) {
+        "$repoUrl/actions/workflows/${GitHubUrlBuilder.encodeSegment(workflowFile)}"
+    } else {
+        "$repoUrl/actions"
+    }
+}
+
+private fun shareableRepoIssuesUrl(
+    key: LitHubRoute.RepoIssues,
+    webBaseUrl: String,
+): String {
+    val baseIssuesUrl = "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/issues"
     return when {
         !key.openComposer -> baseIssuesUrl
         key.preferChooser -> "$baseIssuesUrl/new/choose"
@@ -1088,7 +1141,10 @@ private fun shareableRepoIssuesUrl(key: LitHubRoute.RepoIssues): String {
     }
 }
 
-private fun shareableSearchUrl(key: LitHubRoute.Search): String {
+private fun shareableSearchUrl(
+    key: LitHubRoute.Search,
+    base: String,
+): String {
     val params =
         buildList {
             key.query?.takeIf { it.isNotBlank() }?.let {
@@ -1099,9 +1155,9 @@ private fun shareableSearchUrl(key: LitHubRoute.Search): String {
             }
         }
     return if (params.isEmpty()) {
-        "https://github.com/search"
+        "$base/search"
     } else {
-        "https://github.com/search?${params.joinToString("&")}"
+        "$base/search?${params.joinToString("&")}"
     }
 }
 
@@ -1462,7 +1518,7 @@ private fun LitHubAppShell(
                         !trimmed.contains("://") && !trimmed.contains(":") -> "https://$trimmed"
                         else -> null
                     }
-                val blobRawImageUrl = normalized?.let(::resolveGitHubBlobToRawImageUrl)
+                val blobRawImageUrl = normalized?.let { resolveGitHubBlobToRawImageUrl(it, webBaseUrl = webBaseUrl) }
                 if (blobRawImageUrl != null) {
                     openImagePreview(
                         MediaPreviewRequest(
@@ -1567,9 +1623,9 @@ private fun LitHubAppShell(
             )
         }
 
-    LaunchedEffect(screenshotEvents) {
+    LaunchedEffect(screenshotEvents, webBaseUrl) {
         screenshotEvents.collect {
-            val shareUrl = shareableGitHubUrlFor(detailBackStack.lastOrNull()) ?: return@collect
+            val shareUrl = shareableGitHubUrlFor(detailBackStack.lastOrNull(), webBaseUrl) ?: return@collect
             val result =
                 shellSnackbarHostState.showSnackbar(
                     message = "Screenshot captured",

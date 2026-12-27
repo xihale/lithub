@@ -1325,4 +1325,26 @@ class GitHubMappersTest {
         assertEquals("", mappedNonCommented.authorRole)
         assertEquals(emptyMap<String, Int>(), mappedNonCommented.reactions)
     }
+
+    @Test
+    fun `normalizeGitHubWebUrl and normalizeGitHubCommitUrl handle github com and GHES api v3 URLs`() {
+        assertEquals(
+            "https://github.com/octocat/hello-world/pull/12",
+            normalizeGitHubWebUrl("https://api.github.com/repos/octocat/hello-world/pulls/12"),
+        )
+        assertEquals(
+            "https://git.corp.example/octocat/hello-world/issues/7",
+            normalizeGitHubWebUrl("https://git.corp.example/api/v3/repos/octocat/hello-world/issues/7"),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/octocat/hello-world/commit/abcdef123",
+            normalizeGitHubCommitUrl(
+                "https://git.corp.example:8443/api/v3/repos/octocat/hello-world/commits/abcdef123",
+            ),
+        )
+        assertEquals(
+            "https://github.com/octocat/hello-world/commit/abcdef123",
+            normalizeGitHubCommitUrl("https://api.github.com/repos/octocat/hello-world/commits/abcdef123"),
+        )
+    }
 }

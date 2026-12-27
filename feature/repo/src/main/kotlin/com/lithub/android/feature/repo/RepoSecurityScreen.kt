@@ -67,8 +67,10 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.SecurityAlertItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
@@ -247,7 +249,9 @@ fun RepoSecuritySheet(
                 }
             }
         }
-    val dependabotWebUrl = "https://github.com/$owner/$repo/security/dependabot"
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
+    val dependabotWebUrl =
+        "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$owner/$repo/security/dependabot"
 
     LaunchedEffect(owner, repo) {
         viewModel.bind(owner, repo)

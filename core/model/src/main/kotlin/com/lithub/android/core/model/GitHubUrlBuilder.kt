@@ -1,6 +1,8 @@
 package com.lithub.android.core.model
 
+import java.net.URI
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 
 /**
  * Pure JVM builder for GitHub web and raw content URLs with RFC 3986 segment-level percent-encoding.
@@ -13,6 +15,63 @@ object GitHubUrlBuilder {
     private const val BYTE_MASK = 0xFF
     private const val NIBBLE_MASK = 0x0F
     private const val HIGH_NIBBLE_SHIFT = 4
+    private const val DEFAULT_WEB_BASE_NO_SLASH = "https://github.com"
+    private const val DEFAULT_GIST_BASE_NO_SLASH = "https://gist.github.com"
+    private const val MAX_PORT = 65535
+    private const val DEFAULT_HTTPS_PORT = 443
+    private const val DEFAULT_HTTP_PORT = 80
+
+    fun normalizeWebBaseUrl(webBaseUrl: String?): String {
+        val trimmed = webBaseUrl?.trim()?.trimEnd('/')
+        val parsed =
+            trimmed
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { runCatching { URI(it) }.getOrNull() }
+        val scheme = parsed?.scheme?.lowercase(Locale.ROOT)
+        val host = parsed?.host?.takeIf { it.isNotBlank() }
+        val isValid =
+            parsed != null &&
+                (scheme == "https" || scheme == "http") &&
+                host != null &&
+                parsed.rawUserInfo == null &&
+                parsed.rawQuery == null &&
+                parsed.rawFragment == null &&
+                (parsed.port == -1 || parsed.port in 1..MAX_PORT)
+        return if (isValid) {
+            val portSuffix = if (parsed.port != -1) ":${parsed.port}" else ""
+            val pathSuffix = parsed.rawPath?.trimEnd('/').orEmpty()
+            "$scheme://$host$portSuffix$pathSuffix"
+        } else {
+            DEFAULT_WEB_BASE_NO_SLASH
+        }
+    }
+
+    fun isDefaultGitHubHost(webBaseUrl: String?): Boolean {
+        val normalized = normalizeWebBaseUrl(webBaseUrl)
+        val parsed = runCatching { URI(normalized) }.getOrNull()
+        val host = parsed?.host?.lowercase(Locale.ROOT)
+        return if (parsed == null || host == null) {
+            true
+        } else {
+            val isGitHubHost = host == "github.com" || host == "www.github.com"
+            val isDefaultPort =
+                parsed.port == -1 || parsed.port == DEFAULT_HTTPS_PORT || parsed.port == DEFAULT_HTTP_PORT
+            val hasNoPath = parsed.rawPath.isNullOrEmpty() || parsed.rawPath == "/"
+            isGitHubHost && isDefaultPort && hasNoPath
+        }
+    }
+
+    fun userUrl(
+        username: String,
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+    ): String = "${normalizeWebBaseUrl(webBaseUrl)}/${encodeSegment(username)}"
+
+    fun gistBaseUrl(webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL): String =
+        if (isDefaultGitHubHost(webBaseUrl)) {
+            DEFAULT_GIST_BASE_NO_SLASH
+        } else {
+            "${normalizeWebBaseUrl(webBaseUrl)}/gist"
+        }
 
     fun encodeSegment(segment: String): String {
         if (segment.isEmpty()) return ""
@@ -40,8 +99,10 @@ object GitHubUrlBuilder {
     fun repoUrl(
         owner: String,
         repo: String,
-    ): String = "https://github.com/${encodeSegment(owner)}/${encodeSegment(repo)}"
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+    ): String = "${normalizeWebBaseUrl(webBaseUrl)}/${encodeSegment(owner)}/${encodeSegment(repo)}"
 
+    @Suppress("LongParameterList")
     fun blobUrl(
         owner: String,
         repo: String,
@@ -49,11 +110,12 @@ object GitHubUrlBuilder {
         path: String,
         startLine: Int? = null,
         endLine: Int? = null,
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
     ): String {
         val encodedRef = encodePathSegments(ref.ifBlank { "HEAD" })
         val encodedPath = encodePathSegments(path)
         return buildString {
-            append(repoUrl(owner, repo))
+            append(repoUrl(owner, repo, webBaseUrl))
             append("/blob/")
             append(encodedRef)
             if (encodedPath.isNotEmpty()) {
@@ -64,16 +126,18 @@ object GitHubUrlBuilder {
         }
     }
 
+    @Suppress("LongParameterList")
     fun blobUrlFromTail(
         owner: String,
         repo: String,
         refAndPath: String,
         startLine: Int? = null,
         endLine: Int? = null,
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
     ): String {
         val encodedTail = encodePathSegments(refAndPath)
         return buildString {
-            append(repoUrl(owner, repo))
+            append(repoUrl(owner, repo, webBaseUrl))
             append("/blob/")
             append(encodedTail)
             appendLineAnchor(startLine, endLine)
@@ -85,11 +149,12 @@ object GitHubUrlBuilder {
         repo: String,
         ref: String,
         path: String = "",
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
     ): String {
         val encodedRef = encodePathSegments(ref)
         val encodedPath = encodePathSegments(path)
         return buildString {
-            append(repoUrl(owner, repo))
+            append(repoUrl(owner, repo, webBaseUrl))
             if (encodedRef.isNotEmpty()) {
                 append("/tree/")
                 append(encodedRef)
@@ -105,10 +170,11 @@ object GitHubUrlBuilder {
         owner: String,
         repo: String,
         refAndPath: String,
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
     ): String {
         val encodedTail = encodePathSegments(refAndPath)
         return buildString {
-            append(repoUrl(owner, repo))
+            append(repoUrl(owner, repo, webBaseUrl))
             if (encodedTail.isNotEmpty()) {
                 append("/tree/")
                 append(encodedTail)
@@ -120,22 +186,29 @@ object GitHubUrlBuilder {
         owner: String,
         repo: String,
         tag: String,
-    ): String = "${repoUrl(owner, repo)}/releases/tag/${encodePathSegments(tag)}"
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+    ): String = "${repoUrl(owner, repo, webBaseUrl)}/releases/tag/${encodePathSegments(tag)}"
 
     fun rawBaseUrl(
         owner: String,
         repo: String,
         ref: String,
         directory: String = "",
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
     ): String {
         val encodedRef = encodePathSegments(ref)
         val encodedDir = encodePathSegments(directory)
         return buildString {
-            append("https://raw.githubusercontent.com/")
-            append(encodeSegment(owner))
-            append('/')
-            append(encodeSegment(repo))
-            append('/')
+            if (isDefaultGitHubHost(webBaseUrl)) {
+                append("https://raw.githubusercontent.com/")
+                append(encodeSegment(owner))
+                append('/')
+                append(encodeSegment(repo))
+                append('/')
+            } else {
+                append(repoUrl(owner, repo, webBaseUrl))
+                append("/raw/")
+            }
             append(encodedRef)
             append('/')
             if (encodedDir.isNotEmpty()) {
@@ -172,11 +245,12 @@ object GitHubUrlBuilder {
         repo: String,
         ref: String,
         directory: String = "",
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
     ): String {
         val encodedRef = encodePathSegments(ref)
         val encodedDir = encodePathSegments(directory)
         return buildString {
-            append(repoUrl(owner, repo))
+            append(repoUrl(owner, repo, webBaseUrl))
             append("/blob/")
             append(encodedRef)
             append('/')

@@ -99,12 +99,14 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.PrReviewSummary
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.SavedReply
@@ -907,8 +909,9 @@ internal fun TriageMetadataSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
+                        val webBaseUrl = LocalGitHubWebBaseUrl.current
                         LitHubAvatar(
-                            avatarUrl = githubAvatarUrl(assignee),
+                            avatarUrl = githubAvatarUrl(assignee, webBaseUrl),
                             fallbackName = assignee,
                             size = 16.dp,
                         )
@@ -984,8 +987,9 @@ internal fun TriageMetadataSection(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
+                            val webBaseUrl = LocalGitHubWebBaseUrl.current
                             LitHubAvatar(
-                                avatarUrl = githubAvatarUrl(reviewer),
+                                avatarUrl = githubAvatarUrl(reviewer, webBaseUrl),
                                 fallbackName = reviewer,
                                 size = 16.dp,
                             )
@@ -1490,10 +1494,11 @@ internal fun PrReviewersSummaryStrip(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        val normalizedWebBase = GitHubUrlBuilder.normalizeWebBaseUrl(LocalGitHubWebBaseUrl.current)
                         LitHubAvatar(
                             avatarUrl =
                                 review.reviewerAvatarUrl.ifBlank {
-                                    "https://github.com/${review.reviewerLogin}.png"
+                                    "$normalizedWebBase/${review.reviewerLogin}.png"
                                 },
                             fallbackName = review.reviewerLogin,
                             size = 16.dp,
@@ -1777,11 +1782,12 @@ internal fun PrTimelineEventRow(
                             type == "head_ref_force_pushed" ||
                             type == "referenced"
                     if (shortSha != null && isCommitEvent) {
+                        val normalizedWebBase = GitHubUrlBuilder.normalizeWebBaseUrl(LocalGitHubWebBaseUrl.current)
                         val commitWebUrl =
                             event.commitUrl
                                 ?: currentRepoFullName
                                     ?.takeIf { it.contains("/") }
-                                    ?.let { "https://github.com/$it/commit/${fullSha.orEmpty()}" }
+                                    ?.let { "$normalizedWebBase/$it/commit/${fullSha.orEmpty()}" }
                         Surface(
                             shape = LitHubControlShape,
                             color = Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f),
@@ -2635,9 +2641,10 @@ internal fun DetailCommentCard(
 ) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = rememberFormattedRelativeTime(comment.createdAtRelative)
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
     val commentAvatarUrl =
-        remember(comment.authorLogin, comment.authorAvatarUrl) {
-            comment.authorAvatarUrl.ifBlank { githubAvatarUrl(comment.authorLogin) }
+        remember(comment.authorLogin, comment.authorAvatarUrl, webBaseUrl) {
+            comment.authorAvatarUrl.ifBlank { githubAvatarUrl(comment.authorLogin, webBaseUrl) }
         }
     val isThreadAuthor =
         remember(comment.authorLogin, threadAuthor) {

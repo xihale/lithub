@@ -133,6 +133,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.DownloadStatus
@@ -2441,15 +2442,16 @@ internal fun RepoReleasesScreen(
     val downloadsByUrl by downloadsByUrlFlow.collectAsStateWithLifecycle()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val listState = rememberLazyListState()
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
     val baseRawImageUrl =
-        remember(owner, repoName, branch) {
+        remember(owner, repoName, branch, webBaseUrl) {
             val ref = branch.ifBlank { "HEAD" }
-            "https://raw.githubusercontent.com/$owner/$repoName/$ref/"
+            GitHubUrlBuilder.rawBaseUrl(owner, repoName, ref, webBaseUrl = webBaseUrl)
         }
     val baseWebUrl =
-        remember(owner, repoName, branch) {
+        remember(owner, repoName, branch, webBaseUrl) {
             val ref = branch.ifBlank { "HEAD" }
-            "https://github.com/$owner/$repoName/blob/$ref/"
+            GitHubUrlBuilder.blobBaseUrl(owner, repoName, ref, webBaseUrl = webBaseUrl)
         }
     val latestReleaseId =
         remember(state.releases) {
@@ -2553,7 +2555,13 @@ internal fun RepoReleasesScreen(
                                 isLatest = release.id == latestReleaseId,
                                 baseRawImageUrl = baseRawImageUrl,
                                 baseWebUrl = baseWebUrl,
-                                pageWebUrl = GitHubUrlBuilder.releaseTagUrl(owner, repoName, release.tagName),
+                                pageWebUrl =
+                                    GitHubUrlBuilder.releaseTagUrl(
+                                        owner = owner,
+                                        repo = repoName,
+                                        tag = release.tagName,
+                                        webBaseUrl = webBaseUrl,
+                                    ),
                                 downloadsByUrl = downloadsByUrl,
                                 onDownloadAsset = onDownloadAsset,
                                 onPauseDownload = onPauseDownload,
@@ -2590,7 +2598,13 @@ internal fun RepoReleasesScreen(
             isDeleting = state.isDeletingRelease,
             baseRawImageUrl = baseRawImageUrl,
             baseWebUrl = baseWebUrl,
-            pageWebUrl = GitHubUrlBuilder.releaseTagUrl(owner, repoName, selectedRelease.tagName),
+            pageWebUrl =
+                GitHubUrlBuilder.releaseTagUrl(
+                    owner = owner,
+                    repo = repoName,
+                    tag = selectedRelease.tagName,
+                    webBaseUrl = webBaseUrl,
+                ),
             downloadsByUrl = downloadsByUrl,
             onDownloadAsset = onDownloadAsset,
             onPauseDownload = onPauseDownload,
@@ -3208,6 +3222,7 @@ internal fun ReleaseDetailSheet(
     ) { innerPadding ->
         val releaseListState = rememberLazyListState()
         val releaseKeyPrefix = "release_md_${release.id}"
+        val webBaseUrl = LocalGitHubWebBaseUrl.current
         val onReleaseAnchorClick =
             rememberMarkdownAnchorNavigator(
                 listState = releaseListState,
@@ -3259,6 +3274,7 @@ internal fun ReleaseDetailSheet(
                     baseRawImageUrl = baseRawImageUrl,
                     baseWebUrl = baseWebUrl,
                     pageWebUrl = pageWebUrl,
+                    webBaseUrl = webBaseUrl,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                     detailsState = releaseDetailsState,
                 )

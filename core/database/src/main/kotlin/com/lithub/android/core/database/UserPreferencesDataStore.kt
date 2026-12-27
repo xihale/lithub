@@ -27,6 +27,8 @@ import com.lithub.android.core.model.TokenProvider
 import com.lithub.android.core.model.WorkingHoursConfig
 import com.lithub.android.core.model.ZenModeConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -51,6 +53,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.time.DayOfWeek
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -105,6 +108,25 @@ class UserPreferencesDataStore internal constructor(
 
     @Volatile
     private var cachedWebBaseUrl: String = StoredAccount.DEFAULT_WEB_BASE_URL
+
+    private val _activeWebBaseUrl = MutableStateFlow(StoredAccount.DEFAULT_WEB_BASE_URL)
+    val activeWebBaseUrl: StateFlow<String> = _activeWebBaseUrl.asStateFlow()
+
+    private val preloadStarted = AtomicBoolean(false)
+
+    @Volatile
+    private var preloadCompleted: Boolean = false
+
+    @Volatile
+    private var preloadReady: CompletableDeferred<Unit> = CompletableDeferred()
+
+    val isPreloadComplete: Boolean
+        get() = preloadCompleted
+
+    private fun updateCachedWebBaseUrl(value: String) {
+        cachedWebBaseUrl = value
+        _activeWebBaseUrl.value = value
+    }
 
     @Volatile
     private var cachedDohEnabled: Boolean = NetworkAccelerationConfigProvider.DEFAULT_DOH_ENABLED
@@ -1438,7 +1460,7 @@ class UserPreferencesDataStore internal constructor(
                 }
                 cachedHost = normalizedHost
                 cachedApiBaseUrl = normalizedApiBaseUrl
-                cachedWebBaseUrl = normalizedWebBaseUrl
+                updateCachedWebBaseUrl(normalizedWebBaseUrl)
             }
         }
     }
@@ -1652,7 +1674,7 @@ class UserPreferencesDataStore internal constructor(
         _activeAccountKey.value = null
         cachedHost = StoredAccount.DEFAULT_HOST
         cachedApiBaseUrl = StoredAccount.DEFAULT_API_BASE_URL
-        cachedWebBaseUrl = StoredAccount.DEFAULT_WEB_BASE_URL
+        updateCachedWebBaseUrl(StoredAccount.DEFAULT_WEB_BASE_URL)
     }
 
     override fun getCachedAccessToken(): String? = cachedToken
@@ -1772,26 +1794,64 @@ class UserPreferencesDataStore internal constructor(
         )
     }
 
+    suspend fun awaitPreload() {
+        if (preloadCompleted) return
+        if (preloadStarted.compareAndSet(false, true)) {
+            preload()
+        } else {
+            preloadReady.await()
+        }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    fun resetPreloadForTest(resetCachedEndpoint: Boolean = true) {
+        preloadStarted.set(false)
+        preloadCompleted = false
+        preloadReady = CompletableDeferred()
+        if (resetCachedEndpoint) {
+            cachedHost = StoredAccount.DEFAULT_HOST
+            cachedApiBaseUrl = StoredAccount.DEFAULT_API_BASE_URL
+            updateCachedWebBaseUrl(StoredAccount.DEFAULT_WEB_BASE_URL)
+        }
+    }
+
     suspend fun preload() {
-        runCatching {
-            val prefs = dataStore.data.first()
-            cachedDohEnabled = prefs[Keys.DOH_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_DOH_ENABLED
-            cachedSniDisguiseEnabled = prefs[Keys.SNI_DISGUISE_ENABLED]
-                ?: NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
-            cachedDnsOnlyMode = prefs[Keys.DNS_ONLY_MODE]
-                ?: NetworkAccelerationConfigProvider.DEFAULT_DNS_ONLY_MODE
-            prefs[Keys.ACTIVE_ENDPOINT_HOST]?.trim()?.ifEmpty { StoredAccount.DEFAULT_HOST }?.let {
-                cachedHost = it
+        preloadStarted.set(true)
+        var completed = false
+        try {
+            withContext(ioDispatcher) {
+                val prefs = dataStore.data.first()
+                cachedDohEnabled = prefs[Keys.DOH_ENABLED] ?: NetworkAccelerationConfigProvider.DEFAULT_DOH_ENABLED
+                cachedSniDisguiseEnabled = prefs[Keys.SNI_DISGUISE_ENABLED]
+                    ?: NetworkAccelerationConfigProvider.DEFAULT_SNI_DISGUISE_ENABLED
+                cachedDnsOnlyMode = prefs[Keys.DNS_ONLY_MODE]
+                    ?: NetworkAccelerationConfigProvider.DEFAULT_DNS_ONLY_MODE
+                prefs[Keys.ACTIVE_ENDPOINT_HOST]?.trim()?.ifEmpty { StoredAccount.DEFAULT_HOST }?.let {
+                    cachedHost = it
+                }
+                prefs[Keys.ACTIVE_ENDPOINT_API_BASE_URL]?.trim()?.ifEmpty { StoredAccount.DEFAULT_API_BASE_URL }?.let {
+                    cachedApiBaseUrl = it
+                }
+                prefs[Keys.ACTIVE_ENDPOINT_WEB_BASE_URL]?.trim()?.ifEmpty { StoredAccount.DEFAULT_WEB_BASE_URL }?.let {
+                    updateCachedWebBaseUrl(it)
+                }
+                cachedRootThemeSnapshot = extractRootThemeSnapshot(prefs)
+                cachedFastSessionSnapshot = extractFastSessionSnapshot(prefs)
             }
-            prefs[Keys.ACTIVE_ENDPOINT_API_BASE_URL]?.trim()?.ifEmpty { StoredAccount.DEFAULT_API_BASE_URL }?.let {
-                cachedApiBaseUrl = it
+            completed = true
+        } catch (ce: CancellationException) {
+            if (!preloadCompleted) {
+                preloadStarted.set(false)
             }
-            prefs[Keys.ACTIVE_ENDPOINT_WEB_BASE_URL]?.trim()?.ifEmpty { StoredAccount.DEFAULT_WEB_BASE_URL }?.let {
-                cachedWebBaseUrl = it
+            throw ce
+        } catch (_: Throwable) {
+            completed = true
+        } finally {
+            if (completed) {
+                preloadCompleted = true
+                preloadReady.complete(Unit)
             }
-            cachedRootThemeSnapshot = extractRootThemeSnapshot(prefs)
-            cachedFastSessionSnapshot = extractFastSessionSnapshot(prefs)
-        }.getOrElse { }
+        }
     }
 
     override suspend fun getFastSessionSnapshot(): FastSessionSnapshot {
@@ -2024,7 +2084,7 @@ class UserPreferencesDataStore internal constructor(
         migrated.activeAccount?.let { active ->
             cachedHost = active.host.ifBlank { StoredAccount.DEFAULT_HOST }
             cachedApiBaseUrl = active.apiBaseUrl.ifBlank { StoredAccount.DEFAULT_API_BASE_URL }
-            cachedWebBaseUrl = active.webBaseUrl.ifBlank { StoredAccount.DEFAULT_WEB_BASE_URL }
+            updateCachedWebBaseUrl(active.webBaseUrl.ifBlank { StoredAccount.DEFAULT_WEB_BASE_URL })
         }
         prefs[Keys.ACTIVE_ENDPOINT_HOST]?.trim()?.ifEmpty { StoredAccount.DEFAULT_HOST }?.let {
             cachedHost = it
@@ -2033,7 +2093,7 @@ class UserPreferencesDataStore internal constructor(
             cachedApiBaseUrl = it
         }
         prefs[Keys.ACTIVE_ENDPOINT_WEB_BASE_URL]?.trim()?.ifEmpty { StoredAccount.DEFAULT_WEB_BASE_URL }?.let {
-            cachedWebBaseUrl = it
+            updateCachedWebBaseUrl(it)
         }
 
         if (migrated != initialState && migrated.accounts.isNotEmpty()) {
@@ -2131,7 +2191,7 @@ class UserPreferencesDataStore internal constructor(
         accountsLoaded = true
         cachedHost = active.host.ifBlank { StoredAccount.DEFAULT_HOST }
         cachedApiBaseUrl = active.apiBaseUrl.ifBlank { StoredAccount.DEFAULT_API_BASE_URL }
-        cachedWebBaseUrl = active.webBaseUrl.ifBlank { StoredAccount.DEFAULT_WEB_BASE_URL }
+        updateCachedWebBaseUrl(active.webBaseUrl.ifBlank { StoredAccount.DEFAULT_WEB_BASE_URL })
         _accounts.value = state.accounts
         _activeAccountLogin.value = state.activeAccountLogin
         _activeAccountKey.value = state.activeAccountKey

@@ -8,8 +8,10 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistSummary
+import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
+import com.lithub.android.core.model.GitHubUrlBuilder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -59,15 +61,18 @@ class GistDetailViewModel internal constructor(
     private val repository: LitHubRepository,
     private val authRepository: AuthRepository,
     private val externalScope: CoroutineScope? = null,
+    private val endpointProvider: GitHubEndpointProvider = GitHubEndpointProvider.Default,
 ) : ViewModel() {
     @Inject
     constructor(
         repository: LitHubRepository,
         authRepository: AuthRepository,
+        endpointProvider: GitHubEndpointProvider,
     ) : this(
         repository = repository,
         authRepository = authRepository,
         externalScope = null,
+        endpointProvider = endpointProvider,
     )
 
     private val scope: CoroutineScope
@@ -479,10 +484,12 @@ class GistDetailViewModel internal constructor(
     private fun buildGistHtmlUrl(
         gistId: String,
         owner: String?,
-    ): String =
-        if (!owner.isNullOrBlank()) {
-            "https://gist.github.com/$owner/$gistId"
+    ): String {
+        val gistBase = GitHubUrlBuilder.gistBaseUrl(endpointProvider.webBaseUrl)
+        return if (!owner.isNullOrBlank()) {
+            "$gistBase/$owner/$gistId"
         } else {
-            "https://gist.github.com/$gistId"
+            "$gistBase/$gistId"
         }
+    }
 }

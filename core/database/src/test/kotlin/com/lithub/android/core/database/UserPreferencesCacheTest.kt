@@ -806,4 +806,25 @@ class UserPreferencesCacheTest {
                 )
             assertNull(consumed)
         }
+
+    @Test
+    fun `preload completes readiness signal and updates activeWebBaseUrl state flow`() =
+        withStore("preload_readiness_web_base_url") { store, dataStore ->
+            store.setActiveEndpoint(
+                host = "git.corp.example",
+                apiBaseUrl = "https://git.corp.example/api/v3/",
+                webBaseUrl = "https://git.corp.example/",
+            )
+            assertEquals("https://git.corp.example/", store.activeWebBaseUrl.value)
+
+            val freshStore = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
+            assertFalse(freshStore.isPreloadComplete)
+            assertEquals("https://github.com/", freshStore.activeWebBaseUrl.value)
+
+            freshStore.awaitPreload()
+
+            assertTrue(freshStore.isPreloadComplete)
+            assertEquals("https://git.corp.example/", freshStore.webBaseUrl)
+            assertEquals("https://git.corp.example/", freshStore.activeWebBaseUrl.value)
+        }
 }

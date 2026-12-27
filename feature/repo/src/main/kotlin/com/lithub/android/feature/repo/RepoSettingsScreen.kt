@@ -69,8 +69,10 @@ import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoSettings
 import com.lithub.android.core.model.UpdateRepoSettingsRequest
@@ -315,7 +317,8 @@ fun RepoSettingsScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val topicsUpdatedMessage = stringResource(R.string.repo_settings_topics_updated)
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val settingsUrl = "https://github.com/$owner/$repo/settings"
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
+    val settingsUrl = "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$owner/$repo/settings"
 
     fun applySetting(
         fieldKey: String,

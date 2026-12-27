@@ -93,7 +93,9 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.model.ComposerSuggestion
+import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.SavedReply
@@ -136,6 +138,7 @@ fun IssueDetailScreen(
     val zenMode = LitHubTheme.zenMode
     val context = LocalContext.current
     val externalUrlOpener = LocalExternalUrlOpener.current
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
     val haptics = rememberLitHubHaptics()
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -263,7 +266,8 @@ fun IssueDetailScreen(
                                 copyToClipboard("Issue reference", ref, "Copied $ref")
                             },
                             onShare = {
-                                val issueUrl = "https://github.com/$owner/$repo/issues/$issueNumber"
+                                val normalizedBase = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+                                val issueUrl = "$normalizedBase/$owner/$repo/issues/$issueNumber"
                                 shareTextUrl(
                                     context = context,
                                     url = issueUrl,
@@ -272,11 +276,13 @@ fun IssueDetailScreen(
                                 )
                             },
                             onCopyUrl = {
-                                val issueUrl = "https://github.com/$owner/$repo/issues/$issueNumber"
+                                val normalizedBase = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+                                val issueUrl = "$normalizedBase/$owner/$repo/issues/$issueNumber"
                                 copyToClipboard("Issue URL", issueUrl, String.format(copiedValueFormat, issueUrl))
                             },
                             onOpenInBrowser = {
-                                val issueUrl = "https://github.com/$owner/$repo/issues/$issueNumber"
+                                val normalizedBase = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+                                val issueUrl = "$normalizedBase/$owner/$repo/issues/$issueNumber"
                                 externalUrlOpener?.invoke(issueUrl) ?: onOpenUrl(issueUrl)
                             },
                             showSubscriptionToggle = uiState.canToggleSubscription,
@@ -475,16 +481,16 @@ fun IssueDetailScreen(
                         val issue = uiState.issue!!
                         val extended = LitHubTheme.extendedColors
                         val baseRawImageUrl =
-                            remember(owner, repo) {
-                                "https://raw.githubusercontent.com/$owner/$repo/HEAD/"
+                            remember(owner, repo, webBaseUrl) {
+                                GitHubUrlBuilder.rawBaseUrl(owner, repo, "HEAD", webBaseUrl = webBaseUrl)
                             }
                         val baseWebUrl =
-                            remember(owner, repo) {
-                                "https://github.com/$owner/$repo/blob/HEAD/"
+                            remember(owner, repo, webBaseUrl) {
+                                GitHubUrlBuilder.blobBaseUrl(owner, repo, "HEAD", webBaseUrl = webBaseUrl)
                             }
                         val pageWebUrl =
-                            remember(owner, repo, issueNumber) {
-                                "https://github.com/$owner/$repo/issues/$issueNumber"
+                            remember(owner, repo, issueNumber, webBaseUrl) {
+                                "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$owner/$repo/issues/$issueNumber"
                             }
                         val issueBodyBlocks =
                             rememberParsedMarkdown(
@@ -589,6 +595,7 @@ fun IssueDetailScreen(
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
                                     pageWebUrl = pageWebUrl,
+                                    webBaseUrl = webBaseUrl,
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     detailsState = issueBodyDetailsState,
                                     onTaskCheckboxToggle =
@@ -786,9 +793,10 @@ private fun IssueHeaderCard(
     val extended = LitHubTheme.extendedColors
     val relativeTime = rememberFormattedRelativeTime(issue.createdAt)
     val relativeClosedAt = rememberFormattedRelativeTime(issue.closedAt.orEmpty())
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
     val avatarUrl =
-        remember(issue.author, issue.authorAvatarUrl) {
-            issue.authorAvatarUrl.ifBlank { githubAvatarUrl(issue.author) }
+        remember(issue.author, issue.authorAvatarUrl, webBaseUrl) {
+            issue.authorAvatarUrl.ifBlank { githubAvatarUrl(issue.author, webBaseUrl) }
         }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1148,10 +1156,13 @@ private fun EditIssueBottomSheet(
     }
 }
 
-internal fun githubAvatarUrl(login: String): String {
+internal fun githubAvatarUrl(
+    login: String,
+    webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+): String {
     val cleaned = login.trim().removePrefix("@")
     return if (cleaned.isNotEmpty() && !cleaned.equals("you", ignoreCase = true)) {
-        "https://github.com/$cleaned.png?size=96"
+        "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$cleaned.png?size=96"
     } else {
         ""
     }

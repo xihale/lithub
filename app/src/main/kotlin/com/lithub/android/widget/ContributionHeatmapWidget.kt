@@ -35,6 +35,7 @@ private data class HeatmapWidgetSnapshot(
     val isSignedIn: Boolean = false,
     val loadError: Boolean = false,
     val userLogin: String = "",
+    val webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val stats: ContributionStats =
         ContributionStats(
@@ -71,6 +72,7 @@ class ContributionHeatmapWidget : GlanceAppWidget() {
             isSignedIn = base.isSignedIn,
             loadError = base.loadError,
             userLogin = base.userLogin,
+            webBaseUrl = base.webBaseUrl,
             themeMode = base.themeMode,
             stats = LitHubWidgetLogic.computeContributionStats(base.calendar),
         )
@@ -108,7 +110,11 @@ private fun ContributionHeatmapContent(
 
     val openProfile =
         actionStartActivity(
-            githubUrlIntent(context, "https://github.com/${snapshot.userLogin}"),
+            githubUrlIntent(
+                context,
+                com.lithub.android.core.model.GitHubUrlBuilder
+                    .userUrl(snapshot.userLogin, snapshot.webBaseUrl),
+            ),
         )
 
     EditorialWidgetCard(

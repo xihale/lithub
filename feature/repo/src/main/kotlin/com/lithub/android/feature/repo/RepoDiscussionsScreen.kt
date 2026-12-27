@@ -106,6 +106,7 @@ import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.ComposerTriggerKind
 import com.lithub.android.core.model.DiscussionCategory
@@ -1057,9 +1058,10 @@ private fun DiscussionsSheetHeader(
                     )
                 }
             } else {
+                val normalizedWebBase = GitHubUrlBuilder.normalizeWebBaseUrl(LocalGitHubWebBaseUrl.current)
                 val externalUrl =
                     uiState.activeDetail?.htmlUrl?.takeIf { it.isNotBlank() }
-                        ?: "https://github.com/$owner/$repo/discussions/$activeNumber"
+                        ?: "$normalizedWebBase/$owner/$repo/discussions/$activeNumber"
                 val discussionSubject = "$owner/$repo#$activeNumber"
                 val shareTitle =
                     stringResource(
@@ -1638,10 +1640,16 @@ private fun rememberDiscussionDetailMarkdownContext(
     body: String,
 ): DiscussionDetailMarkdownContext {
     val listState = rememberLazyListState()
-    val baseWebUrl = remember(owner, repo) { "https://github.com/$owner/$repo/blob/HEAD/" }
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
+    val baseWebUrl =
+        remember(owner, repo, webBaseUrl) {
+            GitHubUrlBuilder.blobBaseUrl(owner, repo, "HEAD", webBaseUrl = webBaseUrl)
+        }
     val pageWebUrl =
-        remember(owner, repo, activeDiscussionNumber) {
-            activeDiscussionNumber?.let { "https://github.com/$owner/$repo/discussions/$it" }
+        remember(owner, repo, activeDiscussionNumber, webBaseUrl) {
+            activeDiscussionNumber?.let {
+                "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$owner/$repo/discussions/$it"
+            }
         }
     val bodyBlocks = rememberParsedMarkdown(markdown = body, baseWebUrl = baseWebUrl)
     val bodyDetailsState = rememberMarkdownDetailsState(owner, repo, activeDiscussionNumber)
@@ -1679,6 +1687,7 @@ private fun DiscussionDetailList(
     onLinkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
     val markdownContext =
         rememberDiscussionDetailMarkdownContext(owner, repo, uiState.activeDiscussionNumber, detail.body)
     val threadRows = remember(detail.comments) { flattenDiscussionThreadRows(detail.comments) }
@@ -1696,6 +1705,7 @@ private fun DiscussionDetailList(
                 keyPrefix = markdownContext.discussionKeyPrefix,
                 baseWebUrl = markdownContext.baseWebUrl,
                 pageWebUrl = markdownContext.pageWebUrl,
+                webBaseUrl = webBaseUrl,
                 onLinkClick = onLinkClick,
                 onUserClick = onUserClick,
                 onAnchorClick = markdownContext.onAnchorClick,
@@ -2046,10 +2056,11 @@ internal fun DiscussionCommentItem(
         }
 
         if (comment.body.isNotBlank()) {
+            val webBaseUrl = LocalGitHubWebBaseUrl.current
             CollapsibleDiscussionMarkdown(
                 itemKey = comment.id,
                 markdown = comment.body,
-                baseWebUrl = "https://github.com/$owner/$repo/blob/HEAD/",
+                baseWebUrl = GitHubUrlBuilder.blobBaseUrl(owner, repo, "HEAD", webBaseUrl = webBaseUrl),
                 pageWebUrl = pageWebUrl,
                 onLinkClick = onLinkClick,
                 onUserClick = onUserClick,
@@ -2218,10 +2229,11 @@ internal fun DiscussionReplyItem(
         }
 
         if (reply.body.isNotBlank()) {
+            val webBaseUrl = LocalGitHubWebBaseUrl.current
             CollapsibleDiscussionMarkdown(
                 itemKey = reply.id,
                 markdown = reply.body,
-                baseWebUrl = "https://github.com/$owner/$repo/blob/HEAD/",
+                baseWebUrl = GitHubUrlBuilder.blobBaseUrl(owner, repo, "HEAD", webBaseUrl = webBaseUrl),
                 pageWebUrl = pageWebUrl,
                 onLinkClick = onLinkClick,
                 onUserClick = onUserClick,

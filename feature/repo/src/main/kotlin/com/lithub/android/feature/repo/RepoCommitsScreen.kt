@@ -98,6 +98,7 @@ import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.CommitCommentItem
@@ -278,9 +279,11 @@ internal fun RepoCommitsScreen(
                         actions = {
                             if (selectedSha != null) {
                                 val context = LocalContext.current
+                                val webBaseUrl = LocalGitHubWebBaseUrl.current
                                 val commitUrl =
                                     if (resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()) {
-                                        "https://github.com/$resolvedOwner/$resolvedRepo/commit/$selectedSha"
+                                        val base = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+                                        "$base/$resolvedOwner/$resolvedRepo/commit/$selectedSha"
                                     } else {
                                         ""
                                     }
@@ -474,10 +477,12 @@ internal fun RepoCommitsScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             if (selectedSha != null) {
+                val webBaseUrl = LocalGitHubWebBaseUrl.current
                 val pageWebUrl =
-                    remember(resolvedOwner, resolvedRepo, selectedSha, canComment) {
+                    remember(resolvedOwner, resolvedRepo, selectedSha, canComment, webBaseUrl) {
                         if (canComment) {
-                            "https://github.com/$resolvedOwner/$resolvedRepo/commit/$selectedSha"
+                            val base = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+                            "$base/$resolvedOwner/$resolvedRepo/commit/$selectedSha"
                         } else {
                             null
                         }

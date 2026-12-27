@@ -248,4 +248,52 @@ class NotificationRoutingTest {
         assertNull(resolveNotificationDestination(notification(subjectType = "Issue", repoFullName = "/repo")))
         assertNull(resolveNotificationDestination(notification(subjectType = "Issue", repoFullName = "a/b/c")))
     }
+
+    @Test
+    fun `notification deep links and external URLs honor custom GHES webBaseUrl`() {
+        val ghes = "https://git.corp.example/"
+        val pr =
+            resolveNotificationDestination(
+                notification(
+                    subjectType = "PullRequest",
+                    subjectUrl = "https://git.corp.example/api/v3/repos/xihale/lithub/pulls/12",
+                ),
+                webBaseUrl = ghes,
+            )
+        assertEquals("https://git.corp.example/xihale/lithub/pull/12", pr?.toDeepLinkUri(ghes))
+
+        val issue =
+            resolveNotificationDestination(
+                notification(
+                    subjectType = "Issue",
+                    subjectUrl = "https://git.corp.example/api/v3/repos/xihale/lithub/issues/34",
+                ),
+                webBaseUrl = ghes,
+            )
+        assertEquals("https://git.corp.example/xihale/lithub/issues/34", issue?.toDeepLinkUri(ghes))
+
+        val dependabot =
+            resolveNotificationDestination(
+                notification(subjectType = "RepositoryDependabotAlertsThread"),
+                webBaseUrl = ghes,
+            )
+        assertEquals(
+            NotificationDestination.ExternalUrl("https://git.corp.example/xihale/lithub/security/dependabot"),
+            dependabot,
+        )
+        assertEquals(
+            "https://git.corp.example/xihale/lithub/security/dependabot",
+            dependabot?.toDeepLinkUri(ghes),
+        )
+
+        val invitation =
+            resolveNotificationDestination(
+                notification(subjectType = "RepositoryInvitation"),
+                webBaseUrl = ghes,
+            )
+        assertEquals(
+            NotificationDestination.ExternalUrl("https://git.corp.example/xihale/lithub/invitations"),
+            invitation,
+        )
+    }
 }

@@ -62,6 +62,37 @@ class LitHubImageViewerTest {
     }
 
     @Test
+    fun `resolveGitHubBlobToRawImageUrl supports configured GHES host and rejects untrusted hosts`() {
+        val ghes = "https://git.corp.example:8443/"
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/raw/main/docs/arch.png",
+            resolveGitHubBlobToRawImageUrl(
+                url = "https://git.corp.example:8443/acme/service/blob/main/docs/arch.png?raw=true",
+                webBaseUrl = ghes,
+            ),
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/org/repo/main/logo.png",
+            resolveGitHubBlobToRawImageUrl(
+                url = "https://github.com/org/repo/blob/main/logo.png",
+                webBaseUrl = ghes,
+            ),
+        )
+        assertNull(
+            resolveGitHubBlobToRawImageUrl(
+                url = "https://evil.example/acme/service/blob/main/docs/arch.png",
+                webBaseUrl = ghes,
+            ),
+        )
+        assertNull(
+            resolveGitHubBlobToRawImageUrl(
+                url = "https://git.corp.example/acme/service/blob/main/docs/arch.png",
+                webBaseUrl = ghes,
+            ),
+        )
+    }
+
+    @Test
     fun `extractMediaTitleFromUrl decodes filename cleanly`() {
         assertEquals(
             "app screenshot.png",

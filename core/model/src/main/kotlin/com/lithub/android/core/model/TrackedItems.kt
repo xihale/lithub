@@ -88,12 +88,16 @@ data class TrackedItemKey(
         get() = "${owner.lowercase()}/${repo.lowercase()}#$number"
 
     val githubUrl: String
-        get() =
-            if (isPullRequest) {
-                "https://github.com/$owner/$repo/pull/$number"
-            } else {
-                "https://github.com/$owner/$repo/issues/$number"
-            }
+        get() = githubUrl()
+
+    fun githubUrl(webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL): String {
+        val base = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+        return if (isPullRequest) {
+            "$base/$owner/$repo/pull/$number"
+        } else {
+            "$base/$owner/$repo/issues/$number"
+        }
+    }
 }
 
 /**
@@ -120,12 +124,16 @@ data class TrackedItemSummary(
         get() = "${owner.lowercase()}/${repo.lowercase()}#$number"
 
     val githubUrl: String
-        get() =
-            if (isPullRequest) {
-                "https://github.com/$owner/$repo/pull/$number"
-            } else {
-                "https://github.com/$owner/$repo/issues/$number"
-            }
+        get() = githubUrl()
+
+    fun githubUrl(webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL): String {
+        val base = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+        return if (isPullRequest) {
+            "$base/$owner/$repo/pull/$number"
+        } else {
+            "$base/$owner/$repo/issues/$number"
+        }
+    }
 
     fun toKey(): TrackedItemKey =
         TrackedItemKey(

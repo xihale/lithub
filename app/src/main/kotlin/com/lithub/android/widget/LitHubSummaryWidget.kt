@@ -83,6 +83,11 @@ class LitHubSummaryWidget : GlanceAppWidget() {
                 )
             val repo = entryPoint.repository()
             val prefs = entryPoint.preferences()
+            prefs.awaitPreload()
+            val activeWebBaseUrl = prefs.webBaseUrl
+            val normalizedWebBase =
+                com.lithub.android.core.model.GitHubUrlBuilder
+                    .normalizeWebBaseUrl(activeWebBaseUrl)
             resolvedThemeMode = prefs.themeMode.firstOrNull() ?: ThemeMode.SYSTEM
             val user = prefs.cachedUserFlow.firstOrNull()
             if (user == null || user.login.isBlank()) {
@@ -105,11 +110,11 @@ class LitHubSummaryWidget : GlanceAppWidget() {
             val seenPrKeys = HashSet<String>()
 
             for (notif in unread) {
-                val destination = resolveNotificationDestination(notif)
+                val destination = resolveNotificationDestination(notif, webBaseUrl = activeWebBaseUrl)
                 if (destination is NotificationDestination.PullRequest) {
                     seenPrKeys.add("${destination.repoFullName.lowercase()}#${destination.number}")
                 }
-                val url = summaryNotificationTargetUrl(notif, destination)
+                val url = summaryNotificationTargetUrl(notif, destination, webBaseUrl = activeWebBaseUrl)
                 if (items.size < 4) {
                     val timeText = LitHubWidgetLogic.formatRelativeTime(notif.updatedAtRelative, isChinese)
                     val subtitle =
@@ -153,7 +158,7 @@ class LitHubSummaryWidget : GlanceAppWidget() {
                         SummaryFocusItem(
                             title = pr.title,
                             subtitle = subtitle,
-                            targetUrl = "https://github.com/${pr.repoFullName}/pull/${pr.number}",
+                            targetUrl = "$normalizedWebBase/${pr.repoFullName}/pull/${pr.number}",
                             targetTab = "today",
                             dotKind = dotKind,
                         ),
@@ -298,4 +303,5 @@ class LitHubSummaryWidgetReceiver : GlanceAppWidgetReceiver() {
 internal fun summaryNotificationTargetUrl(
     item: NotificationItem,
     destination: NotificationDestination? = resolveNotificationDestination(item),
-): String? = destination?.toDeepLinkUri()
+    webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+): String? = destination?.toDeepLinkUri(webBaseUrl = webBaseUrl)

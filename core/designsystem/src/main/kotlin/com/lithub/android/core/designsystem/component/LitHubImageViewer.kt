@@ -146,7 +146,7 @@ private val KNOWN_IMAGE_HOSTS =
 
 private val GITHUB_BLOB_URL_REGEX =
     Regex(
-        """^https?://(?:www\.)?github\.com/([^/?#]+)/([^/?#]+)/blob/([^/?#]+)/(.+?)(?:\?[^#]*)?(?:#.*)?$""",
+        """^https?://([^/?#]+)/([^/?#]+)/([^/?#]+)/blob/([^/?#]+)/(.+?)(?:\?[^#]*)?(?:#.*)?$""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -206,18 +206,44 @@ fun isLikelyImageUrl(url: String): Boolean {
     return false
 }
 
+private const val BLOB_GROUP_AUTHORITY = 1
+private const val BLOB_GROUP_OWNER = 2
+private const val BLOB_GROUP_REPO = 3
+private const val BLOB_GROUP_REF = 4
+private const val BLOB_GROUP_PATH = 5
+
 /**
- * If [url] is a GitHub `blob` URL pointing to an image file, returns the corresponding
- * `raw.githubusercontent.com` URL so it can be loaded directly by Coil.
+ * If [url] is a GitHub or configured GHES `blob` URL pointing to an image file, returns the
+ * corresponding raw image URL (`raw.githubusercontent.com` for `github.com`, or
+ * `<webBaseUrl>/<owner>/<repo>/raw/<ref>/<path>` for GHES) so it can be loaded directly by Coil.
  */
-fun resolveGitHubBlobToRawImageUrl(url: String): String? {
+fun resolveGitHubBlobToRawImageUrl(
+    url: String,
+    webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+): String? {
     val match = GITHUB_BLOB_URL_REGEX.matchEntire(url.trim()) ?: return null
-    val owner = match.groupValues[1]
-    val repo = match.groupValues[2]
-    val ref = match.groupValues[3]
-    val path = match.groupValues[4]
-    if (!isImageFilePath(path)) return null
-    return "https://raw.githubusercontent.com/$owner/$repo/$ref/$path"
+    val groups = match.groupValues
+    val authority = groups[BLOB_GROUP_AUTHORITY].lowercase()
+    val owner = groups[BLOB_GROUP_OWNER]
+    val repo = groups[BLOB_GROUP_REPO]
+    val ref = groups[BLOB_GROUP_REF]
+    val path = groups[BLOB_GROUP_PATH]
+    return when {
+        !isImageFilePath(path) -> null
+        authority == "github.com" || authority == "www.github.com" ->
+            "https://raw.githubusercontent.com/$owner/$repo/$ref/$path"
+        else -> {
+            val normalizedBase =
+                com.lithub.android.core.model.GitHubUrlBuilder
+                    .normalizeWebBaseUrl(webBaseUrl)
+            val configuredAuthority = normalizedBase.substringAfter("://").substringBefore('/').lowercase()
+            if (authority == configuredAuthority) {
+                "$normalizedBase/$owner/$repo/raw/$ref/$path"
+            } else {
+                null
+            }
+        }
+    }
 }
 
 /**

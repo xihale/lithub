@@ -113,6 +113,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.DownloadConflictStrategy
 import com.lithub.android.core.model.DownloadEnqueueResult
@@ -394,7 +395,8 @@ fun RepoOverviewScreen(
     val isRepoMismatch = overviewState.repo != null && repo == null
     val resolvedOwner = repo?.owner ?: owner
     val resolvedName = repo?.name ?: name
-    val repoUrl = "https://github.com/$resolvedOwner/$resolvedName"
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
+    val repoUrl = GitHubUrlBuilder.repoUrl(resolvedOwner, resolvedName, webBaseUrl)
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -595,16 +597,31 @@ fun RepoOverviewScreen(
 
                     else -> {
                         val baseRawImageUrl =
-                            remember(repo.owner, repo.name, overviewState.activeBranch) {
-                                GitHubUrlBuilder.rawBaseUrl(repo.owner, repo.name, overviewState.activeBranch)
+                            remember(repo.owner, repo.name, overviewState.activeBranch, webBaseUrl) {
+                                GitHubUrlBuilder.rawBaseUrl(
+                                    repo.owner,
+                                    repo.name,
+                                    overviewState.activeBranch,
+                                    webBaseUrl = webBaseUrl,
+                                )
                             }
                         val baseWebUrl =
-                            remember(repo.owner, repo.name, overviewState.activeBranch) {
-                                GitHubUrlBuilder.blobBaseUrl(repo.owner, repo.name, overviewState.activeBranch)
+                            remember(repo.owner, repo.name, overviewState.activeBranch, webBaseUrl) {
+                                GitHubUrlBuilder.blobBaseUrl(
+                                    repo.owner,
+                                    repo.name,
+                                    overviewState.activeBranch,
+                                    webBaseUrl = webBaseUrl,
+                                )
                             }
                         val pageWebUrl =
-                            remember(repo.owner, repo.name, overviewState.activeBranch) {
-                                GitHubUrlBuilder.treeUrl(repo.owner, repo.name, overviewState.activeBranch)
+                            remember(repo.owner, repo.name, overviewState.activeBranch, webBaseUrl) {
+                                GitHubUrlBuilder.treeUrl(
+                                    repo.owner,
+                                    repo.name,
+                                    overviewState.activeBranch,
+                                    webBaseUrl = webBaseUrl,
+                                )
                             }
                         val readmeBlocks =
                             rememberParsedMarkdown(
@@ -732,6 +749,7 @@ fun RepoOverviewScreen(
                                     baseRawImageUrl = baseRawImageUrl,
                                     baseWebUrl = baseWebUrl,
                                     pageWebUrl = pageWebUrl,
+                                    webBaseUrl = webBaseUrl,
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     detailsState = readmeDetailsState,
                                 )
@@ -2590,6 +2608,7 @@ private fun RepoActionsSubpageHost(
     coroutineScope: CoroutineScope,
 ) {
     val context = LocalContext.current
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
     val actionsState by viewModel.actionsState.collectAsStateWithLifecycle()
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -2694,6 +2713,7 @@ private fun RepoActionsSubpageHost(
                                         repo = resolvedName,
                                         ref = branch,
                                         path = cleanPath,
+                                        webBaseUrl = webBaseUrl,
                                     ),
                                 )
                             } else {
