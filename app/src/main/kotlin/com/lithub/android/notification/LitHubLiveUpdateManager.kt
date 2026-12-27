@@ -45,10 +45,6 @@ class LitHubLiveUpdateManager
             return notificationManager.areNotificationsEnabled()
         }
 
-        fun canPostPromotedLiveUpdates(): Boolean =
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
-                notificationManager.canPostPromotedNotifications()
-
         fun showSyncProgress(
             stepLabel: String,
             progress: Int,
@@ -76,40 +72,6 @@ class LitHubLiveUpdateManager
                 isCompleted = isCompleted,
                 deepLinkUri = "lithub://tab/today",
             )
-        }
-
-        fun showWorkflowProgress(
-            runId: Long,
-            repoFullName: String,
-            workflowName: String,
-            statusLabel: String,
-            progress: Int,
-            maxProgress: Int = 100,
-            isCompleted: Boolean = false,
-            isSuccess: Boolean = true,
-        ) {
-            val id =
-                NOTIFICATION_ID_WORKFLOW_BASE +
-                    Math.floorMod(runId, NOTIFICATION_ID_WORKFLOW_RANGE.toLong()).toInt()
-            showProgressNotification(
-                notificationId = id,
-                title = "$workflowName · $repoFullName",
-                subtitle = statusLabel,
-                shortChipText =
-                    when {
-                        !isCompleted -> "CI ${progress.coerceIn(0, 100)}%"
-                        isSuccess -> "CI Passed"
-                        else -> "CI Failed"
-                    },
-                progress = progress,
-                maxProgress = maxProgress,
-                isCompleted = isCompleted,
-                deepLinkUri = "https://github.com/$repoFullName/actions/runs/$runId",
-            )
-        }
-
-        fun dismiss(notificationId: Int = NOTIFICATION_ID_SYNC) {
-            notificationManager.cancel(notificationId)
         }
 
         private fun showProgressNotification(
@@ -202,7 +164,5 @@ class LitHubLiveUpdateManager
         companion object {
             const val CHANNEL_ID = "lithub_live_updates"
             const val NOTIFICATION_ID_SYNC = 6100
-            const val NOTIFICATION_ID_WORKFLOW_BASE = 6200
-            const val NOTIFICATION_ID_WORKFLOW_RANGE = 800 // 6200..6999
         }
     }
