@@ -38,26 +38,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Cache Android SDK platform 37.2
-        id: android-sdk-37-2
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Set up Android SDK platform 37.2
+        uses: ./.github/actions/setup-android-sdk
         with:
-          path: |
-            ${{ env.ANDROID_HOME }}/platforms/android-37.2
-            ${{ env.ANDROID_HOME }}/licenses
-          key: ${{ runner.os }}-android-sdk-platform-37.2
-
-      - name: Ensure Android SDK platform 37.2 and licenses
-        if: steps.android-sdk-37-2.outputs.cache-hit != 'true'
-        run: |
-          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER="$(command -v sdkmanager)"
-          fi
-          set +o pipefail
-          yes | "$SDKMANAGER" --licenses > /dev/null
-          set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-37.2"
+          platform-version: '37.2'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -81,26 +65,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Cache Android SDK platform 37.2
-        id: android-sdk-37-2
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Set up Android SDK platform 37.2
+        uses: ./.github/actions/setup-android-sdk
         with:
-          path: |
-            ${{ env.ANDROID_HOME }}/platforms/android-37.2
-            ${{ env.ANDROID_HOME }}/licenses
-          key: ${{ runner.os }}-android-sdk-platform-37.2
-
-      - name: Ensure Android SDK platform 37.2 and licenses
-        if: steps.android-sdk-37-2.outputs.cache-hit != 'true'
-        run: |
-          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER="$(command -v sdkmanager)"
-          fi
-          set +o pipefail
-          yes | "$SDKMANAGER" --licenses > /dev/null
-          set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-37.2"
+          platform-version: '37.2'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -137,26 +105,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Cache Android SDK platform 37.2
-        id: android-sdk-37-2
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Set up Android SDK platform 37.2
+        uses: ./.github/actions/setup-android-sdk
         with:
-          path: |
-            ${{ env.ANDROID_HOME }}/platforms/android-37.2
-            ${{ env.ANDROID_HOME }}/licenses
-          key: ${{ runner.os }}-android-sdk-platform-37.2
-
-      - name: Ensure Android SDK platform 37.2 and licenses
-        if: steps.android-sdk-37-2.outputs.cache-hit != 'true'
-        run: |
-          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER="$(command -v sdkmanager)"
-          fi
-          set +o pipefail
-          yes | "$SDKMANAGER" --licenses > /dev/null
-          set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-37.2"
+          platform-version: '37.2'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -249,26 +201,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Cache Android SDK platform 37.2
-        id: android-sdk-37-2
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Set up Android SDK platform 37.2
+        uses: ./.github/actions/setup-android-sdk
         with:
-          path: |
-            ${{ env.ANDROID_HOME }}/platforms/android-37.2
-            ${{ env.ANDROID_HOME }}/licenses
-          key: ${{ runner.os }}-android-sdk-platform-37.2
-
-      - name: Ensure Android SDK platform 37.2 and licenses
-        if: steps.android-sdk-37-2.outputs.cache-hit != 'true'
-        run: |
-          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER="$(command -v sdkmanager)"
-          fi
-          set +o pipefail
-          yes | "$SDKMANAGER" --licenses > /dev/null
-          set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-37.2"
+          platform-version: '37.2'
 
       - name: Set up Gradle
         id: setup_gradle
