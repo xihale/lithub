@@ -102,6 +102,7 @@ import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubMarkdownFormattingToolbar
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
@@ -114,6 +115,7 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
+import com.lithub.android.core.designsystem.component.applyMarkdownFormat
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.formatCompactCount
@@ -1806,20 +1808,6 @@ private fun CreatePullRequestSheetContent(
         )
     }
 
-    val insertMarkdown: (String, Int) -> Unit = { snippet, cursorOffset ->
-        val text = bodyValue.text
-        val start = bodyValue.selection.start.coerceIn(0, text.length)
-        val end = bodyValue.selection.end.coerceIn(start, text.length)
-        val updated = text.substring(0, start) + snippet + text.substring(end)
-        val nextCursor = (start + cursorOffset).coerceIn(0, updated.length)
-        bodyValue =
-            TextFieldValue(
-                text = updated,
-                selection = TextRange(nextCursor),
-            )
-        bodyFocusRequester.requestFocus()
-    }
-
     val sameBranchError = headBranch.isNotBlank() && baseBranch.isNotBlank() && headBranch == baseBranch
     val canSubmit =
         title.isNotBlank() &&
@@ -2198,9 +2186,13 @@ private fun CreatePullRequestSheetContent(
             }
 
             if (activeTab == 0) {
-                ComposerMarkdownToolbar(
+                LitHubHairlineDivider()
+                LitHubMarkdownFormattingToolbar(
+                    onFormatAction = { action ->
+                        bodyValue = applyMarkdownFormat(bodyValue, action)
+                        runCatching { bodyFocusRequester.requestFocus() }.fold(onSuccess = {}, onFailure = {})
+                    },
                     enabled = !isSubmitting,
-                    onInsert = insertMarkdown,
                 )
             }
         }
