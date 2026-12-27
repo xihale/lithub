@@ -8,7 +8,6 @@ import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -216,7 +215,6 @@ class LitHubMotionReducedMotionTest {
         assertEquals(fadeOut(LitHubMotion.ReducedMotionFadeSpec), defaultReducedScaleFadeExit)
     }
 
-    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Test
     fun `theme-aware specs and MaterialTheme motionScheme return snap when reducedMotion is true`() {
         lateinit var normalColorSpec: FiniteAnimationSpec<Color>

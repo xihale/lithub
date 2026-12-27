@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -71,7 +70,6 @@ private enum class ComparePickerTarget {
     HEAD,
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RepoCompareScreen(
     owner: String,
@@ -487,7 +485,6 @@ private fun CompareRefButton(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CompareSummaryBar(
     comparison: RepoComparison,

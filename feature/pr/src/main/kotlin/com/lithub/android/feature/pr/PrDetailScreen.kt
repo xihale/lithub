@@ -36,7 +36,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -143,7 +142,6 @@ import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PrDetailScreen(
     repoFullName: String,
