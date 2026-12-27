@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   build:
@@ -30,7 +30,17 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Cache Android SDK platform 37.2
+        id: android-sdk-37-2
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/platforms/android-37.2
+            ${{ env.ANDROID_HOME }}/licenses
+          key: ${{ runner.os }}-android-sdk-platform-37.2
+
       - name: Ensure Android SDK platform 37.2 and licenses
+        if: steps.android-sdk-37-2.outputs.cache-hit != 'true'
         run: |
           SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
@@ -63,7 +73,17 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Cache Android SDK platform 37.2
+        id: android-sdk-37-2
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/platforms/android-37.2
+            ${{ env.ANDROID_HOME }}/licenses
+          key: ${{ runner.os }}-android-sdk-platform-37.2
+
       - name: Ensure Android SDK platform 37.2 and licenses
+        if: steps.android-sdk-37-2.outputs.cache-hit != 'true'
         run: |
           SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
@@ -109,7 +129,17 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Cache Android SDK platform 37.2
+        id: android-sdk-37-2
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/platforms/android-37.2
+            ${{ env.ANDROID_HOME }}/licenses
+          key: ${{ runner.os }}-android-sdk-platform-37.2
+
       - name: Ensure Android SDK platform 37.2 and licenses
+        if: steps.android-sdk-37-2.outputs.cache-hit != 'true'
         run: |
           SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
@@ -176,10 +206,6 @@ jobs:
             ${{ runner.os }}-robolectric-${{ steps.robolectric-cache-key.outputs.version }}-sdk-
             ${{ runner.os }}-robolectric-
 
-      - name: Warm up Robolectric Maven cache on cache miss
-        if: steps.robolectric-cache.outputs.cache-hit != 'true'
-        run: ./gradlew :core:designsystem:testDebugUnitTest --rerun --max-workers=1
-
       - name: Run unit tests
         env:
           ROBOLECTRIC_CACHE_HIT: ${{ steps.robolectric-cache.outputs.cache-hit }}
@@ -215,7 +241,17 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Cache Android SDK platform 37.2
+        id: android-sdk-37-2
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/platforms/android-37.2
+            ${{ env.ANDROID_HOME }}/licenses
+          key: ${{ runner.os }}-android-sdk-platform-37.2
+
       - name: Ensure Android SDK platform 37.2 and licenses
+        if: steps.android-sdk-37-2.outputs.cache-hit != 'true'
         run: |
           SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
