@@ -1,6 +1,8 @@
 package com.lithub.android.core.data.cache
 
 import com.lithub.android.core.model.CodeFile
+import com.lithub.android.core.model.IssueTemplateDiscoveryResult
+import com.lithub.android.core.model.PullRequestTemplate
 import com.lithub.android.core.network.GitHubOwnerDto
 import com.lithub.android.core.network.GitHubRepoDto
 import kotlinx.coroutines.CompletableDeferred
@@ -282,4 +284,132 @@ class RepositoryMemoryCacheTest {
         memoryCache.invalidateRepo("Xihale", "LitHub")
         assertNull(memoryCache.repoMetadata.getStale("xihale/lithub"))
     }
+
+    @Test
+    fun `template caches respect TTL, invalidateRepo, trimMemory, and clearAll`() {
+        var now = 1_000L
+        val memoryCache = RepositoryMemoryCache(clock = { now })
+        val emptyIssue = IssueTemplateDiscoveryResult()
+        val prList = listOf(PullRequestTemplate(name = "Default", path = "PULL_REQUEST_TEMPLATE.md", body = "Body"))
+
+        memoryCache.repoIssueTemplates.put("xihale/lithub:", emptyIssue)
+        memoryCache.repoIssueTemplates.put("xihale/lithub:dev", emptyIssue)
+        memoryCache.repoIssueTemplates.put("other/repo:", emptyIssue)
+        memoryCache.repoPullRequestTemplates.put("xihale/lithub:main", prList)
+        memoryCache.repoPullRequestTemplates.put("other/repo:main", prList)
+
+        // Fresh before 5-minute TTL, expired after 5 minutes
+        now += 4 * 60_000L
+        assertEquals(emptyIssue, memoryCache.repoIssueTemplates.getFresh("xihale/lithub:"))
+        assertEquals(prList, memoryCache.repoPullRequestTemplates.getFresh("xihale/lithub:main"))
+
+        now += 2 * 60_000L
+        assertNull(memoryCache.repoIssueTemplates.getFresh("xihale/lithub:"))
+        assertNull(memoryCache.repoPullRequestTemplates.getFresh("xihale/lithub:main"))
+
+        // Re-populate and verify case-insensitive invalidateRepo removes only target repo entries
+        memoryCache.repoIssueTemplates.put("xihale/lithub:", emptyIssue)
+        memoryCache.repoIssueTemplates.put("xihale/lithub:dev", emptyIssue)
+        memoryCache.repoIssueTemplates.put("other/repo:", emptyIssue)
+        memoryCache.repoPullRequestTemplates.put("xihale/lithub:main", prList)
+        memoryCache.repoPullRequestTemplates.put("other/repo:main", prList)
+
+        memoryCache.invalidateRepo("Xihale", "LitHub")
+        assertNull(memoryCache.repoIssueTemplates.getStale("xihale/lithub:"))
+        assertNull(memoryCache.repoIssueTemplates.getStale("xihale/lithub:dev"))
+        assertEquals(emptyIssue, memoryCache.repoIssueTemplates.getFresh("other/repo:"))
+        assertNull(memoryCache.repoPullRequestTemplates.getStale("xihale/lithub:main"))
+        assertEquals(prList, memoryCache.repoPullRequestTemplates.getFresh("other/repo:main"))
+
+        // trimMemory trims template caches and clearAll empties them completely
+        for (i in 1..8) {
+            memoryCache.repoIssueTemplates.put("org/repo$i:", emptyIssue)
+            memoryCache.repoPullRequestTemplates.put("org/repo$i:main", prList)
+        }
+        memoryCache.trimMemory(RepositoryMemoryCache.TRIM_MEMORY_MODERATE)
+        assertTrue(memoryCache.repoIssueTemplates.size() <= 2)
+        assertTrue(memoryCache.repoPullRequestTemplates.size() <= 2)
+
+        memoryCache.clearAll()
+        assertEquals(0, memoryCache.repoIssueTemplates.size())
+        assertEquals(0, memoryCache.repoPullRequestTemplates.size())
+    }
+
+    @Test
+    fun `getOrFetchConditional skips non-cacheable results, caches confirmed results, and respects forceRefresh`() =
+        runBlocking {
+            val memoryCache = RepositoryMemoryCache(clock = { 1_000L })
+            val calls = AtomicInteger(0)
+
+            val transient =
+                memoryCache.getOrFetchConditional(
+                    namespace = "repo_issue_templates",
+                    cache = memoryCache.repoIssueTemplates,
+                    key = "xihale/lithub:",
+                ) {
+                    calls.incrementAndGet()
+                    ConditionalFetchResult(IssueTemplateDiscoveryResult(), cacheable = false)
+                }
+            assertEquals(IssueTemplateDiscoveryResult(), transient)
+            assertNull(memoryCache.repoIssueTemplates.getStale("xihale/lithub:"))
+
+            val confirmed =
+                memoryCache.getOrFetchConditional(
+                    namespace = "repo_issue_templates",
+                    cache = memoryCache.repoIssueTemplates,
+                    key = "xihale/lithub:",
+                ) {
+                    calls.incrementAndGet()
+                    ConditionalFetchResult(IssueTemplateDiscoveryResult(), cacheable = true)
+                }
+            assertEquals(IssueTemplateDiscoveryResult(), confirmed)
+            assertEquals(2, calls.get())
+
+            // Subsequent call reuses cached confirmed result
+            memoryCache.getOrFetchConditional(
+                namespace = "repo_issue_templates",
+                cache = memoryCache.repoIssueTemplates,
+                key = "xihale/lithub:",
+            ) {
+                calls.incrementAndGet()
+                ConditionalFetchResult(IssueTemplateDiscoveryResult(), cacheable = true)
+            }
+            assertEquals(2, calls.get())
+
+            // forceRefresh bypasses fresh cache
+            memoryCache.getOrFetchConditional(
+                namespace = "repo_issue_templates",
+                cache = memoryCache.repoIssueTemplates,
+                key = "xihale/lithub:",
+                forceRefresh = true,
+            ) {
+                calls.incrementAndGet()
+                ConditionalFetchResult(IssueTemplateDiscoveryResult(), cacheable = true)
+            }
+            assertEquals(3, calls.get())
+        }
+
+    @Test
+    fun `getOrFetchConditional deduplicates concurrent calls via SingleFlight`() =
+        runBlocking {
+            val memoryCache = RepositoryMemoryCache(clock = { 1_000L })
+            val sharedCalls = AtomicInteger(0)
+            val results =
+                (1..4)
+                    .map {
+                        async {
+                            memoryCache.getOrFetchConditional(
+                                namespace = "repo_pr_templates",
+                                cache = memoryCache.repoPullRequestTemplates,
+                                key = "xihale/lithub:main",
+                            ) {
+                                sharedCalls.incrementAndGet()
+                                delay(30)
+                                ConditionalFetchResult(emptyList(), cacheable = true)
+                            }
+                        }
+                    }.awaitAll()
+            assertEquals(1, sharedCalls.get())
+            assertTrue(results.all { it.isEmpty() })
+        }
 }

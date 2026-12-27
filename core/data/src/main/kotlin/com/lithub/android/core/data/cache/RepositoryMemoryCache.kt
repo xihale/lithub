@@ -12,7 +12,9 @@ import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
+import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.OrgTeamSummary
+import com.lithub.android.core.model.PullRequestTemplate
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
@@ -55,6 +57,16 @@ data class CachedUserStarList(
             containsRepo = repoNodeId.isNotBlank() && repoNodeId in repoNodeIds,
         )
 }
+
+/**
+ * Result wrapper for [RepositoryMemoryCache.getOrFetchConditional] indicating whether the
+ * fetched [value] should be stored in the cache (e.g. confirmed hits or confirmed 404 misses)
+ * or skipped (e.g. transient network/rate-limit/5xx failures).
+ */
+data class ConditionalFetchResult<V : Any>(
+    val value: V,
+    val cacheable: Boolean,
+)
 
 /**
  * Unified, partitioned in-memory cache for LitHubRepository.
@@ -106,6 +118,10 @@ class RepositoryMemoryCache internal constructor(
     val repoForks = TtlLruCache<String, List<RepoSummary>>(maxSize = 30, ttlMs = 3 * MINUTE_MS, clock = clock)
     val repoIssues = TtlLruCache<String, List<IssueSummary>>(maxSize = 40, ttlMs = MINUTE_MS, clock = clock)
     val issueDetails = TtlLruCache<String, IssueDetail>(maxSize = 40, ttlMs = MINUTE_MS, clock = clock)
+    val repoIssueTemplates =
+        TtlLruCache<String, IssueTemplateDiscoveryResult>(maxSize = 40, ttlMs = 5 * MINUTE_MS, clock = clock)
+    val repoPullRequestTemplates =
+        TtlLruCache<String, List<PullRequestTemplate>>(maxSize = 40, ttlMs = 5 * MINUTE_MS, clock = clock)
 
     val userProfiles = TtlLruCache<String, UserProfileDetail>(maxSize = 50, ttlMs = 3 * MINUTE_MS, clock = clock)
     val userRepos = TtlLruCache<String, List<RepoSummary>>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
@@ -157,6 +173,8 @@ class RepositoryMemoryCache internal constructor(
             repoForks,
             repoIssues,
             issueDetails,
+            repoIssueTemplates,
+            repoPullRequestTemplates,
             userProfiles,
             userRepos,
             userStarred,
@@ -271,6 +289,34 @@ class RepositoryMemoryCache internal constructor(
         }
     }
 
+    /**
+     * Fetches a resource with TTL memory cache and SingleFlight deduplication, writing to [cache]
+     * only when [ConditionalFetchResult.cacheable] is true.
+     */
+    suspend fun <V : Any> getOrFetchConditional(
+        namespace: String,
+        cache: TtlLruCache<String, V>,
+        key: String,
+        forceRefresh: Boolean = false,
+        fetcher: suspend () -> ConditionalFetchResult<V>,
+    ): V {
+        val fresh = if (!forceRefresh) cache.getFresh(key) else null
+        if (fresh != null) return fresh
+        val startGen = generation.get()
+        return singleFlight.run("$startGen:$namespace:$key") {
+            val rechecked = if (!forceRefresh && generation.get() == startGen) cache.getFresh(key) else null
+            if (rechecked != null) {
+                rechecked
+            } else {
+                val fetched = fetcher()
+                if (fetched.cacheable && generation.get() == startGen) {
+                    cache.put(key, fetched.value)
+                }
+                fetched.value
+            }
+        }
+    }
+
     fun invalidateRepo(
         owner: String,
         name: String,
@@ -280,6 +326,8 @@ class RepositoryMemoryCache internal constructor(
         repoOverviews.invalidateIf(matcher)
         repoMetadata.invalidateIf(matcher)
         repoIssues.invalidateIf(matcher)
+        repoIssueTemplates.invalidateIf(matcher)
+        repoPullRequestTemplates.invalidateIf(matcher)
         repoWorkflowRuns.invalidateIf(matcher)
         repoStargazers.invalidateIf(matcher)
         repoWatchers.invalidateIf(matcher)

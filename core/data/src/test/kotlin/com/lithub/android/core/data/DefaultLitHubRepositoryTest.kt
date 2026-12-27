@@ -4109,6 +4109,328 @@ class DefaultLitHubRepositoryTest {
         }
 
     @Test
+    fun `getPullRequestTemplates runs fallback probes in parallel and caches 404 misses per ref`() =
+        runBlocking {
+            val dirCalls = AtomicInteger(0)
+            val fileCalls = AtomicInteger(0)
+            val inFlight = AtomicInteger(0)
+            val maxInFlight = AtomicInteger(0)
+            val baseApi = fakeApi { methodName, _ -> error("Unexpected API call: $methodName") }
+            val api =
+                object : GitHubApiService by baseApi {
+                    override suspend fun getRepoDirectoryContents(
+                        owner: String,
+                        repo: String,
+                        path: String,
+                        ref: String?,
+                    ): List<GitHubContentItemDto> {
+                        dirCalls.incrementAndGet()
+                        delay(20)
+                        throw httpError(404)
+                    }
+
+                    override suspend fun getRepoFileContent(
+                        owner: String,
+                        repo: String,
+                        path: String,
+                        ref: String?,
+                    ): GitHubContentItemDto {
+                        fileCalls.incrementAndGet()
+                        val active = inFlight.incrementAndGet()
+                        maxInFlight.updateAndGet { prev -> maxOf(prev, active) }
+                        try {
+                            delay(80)
+                            throw httpError(404)
+                        } finally {
+                            inFlight.decrementAndGet()
+                        }
+                    }
+                }
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            val startNs = System.nanoTime()
+            val first = repository.getPullRequestTemplates("xihale", "lithub", ref = "main").getOrThrow()
+            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+
+            assertTrue(first.isEmpty())
+            assertEquals(1, dirCalls.get())
+            assertEquals(6, fileCalls.get())
+            assertTrue("Expected concurrent fallback probes, maxInFlight=${maxInFlight.get()}", maxInFlight.get() >= 2)
+            assertTrue("Expected parallel latency (<350ms vs ~500ms serial), was ${elapsedMs}ms", elapsedMs < 350L)
+
+            // Repeated call for same ref hits 404 negative cache with zero additional probes
+            val cached = repository.getPullRequestTemplates("xihale", "lithub", ref = "main").getOrThrow()
+            assertTrue(cached.isEmpty())
+            assertEquals(1, dirCalls.get())
+            assertEquals(6, fileCalls.get())
+
+            // Switching base branch ref probes the new ref once and caches it too
+            val otherBranch = repository.getPullRequestTemplates("xihale", "lithub", ref = "develop").getOrThrow()
+            assertTrue(otherBranch.isEmpty())
+            assertEquals(2, dirCalls.get())
+            assertEquals(12, fileCalls.get())
+        }
+
+    @Test
+    fun `getIssueTemplates runs fallback probes in parallel and preserves canonical precedence`() =
+        runBlocking {
+            val inFlight = AtomicInteger(0)
+            val maxInFlight = AtomicInteger(0)
+            val baseApi = fakeApi { methodName, _ -> error("Unexpected API call: $methodName") }
+            val api =
+                object : GitHubApiService by baseApi {
+                    override suspend fun getRepoDirectoryContents(
+                        owner: String,
+                        repo: String,
+                        path: String,
+                        ref: String?,
+                    ): List<GitHubContentItemDto> = throw httpError(404)
+
+                    override suspend fun getRepoFileContent(
+                        owner: String,
+                        repo: String,
+                        path: String,
+                        ref: String?,
+                    ): GitHubContentItemDto {
+                        val active = inFlight.incrementAndGet()
+                        maxInFlight.updateAndGet { prev -> maxOf(prev, active) }
+                        try {
+                            return when (path) {
+                                "ISSUE_TEMPLATE.md" -> {
+                                    delay(60)
+                                    encodedContentDto(path, "Root issue template")
+                                }
+                                "docs/ISSUE_TEMPLATE.md" -> {
+                                    delay(5)
+                                    encodedContentDto(path, "Docs issue template")
+                                }
+                                else -> {
+                                    delay(60)
+                                    throw httpError(404)
+                                }
+                            }
+                        } finally {
+                            inFlight.decrementAndGet()
+                        }
+                    }
+                }
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            val result = repository.getIssueTemplates("xihale", "lithub").getOrThrow()
+            assertTrue("Expected parallel issue fallback probes", maxInFlight.get() >= 2)
+            assertEquals(1, result.templates.size)
+            val selected = result.templates.first() as IssueTemplate.Markdown
+            assertEquals("ISSUE_TEMPLATE.md", selected.path)
+            assertEquals("Root issue template", selected.body)
+        }
+
+    @Test
+    fun `getPullRequestTemplates preserves canonical fallback precedence when multiple files exist`() =
+        runBlocking {
+            val baseApi = fakeApi { methodName, _ -> error("Unexpected API call: $methodName") }
+            val api =
+                object : GitHubApiService by baseApi {
+                    override suspend fun getRepoDirectoryContents(
+                        owner: String,
+                        repo: String,
+                        path: String,
+                        ref: String?,
+                    ): List<GitHubContentItemDto> = throw httpError(404)
+
+                    override suspend fun getRepoFileContent(
+                        owner: String,
+                        repo: String,
+                        path: String,
+                        ref: String?,
+                    ): GitHubContentItemDto =
+                        when (path) {
+                            "PULL_REQUEST_TEMPLATE.md" -> {
+                                delay(60)
+                                encodedContentDto(path, "Root PR template")
+                            }
+                            "docs/pull_request_template.md" -> {
+                                delay(5)
+                                encodedContentDto(path, "Docs PR template")
+                            }
+                            else -> throw httpError(404)
+                        }
+                }
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            val templates = repository.getPullRequestTemplates("xihale", "lithub", ref = "main").getOrThrow()
+            assertEquals(1, templates.size)
+            assertEquals("PULL_REQUEST_TEMPLATE.md", templates.first().path)
+            assertEquals("Root PR template", templates.first().body)
+        }
+
+    @Test
+    fun `getIssueTemplates caches confirmed 404 misses and bypasses cache on forceRefresh`() =
+        runBlocking {
+            val dirCalls = AtomicInteger(0)
+            val fileCalls = AtomicInteger(0)
+            var templateAvailable = false
+            val api =
+                fakeApi { methodName, args ->
+                    when (methodName) {
+                        "getRepoDirectoryContents" -> {
+                            dirCalls.incrementAndGet()
+                            throw httpError(404)
+                        }
+                        "getRepoFileContent" -> {
+                            fileCalls.incrementAndGet()
+                            val path = args?.get(2) as String
+                            if (templateAvailable && path == ".github/ISSUE_TEMPLATE.md") {
+                                encodedContentDto(path, "Fresh issue template")
+                            } else {
+                                throw httpError(404)
+                            }
+                        }
+                        else -> error("Unexpected API call: $methodName")
+                    }
+                }
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            assertTrue(
+                repository
+                    .getIssueTemplates("xihale", "lithub")
+                    .getOrThrow()
+                    .templates
+                    .isEmpty(),
+            )
+            assertEquals(1, dirCalls.get())
+            assertEquals(3, fileCalls.get())
+
+            // Cached 404 miss avoids re-probing
+            assertTrue(
+                repository
+                    .getIssueTemplates("xihale", "lithub")
+                    .getOrThrow()
+                    .templates
+                    .isEmpty(),
+            )
+            assertEquals(1, dirCalls.get())
+            assertEquals(3, fileCalls.get())
+
+            // Force refresh bypasses cached miss and discovers new template
+            templateAvailable = true
+            val refreshed =
+                repository
+                    .withForceRefresh { repository.getIssueTemplates("xihale", "lithub") }
+                    .getOrThrow()
+            assertEquals(1, refreshed.templates.size)
+            assertEquals(".github/ISSUE_TEMPLATE.md", (refreshed.templates.first() as IssueTemplate.Markdown).path)
+            assertEquals(2, dirCalls.get())
+            assertEquals(6, fileCalls.get())
+        }
+
+    @Test
+    fun `template discovery does not cache empty results when a probe fails with transient non-404 error`() =
+        runBlocking {
+            val issueDirCalls = AtomicInteger(0)
+            val prDirCalls = AtomicInteger(0)
+            var failTransiently = true
+            val api =
+                fakeApi { methodName, args ->
+                    when (methodName) {
+                        "getRepoDirectoryContents" -> {
+                            val path = args?.get(2) as String
+                            if (path == ".github/ISSUE_TEMPLATE") {
+                                issueDirCalls.incrementAndGet()
+                                throw httpError(404)
+                            } else {
+                                prDirCalls.incrementAndGet()
+                                if (failTransiently) throw httpError(503) else throw httpError(404)
+                            }
+                        }
+                        "getRepoFileContent" -> {
+                            val path = args?.get(2) as String
+                            when {
+                                failTransiently && path == "ISSUE_TEMPLATE.md" -> throw java.io.IOException("Timeout")
+                                !failTransiently && path == "ISSUE_TEMPLATE.md" ->
+                                    encodedContentDto(path, "Recovered issue template")
+                                !failTransiently && path == "PULL_REQUEST_TEMPLATE.md" ->
+                                    encodedContentDto(path, "Recovered PR template")
+                                else -> throw httpError(404)
+                            }
+                        }
+                        else -> error("Unexpected API call: $methodName")
+                    }
+                }
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            // First calls see transient IOException / 503 -> return empty without caching
+            assertTrue(
+                repository
+                    .getIssueTemplates("xihale", "lithub")
+                    .getOrThrow()
+                    .templates
+                    .isEmpty(),
+            )
+            assertTrue(repository.getPullRequestTemplates("xihale", "lithub", ref = "main").getOrThrow().isEmpty())
+            assertEquals(1, issueDirCalls.get())
+            assertEquals(1, prDirCalls.get())
+
+            // Second calls retry discovery and find the templates
+            failTransiently = false
+            val issueRetry = repository.getIssueTemplates("xihale", "lithub").getOrThrow()
+            val prRetry = repository.getPullRequestTemplates("xihale", "lithub", ref = "main").getOrThrow()
+            assertEquals(1, issueRetry.templates.size)
+            assertEquals(1, prRetry.size)
+            assertEquals(2, issueDirCalls.get())
+            assertEquals(2, prDirCalls.get())
+        }
+
+    private fun httpError(code: Int): HttpException =
+        HttpException(
+            Response.error<Any>(code, "HTTP $code".toResponseBody("text/plain".toMediaType())),
+        )
+
+    private fun encodedContentDto(
+        path: String,
+        body: String,
+    ): GitHubContentItemDto =
+        GitHubContentItemDto(
+            name = path.substringAfterLast('/'),
+            path = path,
+            type = "file",
+            encoding = "base64",
+            content =
+                java.util.Base64
+                    .getEncoder()
+                    .encodeToString(body.toByteArray(Charsets.UTF_8)),
+        )
+
+    @Test
     fun `createIssue omits empty triage fields and forwards normalized triage values`() =
         runBlocking {
             val capturedRequests = mutableListOf<GitHubCreateIssueRequestDto>()
