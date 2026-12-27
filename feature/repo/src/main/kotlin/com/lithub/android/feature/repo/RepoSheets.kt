@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -47,7 +46,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -98,6 +96,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
@@ -108,11 +107,9 @@ import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
-import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
-import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
@@ -1802,57 +1799,24 @@ private fun CreatePullRequestSheetContent(
             !sameBranchError &&
             !isSubmitting
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubTopAppBar(
-                    modifier = Modifier.statusBarsPadding(),
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    navigationIcon = {
-                        IconButton(
-                            onClick = { if (!isSubmitting) onCancel() },
-                            enabled = !isSubmitting,
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.ArrowBack,
-                                contentDescription = stringResource(R.string.repo_back_cd),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    },
-                    title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = "New Pull Request",
-                                style =
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = repoFullName,
-                                style = LitHubMonoMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                )
+    LitHubFullScreenSheetScaffold(
+        title = "New Pull Request",
+        subtitle = repoFullName,
+        onBack = { if (!isSubmitting) onCancel() },
+        backEnabled = !isSubmitting,
+        navigationContentDescription = stringResource(R.string.repo_back_cd),
+        navigationEnabled = !isSubmitting,
+        topBarBanner =
                 if (isLoadingPrTemplates) {
+                {
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = extended.codeWell,
                     )
                 }
-            }
+            } else {
+                null
         },
     ) { innerPadding ->
         Column(
@@ -3115,59 +3079,19 @@ internal fun ReleaseDetailSheet(
     var confirmDelete by remember { mutableStateOf(false) }
     var overflowExpanded by remember(release.id) { mutableStateOf(false) }
 
-    LitHubPredictiveBackContainer(
-        enabled = true,
-        onBack = { if (!isDeleting) onDismiss() },
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            snackbarHost = { LitHubSnackbarHost(hostState = snackbarHostState) },
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(
-                                onClick = { if (!isDeleting) onDismiss() },
-                                enabled = !isDeleting,
-                            ) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.repo_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(
-                                    text = releaseTitle,
-                                    style =
-                                        MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
                                 val showReleaseTag =
                                     release.name.isNotBlank() &&
                                         release.tagName.isNotBlank() &&
                                         release.name != release.tagName
-                                if (showReleaseTag) {
-                                    Text(
-                                        text = release.tagName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        },
+
+    LitHubFullScreenSheetScaffold(
+        title = releaseTitle,
+        subtitle = release.tagName.takeIf { showReleaseTag },
+        subtitleStyle = MaterialTheme.typography.bodySmall,
+        onBack = { if (!isDeleting) onDismiss() },
+        navigationContentDescription = stringResource(R.string.repo_back_cd),
+        navigationEnabled = !isDeleting,
+        snackbarHost = { LitHubSnackbarHost(hostState = snackbarHostState) },
                         actions = {
                             if (canManageReleases) {
                                 IconButton(
@@ -3273,9 +3197,6 @@ internal fun ReleaseDetailSheet(
                                 }
                             }
                         },
-                    )
-                }
-            },
         ) { innerPadding ->
             val releaseListState = rememberLazyListState()
             val releaseKeyPrefix = "release_md_${release.id}"
@@ -3400,7 +3321,6 @@ internal fun ReleaseDetailSheet(
                 }
             }
         }
-    }
 
     if (confirmDelete) {
                 val label = release.name.ifBlank { release.tagName }
@@ -3434,46 +3354,11 @@ private fun ReleaseComposerSheet(
     var isPrerelease by remember(editingRelease) { mutableStateOf(editingRelease?.isPrerelease ?: false) }
     val isEditing = editingRelease != null
 
-    LitHubPredictiveBackContainer(
-        enabled = true,
+    LitHubFullScreenSheetScaffold(
+        title = if (isEditing) "Edit release" else "New release",
         onBack = { if (!isSaving) onDismiss() },
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(
-                                onClick = { if (!isSaving) onDismiss() },
-                                enabled = !isSaving,
-                            ) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.repo_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Text(
-                                text = if (isEditing) "Edit release" else "New release",
-                                style =
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
-                }
-            },
+        navigationContentDescription = stringResource(R.string.repo_back_cd),
+        navigationEnabled = !isSaving,
         ) { innerPadding ->
             Column(
                 modifier =
@@ -3630,7 +3515,6 @@ private fun ReleaseComposerSheet(
             }
         }
     }
-}
 
 // --- 8. Contributors & Stargazers People Sheet ---
 

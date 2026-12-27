@@ -69,7 +69,6 @@ import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubOfflineSyncBanner
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
-import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
@@ -687,7 +686,6 @@ fun IssueDetailScreen(
                 onTriggerChanged = onComposerTriggerChanged,
             )
         }
-    }
 
     if (uiState.isEditSheetOpen) {
         EditIssueBottomSheet(

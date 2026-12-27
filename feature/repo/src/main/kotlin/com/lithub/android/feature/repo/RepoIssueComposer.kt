@@ -39,10 +39,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -75,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
@@ -82,7 +81,6 @@ import com.lithub.android.core.designsystem.component.LitHubMarkdownFormattingTo
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
-import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.applyMarkdownFormat
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.parseGitHubHexColor
@@ -90,7 +88,6 @@ import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
-import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.IssueContactLink
@@ -401,46 +398,14 @@ internal fun NewIssueComposerFlow(
         }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubTopAppBar(
-                    navigationIcon = {
-                        IconButton(
-                            onClick = { if (!state.isCreatingIssue) onCancel() },
-                            enabled = !state.isCreatingIssue,
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.Close,
-                                contentDescription = stringResource(R.string.repo_action_close),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    },
-                    title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = activeYamlForm?.name ?: "New Issue",
-                                style =
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = repoFullName,
-                                style = LitHubMonoMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
+    LitHubFullScreenSheetScaffold(
+        title = activeYamlForm?.name ?: "New Issue",
+        subtitle = repoFullName,
+        onBack = { if (!state.isCreatingIssue) onCancel() },
+        backEnabled = !state.isCreatingIssue,
+        navigationIcon = LitHubIcons.Close,
+        navigationContentDescription = stringResource(R.string.repo_action_close),
+        navigationEnabled = !state.isCreatingIssue,
                     actions = {
                         if (hasChooserOptions && !state.isCreatingIssue) {
                             TextButton(
@@ -481,7 +446,7 @@ internal fun NewIssueComposerFlow(
                             }
                         }
                     },
-                )
+        topBarBanner = {
                 if (state.isLoadingTemplates) {
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth(),
@@ -491,7 +456,6 @@ internal fun NewIssueComposerFlow(
                 } else {
                     LitHubHairlineDivider()
                 }
-            }
         },
     ) { innerPadding ->
         Column(
@@ -754,47 +718,13 @@ private fun IssueTemplateChooserContent(
     val extended = LitHubTheme.extendedColors
     val hasValidTemplates = templates.any { it !is IssueTemplate.Malformed }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubTopAppBar(
-                    navigationIcon = {
-                        IconButton(onClick = onCancel) {
-                            Icon(
-                                imageVector = LitHubIcons.Close,
-                                contentDescription = stringResource(R.string.repo_action_close),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    },
-                    title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = "Choose a template",
-                                style =
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = repoFullName,
-                                style = LitHubMonoMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                )
-                LitHubHairlineDivider()
-            }
-        },
+    LitHubFullScreenSheetScaffold(
+        title = "Choose a template",
+        subtitle = repoFullName,
+        onBack = onCancel,
+        navigationIcon = LitHubIcons.Close,
+        navigationContentDescription = stringResource(R.string.repo_action_close),
+        topBarBanner = { LitHubHairlineDivider() },
     ) { innerPadding ->
         LazyColumn(
             modifier =

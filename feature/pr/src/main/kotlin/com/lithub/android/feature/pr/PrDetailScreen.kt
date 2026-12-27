@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,7 +37,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -94,14 +92,13 @@ import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
-import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
-import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.SyncOverlayZenStatusBar
@@ -929,11 +926,6 @@ fun PrDetailScreen(
     }
 
     if (isCommentFullscreen) {
-        LitHubPredictiveBackContainer(
-            enabled = true,
-            onBack = { if (!uiState.isPostingComment) isCommentFullscreen = false },
-            modifier = Modifier.fillMaxSize(),
-        ) {
             PrDetailCommentFullscreenComposer(
                 viewModel = viewModel,
                 subtitle = "$effectiveRepo#$effectiveNumber",
@@ -951,7 +943,6 @@ fun PrDetailScreen(
                 onTriggerChanged = onComposerTriggerChanged,
             )
         }
-    }
 
     if (uiState.isEditPrSheetOpen) {
         EditPullRequestBottomSheet(
@@ -2466,45 +2457,15 @@ internal fun PrCommitsBottomSheet(
 ) {
     val extended = LitHubTheme.extendedColors
 
-    LitHubPredictiveBackContainer(
-        enabled = true,
-        onBack = onDismiss,
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(onClick = onDismiss) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.pr_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Text(
-                                text =
+    LitHubFullScreenSheetScaffold(
+        title =
                                     if (commits.isEmpty()) {
                                         stringResource(R.string.pr_commits_title)
                                     } else {
                                         stringResource(R.string.pr_commits_count, commits.size)
                                     },
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
-                }
-            },
+        onBack = onDismiss,
+        navigationContentDescription = stringResource(R.string.pr_back_cd),
         ) { innerPadding ->
             Box(
                 modifier =
@@ -2633,4 +2594,3 @@ internal fun PrCommitsBottomSheet(
             }
         }
     }
-}

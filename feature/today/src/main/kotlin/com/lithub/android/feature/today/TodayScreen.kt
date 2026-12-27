@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -81,6 +80,7 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
+import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
@@ -2338,49 +2338,22 @@ private fun NewIssueSheetContent(
     onSubmit: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    LitHubPredictiveBackContainer(
-        enabled = true,
+    LitHubFullScreenSheetScaffold(
+        title = stringResource(R.string.today_new_issue_title),
         onBack = onCancel,
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(onClick = onCancel, enabled = !isSubmitting) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.today_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Text(
-                                text = stringResource(R.string.today_new_issue_title),
-                                style =
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
+        navigationContentDescription = stringResource(R.string.today_back_cd),
+        navigationEnabled = !isSubmitting,
+        topBarBanner =
                     if (submitError != null) {
+                {
                         LitHubInlineStatusPill(
                             message = submitError.asString(),
                             onRetry = if (isSubmitting) null else onSubmit,
                             retryLabel = stringResource(R.string.today_retry),
                         )
                     }
-                }
+            } else {
+                null
             },
         ) { innerPadding ->
             Column(
@@ -2514,7 +2487,6 @@ private fun NewIssueSheetContent(
             }
         }
     }
-}
 
 @Composable
 private fun CreateRepoSheetContent(
@@ -2531,49 +2503,22 @@ private fun CreateRepoSheetContent(
     onCancel: () -> Unit,
     onSubmit: () -> Unit,
 ) {
-    LitHubPredictiveBackContainer(
-        enabled = true,
+    LitHubFullScreenSheetScaffold(
+        title = stringResource(R.string.today_create_repo_title),
         onBack = onCancel,
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(onClick = onCancel, enabled = !isCreating) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.today_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Text(
-                                text = stringResource(R.string.today_create_repo_title),
-                                style =
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
+        navigationContentDescription = stringResource(R.string.today_back_cd),
+        navigationEnabled = !isCreating,
+        topBarBanner =
                     if (submitError != null) {
+                {
                         LitHubInlineStatusPill(
                             message = submitError.asString(),
                             onRetry = if (isCreating) null else onSubmit,
                             retryLabel = stringResource(R.string.today_retry),
                         )
                     }
-                }
+            } else {
+                null
             },
         ) { innerPadding ->
             Column(
@@ -2712,7 +2657,6 @@ private fun CreateRepoSheetContent(
             }
         }
     }
-}
 
 private enum class MuteEntryKind(
     val label: String,
@@ -2741,48 +2685,15 @@ private fun FollowingFeedFilterSheetContent(
     var selectedKind by remember { mutableStateOf(MuteEntryKind.ORG) }
     var draftValue by remember { mutableStateOf("") }
 
-    LitHubPredictiveBackContainer(
-        enabled = true,
+    LitHubFullScreenSheetScaffold(
+        title = stringResource(R.string.today_following_filters_title),
         onBack = onDismiss,
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(onClick = onDismiss) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.today_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Text(
-                                text = stringResource(R.string.today_following_filters_title),
-                                style =
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
+        navigationContentDescription = stringResource(R.string.today_back_cd),
                         actions = {
                             TextButton(onClick = onDismiss) {
                                 Text(stringResource(R.string.today_action_done))
                             }
                         },
-                    )
-                }
-            },
         ) { innerPadding ->
             val filterHaptics = rememberLitHubHaptics()
             Column(
@@ -2987,7 +2898,6 @@ private fun FollowingFeedFilterSheetContent(
             }
         }
     }
-}
 
 @Composable
 private fun MutedChipGroup(

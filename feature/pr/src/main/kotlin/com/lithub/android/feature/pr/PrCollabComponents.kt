@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -44,7 +43,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -88,14 +86,13 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
+import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconActionButton
 import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
-import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
-import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.asString
@@ -1652,38 +1649,13 @@ internal fun DetailEditSheetScaffold(
     onSave: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    LitHubPredictiveBackContainer(
-        enabled = !isSaving,
-        interceptExit = hasUnsavedChanges,
+    LitHubFullScreenSheetScaffold(
+        title = title,
         onBack = { if (!isSaving) onDismiss() },
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(onClick = onDismiss, enabled = !isSaving) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.pr_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
+        backEnabled = !isSaving,
+        interceptBackExit = hasUnsavedChanges,
+        navigationContentDescription = stringResource(R.string.pr_back_cd),
+        navigationEnabled = !isSaving,
                         actions = {
                             Button(
                                 onClick = onSave,
@@ -1709,9 +1681,6 @@ internal fun DetailEditSheetScaffold(
                                 }
                             }
                         },
-                    )
-                }
-            },
         ) { innerPadding ->
             Column(
                 modifier =
@@ -1726,7 +1695,6 @@ internal fun DetailEditSheetScaffold(
                 content = content,
             )
         }
-    }
 
     if (showDiscardDialog) {
         LitHubUnsavedChangesDialog(
@@ -2528,14 +2496,10 @@ internal fun CheckRunDetailSheet(
             check.appSlug?.takeIf { it.isNotBlank() },
         ).joinToString(" · ")
 
-    LitHubPredictiveBackContainer(
-        enabled = true,
+    LitHubFullScreenSheetScaffold(
+        title = check.name,
         onBack = onDismiss,
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        navigationContentDescription = stringResource(R.string.pr_back_cd),
             snackbarHost = {
                 if (snackbarHostState != null) {
                     LitHubSnackbarHost(
@@ -2544,21 +2508,7 @@ internal fun CheckRunDetailSheet(
                     )
                 }
             },
-            topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(onClick = onDismiss) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription = stringResource(R.string.pr_back_cd),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        },
-                        title = {
+        titleContent = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2667,9 +2617,6 @@ internal fun CheckRunDetailSheet(
                                 )
                             }
                         },
-                    )
-                }
-            },
         ) { innerPadding ->
             Column(
                 modifier =
@@ -2937,7 +2884,6 @@ internal fun CheckRunDetailSheet(
             }
         }
     }
-}
 
 private val LowSignalPrTimelineEventTypes =
     setOf(
@@ -3387,46 +3333,14 @@ internal fun CommentFullscreenComposer(
     }
     val canSubmit = draft.isNotBlank() && !isPosting
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubTopAppBar(
-                    navigationIcon = {
-                        IconButton(
-                            onClick = { if (!isPosting) onCollapse() },
-                            enabled = !isPosting,
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.Close,
-                                contentDescription = stringResource(R.string.pr_collapse_editor_cd),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    },
-                    title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = stringResource(R.string.pr_comment_label),
-                                style =
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = subtitle,
-                                style = LitHubMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
+    LitHubFullScreenSheetScaffold(
+        title = stringResource(R.string.pr_comment_label),
+        subtitle = subtitle,
+        subtitleStyle = LitHubMetaTextStyle,
+        onBack = { if (!isPosting) onCollapse() },
+        navigationIcon = LitHubIcons.Close,
+        navigationContentDescription = stringResource(R.string.pr_collapse_editor_cd),
+        navigationEnabled = !isPosting,
                     actions = {
                         TextButton(
                             onClick = onSend,
@@ -3456,10 +3370,7 @@ internal fun CommentFullscreenComposer(
                             }
                         }
                     },
-                )
-                LitHubHairlineDivider()
-            }
-        },
+        topBarBanner = { LitHubHairlineDivider() },
     ) { innerPadding ->
         LitHubMarkdownComposer(
             text = draft,
