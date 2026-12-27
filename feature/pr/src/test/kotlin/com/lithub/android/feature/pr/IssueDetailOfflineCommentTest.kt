@@ -252,13 +252,6 @@ class IssueDetailOfflineCommentTest {
                 PagedResult(items = emptyList(), page = page, hasNextPage = false, lastPage = 1),
             )
 
-        override suspend fun getIssueTimeline(
-            owner: String,
-            repo: String,
-            number: Int,
-            page: Int,
-        ): Result<List<PrTimelineEvent>> = Result.success(emptyList())
-
         override suspend fun getIssueReactions(
             owner: String,
             repo: String,

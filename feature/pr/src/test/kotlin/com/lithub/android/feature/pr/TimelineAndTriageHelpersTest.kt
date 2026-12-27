@@ -3,7 +3,6 @@ package com.lithub.android.feature.pr
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CodeFile
-import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.CommentReaction
 import com.lithub.android.core.model.CommitDetail
@@ -25,7 +24,6 @@ import com.lithub.android.core.model.PrReviewSummary
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.PullRequestReviewThread
-import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
 import com.lithub.android.core.model.RepoLabel
@@ -38,7 +36,6 @@ import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowJobItem
-import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -325,20 +322,6 @@ private class FakeTriageAndTailRepository : LitHubRepository {
         number: Int,
     ): List<DiffFile> = emptyList()
 
-    override fun searchRepos(query: String): Flow<List<RepoSummary>> = flowOf(emptyList())
-
-    override fun searchRepos(
-        query: String,
-        sort: String?,
-    ): Flow<List<RepoSummary>> = flowOf(emptyList())
-
-    override fun searchUsers(
-        query: String,
-        sort: String?,
-    ): Flow<List<UserSummary>> = flowOf(emptyList())
-
-    override fun searchCode(query: String): Flow<List<CodeSearchMatch>> = flowOf(emptyList())
-
     override suspend fun setThemeMode(mode: ThemeMode) {}
 
     override suspend fun setCodeTheme(theme: CodeTheme) {}
@@ -390,19 +373,6 @@ private class FakeTriageAndTailRepository : LitHubRepository {
 
     override suspend fun getUserProfile(username: String): Result<UserProfileDetail> = TODO()
 
-    override suspend fun getUserRepos(
-        username: String,
-        sort: String,
-    ): Result<List<RepoSummary>> = TODO()
-
-    override suspend fun getUserStarredRepos(username: String): Result<List<RepoSummary>> = TODO()
-
-    override suspend fun getAuthenticatedUserStarredRepos(): Result<List<RepoSummary>> = TODO()
-
-    override suspend fun getUserFollowers(username: String): Result<List<UserSummary>> = TODO()
-
-    override suspend fun getUserFollowing(username: String): Result<List<UserSummary>> = TODO()
-
     override suspend fun getUserPublicEvents(
         username: String,
         isOrganization: Boolean,
@@ -432,27 +402,11 @@ private class FakeTriageAndTailRepository : LitHubRepository {
         repo: String,
     ): Result<List<RepoBranchItem>> = TODO()
 
-    override suspend fun getRepoCommits(
-        owner: String,
-        repo: String,
-        branch: String?,
-    ): Result<List<CommitSummary>> = TODO()
-
     override suspend fun getCommitDetail(
         owner: String,
         repo: String,
         sha: String,
     ): Result<CommitDetail> = TODO()
-
-    override suspend fun getRepoReleases(
-        owner: String,
-        repo: String,
-    ): Result<List<ReleaseItem>> = TODO()
-
-    override suspend fun getRepoWorkflowRuns(
-        owner: String,
-        repo: String,
-    ): Result<List<WorkflowRunItem>> = TODO()
 
     override suspend fun getWorkflowRunJobs(
         owner: String,
@@ -567,13 +521,6 @@ private class FakeTriageAndTailRepository : LitHubRepository {
         number: Int,
     ): Result<List<PrReviewSummary>> = TODO()
 
-    override suspend fun getIssueTimeline(
-        owner: String,
-        repo: String,
-        number: Int,
-        page: Int,
-    ): Result<List<PrTimelineEvent>> = TODO()
-
     override suspend fun setIssueLabels(
         owner: String,
         repo: String,
@@ -657,24 +604,11 @@ private class FakeTriageAndTailRepository : LitHubRepository {
         commentId: Long,
     ): Result<Unit> = TODO()
 
-    override suspend fun getIssueCommentReactions(
-        owner: String,
-        repo: String,
-        commentId: Long,
-    ): Result<List<CommentReaction>> = TODO()
-
     override suspend fun getIssueReactions(
         owner: String,
         repo: String,
         number: Int,
     ): Result<List<CommentReaction>> = TODO()
-
-    override suspend fun deleteIssueReaction(
-        owner: String,
-        repo: String,
-        number: Int,
-        reactionId: Long,
-    ): Result<Unit> = TODO()
 
     override suspend fun toggleIssueReaction(
         owner: String,
@@ -682,13 +616,6 @@ private class FakeTriageAndTailRepository : LitHubRepository {
         number: Int,
         content: String,
     ): Result<Boolean> = TODO()
-
-    override suspend fun deleteIssueCommentReaction(
-        owner: String,
-        repo: String,
-        commentId: Long,
-        reactionId: Long,
-    ): Result<Unit> = TODO()
 
     override suspend fun toggleIssueCommentReaction(
         owner: String,

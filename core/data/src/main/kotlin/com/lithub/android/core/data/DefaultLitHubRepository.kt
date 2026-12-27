@@ -180,7 +180,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -959,100 +958,6 @@ class DefaultLitHubRepository private constructor(
             ?: followingEventsFlow
 
     override suspend fun <T> withForceRefresh(block: suspend () -> T): T = httpCacheController.withForceRefresh(block)
-
-    override fun searchCode(query: String): Flow<List<CodeSearchMatch>> {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return flowOf(emptyList())
-        val cacheKey = trimmed.lowercase()
-        return flow {
-            val results =
-                memoryCache
-                    .getOrFetchResult(
-                        namespace = "search_code",
-                        cache = memoryCache.searchCode,
-                        key = cacheKey,
-                        forceRefresh = httpCacheController.isForceRefreshActive,
-                    ) {
-                        apiService.searchCode(query = trimmed, perPage = 20).items.mapIndexed { idx, item ->
-                            val fragment =
-                                item.textMatches
-                                    .firstOrNull()
-                                    ?.fragment
-                                    ?.lineSequence()
-                                    ?.map { it.trim() }
-                                    ?.firstOrNull { it.isNotEmpty() }
-                                    ?: item.path
-                            CodeSearchMatch(
-                                id = "${item.repository.fullName}:${item.path}:${item.sha.ifBlank { idx.toString() }}",
-                                repoFullName = item.repository.fullName,
-                                filePath = item.path,
-                                lineNumber = 1,
-                                matchedLine = fragment,
-                                matchToken = trimmed,
-                                language =
-                                    item.path
-                                        .substringAfterLast('.', missingDelimiterValue = "")
-                                        .ifBlank { item.repository.language.orEmpty() },
-                            )
-                        }
-                    }.onFailureLogged("GitHub code search failed")
-                    .getOrDefault(emptyList())
-            emit(results)
-        }
-    }
-
-    override fun searchRepos(query: String): Flow<List<RepoSummary>> = searchRepos(query = query, sort = null)
-
-    override fun searchRepos(
-        query: String,
-        sort: String?,
-    ): Flow<List<RepoSummary>> {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return flowOf(emptyList())
-        val cacheKey = "${trimmed.lowercase()}:${sort.orEmpty().lowercase()}"
-        return flow {
-            val results =
-                memoryCache
-                    .getOrFetchResult(
-                        namespace = "search_repos",
-                        cache = memoryCache.searchRepos,
-                        key = cacheKey,
-                        forceRefresh = httpCacheController.isForceRefreshActive,
-                    ) {
-                        apiService.searchRepositories(query = trimmed, perPage = 20, sort = sort).items.map { dto ->
-                            dto.toSummary(isPinned = false)
-                        }
-                    }.onFailureLogged("GitHub repository search failed")
-                    .getOrDefault(emptyList())
-            emit(results)
-        }
-    }
-
-    override fun searchUsers(
-        query: String,
-        sort: String?,
-    ): Flow<List<UserSummary>> {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return flowOf(emptyList())
-        val cacheKey = "${trimmed.lowercase()}:${sort.orEmpty().lowercase()}"
-        return flow {
-            val results =
-                memoryCache
-                    .getOrFetchResult(
-                        namespace = "search_users",
-                        cache = memoryCache.searchUsers,
-                        key = cacheKey,
-                        forceRefresh = httpCacheController.isForceRefreshActive,
-                    ) {
-                        apiService
-                            .searchUsers(query = trimmed, sort = sort, perPage = 20)
-                            .items
-                            .map { it.toUserSummary() }
-                    }.onFailureLogged("GitHub user search failed")
-                    .getOrDefault(emptyList())
-            emit(results)
-        }
-    }
 
     override suspend fun getRepoOverview(
         owner: String,
@@ -2831,87 +2736,6 @@ class DefaultLitHubRepository private constructor(
             }.onFailureLogged("Failed to fetch user profile for %s", username)
     }
 
-    override suspend fun getUserRepos(
-        username: String,
-        sort: String,
-    ): Result<List<RepoSummary>> {
-        val clean = username.trim()
-        return memoryCache
-            .getOrFetchResult(
-                namespace = "user_repos",
-                cache = memoryCache.userRepos,
-                key = "${clean.lowercase()}:${sort.lowercase()}",
-                forceRefresh = httpCacheController.isForceRefreshActive,
-            ) {
-                apiService
-                    .getPublicUserRepos(username = clean, sort = sort, perPage = 30)
-                    .map { it.toSummary(isPinned = false) }
-            }.onFailureLogged("Failed to fetch repos for user %s", username)
-    }
-
-    override suspend fun getUserStarredRepos(username: String): Result<List<RepoSummary>> {
-        val clean = username.trim()
-        return memoryCache
-            .getOrFetchResult(
-                namespace = "user_starred",
-                cache = memoryCache.userStarred,
-                key = clean.lowercase(),
-                forceRefresh = httpCacheController.isForceRefreshActive,
-            ) {
-                apiService
-                    .getUserStarredRepos(username = clean, perPage = 30)
-                    .map { it.toSummary(isPinned = false, isStarred = true) }
-            }.onFailureLogged("Failed to fetch starred repos for user %s", username)
-    }
-
-    override suspend fun getAuthenticatedUserStarredRepos(): Result<List<RepoSummary>> {
-        val token = preferences.getAccessToken()
-        if (token.isNullOrBlank()) {
-            return Result.failure(IllegalArgumentException("Sign in to GitHub to view your starred repositories"))
-        }
-        return memoryCache
-            .getOrFetchResult(
-                namespace = "user_starred",
-                cache = memoryCache.userStarred,
-                key = "@me",
-                forceRefresh = httpCacheController.isForceRefreshActive,
-            ) {
-                apiService
-                    .getAuthenticatedUserStarredRepos(perPage = 30)
-                    .map { it.toSummary(isPinned = false, isStarred = true) }
-            }.onFailureLogged("Failed to fetch authenticated user's starred repos")
-    }
-
-    override suspend fun getUserFollowers(username: String): Result<List<UserSummary>> {
-        val clean = username.trim()
-        return memoryCache
-            .getOrFetchResult(
-                namespace = "user_social",
-                cache = memoryCache.userSocial,
-                key = "${clean.lowercase()}:followers",
-                forceRefresh = httpCacheController.isForceRefreshActive,
-            ) {
-                apiService
-                    .getUserFollowers(username = clean, perPage = 30)
-                    .map { it.toUserSummary() }
-            }.onFailureLogged("Failed to fetch followers for %s", username)
-    }
-
-    override suspend fun getUserFollowing(username: String): Result<List<UserSummary>> {
-        val clean = username.trim()
-        return memoryCache
-            .getOrFetchResult(
-                namespace = "user_social",
-                cache = memoryCache.userSocial,
-                key = "${clean.lowercase()}:following",
-                forceRefresh = httpCacheController.isForceRefreshActive,
-            ) {
-                apiService
-                    .getUserFollowing(username = clean, perPage = 30)
-                    .map { it.toUserSummary() }
-            }.onFailureLogged("Failed to fetch following for %s", username)
-    }
-
     override suspend fun getUserPublicEvents(
         username: String,
         isOrganization: Boolean,
@@ -3171,23 +2995,6 @@ class DefaultLitHubRepository private constructor(
                     .map { it.toRepoBranchItem() }
             }.onFailureLogged("Failed to fetch tags")
 
-    override suspend fun getRepoCommits(
-        owner: String,
-        repo: String,
-        branch: String?,
-    ): Result<List<CommitSummary>> =
-        memoryCache
-            .getOrFetchResult(
-                namespace = "repo_commits",
-                cache = memoryCache.repoCommits,
-                key = "${owner.lowercase()}/${repo.lowercase()}:${branch.orEmpty()}",
-                forceRefresh = httpCacheController.isForceRefreshActive,
-            ) {
-                apiService
-                    .getRepoCommits(owner = owner, repo = repo, sha = branch, perPage = 30)
-                    .map { it.toCommitSummary() }
-            }.onFailureLogged("Failed to fetch commits")
-
     override suspend fun getCommitDetail(
         owner: String,
         repo: String,
@@ -3210,39 +3017,6 @@ class DefaultLitHubRepository private constructor(
                     )
                 }
             }.onFailureLogged("Failed to fetch commit")
-
-    override suspend fun getRepoReleases(
-        owner: String,
-        repo: String,
-    ): Result<List<ReleaseItem>> =
-        memoryCache
-            .getOrFetchResult(
-                namespace = "repo_releases",
-                cache = memoryCache.repoReleases,
-                key = "${owner.lowercase()}/${repo.lowercase()}",
-                forceRefresh = httpCacheController.isForceRefreshActive,
-            ) {
-                apiService
-                    .getRepoReleases(owner = owner, repo = repo, perPage = 20)
-                    .map { it.toReleaseItem() }
-            }.onFailureLogged("Failed to fetch releases")
-
-    override suspend fun getRepoWorkflowRuns(
-        owner: String,
-        repo: String,
-    ): Result<List<WorkflowRunItem>> =
-        memoryCache
-            .getOrFetchResult(
-                namespace = "repo_workflows",
-                cache = memoryCache.repoWorkflowRuns,
-                key = "${owner.lowercase()}/${repo.lowercase()}",
-                forceRefresh = httpCacheController.isForceRefreshActive,
-            ) {
-                apiService
-                    .getRepoWorkflowRuns(owner = owner, repo = repo, perPage = 25)
-                    .workflowRuns
-                    .map { it.toWorkflowRunItem() }
-            }.onFailureLogged("Failed to fetch workflow runs")
 
     override suspend fun getWorkflowRunJobs(
         owner: String,
@@ -3535,29 +3309,6 @@ class DefaultLitHubRepository private constructor(
                     issueNumber = number,
                     perPage = 100,
                 ).map { it.toCommentReaction() }
-        }
-
-    override suspend fun deleteIssueReaction(
-        owner: String,
-        repo: String,
-        number: Int,
-        reactionId: Long,
-    ): Result<Unit> =
-        runCatching {
-            requireSignedIn("remove reactions")
-            val response =
-                apiService.deleteIssueReaction(
-                    owner = owner,
-                    repo = repo,
-                    issueNumber = number,
-                    reactionId = reactionId,
-                )
-            if (!response.isSuccessful) {
-                error("Failed to remove reaction (HTTP ${response.code()})")
-            }
-        }.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to delete reaction %d on #%d", reactionId, number)
         }
 
     override suspend fun toggleIssueReaction(
@@ -4039,41 +3790,6 @@ class DefaultLitHubRepository private constructor(
                 )
             if (!response.isSuccessful) {
                 error("Failed to delete comment (HTTP ${response.code()})")
-            }
-        }
-
-    override suspend fun getIssueCommentReactions(
-        owner: String,
-        repo: String,
-        commentId: Long,
-    ): Result<List<CommentReaction>> =
-        runCatchingLogged("Failed to fetch reactions for comment %d", commentId) {
-            apiService
-                .getIssueCommentReactions(
-                    owner = owner,
-                    repo = repo,
-                    commentId = commentId,
-                    perPage = 100,
-                ).map { it.toCommentReaction() }
-        }
-
-    override suspend fun deleteIssueCommentReaction(
-        owner: String,
-        repo: String,
-        commentId: Long,
-        reactionId: Long,
-    ): Result<Unit> =
-        runCatchingLogged("Failed to delete reaction %d on comment %d", reactionId, commentId) {
-            requireSignedIn("remove reactions")
-            val response =
-                apiService.deleteIssueCommentReaction(
-                    owner = owner,
-                    repo = repo,
-                    commentId = commentId,
-                    reactionId = reactionId,
-                )
-            if (!response.isSuccessful) {
-                error("Failed to remove reaction (HTTP ${response.code()})")
             }
         }
 
@@ -5028,18 +4744,6 @@ class DefaultLitHubRepository private constructor(
             Timber.w(error, "Failed to unmark notification %s done", notificationId)
         }
 
-    override suspend fun unsubscribeNotificationThread(threadId: String): Result<Unit> =
-        runCatchingLogged("Failed to unsubscribe notification thread %s", threadId) {
-            val hasToken = !preferences.getAccessToken().isNullOrBlank()
-            if (hasToken) {
-                val response = apiService.unsubscribeNotificationThread(threadId)
-                if (!response.isSuccessful && response.code() != 404) {
-                    throw HttpException(response)
-                }
-            }
-            notificationDao.markDone(threadId)
-        }
-
     override suspend fun unsubscribeNotificationThreads(threadIds: List<String>): NotificationBatchResult =
         executeRemoteNotificationBatch(
             ids = threadIds,
@@ -5235,19 +4939,6 @@ class DefaultLitHubRepository private constructor(
         }
 
     // --- Phase 2: PR Timeline, Reviews, Full Review Threads, Check Annotations, Issue Lock & Repo Search ---
-
-    override suspend fun getIssueTimeline(
-        owner: String,
-        repo: String,
-        number: Int,
-        page: Int,
-    ): Result<List<PrTimelineEvent>> =
-        getIssueTimelinePaged(
-            owner = owner,
-            repo = repo,
-            number = number,
-            page = page,
-        ).map { it.items }
 
     override suspend fun getIssueTimelinePaged(
         owner: String,

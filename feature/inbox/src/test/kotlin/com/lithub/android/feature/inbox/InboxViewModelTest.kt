@@ -1554,17 +1554,6 @@ class InboxViewModelTest {
             return Result.success(Unit)
         }
 
-        override suspend fun unsubscribeNotificationThread(threadId: String): Result<Unit> {
-            unsubscribeCalls += threadId
-            if (threadId in failingIds) {
-                return Result.failure(IllegalStateException("Failed $threadId"))
-            }
-            itemsFlow.update { list ->
-                list.map { if (it.id == threadId) it.copy(isDone = true, isUnread = false) else it }
-            }
-            return Result.success(Unit)
-        }
-
         override suspend fun unsubscribeNotificationThreads(threadIds: List<String>): NotificationBatchResult {
             unsubscribeBatchCallCount++
             return runFakeBatch(threadIds, unsubscribeCalls) { item ->

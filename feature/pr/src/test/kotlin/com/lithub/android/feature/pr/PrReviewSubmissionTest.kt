@@ -58,12 +58,13 @@ class PrReviewSubmissionTest {
 
         override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = flowOf(emptyList())
 
-        override suspend fun getIssueTimeline(
+        override suspend fun getIssueTimelinePaged(
             owner: String,
             repo: String,
             number: Int,
             page: Int,
-        ): Result<List<PrTimelineEvent>> = Result.success(emptyList())
+        ): Result<PagedResult<PrTimelineEvent>> =
+            Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
 
         override suspend fun getPullRequestReviews(
             owner: String,

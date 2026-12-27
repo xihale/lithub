@@ -212,79 +212,41 @@ class Phase2WaveAContractTest {
         apiService = api,
     )
 
-    @Test
-    fun `getIssueTimeline maps polymorphic GitHub timeline events and getPullRequestReviews maps reviews`() =
-        runBlocking {
-            val timelineJson =
+    private fun samplePolymorphicTimelineJson(): List<JsonObject> =
                 listOf(
-                    Json.parseToJsonElement(
                         """
-                        {
-                          "event": "committed",
-                          "sha": "abc1234def5678",
-                          "message": "feat: add timeline",
-                          "author": { "name": "Alice", "date": "2026-01-01T00:00:00Z" }
-                        }
+            {"event":"committed","sha":"abc1234def5678","message":"feat: add timeline",
+             "author":{"name":"Alice","date":"2026-01-01T00:00:00Z"}}
                         """.trimIndent(),
-                    ) as JsonObject,
-                    Json.parseToJsonElement(
                         """
-                        {
-                          "id": 901,
-                          "event": "labeled",
+            {"id":901,"event":"labeled",
                           "actor": { "login": "bob", "avatar_url": "https://avatars.example/bob" },
-                          "created_at": "2026-01-02T00:00:00Z",
-                          "label": { "name": "enhancement", "color": "a2eeef" }
-                        }
+             "created_at":"2026-01-02T00:00:00Z","label":{"name":"enhancement","color":"a2eeef"}}
                         """.trimIndent(),
-                    ) as JsonObject,
-                    Json.parseToJsonElement(
                         """
-                        {
-                          "id": 902,
-                          "event": "renamed",
+            {"id":902,"event":"renamed",
                           "actor": { "login": "carol", "avatar_url": "https://avatars.example/carol" },
-                          "created_at": "2026-01-03T00:00:00Z",
-                          "rename": { "from": "Old title", "to": "New title" }
-                        }
+             "created_at":"2026-01-03T00:00:00Z","rename":{"from":"Old title","to":"New title"}}
                         """.trimIndent(),
-                    ) as JsonObject,
-                    Json.parseToJsonElement(
                         """
-                        {
-                          "id": 903,
-                          "event": "locked",
-                          "actor": { "login": "mod" },
-                          "lock_reason": "resolved",
-                          "created_at": "2026-01-04T00:00:00Z"
-                        }
+            {"id":903,"event":"locked","actor":{"login":"mod"},
+             "lock_reason":"resolved","created_at":"2026-01-04T00:00:00Z"}
                         """.trimIndent(),
-                    ) as JsonObject,
-                    Json.parseToJsonElement(
                         """
-                        {
-                          "id": 904,
-                          "event": "reviewed",
+            {"id":904,"event":"reviewed",
                           "user": { "login": "reviewer1", "avatar_url": "https://avatars.example/r1" },
-                          "state": "approved",
-                          "body": "LGTM!",
-                          "submitted_at": "2026-01-05T00:00:00Z"
-                        }
+             "state":"approved","body":"LGTM!","submitted_at":"2026-01-05T00:00:00Z"}
                         """.trimIndent(),
-                    ) as JsonObject,
-                    Json.parseToJsonElement(
                         """
-                        {
-                          "id": 905,
-                          "event": "review_requested",
-                          "actor": { "login": "alice" },
-                          "requested_reviewer": { "login": "dave" },
-                          "created_at": "2026-01-06T00:00:00Z"
-                        }
+            {"id":905,"event":"review_requested","actor":{"login":"alice"},
+             "requested_reviewer":{"login":"dave"},"created_at":"2026-01-06T00:00:00Z"}
                         """.trimIndent(),
-                    ) as JsonObject,
-                )
+        ).map { Json.parseToJsonElement(it) as JsonObject }
 
+    @Test
+    fun `getIssueTimelinePaged maps polymorphic GitHub timeline events and getPullRequestReviews maps reviews`() =
+        runBlocking {
+            val timelineJson = samplePolymorphicTimelineJson()
             val api =
                 fakeApi { method, _ ->
                     when (method) {
@@ -308,29 +270,24 @@ class Phase2WaveAContractTest {
                 }
             val repo = newRepo(api)
 
-            val events = repo.getIssueTimeline("octocat", "hello", 12, page = 1).getOrThrow()
+            val events = repo.getIssueTimelinePaged("octocat", "hello", 12, page = 1).getOrThrow().items
             assertEquals(6, events.size)
             assertEquals("committed", events[0].eventType)
             assertEquals("abc1234def5678", events[0].commitSha)
             assertEquals("feat: add timeline", events[0].commitMessage)
             assertEquals("Alice", events[0].actorLogin)
-
             assertEquals("labeled", events[1].eventType)
             assertEquals("enhancement", events[1].labelName)
             assertEquals("a2eeef", events[1].labelColor)
-
             assertEquals("renamed", events[2].eventType)
             assertEquals("Old title", events[2].renameFrom)
             assertEquals("New title", events[2].renameTo)
-
             assertEquals("locked", events[3].eventType)
             assertEquals("resolved", events[3].lockReason)
-
             assertEquals("reviewed", events[4].eventType)
             assertEquals("approved", events[4].reviewState)
             assertEquals("LGTM!", events[4].body)
             assertEquals("reviewer1", events[4].actorLogin)
-
             assertEquals("review_requested", events[5].eventType)
             assertEquals("dave", events[5].targetLogin)
 
@@ -405,12 +362,6 @@ class Phase2WaveAContractTest {
             assertTrue(page1.hasNextPage)
             assertEquals(5, page1.lastPage)
             assertEquals("labeled-0", page1.items[0].id)
-
-            // Legacy getIssueTimeline(page = 1) must also execute a single HTTP call
-            requestedPages.clear()
-            val legacyPage1 = repo.getIssueTimeline("octocat", "hello", 42, page = 1).getOrThrow()
-            assertEquals(listOf(1), requestedPages)
-            assertEquals(100, legacyPage1.size)
 
             // Page 2 preserves stable ID offset = (2 - 1) * 100 + 0 = 100
             requestedPages.clear()

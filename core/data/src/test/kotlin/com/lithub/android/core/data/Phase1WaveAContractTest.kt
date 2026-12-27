@@ -467,7 +467,7 @@ class Phase1WaveAContractTest {
         }
 
     @Test
-    fun `unsubscribeNotificationThread calls DELETE subscription and marks local done`() =
+    fun `unsubscribeNotificationThreads calls DELETE subscription and marks local done`() =
         runBlocking {
             var deletedThreadId: String? = null
             val notifDao =
@@ -508,8 +508,9 @@ class Phase1WaveAContractTest {
                     apiService = api,
                 )
 
-            val result = repo.unsubscribeNotificationThread("t2")
-            assertTrue(result.isSuccess)
+            val result = repo.unsubscribeNotificationThreads(listOf("t2"))
+            assertEquals(listOf("t2"), result.succeededIds)
+            assertEquals(0, result.failedCount)
             assertEquals("t2", deletedThreadId)
             assertTrue(
                 notifDao.state.value
