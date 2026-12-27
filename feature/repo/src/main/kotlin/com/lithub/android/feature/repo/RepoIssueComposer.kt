@@ -76,6 +76,7 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.IssueContactLink
 import com.lithub.android.core.model.IssueFormElement
 import com.lithub.android.core.model.IssueFormValues
@@ -171,6 +172,7 @@ internal fun NewIssueComposerFlow(
 ) {
     val extended = LitHubTheme.extendedColors
     val haptics = rememberLitHubHaptics()
+    val baseWebUrl = remember(repoFullName) { GitHubUrlBuilder.blobBaseUrlOrNull(repoFullName) }
     val hasChooserOptions = state.issueTemplates.isNotEmpty() || state.issueTemplateConfig.contactLinks.isNotEmpty()
 
     var modeKey by rememberSaveable {
@@ -609,6 +611,7 @@ internal fun NewIssueComposerFlow(
                     } else {
                         LitHubMarkdown(
                             markdown = previewMarkdown,
+                            baseWebUrl = baseWebUrl,
                             onLinkClick = onOpenUrl,
                             onUserClick = onUserClick,
                         )
@@ -620,6 +623,7 @@ internal fun NewIssueComposerFlow(
                     values = formValues,
                     validationErrors = validationErrors,
                     enabled = !state.isCreatingIssue,
+                    baseWebUrl = baseWebUrl,
                     onOpenUrl = onOpenUrl,
                     onUserClick = onUserClick,
                     onValuesChange = { updated, changedKey ->
@@ -993,6 +997,7 @@ private fun YamlIssueFormBody(
     onUserClick: (String) -> Unit,
     onValuesChange: (IssueFormValues, changedKey: String) -> Unit,
     modifier: Modifier = Modifier,
+    baseWebUrl: String? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     Column(
@@ -1015,6 +1020,7 @@ private fun YamlIssueFormBody(
                 is IssueFormElement.MarkdownText -> {
                     LitHubMarkdown(
                         markdown = element.value,
+                        baseWebUrl = baseWebUrl,
                         onLinkClick = onOpenUrl,
                         onUserClick = onUserClick,
                     )

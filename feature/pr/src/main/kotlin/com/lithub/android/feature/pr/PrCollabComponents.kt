@@ -1247,6 +1247,7 @@ internal fun EditCommentBottomSheet(
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    baseWebUrl: String? = null,
 ) {
     DetailEditSheetScaffold(
         title = stringResource(R.string.pr_edit_comment_title),
@@ -1273,6 +1274,7 @@ internal fun EditCommentBottomSheet(
             isLoadingSuggestions = isLoadingSuggestions,
             onTriggerChanged = onTriggerChanged,
             horizontalContentPadding = 16.dp,
+            baseWebUrl = baseWebUrl,
         )
     }
 }
@@ -2852,6 +2854,7 @@ internal fun CommentFullscreenComposer(
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    baseWebUrl: String? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val focusRequester = remember { FocusRequester() }
@@ -2914,6 +2917,7 @@ internal fun CommentFullscreenComposer(
             suggestions = suggestions,
             isLoadingSuggestions = isLoadingSuggestions,
             onTriggerChanged = onTriggerChanged,
+            baseWebUrl = baseWebUrl,
             modifier =
                 Modifier
                     .fillMaxSize()

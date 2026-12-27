@@ -107,4 +107,57 @@ class GitHubUrlBuilderTest {
             ),
         )
     }
+
+    @Test
+    fun `rawFileUrl encodes special characters, non-ASCII bytes, slash refs, and defaults blank ref to HEAD`() {
+        assertEquals(
+            "https://raw.githubusercontent.com/xihale/lithub/feature/nav%20%231/" +
+                "docs/design%20spec%20%232%3F100%25%20%E4%B8%AD%E6%96%87.png",
+            GitHubUrlBuilder.rawFileUrl(
+                owner = "xihale",
+                repo = "lithub",
+                ref = "feature/nav #1",
+                path = "/docs/design spec #2?100% 中文.png",
+            ),
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/xihale/lithub/HEAD/assets/logo.svg",
+            GitHubUrlBuilder.rawFileUrl(
+                owner = "xihale",
+                repo = "lithub",
+                ref = "   ",
+                path = "assets/logo.svg",
+            ),
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/xihale/lithub/main",
+            GitHubUrlBuilder.rawFileUrl(
+                owner = "xihale",
+                repo = "lithub",
+                ref = "main",
+                path = "",
+            ),
+        )
+    }
+
+    @Test
+    fun `blobBaseUrlOrNull builds encoded base url and rejects malformed repoFullName`() {
+        assertEquals(
+            "https://github.com/xihale/lithub/blob/HEAD/",
+            GitHubUrlBuilder.blobBaseUrlOrNull("xihale/lithub"),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/blob/release/v1%20%232/",
+            GitHubUrlBuilder.blobBaseUrlOrNull("xihale/lithub", ref = "release/v1 #2"),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/blob/HEAD/",
+            GitHubUrlBuilder.blobBaseUrlOrNull("xihale/lithub", ref = "  "),
+        )
+        assertEquals(null, GitHubUrlBuilder.blobBaseUrlOrNull(""))
+        assertEquals(null, GitHubUrlBuilder.blobBaseUrlOrNull("xihale"))
+        assertEquals(null, GitHubUrlBuilder.blobBaseUrlOrNull("xihale/"))
+        assertEquals(null, GitHubUrlBuilder.blobBaseUrlOrNull("/lithub"))
+        assertEquals(null, GitHubUrlBuilder.blobBaseUrlOrNull("xihale/lithub/extra"))
+    }
 }

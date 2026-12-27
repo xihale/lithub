@@ -94,6 +94,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.model.ComposerSuggestion
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.designsystem.R as DesignSystemR
@@ -404,6 +405,14 @@ fun IssueDetailScreen(
                             message = issueOfflineBannerMessage,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        val screenBaseWebUrl =
+                            remember(owner, repo) {
+                                if (owner.isNotBlank() && repo.isNotBlank()) {
+                                    GitHubUrlBuilder.blobBaseUrl(owner, repo, "HEAD")
+                                } else {
+                                    null
+                                }
+                            }
                         IssueDetailFloatingCommentBar(
                             viewModel = viewModel,
                             isPosting = uiState.isPostingComment,
@@ -415,6 +424,7 @@ fun IssueDetailScreen(
                             suggestions = composerAutocomplete.suggestions,
                             isLoadingSuggestions = composerAutocomplete.isLoading,
                             onTriggerChanged = onComposerTriggerChanged,
+                            baseWebUrl = screenBaseWebUrl,
                         )
                     }
                 }
@@ -664,6 +674,15 @@ fun IssueDetailScreen(
         )
     }
 
+    val modalBaseWebUrl =
+        remember(owner, repo) {
+            if (owner.isNotBlank() && repo.isNotBlank()) {
+                GitHubUrlBuilder.blobBaseUrl(owner, repo, "HEAD")
+            } else {
+                null
+            }
+        }
+
     if (isCommentFullscreen) {
         LitHubPredictiveBackContainer(
             enabled = true,
@@ -685,6 +704,7 @@ fun IssueDetailScreen(
                 suggestions = composerAutocomplete.suggestions,
                 isLoadingSuggestions = composerAutocomplete.isLoading,
                 onTriggerChanged = onComposerTriggerChanged,
+                baseWebUrl = modalBaseWebUrl,
             )
         }
     }
@@ -699,6 +719,7 @@ fun IssueDetailScreen(
             suggestions = composerAutocomplete.suggestions,
             isLoadingSuggestions = composerAutocomplete.isLoading,
             onTriggerChanged = onComposerTriggerChanged,
+            baseWebUrl = modalBaseWebUrl,
         )
     }
 
@@ -742,6 +763,7 @@ fun IssueDetailScreen(
         suggestions = composerAutocomplete.suggestions,
         isLoadingSuggestions = composerAutocomplete.isLoading,
         onTriggerChanged = onComposerTriggerChanged,
+        baseWebUrl = modalBaseWebUrl,
     )
 }
 
@@ -942,6 +964,7 @@ private fun IssueDetailFloatingCommentBar(
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    baseWebUrl: String? = null,
 ) {
     val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
     IssueFloatingCommentBar(
@@ -958,6 +981,7 @@ private fun IssueDetailFloatingCommentBar(
         suggestions = suggestions,
         isLoadingSuggestions = isLoadingSuggestions,
         onTriggerChanged = onTriggerChanged,
+        baseWebUrl = baseWebUrl,
     )
 }
 
@@ -974,6 +998,7 @@ private fun IssueDetailCommentFullscreenComposer(
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    baseWebUrl: String? = null,
 ) {
     val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
     CommentFullscreenComposer(
@@ -989,6 +1014,7 @@ private fun IssueDetailCommentFullscreenComposer(
         suggestions = suggestions,
         isLoadingSuggestions = isLoadingSuggestions,
         onTriggerChanged = onTriggerChanged,
+        baseWebUrl = baseWebUrl,
     )
 }
 
@@ -1007,6 +1033,7 @@ private fun IssueFloatingCommentBar(
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    baseWebUrl: String? = null,
 ) {
     LitHubCommentComposerBar(
         draft = draft,
@@ -1021,8 +1048,12 @@ private fun IssueFloatingCommentBar(
         submitContentDescription = "Send comment",
         surfaceColor = LitHubTheme.extendedColors.codeWell,
         cursorToStartRequestId = cursorToStartRequestId,
+        baseWebUrl = baseWebUrl,
         previewContent = {
-            LitHubMarkdown(markdown = draft)
+            LitHubMarkdown(
+                markdown = draft,
+                baseWebUrl = baseWebUrl,
+            )
         },
         onExpand = onExpand,
         savedReplies = savedReplies,
@@ -1045,6 +1076,7 @@ private fun EditIssueBottomSheet(
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    baseWebUrl: String? = null,
 ) {
     val titleDraft by viewModel.editTitleDraft.collectAsStateWithLifecycle()
     val bodyDraft by viewModel.editBodyDraft.collectAsStateWithLifecycle()
@@ -1085,6 +1117,7 @@ private fun EditIssueBottomSheet(
             isLoadingSuggestions = isLoadingSuggestions,
             onTriggerChanged = onTriggerChanged,
             horizontalContentPadding = 20.dp,
+            baseWebUrl = baseWebUrl,
         )
     }
 }

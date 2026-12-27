@@ -133,6 +133,7 @@ import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PrTimelineEvent
@@ -264,6 +265,7 @@ fun PrDetailScreen(
 
     val pr = uiState.pr
     val effectiveRepo = pr?.repoFullName ?: repoFullName
+    val screenBaseWebUrl = remember(effectiveRepo) { GitHubUrlBuilder.blobBaseUrlOrNull(effectiveRepo) }
     val effectiveNumber = pr?.number ?: prNumber
     val defaultEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val fastEffectsFloatSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
@@ -504,6 +506,7 @@ fun PrDetailScreen(
                             suggestions = composerAutocomplete.suggestions,
                             isLoadingSuggestions = composerAutocomplete.isLoading,
                             onTriggerChanged = onComposerTriggerChanged,
+                            baseWebUrl = screenBaseWebUrl,
                         )
                     }
                 }
@@ -941,6 +944,7 @@ fun PrDetailScreen(
             suggestions = composerAutocomplete.suggestions,
             isLoadingSuggestions = composerAutocomplete.isLoading,
             onTriggerChanged = onComposerTriggerChanged,
+            baseWebUrl = screenBaseWebUrl,
         )
     }
 
@@ -1077,6 +1081,7 @@ fun PrDetailScreen(
         suggestions = composerAutocomplete.suggestions,
         isLoadingSuggestions = composerAutocomplete.isLoading,
         onTriggerChanged = onComposerTriggerChanged,
+        baseWebUrl = screenBaseWebUrl,
     )
 }
 
@@ -1102,6 +1107,7 @@ private fun PrDetailActionFloatingDock(
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    baseWebUrl: String? = null,
 ) {
     val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
     PrActionFloatingDock(
@@ -1129,6 +1135,7 @@ private fun PrDetailActionFloatingDock(
         suggestions = suggestions,
         isLoadingSuggestions = isLoadingSuggestions,
         onTriggerChanged = onTriggerChanged,
+        baseWebUrl = baseWebUrl,
     )
 }
 
@@ -1145,6 +1152,7 @@ private fun PrDetailCommentFullscreenComposer(
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    baseWebUrl: String? = null,
 ) {
     val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
     CommentFullscreenComposer(
@@ -1160,6 +1168,7 @@ private fun PrDetailCommentFullscreenComposer(
         suggestions = suggestions,
         isLoadingSuggestions = isLoadingSuggestions,
         onTriggerChanged = onTriggerChanged,
+        baseWebUrl = baseWebUrl,
     )
 }
 
@@ -1943,6 +1952,7 @@ internal fun PrActionFloatingDock(
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    baseWebUrl: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -1963,8 +1973,12 @@ internal fun PrActionFloatingDock(
         submitContentDescription = "Send comment",
         surfaceColor = extended.codeWell,
         cursorToStartRequestId = cursorToStartRequestId,
+        baseWebUrl = baseWebUrl,
         previewContent = {
-            LitHubMarkdown(markdown = draft)
+            LitHubMarkdown(
+                markdown = draft,
+                baseWebUrl = baseWebUrl,
+            )
         },
         onExpand = onExpand,
         savedReplies = savedReplies,

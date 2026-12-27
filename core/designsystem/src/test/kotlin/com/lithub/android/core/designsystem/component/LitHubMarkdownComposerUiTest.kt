@@ -3,11 +3,14 @@ package com.lithub.android.core.designsystem.component
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -147,5 +150,66 @@ class LitHubMarkdownComposerUiTest {
 
         assertEquals("cc @alice ", value.text)
         assertEquals(TextRange(10), value.selection)
+    }
+
+    @Test
+    fun markdownComposer_forwardsBaseWebUrlToPreviewLinksAndAutolinks() {
+        var text by mutableStateOf("See [Guide](docs/guide.md) and #123")
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubMarkdownComposer(
+                    text = text,
+                    onTextChange = { text = it },
+                    baseWebUrl = "https://github.com/xihale/lithub/blob/main/",
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Preview").performClick()
+        composeRule.waitForIdle()
+
+        val urls = composeRule.onNodeWithText("Guide", substring = true).extractLinkUrls()
+        assertTrue(urls.contains("https://github.com/xihale/lithub/blob/main/docs/guide.md"))
+        assertTrue(urls.contains("https://github.com/xihale/lithub/issues/123"))
+    }
+
+    @Test
+    fun commentComposerBar_forwardsBaseWebUrlToDefaultPreview() {
+        var draft by mutableStateOf("Check [Spec](docs/spec.md) and GH-42")
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubCommentComposerBar(
+                    draft = draft,
+                    onDraftChange = { draft = it },
+                    onSubmit = {},
+                    baseWebUrl = "https://github.com/xihale/lithub/blob/HEAD/",
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Preview").performClick()
+        composeRule.waitForIdle()
+
+        val urls = composeRule.onNodeWithText("Spec", substring = true).extractLinkUrls()
+        assertTrue(urls.contains("https://github.com/xihale/lithub/blob/HEAD/docs/spec.md"))
+        assertTrue(urls.contains("https://github.com/xihale/lithub/issues/42"))
+    }
+
+    private fun SemanticsNodeInteraction.extractLinkUrls(): List<String> {
+        val texts = fetchSemanticsNode().config[SemanticsProperties.Text]
+        return texts.flatMap { annotated ->
+            val linkUrls =
+                annotated
+                    .getLinkAnnotations(0, annotated.length)
+                    .mapNotNull { (it.item as? LinkAnnotation.Url)?.url }
+            val stringUrls =
+                annotated
+                    .getStringAnnotations(0, annotated.length)
+                    .map { it.item }
+                    .filter { it.startsWith("http://") || it.startsWith("https://") }
+            linkUrls + stringUrls
+        }
     }
 }

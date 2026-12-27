@@ -1114,11 +1114,11 @@ private fun CodeFileViewer(
         val rawUrl =
             remember(codeFile.rawUrl, owner, repoName, branch, codeFile.path) {
                 codeFile.rawUrl?.takeIf { it.isNotBlank() }
-                    ?: "https://raw.githubusercontent.com/$owner/$repoName/$branch/${codeFile.path}"
+                    ?: GitHubUrlBuilder.rawFileUrl(owner, repoName, branch, codeFile.path)
             }
         val blobUrl =
             remember(owner, repoName, branch, codeFile.path) {
-                "https://github.com/$owner/$repoName/blob/$branch/${codeFile.path}"
+                GitHubUrlBuilder.blobUrl(owner, repoName, branch, codeFile.path)
             }
         val imagePreviewer = LocalImagePreviewer.current
         var useLightBackdrop by remember(codeFile.path) { mutableStateOf(!isDark) }
@@ -1275,7 +1275,7 @@ private fun CodeFileViewer(
             )
         val fileBlobUrl =
             remember(owner, repoName, branch, codeFile.path) {
-                "https://github.com/$owner/$repoName/blob/$branch/${codeFile.path.trimStart('/')}"
+                GitHubUrlBuilder.blobUrl(owner, repoName, branch, codeFile.path)
             }
         val detailsState = rememberMarkdownDetailsState(owner, repoName, branch, codeFile.path)
         val markdownListState = rememberLazyListState()

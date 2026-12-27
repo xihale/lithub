@@ -145,6 +145,28 @@ object GitHubUrlBuilder {
         }
     }
 
+    fun rawFileUrl(
+        owner: String,
+        repo: String,
+        ref: String,
+        path: String,
+    ): String {
+        val encodedRef = encodePathSegments(ref.ifBlank { "HEAD" })
+        val encodedPath = encodePathSegments(path)
+        return buildString {
+            append("https://raw.githubusercontent.com/")
+            append(encodeSegment(owner))
+            append('/')
+            append(encodeSegment(repo))
+            append('/')
+            append(encodedRef)
+            if (encodedPath.isNotEmpty()) {
+                append('/')
+                append(encodedPath)
+            }
+        }
+    }
+
     fun blobBaseUrl(
         owner: String,
         repo: String,
@@ -162,6 +184,21 @@ object GitHubUrlBuilder {
                 append(encodedDir)
                 append('/')
             }
+        }
+    }
+
+    fun blobBaseUrlOrNull(
+        repoFullName: String,
+        ref: String = "HEAD",
+        directory: String = "",
+    ): String? {
+        val parts = repoFullName.split('/')
+        val owner = parts.getOrNull(0)?.trim().orEmpty()
+        val repo = parts.getOrNull(1)?.trim().orEmpty()
+        return if (parts.size == 2 && owner.isNotEmpty() && repo.isNotEmpty()) {
+            blobBaseUrl(owner, repo, ref.ifBlank { "HEAD" }, directory)
+        } else {
+            null
         }
     }
 
