@@ -1750,7 +1750,7 @@
     <ID>ReturnCount:DownloadNotificationActionReceiver.kt$DownloadNotificationActionReceiver$override fun onReceive( context: Context, intent: Intent?, )</ID>
     <ID>ReturnCount:DownloadNotificationManager.kt$DownloadNotificationManager$private fun buildOpenFilePendingIntent(task: DownloadTask): PendingIntent?</ID>
     <ID>ReturnCount:DownloadStorageExporter.kt$DownloadStorageExporter$@RequiresApi(Build.VERSION_CODES.Q) private fun inspectViaMediaStore( fileName: String, expectedSha256: String?, ): ExistingDownloadConflict?</ID>
-    <ID>ReturnCount:DownloadStorageExporter.kt$DownloadStorageExporter$@Suppress("DEPRECATION") private fun inspectLegacy( fileName: String, expectedSha256: String?, ): ExistingDownloadConflict?</ID>
+    <ID>ReturnCount:DownloadStorageExporter.kt$DownloadStorageExporter$private fun inspectLegacy( fileName: String, expectedSha256: String?, ): ExistingDownloadConflict?</ID>
     <ID>ReturnCount:DynamicBaseUrlInterceptor.kt$DynamicBaseUrlInterceptor$override fun intercept(chain: Interceptor.Chain): Response</ID>
     <ID>ReturnCount:GistDetailViewModel.kt$GistDetailViewModel$fun updateGist( description: String, originalFilename: String?, filename: String, content: String, )</ID>
     <ID>ReturnCount:GitHubAuthInterceptor.kt$GitHubAuthInterceptor$private fun resolveAuthHeader(rawToken: String?): String?</ID>

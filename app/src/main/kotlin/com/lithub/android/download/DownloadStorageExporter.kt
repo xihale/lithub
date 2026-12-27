@@ -122,7 +122,6 @@ class DownloadStorageExporter
             )
         }
 
-        @Suppress("DEPRECATION")
         private fun inspectLegacy(
             fileName: String,
             expectedSha256: String?,
@@ -243,7 +242,6 @@ class DownloadStorageExporter
             }.getOrNull()
         }
 
-        @Suppress("DEPRECATION")
         private fun exportLegacy(
             partFile: File,
             fileName: String,
