@@ -2224,6 +2224,18 @@ private fun LitHubAppShell(
                                                         onOpenUrl = currentOnOpenUrl,
                                                         onOpenSyncSettings = onOpenSyncSettings,
                                                         onOpenSavedReplies = onOpenSavedReplies,
+                                                        onRedirectToPullRequest = { repoFullName, number, commentId ->
+                                                            replaceIssueRouteWithPrDetail(
+                                                                backStack = detailBackStack,
+                                                                issueRoute = route,
+                                                                prRoute =
+                                                                    LitHubRoute.PrDetail(
+                                                                        repoFullName = repoFullName,
+                                                                        number = number,
+                                                                        targetCommentId = commentId,
+                                                                    ),
+                                                            )
+                                                        },
                                                     )
                                                 }
                                             }
@@ -2359,6 +2371,17 @@ private const val EXPANDED_LIST_PANE_WEIGHT = 0.42f
 private const val EXPANDED_DETAIL_PANE_WEIGHT = 0.58f
 private val RAIL_TOP_SPACER_HEIGHT = 12.dp
 private val PANE_DIVIDER_THICKNESS = 0.5.dp
+
+internal fun replaceIssueRouteWithPrDetail(
+    backStack: MutableList<NavKey>,
+    issueRoute: IssueDetailRoute,
+    prRoute: LitHubRoute.PrDetail,
+): Boolean {
+    val index = backStack.lastIndexOf(issueRoute)
+    if (index < 0) return false
+    backStack[index] = prRoute
+    return true
+}
 
 internal fun selectPrimaryTabWithGuard(
     tab: TopLevelTab,
