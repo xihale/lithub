@@ -1979,4 +1979,140 @@ class LitHubMarkdownParserTest {
         assertFalse(content.contains("[GH-45]"))
         assertTrue(content.contains("[octocat/hello-world#99](https://github.com/octocat/hello-world/issues/99)"))
     }
+
+    @Test
+    fun `appendSplitSections keeps leading and consecutive html anchors attached to following content`() {
+        val md =
+            """
+            <a name="leading-anchor"></a>
+            ## Leading Heading
+            Body under leading heading.
+
+            <a name="first-anchor"></a>
+            <a id="second-anchor"></a>
+
+            <a name="third-anchor"></a>
+            ### Combined Heading
+            Body under combined heading.
+
+            <a name="para-anchor-one"></a>
+            <a id="para-anchor-two"></a>
+            Standalone anchored paragraph.
+            """.trimIndent()
+
+        val sections = preprocessGitHubMarkdownSections(md)
+        val contentSections = sections.filterIsInstance<MarkdownSection.Content>()
+        assertEquals(3, contentSections.size)
+
+        assertTrue(contentSections[0].anchorIds.contains("leading-anchor"))
+        assertTrue(contentSections[0].anchorIds.contains("leading-heading"))
+        assertTrue(contentSections[0].markdown.startsWith("## Leading Heading"))
+
+        assertTrue(contentSections[1].anchorIds.containsAll(listOf("first-anchor", "second-anchor", "third-anchor")))
+        assertTrue(contentSections[1].anchorIds.contains("combined-heading"))
+        assertTrue(contentSections[1].markdown.startsWith("### Combined Heading"))
+
+        assertTrue(contentSections[2].anchorIds.containsAll(listOf("para-anchor-one", "para-anchor-two")))
+        assertEquals("Standalone anchored paragraph.", contentSections[2].markdown)
+
+        contentSections.forEach { section ->
+            assertFalse(section.markdown.contains("LITHUB_ANCHOR"))
+        }
+    }
+
+    @Test
+    fun `appendSplitSections resets non-anchor state across github alerts including anchor-only preludes`() {
+        val md =
+            """
+            <a name="before-alert"></a>
+            > [!NOTE]
+            > First alert body.
+
+            <a name="after-first-alert"></a>
+            ## Heading After First Alert
+            Some regular body text before second alert.
+
+            > [!TIP]
+            > Second alert body.
+
+            <a name="after-second-alert"></a>
+            <a id="after-second-alert-extra"></a>
+            ## Heading After Second Alert
+            Final paragraph.
+            """.trimIndent()
+
+        val sections = preprocessGitHubMarkdownSections(md)
+        assertEquals(5, sections.size)
+
+        val anchorPrelude = sections[0] as MarkdownSection.Content
+        assertEquals("", anchorPrelude.markdown)
+        assertEquals(listOf("before-alert"), anchorPrelude.anchorIds)
+
+        val firstAlert = sections[1] as MarkdownSection.Alert
+        assertEquals(GitHubAlertType.NOTE, firstAlert.type)
+        assertEquals("First alert body.", firstAlert.body)
+
+        val middleContent = sections[2] as MarkdownSection.Content
+        assertTrue(middleContent.anchorIds.containsAll(listOf("after-first-alert", "heading-after-first-alert")))
+        assertTrue(middleContent.markdown.startsWith("## Heading After First Alert"))
+
+        val secondAlert = sections[3] as MarkdownSection.Alert
+        assertEquals(GitHubAlertType.TIP, secondAlert.type)
+        assertEquals("Second alert body.", secondAlert.body)
+
+        val finalContent = sections[4] as MarkdownSection.Content
+        assertTrue(
+            finalContent.anchorIds.containsAll(
+                listOf("after-second-alert", "after-second-alert-extra", "heading-after-second-alert"),
+            ),
+        )
+        assertTrue(finalContent.markdown.startsWith("## Heading After Second Alert"))
+    }
+
+    @Test
+    fun `appendSplitSections keeps large anchored tables and ordered lists unsplit in linear time`() {
+        preprocessGitHubMarkdownSections("<a name=\"warmup\"></a>\n| A | B |\n| --- | --- |\n| 1 | 2 |")
+
+        val anchoredTable =
+            buildString {
+                appendLine("""<a name="large-anchored-table"></a>""")
+                appendLine("| Col A | Col B |")
+                appendLine("| --- | --- |")
+                repeat(4_000) { idx ->
+                    appendLine("| Row $idx value with padding text | More padding text for row $idx |")
+                }
+            }.trim()
+
+        val tableStartNs = System.nanoTime()
+        val tableSections = preprocessGitHubMarkdownSections(anchoredTable)
+        val tableElapsedMs = (System.nanoTime() - tableStartNs) / 1_000_000L
+        assertEquals(1, tableSections.size)
+        val tableSection = tableSections.single() as MarkdownSection.Content
+        assertTrue(tableSection.anchorIds.contains("large-anchored-table"))
+        assertFalse(tableSection.markdown.contains("LITHUB_ANCHOR"))
+        assertTrue(
+            "4,000-row anchored table took ${tableElapsedMs}ms (expected < 2000ms)",
+            tableElapsedMs < 2_000L,
+        )
+
+        val anchoredList =
+            buildString {
+                appendLine("""<a name="large-anchored-list"></a>""")
+                repeat(2_000) { idx ->
+                    appendLine("${idx + 1}. Ordered item ${idx + 1} with descriptive text exceeding split thresholds.")
+                }
+            }.trim()
+
+        val listStartNs = System.nanoTime()
+        val listSections = preprocessGitHubMarkdownSections(anchoredList)
+        val listElapsedMs = (System.nanoTime() - listStartNs) / 1_000_000L
+        assertEquals(1, listSections.size)
+        val listSection = listSections.single() as MarkdownSection.Content
+        assertTrue(listSection.anchorIds.contains("large-anchored-list"))
+        assertFalse(listSection.markdown.contains("LITHUB_ANCHOR"))
+        assertTrue(
+            "2,000-item anchored ordered list took ${listElapsedMs}ms (expected < 2000ms)",
+            listElapsedMs < 2_000L,
+        )
+    }
 }

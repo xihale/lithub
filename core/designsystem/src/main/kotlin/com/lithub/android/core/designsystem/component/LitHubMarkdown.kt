@@ -4825,6 +4825,16 @@ private fun appendSplitSections(
     // outside fenced code blocks so LazyColumn never composes one huge monolithic Markdown block.
     val lines = trimmed.lines()
     val current = StringBuilder()
+    var currentHasNonAnchorContent = false
+
+    fun flushCurrent() {
+        val flush = current.toString().trim()
+        if (flush.isNotEmpty()) {
+            out += MarkdownSection.Content(flush)
+        }
+        current.clear()
+        currentHasNonAnchorContent = false
+    }
     var inFence = false
     var i = 0
     while (i < lines.size) {
@@ -4842,11 +4852,7 @@ private fun appendSplitSections(
                         GitHubAlertType.valueOf(alertMatch.groupValues[1].uppercase())
                     }.getOrNull()
                 if (alertType != null) {
-                    val flush = current.toString().trim()
-                    if (flush.isNotEmpty()) {
-                        out += MarkdownSection.Content(flush)
-                        current.clear()
-                    }
+                    flushCurrent()
                     val alertLines = mutableListOf<String>()
                     val inlineBody = alertMatch.groupValues[2].trim()
                     if (inlineBody.isNotEmpty()) {
@@ -4878,29 +4884,24 @@ private fun appendSplitSections(
                 }
             }
 
-            if (current.isNotBlank()) {
+            if (currentHasNonAnchorContent) {
                 val curLen = current.length
                 val nextStripped = lines.getOrNull(i + 1)?.trimStart().orEmpty()
-                val currentIsOnlyAnchors = isOnlyAnchorSentinelContent(current)
-                val shouldSplitHeading = !currentIsOnlyAnchors && ATX_HEADING_LINE_REGEX.containsMatchIn(stripped)
+                val shouldSplitHeading = ATX_HEADING_LINE_REGEX.containsMatchIn(stripped)
                 val shouldSplitStandaloneAnchor =
-                    !currentIsOnlyAnchors &&
-                        stripped.isNotEmpty() &&
+                    stripped.isNotEmpty() &&
                         isOnlyAnchorSentinelContent(stripped)
                 val shouldSplitBlankLine =
-                    !currentIsOnlyAnchors &&
-                        curLen >= BLANK_LINE_SECTION_SPLIT_THRESHOLD &&
+                    curLen >= BLANK_LINE_SECTION_SPLIT_THRESHOLD &&
                         stripped.isEmpty() &&
                         !nextStripped.startsWith("|") &&
                         !nextStripped.startsWith(">") &&
                         !ORDERED_LIST_ITEM_REGEX.containsMatchIn(nextStripped)
                 val shouldSplitTopBullet =
-                    !currentIsOnlyAnchors &&
-                        curLen >= BULLET_SECTION_SPLIT_THRESHOLD &&
+                    curLen >= BULLET_SECTION_SPLIT_THRESHOLD &&
                         (line.startsWith("- ") || line.startsWith("* "))
                 val shouldSplitFallback =
-                    !currentIsOnlyAnchors &&
-                        curLen >= FALLBACK_SECTION_SPLIT_THRESHOLD &&
+                    curLen >= FALLBACK_SECTION_SPLIT_THRESHOLD &&
                         !stripped.startsWith("|") &&
                         !ORDERED_LIST_ITEM_REGEX.containsMatchIn(stripped) &&
                         !ORDERED_LIST_ITEM_REGEX.containsMatchIn(nextStripped) &&
@@ -4917,8 +4918,7 @@ private fun appendSplitSections(
                     shouldSplitTopBullet ||
                     shouldSplitFallback
                 ) {
-                    out += MarkdownSection.Content(current.toString().trim())
-                    current.clear()
+                    flushCurrent()
                     if (shouldSplitBlankLine || (shouldSplitFallback && stripped.isEmpty())) {
                         i++
                         continue
@@ -4928,12 +4928,12 @@ private fun appendSplitSections(
         }
 
         current.appendLine(line)
+        if (!currentHasNonAnchorContent && line.isNotBlank() && !isOnlyAnchorSentinelContent(line)) {
+            currentHasNonAnchorContent = true
+        }
         i++
     }
-    val tail = current.toString().trim()
-    if (tail.isNotEmpty()) {
-        out += MarkdownSection.Content(tail)
-    }
+    flushCurrent()
 }
 
 private val ORDERED_LIST_ITEM_REGEX = Regex("""^\d+[.)]\s+""")
