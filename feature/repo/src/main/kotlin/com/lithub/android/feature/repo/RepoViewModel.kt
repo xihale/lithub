@@ -254,6 +254,11 @@ data class RepoIssuesSheetState(
     val isRefreshing: Boolean = false,
     val errorMessage: GitHubError? = null,
     val isComposerOpen: Boolean = false,
+    val composerLaunchRequestId: Int = 0,
+    val composerPreferChooser: Boolean = false,
+    val composerInitialTitle: String? = null,
+    val composerInitialBody: String? = null,
+    val composerInitialLabels: ImmutableList<String> = persistentListOf(),
     val isCreatingIssue: Boolean = false,
     val page: Int = 1,
     val hasMore: Boolean = false,
@@ -647,6 +652,7 @@ class RepoViewModel internal constructor(
 
     private val _actionsState = MutableStateFlow(RepoActionsSheetState())
     val actionsState: StateFlow<RepoActionsSheetState> = _actionsState.asStateFlow()
+    private var pendingActionsWorkflowFile: String? = null
 
     private val _releasesState = MutableStateFlow(RepoReleasesSheetState())
     val releasesState: StateFlow<RepoReleasesSheetState> = _releasesState.asStateFlow()
@@ -811,6 +817,7 @@ class RepoViewModel internal constructor(
         _commitsState.value = RepoCommitsSheetState()
         _compareState.value = RepoCompareSheetState()
         _actionsState.value = RepoActionsSheetState()
+        pendingActionsWorkflowFile = null
         _releasesState.value = RepoReleasesSheetState()
         _peopleState.value = RepoPeopleSheetState()
         _forksState.value = RepoForksSheetState()
@@ -1243,7 +1250,12 @@ class RepoViewModel internal constructor(
                 }
             }
             is RepoInitialDestination.Actions -> {
+                val targetWorkflowFile = destination.workflowFile?.trim()?.ifBlank { null }
+                pendingActionsWorkflowFile = targetWorkflowFile
                 openActionsSheet()
+                if (targetWorkflowFile != null && _actionsState.value.workflows.isNotEmpty()) {
+                    applyPendingActionsWorkflowFilter(_actionsState.value.workflows)
+                }
                 val targetRunId = destination.runId
                 if (targetRunId != null) {
                     val existing =
@@ -1255,7 +1267,7 @@ class RepoViewModel internal constructor(
                             id = targetRunId.toString(),
                             name = "Workflow Run #$targetRunId",
                         )
-                    openWorkflowRun(targetRun)
+                    openWorkflowRun(targetRun, targetJobId = destination.jobId)
                 }
             }
             is RepoInitialDestination.Releases -> {
@@ -1265,7 +1277,17 @@ class RepoViewModel internal constructor(
                     selectLatest = destination.selectLatest,
                 )
             }
-            RepoInitialDestination.Issues -> openIssuesSheet()
+            is RepoInitialDestination.Issues -> {
+                openIssuesSheet()
+                if (destination.openComposer) {
+                    openIssueComposer(
+                        preferChooser = destination.preferChooser,
+                        initialTitle = destination.initialTitle,
+                        initialBody = destination.initialBody,
+                        initialLabels = destination.initialLabels,
+                    )
+                }
+            }
             RepoInitialDestination.PullRequests -> openPullRequestsSheet()
             is RepoInitialDestination.Commits -> {
                 val branch = destination.branch?.trim()?.ifBlank { null }
@@ -3080,7 +3102,13 @@ class RepoViewModel internal constructor(
 
     fun dismissIssuesSheet() {
         _issuesState.update {
-            it.copy(isComposerOpen = false)
+            it.copy(
+                isComposerOpen = false,
+                composerPreferChooser = false,
+                composerInitialTitle = null,
+                composerInitialBody = null,
+                composerInitialLabels = persistentListOf(),
+            )
         }
         _activeSubpage.update {
             if (it == RepoActiveSubpage.ISSUES) {
@@ -3323,9 +3351,29 @@ class RepoViewModel internal constructor(
         }
     }
 
-    fun openIssueComposer() {
+    fun openIssueComposer(
+        preferChooser: Boolean = false,
+        initialTitle: String? = null,
+        initialBody: String? = null,
+        initialLabels: List<String> = emptyList(),
+    ) {
+        val normalizedTitle = initialTitle?.takeIf { it.isNotBlank() }
+        val normalizedBody = initialBody?.takeIf { it.isNotBlank() }
+        val normalizedLabels =
+            initialLabels
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .toImmutableList()
         _issuesState.update {
-            it.copy(isComposerOpen = true)
+            it.copy(
+                isComposerOpen = true,
+                composerLaunchRequestId = it.composerLaunchRequestId + 1,
+                composerPreferChooser = preferChooser,
+                composerInitialTitle = normalizedTitle,
+                composerInitialBody = normalizedBody,
+                composerInitialLabels = normalizedLabels,
+            )
         }
         loadIssueTemplates()
         if (overviewState.value.canTriageIssues) {
@@ -3335,7 +3383,13 @@ class RepoViewModel internal constructor(
 
     fun dismissIssueComposer() {
         _issuesState.update {
-            it.copy(isComposerOpen = false)
+            it.copy(
+                isComposerOpen = false,
+                composerPreferChooser = false,
+                composerInitialTitle = null,
+                composerInitialBody = null,
+                composerInitialLabels = persistentListOf(),
+            )
         }
     }
 
@@ -4564,6 +4618,7 @@ class RepoViewModel internal constructor(
     }
 
     fun dismissActionsSheet() {
+        pendingActionsWorkflowFile = null
         _actionsState.update {
             it.copy(
                 selectedRun = null,
@@ -4632,7 +4687,10 @@ class RepoViewModel internal constructor(
         openCodeFile(path = cleanPath)
     }
 
-    fun openWorkflowRun(run: WorkflowRunItem) {
+    fun openWorkflowRun(
+        run: WorkflowRunItem,
+        targetJobId: Long? = null,
+    ) {
         val key = repoKey.value ?: return
         val runId = run.id.toLongOrNull()
         if (runId == null) {
@@ -4671,59 +4729,78 @@ class RepoViewModel internal constructor(
                     downloadingArtifactId = null,
                 )
             }
-            launch {
-                repository
-                    .getWorkflowRunJobs(key.owner, key.name, runId)
-                    .onSuccess { jobs ->
-                        if (repoKey.value != key || _actionsState.value.selectedRun?.id != run.id) {
-                            return@onSuccess
-                        }
-                        _actionsState.update {
-                            it.copy(
-                                jobs = jobs.distinctBy { job -> job.id }.toImmutableList(),
-                                isLoadingJobs = false,
-                                jobsError = null,
-                            )
-                        }
-                    }.onFailure { error ->
-                        if (repoKey.value != key || _actionsState.value.selectedRun?.id != run.id) {
-                            return@onFailure
-                        }
-                        _actionsState.update {
-                            it.copy(
-                                isLoadingJobs = false,
-                                jobsError = GitHubErrorFormatter.classify(error),
-                            )
-                        }
-                    }
-            }
-            launch {
-                repository
-                    .getWorkflowRunArtifacts(key.owner, key.name, runId)
-                    .onSuccess { artifacts ->
-                        if (repoKey.value != key || _actionsState.value.selectedRun?.id != run.id) {
-                            return@onSuccess
-                        }
-                        _actionsState.update {
-                            it.copy(
-                                artifacts = artifacts.distinctBy { a -> a.id }.toImmutableList(),
-                                isLoadingArtifacts = false,
-                                artifactsError = null,
-                            )
-                        }
-                    }.onFailure { error ->
-                        if (repoKey.value != key || _actionsState.value.selectedRun?.id != run.id) {
-                            return@onFailure
-                        }
-                        _actionsState.update {
-                            it.copy(
-                                isLoadingArtifacts = false,
-                                artifactsError = GitHubErrorFormatter.classify(error),
-                            )
-                        }
-                    }
-            }
+            launch { fetchWorkflowRunJobs(key = key, run = run, runId = runId, targetJobId = targetJobId) }
+            launch { fetchWorkflowRunArtifacts(key = key, run = run, runId = runId) }
         }
+    }
+
+    private suspend fun fetchWorkflowRunJobs(
+        key: RepoKey,
+        run: WorkflowRunItem,
+        runId: Long,
+        targetJobId: Long?,
+    ) {
+        repository
+            .getWorkflowRunJobs(key.owner, key.name, runId)
+            .onSuccess { jobs ->
+                if (repoKey.value != key || _actionsState.value.selectedRun?.id != run.id) {
+                    return@onSuccess
+                }
+                val uniqueJobs = jobs.distinctBy { job -> job.id }
+                _actionsState.update {
+                    it.copy(
+                        jobs = uniqueJobs.toImmutableList(),
+                        isLoadingJobs = false,
+                        jobsError = null,
+                    )
+                }
+                if (targetJobId != null) {
+                    uniqueJobs.firstOrNull { job -> job.id == targetJobId }?.let { matchingJob ->
+                        openWorkflowJobLogs(matchingJob)
+                    }
+                }
+            }.onFailure { error ->
+                if (repoKey.value != key || _actionsState.value.selectedRun?.id != run.id) {
+                    return@onFailure
+                }
+                _actionsState.update {
+                    it.copy(
+                        isLoadingJobs = false,
+                        jobsError = GitHubErrorFormatter.classify(error),
+                    )
+                }
+            }
+    }
+
+    private suspend fun fetchWorkflowRunArtifacts(
+        key: RepoKey,
+        run: WorkflowRunItem,
+        runId: Long,
+    ) {
+        repository
+            .getWorkflowRunArtifacts(key.owner, key.name, runId)
+            .onSuccess { artifacts ->
+                if (repoKey.value != key || _actionsState.value.selectedRun?.id != run.id) {
+                    return@onSuccess
+                }
+                _actionsState.update {
+                    it.copy(
+                        artifacts = artifacts.distinctBy { a -> a.id }.toImmutableList(),
+                        isLoadingArtifacts = false,
+                        artifactsError = null,
+                    )
+                }
+            }.onFailure { error ->
+                if (repoKey.value != key || _actionsState.value.selectedRun?.id != run.id) {
+                    return@onFailure
+                }
+                _actionsState.update {
+                    it.copy(
+                        isLoadingArtifacts = false,
+                        artifactsError = GitHubErrorFormatter.classify(error),
+                    )
+                }
+            }
     }
 
     fun resolveArtifactDownloadUrl(
@@ -4926,6 +5003,7 @@ class RepoViewModel internal constructor(
     }
 
     fun updateActionsWorkflowFilter(workflowId: Long?) {
+        pendingActionsWorkflowFile = null
         val current = _actionsState.value
         if (current.workflowIdFilter == workflowId) return
         applyActionsFilters(
@@ -5449,8 +5527,10 @@ class RepoViewModel internal constructor(
                             workflowsError = null,
                         )
                     }
+                    applyPendingActionsWorkflowFilter(activeFirst)
                 }.onFailure { error ->
                     if (repoKey.value != key) return@onFailure
+                    pendingActionsWorkflowFile = null
                     _actionsState.update {
                         it.copy(
                             isLoadingWorkflows = false,
@@ -5464,6 +5544,20 @@ class RepoViewModel internal constructor(
                         )
                     }
                 }
+        }
+    }
+
+    private fun applyPendingActionsWorkflowFilter(workflows: List<WorkflowSummary>) {
+        val targetFile = pendingActionsWorkflowFile?.trim()?.trimStart('/')?.ifBlank { null } ?: return
+        pendingActionsWorkflowFile = null
+        val matched =
+            workflows.firstOrNull { workflow ->
+                val workflowPath = workflow.path.trim().trimStart('/')
+                workflowPath.equals(targetFile, ignoreCase = true) ||
+                    workflowPath.substringAfterLast('/').equals(targetFile, ignoreCase = true)
+            }
+        if (matched != null) {
+            updateActionsWorkflowFilter(matched.id)
         }
     }
 

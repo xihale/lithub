@@ -85,18 +85,25 @@ sealed interface LitHubRoute : NavKey {
         val owner: String,
         val repo: String,
         val runId: Long,
+        val jobId: Long? = null,
     ) : LitHubRoute
 
     @Serializable
     data class RepoActions(
         val owner: String,
         val repo: String,
+        val workflowFile: String? = null,
     ) : LitHubRoute
 
     @Serializable
     data class RepoIssues(
         val owner: String,
         val repo: String,
+        val openComposer: Boolean = false,
+        val preferChooser: Boolean = false,
+        val initialTitle: String? = null,
+        val initialBody: String? = null,
+        val initialLabels: List<String> = emptyList(),
     ) : LitHubRoute
 
     @Serializable

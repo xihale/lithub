@@ -1,6 +1,7 @@
 package com.lithub.android.navigation
 
 import androidx.navigation3.runtime.NavKey
+import com.lithub.android.core.model.SearchScope
 import com.lithub.android.shareableGitHubUrlFor
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -163,6 +164,41 @@ class LitHubRoutesTest {
     }
 
     @Test
+    fun workflowActionsAndIssuesRoutesPreserveSerializationDefaults() {
+        val legacyWorkflowRunJson =
+            """{"type":"com.lithub.android.navigation.LitHubRoute.WorkflowRunDetail",""" +
+                """"owner":"xihale","repo":"lithub","runId":123456}"""
+        assertEquals(
+            LitHubRoute.WorkflowRunDetail(owner = "xihale", repo = "lithub", runId = 123456L, jobId = null),
+            Json.decodeFromString<LitHubRoute>(legacyWorkflowRunJson),
+        )
+
+        val legacyActionsJson =
+            """{"type":"com.lithub.android.navigation.LitHubRoute.RepoActions",""" +
+                """"owner":"xihale","repo":"lithub"}"""
+        assertEquals(
+            LitHubRoute.RepoActions(owner = "xihale", repo = "lithub", workflowFile = null),
+            Json.decodeFromString<LitHubRoute>(legacyActionsJson),
+        )
+
+        val legacyIssuesJson =
+            """{"type":"com.lithub.android.navigation.LitHubRoute.RepoIssues",""" +
+                """"owner":"xihale","repo":"lithub"}"""
+        assertEquals(
+            LitHubRoute.RepoIssues(
+                owner = "xihale",
+                repo = "lithub",
+                openComposer = false,
+                preferChooser = false,
+                initialTitle = null,
+                initialBody = null,
+                initialLabels = emptyList(),
+            ),
+            Json.decodeFromString<LitHubRoute>(legacyIssuesJson),
+        )
+    }
+
+    @Test
     fun shareableGitHubUrlForRoundTripsEverySupportedRouteThroughDeepLinkParser() {
         val routes = shareableRoutesForRoundTrip()
         for (route in routes) {
@@ -177,6 +213,9 @@ class LitHubRoutesTest {
     }
 
     private fun shareableRoutesForRoundTrip(): List<LitHubRoute> =
+        coreShareableRoutesForRoundTrip() + deepLinkShareableRoutesForRoundTrip()
+
+    private fun coreShareableRoutesForRoundTrip(): List<LitHubRoute> =
         listOf(
             LitHubRoute.Repo(owner = "xihale", name = "lithub"),
             LitHubRoute.PrDetail(repoFullName = "xihale/lithub", number = 42),
@@ -212,9 +251,6 @@ class LitHubRoutesTest {
             ),
             LitHubRoute.CodeBrowser(owner = "xihale", repo = "lithub", ref = "main"),
             LitHubRoute.CodeBrowser(owner = "xihale", repo = "lithub", ref = "main", path = "core/model"),
-            LitHubRoute.WorkflowRunDetail(owner = "xihale", repo = "lithub", runId = 123456L),
-            LitHubRoute.RepoActions(owner = "xihale", repo = "lithub"),
-            LitHubRoute.RepoIssues(owner = "xihale", repo = "lithub"),
             LitHubRoute.RepoPullRequests(owner = "xihale", repo = "lithub"),
             LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub"),
             LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", head = "feature/auth"),
@@ -231,8 +267,34 @@ class LitHubRoutesTest {
             LitHubRoute.RepoForks(owner = "xihale", repo = "lithub"),
             LitHubRoute.RepoPeople(owner = "xihale", repo = "lithub", initialTab = 0),
             LitHubRoute.RepoPeople(owner = "xihale", repo = "lithub", initialTab = 1),
+        )
+
+    private fun deepLinkShareableRoutesForRoundTrip(): List<LitHubRoute> =
+        listOf(
+            LitHubRoute.WorkflowRunDetail(owner = "xihale", repo = "lithub", runId = 123456L),
+            LitHubRoute.WorkflowRunDetail(owner = "xihale", repo = "lithub", runId = 123456L, jobId = 67890L),
+            LitHubRoute.RepoActions(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoActions(owner = "xihale", repo = "lithub", workflowFile = "ci.yml"),
+            LitHubRoute.RepoIssues(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoIssues(owner = "xihale", repo = "lithub", openComposer = true),
+            LitHubRoute.RepoIssues(owner = "xihale", repo = "lithub", openComposer = true, preferChooser = true),
+            LitHubRoute.RepoIssues(
+                owner = "xihale",
+                repo = "lithub",
+                openComposer = true,
+                initialTitle = "Bug report",
+                initialBody = "Steps to reproduce",
+                initialLabels = listOf("bug", "help wanted"),
+            ),
             LitHubRoute.Search(query = null),
+            LitHubRoute.Search(query = null, scope = SearchScope.CODE),
             LitHubRoute.Search(query = "topic:kotlin"),
             LitHubRoute.Search(query = "compose navigation3 c++"),
+            LitHubRoute.Search(query = "kotlin", scope = SearchScope.REPOSITORIES),
+            LitHubRoute.Search(query = "octocat", scope = SearchScope.USERS),
+            LitHubRoute.Search(query = "crash", scope = SearchScope.ISSUES),
+            LitHubRoute.Search(query = "deep link", scope = SearchScope.PULL_REQUESTS),
+            LitHubRoute.Search(query = "SearchScope", scope = SearchScope.CODE),
+            LitHubRoute.Search(query = "fix", scope = SearchScope.COMMITS),
         )
 }

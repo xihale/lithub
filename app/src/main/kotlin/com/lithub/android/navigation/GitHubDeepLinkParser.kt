@@ -181,11 +181,9 @@ object GitHubDeepLinkParser {
             return if (segments.size == 1) LitHubRoute.Inbox else null
         }
 
-        // /search?q=...
+        // /search?q=...&type=...
         if (firstLower == "search") {
-            if (segments.size != 1) return null
-            val query = extractQueryParam(uri.rawQuery, "q")?.takeIf { it.isNotBlank() }
-            return LitHubRoute.Search(query = query)
+            return parseSearchPath(segments, uri.rawQuery)
         }
 
         // /orgs/{org} and /orgs/{org}/{repositories|people|teams}
@@ -241,23 +239,7 @@ object GitHubDeepLinkParser {
         val repoFullName = "$owner/$repo"
 
         return when (section) {
-            "issues" -> {
-                if (segments.size == 3) {
-                    LitHubRoute.RepoIssues(owner = owner, repo = repo)
-                } else {
-                    val number = segments.getOrNull(3)?.toIntOrNull()
-                    if (number != null && number > 0 && segments.size == 4) {
-                        IssueDetailRoute(
-                            owner = owner,
-                            repo = repo,
-                            number = number,
-                            targetCommentId = parseCommentId(uri.fragment),
-                        )
-                    } else {
-                        null
-                    }
-                }
-            }
+            "issues" -> parseIssuesPath(owner, repo, segments, uri, ::parseCommentId)
 
             "pull", "pulls" -> {
                 if (section == "pulls" && segments.size == 3) {
@@ -424,20 +406,7 @@ object GitHubDeepLinkParser {
                 )
             }
 
-            "actions" -> {
-                when {
-                    segments.size == 3 -> LitHubRoute.RepoActions(owner = owner, repo = repo)
-                    segments.size >= 5 && segments[3].equals("runs", ignoreCase = true) -> {
-                        val runId = segments[4].toLongOrNull()
-                        if (runId != null && runId > 0L) {
-                            LitHubRoute.WorkflowRunDetail(owner = owner, repo = repo, runId = runId)
-                        } else {
-                            null
-                        }
-                    }
-                    else -> null
-                }
-            }
+            "actions" -> parseActionsPath(owner, repo, segments)
 
             "releases" -> {
                 when {
@@ -494,6 +463,8 @@ object GitHubDeepLinkParser {
                     null
                 }
             }
+
+            "network" -> parseNetworkPath(owner, repo, segments)
 
             "stargazers" -> {
                 if (segments.size == 3) {
@@ -733,25 +704,7 @@ object GitHubDeepLinkParser {
     private fun extractQueryParam(
         rawQuery: String?,
         key: String,
-    ): String? {
-        if (rawQuery.isNullOrBlank()) return null
-        for (pair in rawQuery.split('&')) {
-            if (pair.isEmpty()) continue
-            val idx = pair.indexOf('=')
-            val rawName = if (idx >= 0) pair.substring(0, idx) else pair
-            val name =
-                runCatching {
-                    URLDecoder.decode(rawName, StandardCharsets.UTF_8.name())
-                }.getOrDefault(rawName)
-            if (name == key) {
-                val rawValue = if (idx >= 0) pair.substring(idx + 1) else ""
-                return runCatching {
-                    URLDecoder.decode(rawValue, StandardCharsets.UTF_8.name())
-                }.getOrDefault(rawValue)
-            }
-        }
-        return null
-    }
+    ): String? = extractQueryParams(rawQuery, key).firstOrNull()
 }
 
 private const val HTTPS_SCHEME_PREFIX = "https://"

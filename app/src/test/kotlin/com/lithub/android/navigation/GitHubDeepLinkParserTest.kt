@@ -1,5 +1,6 @@
 package com.lithub.android.navigation
 
+import com.lithub.android.core.model.SearchScope
 import com.lithub.android.feature.user.UserProfileTab
 import com.lithub.android.feature.user.UserSocialSegment
 import org.junit.Assert.assertEquals
@@ -347,10 +348,24 @@ class GitHubDeepLinkParserTest {
             GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210"),
         )
         assertEquals(
-            LitHubRoute.WorkflowRunDetail(owner = "owner", repo = "repo", runId = 9876543210L),
+            LitHubRoute.WorkflowRunDetail(owner = "owner", repo = "repo", runId = 9876543210L, jobId = 123L),
             GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/job/123"),
         )
+        assertEquals(
+            LitHubRoute.RepoActions(owner = "owner", repo = "repo", workflowFile = "ci.yml"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/workflows/ci.yml"),
+        )
+        assertEquals(
+            LitHubRoute.RepoActions(owner = "owner", repo = "repo", workflowFile = "build-and-test.yaml"),
+            GitHubDeepLinkParser.parse(
+                "https://github.com/owner/repo/actions/workflows/build-and-test.yaml?query=branch%3Amain",
+            ),
+        )
         assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/not-a-run"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/job/not-a-job"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/job/0"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/1"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/workflows/ci.yml/badge.svg"))
     }
 
     @Test
@@ -669,13 +684,96 @@ class GitHubDeepLinkParserTest {
             GitHubDeepLinkParser.parse("https://github.com/notifications?query=is%3Aunread"),
         )
         assertEquals(
-            LitHubRoute.Search(query = "compose navigation3"),
+            LitHubRoute.Search(query = "compose navigation3", scope = SearchScope.REPOSITORIES),
             GitHubDeepLinkParser.parse("https://github.com/search?q=compose+navigation3&type=repositories"),
         )
         assertEquals(
             LitHubRoute.Search(query = null),
             GitHubDeepLinkParser.parse("https://github.com/search"),
         )
+    }
+
+    @Test
+    fun `parses all native search scopes and returns null for unsupported search types`() {
+        val supportedTypes =
+            listOf(
+                "repositories" to SearchScope.REPOSITORIES,
+                "REPOSITORIES" to SearchScope.REPOSITORIES,
+                "users" to SearchScope.USERS,
+                "issues" to SearchScope.ISSUES,
+                "pullrequests" to SearchScope.PULL_REQUESTS,
+                "PullRequests" to SearchScope.PULL_REQUESTS,
+                "code" to SearchScope.CODE,
+                "commits" to SearchScope.COMMITS,
+            )
+        for ((typeParam, expectedScope) in supportedTypes) {
+            assertEquals(
+                LitHubRoute.Search(query = "kotlin", scope = expectedScope),
+                GitHubDeepLinkParser.parse("https://github.com/search?q=kotlin&type=$typeParam"),
+            )
+        }
+        assertEquals(
+            LitHubRoute.Search(query = null, scope = SearchScope.CODE),
+            GitHubDeepLinkParser.parse("https://github.com/search?type=code"),
+        )
+
+        val unsupportedTypes = listOf("discussions", "wikis", "marketplace", "topics", "packages", "unknown")
+        for (typeParam in unsupportedTypes) {
+            assertNull(
+                "Expected unsupported search type=$typeParam to fall back to null",
+                GitHubDeepLinkParser.parse("https://github.com/search?q=kotlin&type=$typeParam"),
+            )
+        }
+    }
+
+    @Test
+    fun `parses new issue composer and template chooser deep links`() {
+        assertEquals(
+            LitHubRoute.RepoIssues(
+                owner = "xihale",
+                repo = "lithub",
+                openComposer = true,
+                preferChooser = false,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/issues/new"),
+        )
+        assertEquals(
+            LitHubRoute.RepoIssues(
+                owner = "xihale",
+                repo = "lithub",
+                openComposer = true,
+                preferChooser = false,
+                initialTitle = "Crash on launch",
+                initialBody = "Steps to reproduce",
+                initialLabels = listOf("bug", "help wanted"),
+            ),
+            GitHubDeepLinkParser.parse(
+                "https://github.com/xihale/lithub/issues/new" +
+                    "?title=Crash+on+launch&body=Steps+to+reproduce&labels=bug,help%20wanted",
+            ),
+        )
+        assertEquals(
+            LitHubRoute.RepoIssues(
+                owner = "xihale",
+                repo = "lithub",
+                openComposer = true,
+                preferChooser = false,
+                initialLabels = listOf("bug", "triage"),
+            ),
+            GitHubDeepLinkParser.parse(
+                "https://github.com/xihale/lithub/issues/new?labels=bug&labels=triage&labels=bug",
+            ),
+        )
+        assertEquals(
+            LitHubRoute.RepoIssues(
+                owner = "xihale",
+                repo = "lithub",
+                openComposer = true,
+                preferChooser = true,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/issues/new/choose"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/xihale/lithub/issues/new/extra"))
     }
 
     @Test
@@ -812,7 +910,7 @@ class GitHubDeepLinkParserTest {
             GitHubDeepLinkParser.parse("https://github.com/owner/repo/blob/main/src/App.kt#section#2"),
         )
         assertEquals(
-            LitHubRoute.Search(query = "compose navigation3"),
+            LitHubRoute.Search(query = "compose navigation3", scope = SearchScope.REPOSITORIES),
             GitHubDeepLinkParser.parse("https://github.com/search?q=compose navigation3&type=repositories"),
         )
     }
@@ -1159,6 +1257,17 @@ class GitHubDeepLinkParserTest {
             LitHubRoute.RepoForks(owner = "owner", repo = "repo"),
             GitHubDeepLinkParser.parse("https://github.com/owner/repo/forks"),
         )
+        assertEquals(
+            LitHubRoute.RepoForks(owner = "owner", repo = "repo"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/network/members"),
+        )
+        assertEquals(
+            LitHubRoute.RepoForks(owner = "owner", repo = "repo"),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/network/members/"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/network"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/network/dependencies"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/network/members/extra"))
         assertEquals(
             LitHubRoute.RepoPeople(owner = "owner", repo = "repo", initialTab = 1),
             GitHubDeepLinkParser.parse("https://github.com/owner/repo/stargazers"),

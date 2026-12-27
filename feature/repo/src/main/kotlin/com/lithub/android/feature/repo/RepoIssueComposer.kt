@@ -174,10 +174,18 @@ internal fun NewIssueComposerFlow(
     val haptics = rememberLitHubHaptics()
     val baseWebUrl = remember(repoFullName) { GitHubUrlBuilder.blobBaseUrlOrNull(repoFullName) }
     val hasChooserOptions = state.issueTemplates.isNotEmpty() || state.issueTemplateConfig.contactLinks.isNotEmpty()
+    val hasInitialPrefill =
+        !state.composerInitialTitle.isNullOrBlank() ||
+            !state.composerInitialBody.isNullOrBlank() ||
+            state.composerInitialLabels.isNotEmpty()
+    val startInChooser =
+        state.hasLoadedTemplates &&
+            hasChooserOptions &&
+            (state.composerPreferChooser || !hasInitialPrefill)
 
     var modeKey by rememberSaveable {
         mutableStateOf(
-            if (state.hasLoadedTemplates && hasChooserOptions) {
+            if (startInChooser) {
                 ISSUE_COMPOSER_MODE_CHOOSER
             } else {
                 ISSUE_COMPOSER_MODE_MARKDOWN
@@ -198,16 +206,23 @@ internal fun NewIssueComposerFlow(
             else -> IssueComposerMode.Markdown
         }
     var hasAutoOpenedChooser by rememberSaveable {
-        mutableStateOf(state.hasLoadedTemplates && hasChooserOptions)
+        mutableStateOf(startInChooser || (hasInitialPrefill && !state.composerPreferChooser))
     }
 
-    var title by rememberSaveable { mutableStateOf("") }
-    var bodyValue by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    var title by rememberSaveable { mutableStateOf(state.composerInitialTitle.orEmpty()) }
+    var bodyValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(state.composerInitialBody.orEmpty()))
+    }
     var formValues by rememberSaveable(stateSaver = IssueFormValuesSaver) { mutableStateOf(IssueFormValues()) }
     var validationErrors by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf<Set<String>>(emptySet()) }
     var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Write, 1 = Preview
 
-    var selectedLabels by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedLabels by rememberSaveable(stateSaver = StringSetSaver) {
+        mutableStateOf(if (canTriageIssues) state.composerInitialLabels.toSet() else emptySet())
+    }
+    var hasAppliedInitialLabels by rememberSaveable {
+        mutableStateOf(canTriageIssues || state.composerInitialLabels.isEmpty())
+    }
     var selectedAssignees by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf<Set<String>>(emptySet()) }
     var selectedMilestoneNumber by rememberSaveable { mutableStateOf<Int?>(null) }
     var activeTriagePicker by remember { mutableStateOf<IssueComposerTriageKind?>(null) }
@@ -222,6 +237,15 @@ internal fun NewIssueComposerFlow(
                     formValues.textValues.values.any { it.isNotBlank() }
         }
 
+    LaunchedEffect(canTriageIssues) {
+        if (canTriageIssues && !hasAppliedInitialLabels) {
+            hasAppliedInitialLabels = true
+            if (selectedLabels.isEmpty() && state.composerInitialLabels.isNotEmpty()) {
+                selectedLabels = state.composerInitialLabels.toSet()
+            }
+        }
+    }
+
     LaunchedEffect(state.hasLoadedTemplates, hasChooserOptions) {
         if (state.hasLoadedTemplates && hasChooserOptions && !hasAutoOpenedChooser) {
             hasAutoOpenedChooser = true
@@ -234,6 +258,7 @@ internal fun NewIssueComposerFlow(
     val applySelection: (PendingTemplateSelection) -> Unit = { selection ->
         activeTab = 0
         validationErrors = emptySet()
+        hasAppliedInitialLabels = true
         when (selection) {
             PendingTemplateSelection.Blank -> {
                 title = ""

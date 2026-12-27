@@ -272,14 +272,19 @@ fun SearchCodeScreen(
     }
 
     LaunchedEffect(initialQuery, initialScope, initialIssuePrStateFilter, initialIssuePrSort) {
-        if (!hasAppliedInitialQuery && !initialQuery.isNullOrBlank()) {
-            hasAppliedInitialQuery = true
-            viewModel.applyInitialSearch(
-                query = initialQuery,
-                scope = initialScope,
-                issuePrStateFilter = initialIssuePrStateFilter,
-                issuePrSort = initialIssuePrSort,
-            )
+        if (!hasAppliedInitialQuery) {
+            if (!initialQuery.isNullOrBlank()) {
+                hasAppliedInitialQuery = true
+                viewModel.applyInitialSearch(
+                    query = initialQuery,
+                    scope = initialScope,
+                    issuePrStateFilter = initialIssuePrStateFilter,
+                    issuePrSort = initialIssuePrSort,
+                )
+            } else if (initialScope != null) {
+                hasAppliedInitialQuery = true
+                viewModel.selectScope(initialScope)
+            }
         }
     }
 
