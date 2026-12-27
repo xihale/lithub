@@ -119,6 +119,7 @@ fun IssueDetailScreen(
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val hasCommentDraft by viewModel.hasCommentDraft.collectAsStateWithLifecycle()
     val loadedIssue = uiState.issue
     LaunchedEffect(owner, repo, issueNumber, loadedIssue?.number, loadedIssue?.isPullRequest) {
         if (loadedIssue != null && loadedIssue.number == issueNumber && loadedIssue.isPullRequest) {
@@ -179,7 +180,7 @@ fun IssueDetailScreen(
     }
     val hideBottomChrome =
         zenMode.isImmersiveReadingActive &&
-            uiState.commentDraft.isBlank() &&
+            !hasCommentDraft &&
             (isExplicitImmersive || (!scrollChromeState.isChromeVisible && !isAtBottom))
 
     LaunchedEffect(zenMode.isImmersiveReadingActive) {
@@ -191,7 +192,7 @@ fun IssueDetailScreen(
 
     val commentDraftGuard =
         rememberLitHubUnsavedDraftGuard(
-            hasUnsavedChanges = uiState.commentDraft.isNotBlank(),
+            hasUnsavedChanges = hasCommentDraft,
             isSubmitting = uiState.isPostingComment,
             onConfirmExit = {
                 viewModel.updateCommentDraft("")
@@ -403,14 +404,12 @@ fun IssueDetailScreen(
                             message = issueOfflineBannerMessage,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        IssueFloatingCommentBar(
-                            draft = uiState.commentDraft,
+                        IssueDetailFloatingCommentBar(
+                            viewModel = viewModel,
                             isPosting = uiState.isPostingComment,
                             focusRequester = commentFocusRequester,
                             cursorToStartRequestId = uiState.commentCursorToStartId,
-                            onDraftChange = viewModel::updateCommentDraft,
                             onExpand = { isCommentFullscreen = true },
-                            onSend = viewModel::postComment,
                             savedReplies = savedReplies,
                             onOpenSavedRepliesSettings = onOpenSavedReplies,
                             suggestions = composerAutocomplete.suggestions,
@@ -496,7 +495,7 @@ fun IssueDetailScreen(
                         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                         val stableBottomPadding = navBarBottom + 96.dp
                         val listBottomPadding =
-                            if (uiState.commentDraft.isBlank()) {
+                            if (!hasCommentDraft) {
                                 stableBottomPadding
                             } else {
                                 maxOf(innerPadding.calculateBottomPadding() + 24.dp, stableBottomPadding)
@@ -671,12 +670,11 @@ fun IssueDetailScreen(
             onBack = { if (!uiState.isPostingComment) isCommentFullscreen = false },
             modifier = Modifier.fillMaxSize(),
         ) {
-            CommentFullscreenComposer(
+            IssueDetailCommentFullscreenComposer(
+                viewModel = viewModel,
                 subtitle = "$owner/$repo#$issueNumber",
-                draft = uiState.commentDraft,
                 isPosting = uiState.isPostingComment,
                 cursorToStartRequestId = uiState.commentCursorToStartId,
-                onDraftChange = viewModel::updateCommentDraft,
                 onCollapse = { isCommentFullscreen = false },
                 onSend = {
                     viewModel.postComment()
@@ -693,17 +691,9 @@ fun IssueDetailScreen(
 
     if (uiState.isEditSheetOpen) {
         EditIssueBottomSheet(
-            titleDraft = uiState.editTitleDraft,
-            bodyDraft = uiState.editBodyDraft,
+            viewModel = viewModel,
             isSaving = uiState.isSavingEdit,
-            hasUnsavedChanges = uiState.hasUnsavedIssueEdit,
             showDiscardDialog = uiState.showEditIssueDiscardDialog,
-            onTitleChange = viewModel::updateEditTitle,
-            onBodyChange = viewModel::updateEditBody,
-            onDismiss = viewModel::requestDismissEditSheet,
-            onKeepEditing = viewModel::keepEditingIssue,
-            onConfirmDiscard = viewModel::dismissEditSheet,
-            onSave = viewModel::saveIssueEdit,
             savedReplies = savedReplies,
             onOpenSavedRepliesSettings = onOpenSavedReplies,
             suggestions = composerAutocomplete.suggestions,
@@ -730,9 +720,9 @@ fun IssueDetailScreen(
         onSaveTriageSelection = viewModel::saveTriageSelection,
         onDismissTriagePicker = viewModel::dismissTriagePicker,
         editingCommentId = uiState.editingCommentId,
-        editCommentDraft = { uiState.editCommentDraft },
+        editCommentDraft = { viewModel.editCommentDraft.collectAsStateWithLifecycle().value },
         isSavingCommentEdit = uiState.isSavingCommentEdit,
-        hasUnsavedCommentEdit = { uiState.hasUnsavedCommentEdit },
+        hasUnsavedCommentEdit = { viewModel.hasUnsavedCommentEdit.collectAsStateWithLifecycle().value },
         showEditCommentDiscardDialog = uiState.showEditCommentDiscardDialog,
         onEditCommentDraftChange = viewModel::updateEditCommentDraft,
         onRequestDismissEditComment = viewModel::requestDismissEditComment,
@@ -940,20 +930,83 @@ private fun IssueHeaderCard(
 }
 
 @Composable
-private fun IssueFloatingCommentBar(
-    draft: String,
+private fun IssueDetailFloatingCommentBar(
+    viewModel: IssueDetailViewModel,
     isPosting: Boolean,
     focusRequester: FocusRequester,
-    cursorToStartRequestId: Int = 0,
-    onDraftChange: (String) -> Unit,
+    cursorToStartRequestId: Int,
     onExpand: () -> Unit,
+    modifier: Modifier = Modifier,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    suggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingSuggestions: Boolean = false,
+    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+) {
+    val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
+    IssueFloatingCommentBar(
+        draft = draft,
+        isPosting = isPosting,
+        focusRequester = focusRequester,
+        cursorToStartRequestId = cursorToStartRequestId,
+        onDraftChange = viewModel::updateCommentDraft,
+        onExpand = onExpand,
+        onSend = viewModel::postComment,
+        modifier = modifier,
+        savedReplies = savedReplies,
+        onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+        suggestions = suggestions,
+        isLoadingSuggestions = isLoadingSuggestions,
+        onTriggerChanged = onTriggerChanged,
+    )
+}
+
+@Composable
+private fun IssueDetailCommentFullscreenComposer(
+    viewModel: IssueDetailViewModel,
+    subtitle: String,
+    isPosting: Boolean,
+    cursorToStartRequestId: Int,
+    onCollapse: () -> Unit,
     onSend: () -> Unit,
     savedReplies: List<SavedReply> = emptyList(),
     onOpenSavedRepliesSettings: (() -> Unit)? = null,
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+) {
+    val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
+    CommentFullscreenComposer(
+        subtitle = subtitle,
+        draft = draft,
+        isPosting = isPosting,
+        cursorToStartRequestId = cursorToStartRequestId,
+        onDraftChange = viewModel::updateCommentDraft,
+        onCollapse = onCollapse,
+        onSend = onSend,
+        savedReplies = savedReplies,
+        onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+        suggestions = suggestions,
+        isLoadingSuggestions = isLoadingSuggestions,
+        onTriggerChanged = onTriggerChanged,
+    )
+}
+
+@Composable
+private fun IssueFloatingCommentBar(
+    draft: String,
+    isPosting: Boolean,
+    focusRequester: FocusRequester,
+    cursorToStartRequestId: Int,
+    onDraftChange: (String) -> Unit,
+    onExpand: () -> Unit,
+    onSend: () -> Unit,
     modifier: Modifier = Modifier,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    suggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingSuggestions: Boolean = false,
+    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     LitHubCommentComposerBar(
         draft = draft,
@@ -984,23 +1037,18 @@ private fun IssueFloatingCommentBar(
 
 @Composable
 private fun EditIssueBottomSheet(
-    titleDraft: String,
-    bodyDraft: String,
+    viewModel: IssueDetailViewModel,
     isSaving: Boolean,
-    hasUnsavedChanges: Boolean,
     showDiscardDialog: Boolean,
-    onTitleChange: (String) -> Unit,
-    onBodyChange: (String) -> Unit,
-    onDismiss: () -> Unit,
-    onKeepEditing: () -> Unit,
-    onConfirmDiscard: () -> Unit,
-    onSave: () -> Unit,
     savedReplies: List<SavedReply> = emptyList(),
     onOpenSavedRepliesSettings: (() -> Unit)? = null,
     suggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
+    val titleDraft by viewModel.editTitleDraft.collectAsStateWithLifecycle()
+    val bodyDraft by viewModel.editBodyDraft.collectAsStateWithLifecycle()
+    val hasUnsavedChanges by viewModel.hasUnsavedIssueEdit.collectAsStateWithLifecycle()
     DetailEditSheetScaffold(
         title = stringResource(R.string.pr_edit_issue),
         isSaving = isSaving,
@@ -1008,14 +1056,14 @@ private fun EditIssueBottomSheet(
         contentHorizontalPadding = 0.dp,
         hasUnsavedChanges = hasUnsavedChanges,
         showDiscardDialog = showDiscardDialog,
-        onDismiss = onDismiss,
-        onKeepEditing = onKeepEditing,
-        onConfirmDiscard = onConfirmDiscard,
-        onSave = onSave,
+        onDismiss = viewModel::requestDismissEditSheet,
+        onKeepEditing = viewModel::keepEditingIssue,
+        onConfirmDiscard = viewModel::dismissEditSheet,
+        onSave = viewModel::saveIssueEdit,
     ) {
         LitHubOutlinedTextField(
             value = titleDraft,
-            onValueChange = onTitleChange,
+            onValueChange = viewModel::updateEditTitle,
             label = { Text(stringResource(R.string.pr_field_title)) },
             singleLine = true,
             modifier =
@@ -1026,7 +1074,7 @@ private fun EditIssueBottomSheet(
 
         LitHubMarkdownComposer(
             text = bodyDraft,
-            onTextChange = onBodyChange,
+            onTextChange = viewModel::updateEditBody,
             placeholder = stringResource(R.string.pr_field_description_md),
             enabled = !isSaving,
             minEditorHeight = 200.dp,

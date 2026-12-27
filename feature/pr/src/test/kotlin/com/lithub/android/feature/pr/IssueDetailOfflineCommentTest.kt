@@ -52,7 +52,7 @@ class IssueDetailOfflineCommentTest {
             vm.updateCommentDraft("Offline reply")
             vm.postComment()
 
-            assertEquals("", vm.uiState.value.commentDraft)
+            assertEquals("", vm.commentDraft.value)
             assertEquals("Offline — comment queued and will post when online", vm.uiState.value.snackbarMessage)
         } finally {
             scope.cancel()
@@ -83,7 +83,7 @@ class IssueDetailOfflineCommentTest {
             vm.updateCommentDraft("Timed out reply")
             vm.postComment()
 
-            assertEquals("", vm.uiState.value.commentDraft)
+            assertEquals("", vm.commentDraft.value)
             assertTrue(
                 vm.uiState.value.snackbarMessage
                     ?.contains("timed out", ignoreCase = true) == true,
@@ -115,7 +115,7 @@ class IssueDetailOfflineCommentTest {
             vm.updateCommentDraft("Keep this draft")
             vm.postComment()
 
-            assertEquals("Keep this draft", vm.uiState.value.commentDraft)
+            assertEquals("Keep this draft", vm.commentDraft.value)
             assertNotNull(vm.uiState.value.snackbarError)
         } finally {
             scope.cancel()

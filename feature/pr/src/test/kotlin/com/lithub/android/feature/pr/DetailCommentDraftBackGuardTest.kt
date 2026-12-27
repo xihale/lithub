@@ -156,7 +156,7 @@ class DetailCommentDraftBackGuardTest {
             composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Discard unsaved changes?").assertDoesNotExist()
-            assertEquals("Unsent issue reply", vm.uiState.value.commentDraft)
+            assertEquals("Unsent issue reply", vm.commentDraft.value)
 
             // Second Back shows discard confirmation dialog
             composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
@@ -164,13 +164,13 @@ class DetailCommentDraftBackGuardTest {
 
             // Keep editing preserves draft
             composeRule.onNodeWithText("Keep editing").performClick()
-            assertEquals("Unsent issue reply", vm.uiState.value.commentDraft)
+            assertEquals("Unsent issue reply", vm.commentDraft.value)
             assertEquals(1, backCount)
 
             // Discard clears draft and navigates back
             composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
             composeRule.onNodeWithText("Discard").performClick()
-            assertEquals("", vm.uiState.value.commentDraft)
+            assertEquals("", vm.commentDraft.value)
             assertEquals(2, backCount)
         } finally {
             scope.cancel()

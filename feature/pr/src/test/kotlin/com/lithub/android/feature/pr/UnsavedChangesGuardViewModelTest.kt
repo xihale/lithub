@@ -229,7 +229,7 @@ class UnsavedChangesGuardViewModelTest {
             // Clean issue edit dismisses immediately
             vm.openEditSheet()
             assertTrue(vm.uiState.value.isEditSheetOpen)
-            assertFalse(vm.uiState.value.hasUnsavedIssueEdit)
+            assertFalse(vm.hasUnsavedIssueEdit.value)
             vm.requestDismissEditSheet()
             assertFalse(vm.uiState.value.isEditSheetOpen)
             assertFalse(vm.uiState.value.showEditIssueDiscardDialog)
@@ -237,15 +237,15 @@ class UnsavedChangesGuardViewModelTest {
             // Dirty issue edit opens dialog, keep editing preserves draft, revert restores clean
             vm.openEditSheet()
             vm.updateEditTitle("Updated title")
-            assertTrue(vm.uiState.value.hasUnsavedIssueEdit)
+            assertTrue(vm.hasUnsavedIssueEdit.value)
             vm.requestDismissEditSheet()
             assertTrue(vm.uiState.value.showEditIssueDiscardDialog)
             vm.keepEditingIssue()
             assertFalse(vm.uiState.value.showEditIssueDiscardDialog)
-            assertEquals("Updated title", vm.uiState.value.editTitleDraft)
+            assertEquals("Updated title", vm.editTitleDraft.value)
 
             vm.updateEditTitle("Original title")
-            assertFalse(vm.uiState.value.hasUnsavedIssueEdit)
+            assertFalse(vm.hasUnsavedIssueEdit.value)
             vm.requestDismissEditSheet()
             assertFalse(vm.uiState.value.isEditSheetOpen)
 
@@ -261,18 +261,18 @@ class UnsavedChangesGuardViewModelTest {
             updateIssueGate.complete(Result.success(issue.copy(body = "New body")))
             assertFalse(vm.uiState.value.isSavingEdit)
             assertFalse(vm.uiState.value.isEditSheetOpen)
-            assertFalse(vm.uiState.value.hasUnsavedIssueEdit)
+            assertFalse(vm.hasUnsavedIssueEdit.value)
 
             // Comment edit: clean dismiss, dirty guard, and save reset
             val comment = issue.comments.first()
             vm.openEditComment(comment)
-            assertFalse(vm.uiState.value.hasUnsavedCommentEdit)
+            assertFalse(vm.hasUnsavedCommentEdit.value)
             vm.requestDismissEditComment()
             assertNull(vm.uiState.value.editingCommentId)
 
             vm.openEditComment(comment)
             vm.updateEditCommentDraft("Edited comment")
-            assertTrue(vm.uiState.value.hasUnsavedCommentEdit)
+            assertTrue(vm.hasUnsavedCommentEdit.value)
             vm.requestDismissEditComment()
             assertTrue(vm.uiState.value.showEditCommentDiscardDialog)
             vm.keepEditingComment()
@@ -286,7 +286,7 @@ class UnsavedChangesGuardViewModelTest {
             updateCommentGate.complete(Result.success(comment.copy(body = "Edited comment")))
             assertFalse(vm.uiState.value.isSavingCommentEdit)
             assertNull(vm.uiState.value.editingCommentId)
-            assertFalse(vm.uiState.value.hasUnsavedCommentEdit)
+            assertFalse(vm.hasUnsavedCommentEdit.value)
         } finally {
             scope.cancel()
         }
