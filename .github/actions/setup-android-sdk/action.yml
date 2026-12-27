@@ -1,0 +1,57 @@
+name: Setup Android SDK
+description: Resolve ANDROID_HOME, cache Android SDK platform and licenses, and install them on cache miss.
+
+inputs:
+  platform-version:
+    description: Android SDK platform version to cache and install (for example, 37.2)
+    required: true
+
+outputs:
+  android-home:
+    description: Resolved Android SDK root directory
+    value: ${{ steps.android-sdk-path.outputs.android-home }}
+  cache-hit:
+    description: Whether the Android SDK platform cache was restored
+    value: ${{ steps.android-sdk-cache.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve Android SDK path
+      id: android-sdk-path
+      shell: bash
+      run: |
+        set -euo pipefail
+        ANDROID_SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+        if [ -z "${ANDROID_SDK_DIR}" ] || [ ! -d "${ANDROID_SDK_DIR}" ]; then
+          echo "::error::Android SDK directory not found (ANDROID_HOME='${ANDROID_HOME:-}', ANDROID_SDK_ROOT='${ANDROID_SDK_ROOT:-}')."
+          exit 1
+        fi
+        ANDROID_SDK_DIR="${ANDROID_SDK_DIR%/}"
+        echo "android-home=${ANDROID_SDK_DIR}" >> "${GITHUB_OUTPUT}"
+
+    - name: Cache Android SDK platform ${{ inputs.platform-version }}
+      id: android-sdk-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.android-sdk-path.outputs.android-home }}/platforms/android-${{ inputs.platform-version }}
+          ${{ steps.android-sdk-path.outputs.android-home }}/licenses
+        key: ${{ runner.os }}-android-sdk-platform-${{ inputs.platform-version }}
+
+    - name: Ensure Android SDK platform ${{ inputs.platform-version }} and licenses
+      if: steps.android-sdk-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        ANDROID_SDK_DIR: ${{ steps.android-sdk-path.outputs.android-home }}
+        PLATFORM_VERSION: ${{ inputs.platform-version }}
+      run: |
+        set -euo pipefail
+        SDKMANAGER="${ANDROID_SDK_DIR}/cmdline-tools/latest/bin/sdkmanager"
+        if [ ! -x "$SDKMANAGER" ]; then
+          SDKMANAGER="$(command -v sdkmanager)"
+        fi
+        set +o pipefail
+        yes | "$SDKMANAGER" --licenses > /dev/null
+        set -o pipefail
+        "$SDKMANAGER" --install "platforms;android-${PLATFORM_VERSION}"
