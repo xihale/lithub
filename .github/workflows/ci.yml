@@ -4,17 +4,9 @@ on:
   pull_request:
     branches:
       - main
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
-      - 'LICENSE*'
   push:
     branches:
       - main
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
-      - 'LICENSE*'
   workflow_dispatch:
 
 permissions:
@@ -22,10 +14,117 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_ci: ${{ steps.filter.outputs.run_ci }}
+    steps:
+      - name: Checkout repository
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Detect non-documentation changes
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_AFTER_SHA: ${{ github.sha }}
+          PUSH_FORCED: ${{ github.event.forced }}
+        run: |
+          set -euo pipefail
+
+          set_run_ci() {
+            local value="$1"
+            local reason="$2"
+            echo "run_ci=${value} (${reason})"
+            echo "run_ci=${value}" >> "${GITHUB_OUTPUT}"
+            exit 0
+          }
+
+          is_docs_only_path() {
+            local path="$1"
+            case "${path}" in
+              *.md) return 0 ;;
+              docs/*) return 0 ;;
+              LICENSE*)
+                [[ "${path}" != */* ]] && return 0
+                return 1
+                ;;
+              *) return 1 ;;
+            esac
+          }
+
+          if [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            set_run_ci "true" "manual workflow_dispatch run"
+          fi
+
+          DIFF_FILE="$(mktemp)"
+          trap 'rm -f "${DIFF_FILE}"' EXIT
+
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            if [[ -z "${PR_BASE_SHA}" || -z "${PR_HEAD_SHA}" ]]; then
+              set_run_ci "true" "missing pull_request base or head SHA"
+            fi
+            if ! git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null || ! git cat-file -e "${PR_HEAD_SHA}^{commit}" 2>/dev/null; then
+              set_run_ci "true" "unable to resolve pull_request base or head commit"
+            fi
+            if ! git merge-base "${PR_BASE_SHA}" "${PR_HEAD_SHA}" >/dev/null 2>&1; then
+              set_run_ci "true" "no common ancestor between pull_request base and head"
+            fi
+            if ! git -c core.quotepath=false diff --name-only -z "${PR_BASE_SHA}...${PR_HEAD_SHA}" > "${DIFF_FILE}"; then
+              set_run_ci "true" "failed to compute pull_request diff"
+            fi
+          elif [[ "${EVENT_NAME}" == "push" ]]; then
+            if [[ "${PUSH_FORCED}" == "true" ]]; then
+              set_run_ci "true" "force push detected"
+            fi
+            if [[ -z "${PUSH_BEFORE_SHA}" || "${PUSH_BEFORE_SHA}" == "0000000000000000000000000000000000000000" || -z "${PUSH_AFTER_SHA}" ]]; then
+              set_run_ci "true" "initial commit or missing push SHA"
+            fi
+            if ! git cat-file -e "${PUSH_BEFORE_SHA}^{commit}" 2>/dev/null || ! git cat-file -e "${PUSH_AFTER_SHA}^{commit}" 2>/dev/null; then
+              set_run_ci "true" "unable to resolve push before or after commit"
+            fi
+            if ! git merge-base --is-ancestor "${PUSH_BEFORE_SHA}" "${PUSH_AFTER_SHA}" 2>/dev/null; then
+              set_run_ci "true" "push before commit is not an ancestor of after commit"
+            fi
+            if ! git -c core.quotepath=false diff --name-only -z "${PUSH_BEFORE_SHA}" "${PUSH_AFTER_SHA}" > "${DIFF_FILE}"; then
+              set_run_ci "true" "failed to compute push diff"
+            fi
+          else
+            set_run_ci "true" "unsupported event '${EVENT_NAME}'"
+          fi
+
+          file_count=0
+          non_doc_path=""
+          while IFS= read -r -d '' changed_path; do
+            file_count=$((file_count + 1))
+            if ! is_docs_only_path "${changed_path}"; then
+              non_doc_path="${changed_path}"
+              break
+            fi
+          done < "${DIFF_FILE}"
+
+          if [[ "${file_count}" -eq 0 ]]; then
+            set_run_ci "true" "no changed files detected; falling back to full CI"
+          fi
+
+          if [[ -n "${non_doc_path}" ]]; then
+            set_run_ci "true" "non-documentation change detected: ${non_doc_path}"
+          fi
+
+          set_run_ci "false" "all ${file_count} changed file(s) match documentation-only patterns"
+
   build:
+    needs: changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.run_ci == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -53,6 +152,8 @@ jobs:
         run: ./gradlew :app:assembleDebug
 
   release-build:
+    needs: changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.run_ci == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -93,6 +194,8 @@ jobs:
           retention-days: 14
 
   unit-tests:
+    needs: changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.run_ci == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -219,6 +322,8 @@ jobs:
           retention-days: 14
 
   lint:
+    needs: changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.run_ci == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -262,6 +367,8 @@ jobs:
           retention-days: 14
 
   static-analysis:
+    needs: changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.run_ci == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -294,3 +401,84 @@ jobs:
             build/reports/detekt/detekt.sarif
           if-no-files-found: ignore
           retention-days: 14
+
+  ci-status:
+    needs:
+      - changes
+      - build
+      - release-build
+      - unit-tests
+      - lint
+      - static-analysis
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify CI status
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RUN_CI: ${{ needs.changes.outputs.run_ci }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          RELEASE_BUILD_RESULT: ${{ needs.release-build.result }}
+          UNIT_TESTS_RESULT: ${{ needs.unit-tests.result }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          STATIC_ANALYSIS_RESULT: ${{ needs.static-analysis.result }}
+        run: |
+          set -euo pipefail
+
+          echo "event=${EVENT_NAME}"
+          echo "changes=${CHANGES_RESULT} (run_ci=${RUN_CI})"
+          echo "build=${BUILD_RESULT}"
+          echo "release-build=${RELEASE_BUILD_RESULT}"
+          echo "unit-tests=${UNIT_TESTS_RESULT}"
+          echo "lint=${LINT_RESULT}"
+          echo "static-analysis=${STATIC_ANALYSIS_RESULT}"
+
+          if [[ "${CHANGES_RESULT}" != "success" ]]; then
+            echo "::error::changes job did not succeed (result=${CHANGES_RESULT})"
+            exit 1
+          fi
+
+          if [[ "${RUN_CI}" != "true" && "${RUN_CI}" != "false" ]]; then
+            echo "::error::unexpected changes.outputs.run_ci value '${RUN_CI}'"
+            exit 1
+          fi
+
+          expect_ci="false"
+          if [[ "${EVENT_NAME}" == "workflow_dispatch" || "${RUN_CI}" == "true" ]]; then
+            expect_ci="true"
+          fi
+
+          failed=0
+          check_job() {
+            local job_name="$1"
+            local job_result="$2"
+            if [[ "${expect_ci}" == "true" ]]; then
+              if [[ "${job_result}" != "success" ]]; then
+                echo "::error::Required job '${job_name}' did not succeed (result=${job_result})"
+                failed=1
+              fi
+            else
+              if [[ "${job_result}" != "skipped" && "${job_result}" != "success" ]]; then
+                echo "::error::Job '${job_name}' failed or was cancelled on documentation-only run (result=${job_result})"
+                failed=1
+              fi
+            fi
+          }
+
+          check_job "build" "${BUILD_RESULT}"
+          check_job "release-build" "${RELEASE_BUILD_RESULT}"
+          check_job "unit-tests" "${UNIT_TESTS_RESULT}"
+          check_job "lint" "${LINT_RESULT}"
+          check_job "static-analysis" "${STATIC_ANALYSIS_RESULT}"
+
+          if [[ "${failed}" -ne 0 ]]; then
+            exit 1
+          fi
+
+          if [[ "${expect_ci}" == "false" ]]; then
+            echo "Documentation-only change verified; heavy Android CI jobs skipped cleanly."
+          else
+            echo "All required CI jobs succeeded."
+          fi
