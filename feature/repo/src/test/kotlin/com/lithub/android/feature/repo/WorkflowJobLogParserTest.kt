@@ -1,11 +1,14 @@
 package com.lithub.android.feature.repo
 
 import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class WorkflowJobLogParserTest {
@@ -407,4 +410,152 @@ class WorkflowJobLogParserTest {
             optimizedElapsedNs < baselineElapsedNs,
         )
     }
+
+    @Test
+    fun applySearchHighlights_handlesMatchingNonMatchingAndActiveRows() {
+        val parsed = parseJobLog("2026-01-01T00:00:01Z Error: needle found twice NEEDLE")
+        val row = buildVisibleLogRows(parsed, showAllLines = true, collapsedGroupIds = emptySet()).single()
+        val (base, _) = styleVisibleLogRowBase(row = row, colors = testLogRowColors())
+        val matchBg = Color(0xFFFFE082)
+        val matchFg = Color(0xFF111111)
+        val activeBg = Color(0xFF1976D2)
+        val activeFg = Color(0xFFFFFFFF)
+
+        assertSame(base, applySearchHighlights(base, "", matchBg, matchFg))
+        assertSame(base, applySearchHighlights(base, "absent", matchBg, matchFg))
+
+        val inactive = applySearchHighlights(base, "needle", matchBg, matchFg)
+        val active = applySearchHighlights(base, "needle", activeBg, activeFg)
+
+        assertEquals(base.text, inactive.text)
+        assertEquals(base.text, active.text)
+        val inactiveSpans = inactive.spanStyles.filter { it.item.background == matchBg }
+        val activeSpans = active.spanStyles.filter { it.item.background == activeBg }
+        assertEquals(2, inactiveSpans.size)
+        assertEquals(2, activeSpans.size)
+        assertTrue(inactiveSpans.all { it.item.color == matchFg })
+        assertTrue(activeSpans.all { it.item.color == activeFg })
+        assertTrue(inactive.spanStyles.size > base.spanStyles.size)
+    }
+
+    @Test
+    fun findSearchMatchLineIndices_stopsWhenCancelled() {
+        val raw = (0 until 1_024).joinToString("\n") { i -> "Line $i: needle" }
+        val parsed = parseJobLog(raw)
+        var checkCount = 0
+
+        try {
+            findSearchMatchLineIndices(parsed, "needle") {
+                checkCount += 1
+                if (checkCount >= 2) {
+                    throw CancellationException("cancelled")
+                }
+            }
+            fail("Expected CancellationException")
+        } catch (_: CancellationException) {
+            assertEquals(2, checkCount)
+        }
+    }
+
+    @Test
+    fun benchmark_tenThousandLineSearchKeystrokesWithVisibleHighlightsBeatsFullRestyle() {
+        val parsed = parseJobLog(buildBenchmarkLogText(lineCount = 10_000))
+        val visibleRows = buildVisibleLogRows(parsed, showAllLines = true, collapsedGroupIds = emptySet())
+        val colors = testLogRowColors()
+        val matchBg = Color(0xFFFFE082)
+        val matchFg = Color(0xFF111111)
+        val activeBg = Color(0xFF1976D2)
+        val activeFg = Color(0xFFFFFFFF)
+        val queries = listOf("Time", "Timeo", "Timeout", "TimeoutE", "TimeoutException")
+        val viewportIndices = 480 until 520
+
+        val baseLines = visibleRows.map { styleVisibleLogRowBase(it, colors).first }
+        repeat(2) { applySearchHighlights(baseLines[499], "TimeoutException", activeBg, activeFg) }
+
+        val baselineStartNs = System.nanoTime()
+        var baselineViewport = emptyList<androidx.compose.ui.text.AnnotatedString>()
+        for (query in queries) {
+            val activeIdx = findSearchMatchLineIndices(parsed, query).first()
+            val fullStyled =
+                visibleRows.map { row ->
+                    styleRowForBenchmark(row, query, row.originalLineIndex == activeIdx, colors)
+                }
+            baselineViewport = viewportIndices.map { fullStyled[it] }
+        }
+        val baselineNs = System.nanoTime() - baselineStartNs
+
+        val optimizedStartNs = System.nanoTime()
+        var optimizedViewport = emptyList<androidx.compose.ui.text.AnnotatedString>()
+        for (query in queries) {
+            val matches = findSearchMatchLineIndices(parsed, query)
+            val matchSet = matches.toHashSet()
+            val activeIdx = matches.first()
+            optimizedViewport =
+                viewportIndices.map { i ->
+                    val row = visibleRows[i]
+                    if (row.originalLineIndex in matchSet) {
+                        val isActive = row.originalLineIndex == activeIdx
+                        applySearchHighlights(
+                            base = baseLines[i],
+                            searchQuery = query,
+                            highlightBg = if (isActive) activeBg else matchBg,
+                            highlightFg = if (isActive) activeFg else matchFg,
+                        )
+                    } else {
+                        baseLines[i]
+                    }
+                }
+        }
+        val optimizedNs = System.nanoTime() - optimizedStartNs
+
+        assertEquals(baselineViewport.map { it.text }, optimizedViewport.map { it.text })
+        assertEquals(baselineViewport.map { it.spanStyles }, optimizedViewport.map { it.spanStyles })
+        assertTrue(
+            "Expected visible-row highlights ($optimizedNs ns) to beat full restyle ($baselineNs ns)",
+            optimizedNs < baselineNs,
+        )
+    }
+
+    private fun styleRowForBenchmark(
+        row: VisibleLogRow,
+        query: String,
+        isActiveTarget: Boolean,
+        colors: LogRowColors,
+    ) = styleVisibleLogRow(
+        row = row,
+        searchQuery = query,
+        isActiveTarget = isActiveTarget,
+        defaultColor = colors.defaultColor,
+        timestampColor = colors.timestampColor,
+        errorColor = colors.error.foreground,
+        errorBgColor = colors.error.background,
+        warningColor = colors.warning.foreground,
+        warningBgColor = colors.warning.background,
+        groupColor = colors.group.foreground,
+        groupBgColor = colors.group.background,
+        matchHighlightBg = Color(0xFFFFE082),
+        matchHighlightFg = Color(0xFF111111),
+        activeMatchHighlightBg = Color(0xFF1976D2),
+        activeMatchHighlightFg = Color(0xFFFFFFFF),
+    ).first
+
+    private fun testLogRowColors(): LogRowColors =
+        LogRowColors(
+            defaultColor = Color.Black,
+            timestampColor = Color.Gray,
+            error = LogToneColors(foreground = Color.Red, background = Color(0x33FF0000)),
+            warning = LogToneColors(foreground = Color.Yellow, background = Color(0x33FFFF00)),
+            group = LogToneColors(foreground = Color.Blue, background = Color(0x330000FF)),
+        )
+
+    private fun buildBenchmarkLogText(lineCount: Int): String =
+        buildString(lineCount * 64) {
+            for (i in 0 until lineCount) {
+                if (i % 500 == 499) {
+                    append("2026-01-01T00:00:01Z Error: TimeoutException at step $i\n")
+                } else {
+                    append("2026-01-01T00:00:01Z Executing build task step $i successfully\n")
+                }
+            }
+        }
 }

@@ -69,6 +69,7 @@ import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -99,6 +100,7 @@ fun LitHubFreePanCodeSurface(
     contentPadding: PaddingValues = PaddingValues(top = 8.dp, bottom = 24.dp),
     overrideLineIndex: Int? = null,
     overrideLine: AnnotatedString? = null,
+    lineTransform: ((index: Int, line: AnnotatedString) -> AnnotatedString)? = null,
 ) {
     if (lines.isEmpty()) {
         Box(modifier = modifier)
@@ -121,6 +123,7 @@ fun LitHubFreePanCodeSurface(
             contentPadding = contentPadding,
             overrideLineIndex = overrideLineIndex,
             overrideLine = overrideLine,
+            lineTransform = lineTransform,
             modifier = modifier,
         )
     } else {
@@ -139,6 +142,7 @@ fun LitHubFreePanCodeSurface(
             contentPadding = contentPadding,
             overrideLineIndex = overrideLineIndex,
             overrideLine = overrideLine,
+            lineTransform = lineTransform,
             modifier = modifier,
         )
     }
@@ -161,6 +165,7 @@ private fun WrappedCodeSurface(
     modifier: Modifier = Modifier,
     overrideLineIndex: Int? = null,
     overrideLine: AnnotatedString? = null,
+    lineTransform: ((index: Int, line: AnnotatedString) -> AnnotatedString)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val codeTextStyle = LitHubTheme.codeTextStyle
@@ -237,7 +242,12 @@ private fun WrappedCodeSurface(
                             onClick = onLineClick?.let { callback -> { callback(index) } },
                         )
                     }
-                    val renderedLine = if (overrideLine != null && index == overrideLineIndex) overrideLine else line
+                    val renderedLine =
+                        when {
+                            overrideLine != null && index == overrideLineIndex -> overrideLine
+                            lineTransform != null -> lineTransform(index, line)
+                            else -> line
+                        }
                     Text(
                         text = renderedLine,
                         style = codeTextStyle,
@@ -271,6 +281,7 @@ private fun FreePan2DCodeSurface(
     modifier: Modifier = Modifier,
     overrideLineIndex: Int? = null,
     overrideLine: AnnotatedString? = null,
+    lineTransform: ((index: Int, line: AnnotatedString) -> AnnotatedString)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val codeTextStyle = LitHubTheme.codeTextStyle
@@ -309,7 +320,7 @@ private fun FreePan2DCodeSurface(
         if (lines.size > SYNC_MAX_LINE_SCAN_THRESHOLD) {
             value =
                 withContext(Dispatchers.Default) {
-                    findWidestLine(lines)
+                    findWidestLine(lines, checkCancelled = coroutineContext::ensureActive)
                 }
         }
     }
@@ -619,12 +630,10 @@ private fun FreePan2DCodeSurface(
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 val renderedLine =
-                                    if (overrideLine != null &&
-                                        index == overrideLineIndex
-                                    ) {
-                                        overrideLine
-                                    } else {
-                                        line
+                                    when {
+                                        overrideLine != null && index == overrideLineIndex -> overrideLine
+                                        lineTransform != null -> lineTransform(index, line)
+                                        else -> line
                                     }
                                 Text(
                                     text = renderedLine,
@@ -1154,20 +1163,37 @@ private fun OptionalSelectionContainer(
     }
 }
 
-private fun findWidestLine(lines: List<AnnotatedString>): AnnotatedString =
-    lines.maxByOrNull { line ->
+internal fun findWidestLine(
+    lines: List<AnnotatedString>,
+    checkCancelled: () -> Unit = {},
+): AnnotatedString {
+    var widest: AnnotatedString? = null
+    var maxWeight = -1
+    lines.forEachIndexed { index, line ->
+        if (index and WIDEST_LINE_CANCELLATION_CHECK_MASK == 0) {
+            checkCancelled()
+        }
         var weight = 0
         val text = line.text
         for (i in text.indices) {
             weight +=
                 when (val ch = text[i]) {
-                    '\t' -> 4
-                    else -> if (ch.code > 0x7F) 2 else 1
+                    '\t' -> TAB_WIDTH_WEIGHT
+                    else -> if (ch.code > ASCII_MAX_CODE) WIDE_CHAR_WEIGHT else 1
                 }
         }
-        weight
-    } ?: AnnotatedString("")
+        if (weight > maxWeight) {
+            maxWeight = weight
+            widest = line
+        }
+    }
+    return widest ?: AnnotatedString("")
+}
 
+private const val WIDEST_LINE_CANCELLATION_CHECK_MASK = 0xFF
+private const val TAB_WIDTH_WEIGHT = 4
+private const val ASCII_MAX_CODE = 0x7F
+private const val WIDE_CHAR_WEIGHT = 2
 private const val SYNC_MAX_LINE_SCAN_THRESHOLD = 200
 private const val SELECTION_CONTAINER_MAX_LINES = 1_000
 private const val MIN_FLING_VELOCITY_PX_PER_SEC = 1f
