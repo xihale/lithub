@@ -26,9 +26,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -366,19 +364,6 @@ object LitHubMotion {
         }
 
     /**
-     * Subtle scale + fade for overlays, lock screens, and floating panels.
-     */
-    @Composable
-    @ReadOnlyComposable
-    fun overlayExit(reducedMotion: Boolean = LitHubTheme.reducedMotion): ExitTransition =
-        if (reducedMotion) {
-            fadeOut(ReducedMotionFadeSpec)
-        } else {
-            fadeOut(ExitFloatEffectsSpec) +
-                scaleOut(targetScale = 0.96f, animationSpec = FastFloatSpatialSpec)
-        }
-
-    /**
      * Bottom navigation bar reveal/hide synchronized with detail navigation.
      */
     @Composable
@@ -512,7 +497,6 @@ object LitHubMotion {
      * [com.lithub.android.core.designsystem.component.litHubContainerTransformLayer].
      */
     fun predictivePopTransform(
-        isLeftEdge: Boolean,
         toTabsHost: Boolean,
         reducedMotion: Boolean,
     ): ContentTransform {
@@ -565,40 +549,6 @@ object LitHubMotion {
         )
     }
 }
-
-/**
- * Captures [LitHubTheme.reducedMotion] in composition so non-composable transition lambdas
- * (such as `AnimatedContent` and `NavDisplay`) always honor the active reduced-motion setting.
- */
-@Immutable
-class LitHubMotionTransitions(
-    val reducedMotion: Boolean,
-) {
-    fun skeletonToContent(): ContentTransform = LitHubMotion.skeletonToContentTransform(reducedMotion = reducedMotion)
-
-    fun tabSwitch(direction: Int = 0): ContentTransform =
-        LitHubMotion.tabSwitchTransform(direction = direction, reducedMotion = reducedMotion)
-
-    fun screenPush(fromTabsHost: Boolean): ContentTransform =
-        LitHubMotion.screenPushTransform(fromTabsHost = fromTabsHost, reducedMotion = reducedMotion)
-
-    fun screenPop(toTabsHost: Boolean): ContentTransform =
-        LitHubMotion.screenPopTransform(toTabsHost = toTabsHost, reducedMotion = reducedMotion)
-
-    fun predictivePop(
-        isLeftEdge: Boolean,
-        toTabsHost: Boolean,
-    ): ContentTransform =
-        LitHubMotion.predictivePopTransform(
-            isLeftEdge = isLeftEdge,
-            toTabsHost = toTabsHost,
-            reducedMotion = reducedMotion,
-        )
-}
-
-@Composable
-fun rememberLitHubMotionTransitions(reducedMotion: Boolean = LitHubTheme.reducedMotion): LitHubMotionTransitions =
-    remember(reducedMotion) { LitHubMotionTransitions(reducedMotion) }
 
 /**
  * Theme-aware [AnimatedContent] wrapper that captures [LitHubTheme.reducedMotion] in composition

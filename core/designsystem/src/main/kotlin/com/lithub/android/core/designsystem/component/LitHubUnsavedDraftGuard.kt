@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:filename")
+
 package com.lithub.android.core.designsystem.component
 
 import androidx.compose.runtime.Composable
@@ -11,7 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 
 /**
- * State holder for [LitHubUnsavedDraftGuard] managing discard confirmation dialog visibility
+ * State holder for [rememberLitHubUnsavedDraftGuard] managing discard confirmation dialog visibility
  * and guarded exit requests.
  */
 @Stable
@@ -114,36 +116,4 @@ fun rememberLitHubUnsavedDraftGuard(
     }
 
     return state
-}
-
-/**
- * Wrapper composable around [rememberLitHubUnsavedDraftGuard] that exposes the guarded
- * `requestExit` callback directly to [content].
- */
-@Composable
-fun LitHubUnsavedDraftGuard(
-    hasUnsavedChanges: Boolean,
-    onConfirmExit: () -> Unit,
-    isSubmitting: Boolean = false,
-    interceptSystemBack: Boolean = true,
-    alwaysInterceptSystemBack: Boolean = false,
-    title: String = "Discard unsaved changes?",
-    message: String = "Your changes haven't been saved yet. If you leave now, your draft will be lost.",
-    keepEditingLabel: String = "Keep editing",
-    discardLabel: String = "Discard",
-    content: @Composable (requestExit: () -> Unit) -> Unit,
-) {
-    val guard =
-        rememberLitHubUnsavedDraftGuard(
-            hasUnsavedChanges = hasUnsavedChanges,
-            onConfirmExit = onConfirmExit,
-            isSubmitting = isSubmitting,
-            interceptSystemBack = interceptSystemBack,
-            alwaysInterceptSystemBack = alwaysInterceptSystemBack,
-            title = title,
-            message = message,
-            keepEditingLabel = keepEditingLabel,
-            discardLabel = discardLabel,
-        )
-    content(guard::requestExit)
 }

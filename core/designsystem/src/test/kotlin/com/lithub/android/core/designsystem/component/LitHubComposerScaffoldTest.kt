@@ -129,15 +129,15 @@ class LitHubComposerScaffoldTest {
 
         composeRule.setContent {
             LitHubTheme {
-                LitHubUnsavedDraftGuard(
-                    hasUnsavedChanges = hasUnsaved,
-                    isSubmitting = isSubmitting,
-                    onConfirmExit = { exitCount++ },
-                ) { requestExit ->
-                    Column {
-                        Button(onClick = requestExit) {
-                            Text("Leave")
-                        }
+                val guard =
+                    rememberLitHubUnsavedDraftGuard(
+                        hasUnsavedChanges = hasUnsaved,
+                        isSubmitting = isSubmitting,
+                        onConfirmExit = { exitCount++ },
+                    )
+                Column {
+                    Button(onClick = guard::requestExit) {
+                        Text("Leave")
                     }
                 }
             }

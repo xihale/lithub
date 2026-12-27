@@ -81,21 +81,6 @@ class LitHubMotionReducedMotionTest {
     }
 
     @Test
-    fun `overlayExit omits scale springs when reducedMotion is true`() {
-        lateinit var normalExit: ExitTransition
-        lateinit var reducedExit: ExitTransition
-
-        composeRule.setContent {
-            normalExit = LitHubMotion.overlayExit(reducedMotion = false)
-            reducedExit = LitHubMotion.overlayExit(reducedMotion = true)
-        }
-        composeRule.waitForIdle()
-
-        assertEquals(fadeOut(LitHubMotion.ReducedMotionFadeSpec), reducedExit)
-        assertNotEquals(normalExit, reducedExit)
-    }
-
-    @Test
     fun `bottomBarEnter and bottomBarExit omit vertical slides when reducedMotion is true`() {
         lateinit var normalEnter: EnterTransition
         lateinit var reducedEnter: EnterTransition
@@ -150,7 +135,6 @@ class LitHubMotionReducedMotionTest {
     fun `predictivePopTransform honors reducedMotion parameter`() {
         val toTabsReduced =
             LitHubMotion.predictivePopTransform(
-                isLeftEdge = true,
                 toTabsHost = true,
                 reducedMotion = true,
             )
@@ -159,13 +143,11 @@ class LitHubMotionReducedMotionTest {
 
         val toDetailNormal =
             LitHubMotion.predictivePopTransform(
-                isLeftEdge = false,
                 toTabsHost = false,
                 reducedMotion = false,
             )
         val toDetailReduced =
             LitHubMotion.predictivePopTransform(
-                isLeftEdge = false,
                 toTabsHost = false,
                 reducedMotion = true,
             )
@@ -178,7 +160,6 @@ class LitHubMotionReducedMotionTest {
         lateinit var defaultNormalExpand: EnterTransition
         lateinit var defaultReducedExpand: EnterTransition
         lateinit var defaultReducedCollapse: ExitTransition
-        lateinit var defaultReducedOverlay: ExitTransition
         lateinit var defaultReducedBottomEnter: EnterTransition
         lateinit var defaultReducedBottomExit: ExitTransition
         lateinit var defaultReducedFadeEnter: EnterTransition
@@ -193,7 +174,6 @@ class LitHubMotionReducedMotionTest {
             CompositionLocalProvider(LocalReducedMotion provides true) {
                 defaultReducedExpand = LitHubMotion.expandEnter()
                 defaultReducedCollapse = LitHubMotion.collapseExit()
-                defaultReducedOverlay = LitHubMotion.overlayExit()
                 defaultReducedBottomEnter = LitHubMotion.bottomBarEnter()
                 defaultReducedBottomExit = LitHubMotion.bottomBarExit()
                 defaultReducedFadeEnter = LitHubMotion.fadeEnter()
@@ -207,7 +187,6 @@ class LitHubMotionReducedMotionTest {
         assertNotEquals(defaultNormalExpand, defaultReducedExpand)
         assertEquals(fadeIn(LitHubMotion.ReducedMotionFadeSpec), defaultReducedExpand)
         assertEquals(fadeOut(LitHubMotion.ReducedMotionFadeSpec), defaultReducedCollapse)
-        assertEquals(fadeOut(LitHubMotion.ReducedMotionFadeSpec), defaultReducedOverlay)
         assertEquals(fadeIn(LitHubMotion.ReducedMotionFadeSpec), defaultReducedBottomEnter)
         assertEquals(fadeOut(LitHubMotion.ReducedMotionFadeSpec), defaultReducedBottomExit)
         assertEquals(fadeIn(LitHubMotion.ReducedMotionFadeSpec), defaultReducedFadeEnter)
@@ -255,14 +234,12 @@ class LitHubMotionReducedMotionTest {
     }
 
     @Test
-    fun `rememberLitHubMotionTransitions and LitHubAnimatedContent capture LocalReducedMotion`() {
-        lateinit var transitions: LitHubMotionTransitions
+    fun `LitHubAnimatedContent captures LocalReducedMotion`() {
         var capturedTransform: ContentTransform? = null
         var state by mutableStateOf("first")
 
         composeRule.setContent {
             CompositionLocalProvider(LocalReducedMotion provides true) {
-                transitions = rememberLitHubMotionTransitions()
                 LitHubAnimatedContent(
                     targetState = state,
                     transitionSpec = { reducedMotion ->
@@ -276,10 +253,6 @@ class LitHubMotionReducedMotionTest {
             }
         }
         composeRule.waitForIdle()
-
-        assertTrue(transitions.reducedMotion)
-        assertEquals(EnterTransition.None, transitions.skeletonToContent().targetContentEnter)
-        assertEquals(ExitTransition.None, transitions.tabSwitch(1).initialContentExit)
 
         composeRule.runOnIdle { state = "second" }
         composeRule.waitForIdle()

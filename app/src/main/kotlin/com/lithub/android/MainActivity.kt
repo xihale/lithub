@@ -5,7 +5,6 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -1848,10 +1847,9 @@ private fun LitHubAppShell(
                                             reducedMotion = detailReducedMotion,
                                         )
                                     },
-                                    predictivePopTransitionSpec = { swipeEdge ->
+                                    predictivePopTransitionSpec = { _ ->
                                         navTransitionKindHolder.kind = NavTransitionKind.PREDICTIVE_POP
                                         LitHubMotion.predictivePopTransform(
-                                            isLeftEdge = swipeEdge == BackEventCompat.EDGE_LEFT,
                                             toTabsHost = targetState.isTabsHost(),
                                             reducedMotion = detailReducedMotion,
                                         )
