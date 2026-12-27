@@ -91,6 +91,7 @@ import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
@@ -977,44 +978,31 @@ fun PrDetailScreen(
     }
 
     if (uiState.isClosePrDialogOpen) {
-        LitHubAlertDialog(
-            onDismissRequest = viewModel::dismissClosePrDialog,
-            title = { Text("Close pull request #$effectiveNumber?") },
-            text = {
-                Text(
+        LitHubDestructiveConfirmDialog(
+            title = "Close pull request #$effectiveNumber?",
+            message =
                     "Close PR #$effectiveNumber? Participants will be notified " +
                         "and this pull request will no longer be open.",
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = viewModel::confirmClosePullRequest,
-                    enabled = !uiState.isUpdatingState,
-                    colors =
-                        ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                ) {
-                    Text(stringResource(R.string.pr_close_pr))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissClosePrDialog) {
-                    Text(stringResource(R.string.pr_action_cancel))
-                }
-            },
+            confirmLabel = stringResource(R.string.pr_close_pr),
+            dismissLabel = stringResource(R.string.pr_action_cancel),
+            isLoading = uiState.isUpdatingState,
+            onConfirm = viewModel::confirmClosePullRequest,
+            onDismiss = viewModel::dismissClosePrDialog,
         )
     }
 
     if (uiState.isDeleteBranchDialogOpen) {
         val branchToDelete = pr?.sourceBranch?.trim().orEmpty()
         if (branchToDelete.isNotEmpty()) {
-            DeleteHeadBranchConfirmDialog(
-                branchName = branchToDelete,
-                repoFullName = pr?.repoFullName ?: effectiveRepo,
-                isDeleting = uiState.isDeletingHeadBranch,
-                onDismiss = viewModel::dismissDeleteHeadBranch,
+            val branchRepo = pr?.repoFullName ?: effectiveRepo
+            LitHubDestructiveConfirmDialog(
+                title = "Delete branch?",
+                message = "Delete \"$branchToDelete\" from $branchRepo? This removes the branch from GitHub.",
+                confirmLabel = stringResource(R.string.pr_action_delete),
+                dismissLabel = stringResource(R.string.pr_action_cancel),
+                isLoading = uiState.isDeletingHeadBranch,
                 onConfirm = viewModel::confirmDeleteHeadBranch,
+                onDismiss = viewModel::dismissDeleteHeadBranch,
             )
         }
     }
@@ -2464,60 +2452,6 @@ private fun PrMergeBranchOutOfDateNotice(
             }
         }
     }
-}
-
-@Composable
-private fun DeleteHeadBranchConfirmDialog(
-    branchName: String,
-    repoFullName: String,
-    isDeleting: Boolean,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    LitHubAlertDialog(
-        onDismissRequest = { if (!isDeleting) onDismiss() },
-        title = {
-            Text(
-                text = "Delete branch?",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        },
-        text = {
-            Text(
-                text = "Delete \"$branchName\" from $repoFullName? This removes the branch from GitHub.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                enabled = !isDeleting,
-                shape = LitHubControlShape,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-            ) {
-                if (isDeleting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onError,
-                    )
-                } else {
-                    Text(stringResource(R.string.pr_action_delete))
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isDeleting) {
-                Text(stringResource(R.string.pr_action_cancel))
-            }
-        },
-    )
 }
 
 @Composable

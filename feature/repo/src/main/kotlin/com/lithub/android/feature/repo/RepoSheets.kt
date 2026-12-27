@@ -93,6 +93,7 @@ import com.lithub.android.core.designsystem.component.ClipboardFeedbackMessages
 import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
@@ -489,32 +490,17 @@ internal fun StarListsSheet(
 
     val pendingDelete = listToDelete
     if (pendingDelete != null) {
-        LitHubAlertDialog(
-            onDismissRequest = { listToDelete = null },
-            title = { Text("Delete star list?") },
-            text = {
-                Text("Delete \"${pendingDelete.name}\"? Repositories in this list will remain starred.")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
+        LitHubDestructiveConfirmDialog(
+            title = "Delete star list?",
+            message = "Delete \"${pendingDelete.name}\"? Repositories in this list will remain starred.",
+            confirmLabel = "Delete",
+            dismissLabel = stringResource(R.string.repo_action_cancel),
+            onConfirm = {
                         val id = pendingDelete.id
                         listToDelete = null
                         onDeleteList(id)
                     },
-                    colors =
-                        ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                ) {
-                    Text("Delete")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { listToDelete = null }) {
-                    Text(stringResource(R.string.repo_action_cancel))
-                }
-            },
+            onDismiss = { listToDelete = null },
         )
     }
 }
@@ -3417,32 +3403,17 @@ internal fun ReleaseDetailSheet(
     }
 
     if (confirmDelete) {
-        LitHubAlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete release?") },
-            text = {
                 val label = release.name.ifBlank { release.tagName }
-                Text("Delete release \"$label\"? This action cannot be undone.")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
+        LitHubDestructiveConfirmDialog(
+            title = "Delete release?",
+            message = "Delete release \"$label\"? This action cannot be undone.",
+            confirmLabel = "Delete",
+            dismissLabel = stringResource(R.string.repo_action_cancel),
+            onConfirm = {
                         confirmDelete = false
                         onDelete()
                     },
-                    colors =
-                        ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                ) {
-                    Text("Delete")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
-                    Text(stringResource(R.string.repo_action_cancel))
-                }
-            },
+            onDismiss = { confirmDelete = false },
         )
     }
 }
