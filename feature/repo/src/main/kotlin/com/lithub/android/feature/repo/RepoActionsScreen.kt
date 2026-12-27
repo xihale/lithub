@@ -75,6 +75,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
@@ -774,34 +775,18 @@ internal fun RepoActionsScreen(
         val pendingCancel = runPendingCancel
         if (pendingCancel != null) {
             val runLabel = formatWorkflowRunCancelLabel(pendingCancel)
-            LitHubAlertDialog(
-                onDismissRequest = { runPendingCancel = null },
-                title = { Text("Cancel workflow run?") },
-                text = {
-                    Text(
-                        "Cancel \"$runLabel\"? In-progress jobs will be stopped and this action cannot be undone.",
-                    )
+            LitHubDestructiveConfirmDialog(
+                title = "Cancel workflow run?",
+                message =
+                    "Cancel \"$runLabel\"? In-progress jobs will be stopped and this action cannot be undone.",
+                confirmLabel = "Cancel run",
+                dismissLabel = "Keep running",
+                isLoading = state.isPerformingRunAction,
+                onConfirm = {
+                    runPendingCancel = null
+                    onCancelRun(pendingCancel)
                 },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            runPendingCancel = null
-                            onCancelRun(pendingCancel)
-                        },
-                        enabled = !state.isPerformingRunAction,
-                        colors =
-                            ButtonDefaults.textButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error,
-                            ),
-                    ) {
-                        Text("Cancel run")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { runPendingCancel = null }) {
-                        Text("Keep running")
-                    }
-                },
+                onDismiss = { runPendingCancel = null },
             )
         }
     }

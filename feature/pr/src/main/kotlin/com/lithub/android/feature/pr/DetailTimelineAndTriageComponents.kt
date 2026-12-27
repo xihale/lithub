@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubSectionErrorRow
@@ -449,11 +450,38 @@ internal fun DetailTriageAndCommentSheets(
         )
     }
 
+    DetailCommentActionDialogs(
+        deletingCommentId = deletingCommentId,
+        isDeletingComment = isDeletingComment,
+        onDismissDeleteComment = onDismissDeleteComment,
+        onConfirmDeleteComment = onConfirmDeleteComment,
+        isLockDialogOpen = isLockDialogOpen,
+        isUpdatingLock = isUpdatingLock,
+        onDismissLockDialog = onDismissLockDialog,
+        onConfirmLock = onConfirmLock,
+    )
+}
+
+@Composable
+private fun DetailCommentActionDialogs(
+    deletingCommentId: Long?,
+    isDeletingComment: Boolean,
+    onDismissDeleteComment: () -> Unit,
+    onConfirmDeleteComment: () -> Unit,
+    isLockDialogOpen: Boolean,
+    isUpdatingLock: Boolean,
+    onDismissLockDialog: () -> Unit,
+    onConfirmLock: (String?) -> Unit,
+) {
     if (deletingCommentId != null) {
-        DeleteCommentConfirmDialog(
-            isDeleting = isDeletingComment,
-            onDismiss = onDismissDeleteComment,
+        LitHubDestructiveConfirmDialog(
+            title = stringResource(R.string.pr_delete_comment_title),
+            message = stringResource(R.string.pr_delete_comment_body),
+            confirmLabel = stringResource(R.string.pr_action_delete),
+            dismissLabel = stringResource(R.string.pr_action_cancel),
+            isLoading = isDeletingComment,
             onConfirm = onConfirmDeleteComment,
+            onDismiss = onDismissDeleteComment,
         )
     }
 

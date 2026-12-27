@@ -53,7 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -550,54 +550,22 @@ internal fun UnifiedReviewComposerBottomSheet(
     }
 
     if (showDiscardConfirm && hasPendingReview) {
-        LitHubAlertDialog(
-            onDismissRequest = { if (!isDiscarding) showDiscardConfirm = false },
-            title = {
-                Text(
-                    text = "Discard pending review?",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+        LitHubDestructiveConfirmDialog(
+            title = "Discard pending review?",
+            message =
+                if (effectivePendingCount > 0) {
+                    "This will permanently delete your pending review and its $effectivePendingCount pending " +
+                        "${if (effectivePendingCount == 1) "comment" else "comments"} on GitHub."
+                } else {
+                    "This will permanently delete your pending review on GitHub."
+                },
+            confirmLabel = "Discard",
+            isLoading = isBusy,
+            onConfirm = {
+                showDiscardConfirm = false
+                onDiscardPendingReview()
             },
-            text = {
-                Text(
-                    text =
-                        if (effectivePendingCount > 0) {
-                            "This will permanently delete your pending review and its $effectivePendingCount pending " +
-                                "${if (effectivePendingCount == 1) "comment" else "comments"} on GitHub."
-                        } else {
-                            "This will permanently delete your pending review on GitHub."
-                        },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !isBusy,
-                    onClick = {
-                        showDiscardConfirm = false
-                        onDiscardPendingReview()
-                    },
-                ) {
-                    Text(
-                        text = "Discard",
-                        color = extended.coral,
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !isDiscarding,
-                    onClick = { showDiscardConfirm = false },
-                ) {
-                    Text(
-                        text = "Cancel",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
+            onDismiss = { showDiscardConfirm = false },
         )
     }
 }
