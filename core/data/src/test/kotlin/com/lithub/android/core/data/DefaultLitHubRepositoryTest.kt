@@ -282,10 +282,6 @@ class DefaultLitHubRepositoryTest {
         override val cachedUserFlow: Flow<GitHubUser?> = cachedUserState
         override val themeMode: Flow<ThemeMode> = themeState
 
-        override fun observeCodeTheme(): Flow<CodeTheme> = codeThemeState
-
-        override fun observeDynamicColor(): Flow<Boolean> = dynamicColorState
-
         override fun observePinnedRepoIds(): Flow<List<String>> = pinnedRepoIdsState
 
         override suspend fun setPinnedRepoIds(ids: List<String>) {

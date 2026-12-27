@@ -378,19 +378,12 @@ class UserPreferencesCacheTest {
             store.saveTrackedWatchedRepos(listOf("xihale/lithub", "kotlin/kotlinx.coroutines"))
             store.saveCachedContributionCalendarEntry(acct, sampleCalendar(33))
 
-            val cachedListEmissions = AtomicInteger(0)
             val cachedEntryEmissions = AtomicInteger(0)
             val manualEmissions = AtomicInteger(0)
             val watchedEmissions = AtomicInteger(0)
-            val initialSignals = List(4) { CompletableDeferred<Unit>() }
+            val initialSignals = List(3) { CompletableDeferred<Unit>() }
             val jobs =
                 listOf(
-                    launch {
-                        store.observeCachedTrackedItems().collect {
-                            cachedListEmissions.incrementAndGet()
-                            initialSignals[0].complete(Unit)
-                        }
-                    },
                     launch {
                         store
                             .observeCachedTrackedItemsEntry(
@@ -400,19 +393,19 @@ class UserPreferencesCacheTest {
                                 accountKey = acct,
                             ).collect {
                                 cachedEntryEmissions.incrementAndGet()
-                                initialSignals[1].complete(Unit)
+                                initialSignals[0].complete(Unit)
                             }
                     },
                     launch {
                         store.observeManualTrackedItems().collect {
                             manualEmissions.incrementAndGet()
-                            initialSignals[2].complete(Unit)
+                            initialSignals[1].complete(Unit)
                         }
                     },
                     launch {
                         store.trackedWatchedReposFlow.collect {
                             watchedEmissions.incrementAndGet()
-                            initialSignals[3].complete(Unit)
+                            initialSignals[2].complete(Unit)
                         }
                     },
                 )
@@ -444,7 +437,6 @@ class UserPreferencesCacheTest {
                 assertEquals(manualDecodesBefore, manualTrackedDecodes.get())
                 assertEquals(watchedDecodesBefore, watchedReposDecodes.get())
 
-                assertEquals(1, cachedListEmissions.get())
                 assertEquals(1, cachedEntryEmissions.get())
                 assertEquals(1, manualEmissions.get())
                 assertEquals(1, watchedEmissions.get())
@@ -570,7 +562,14 @@ class UserPreferencesCacheTest {
 
             assertEquals(emptyList<TrackedItemKey>(), store.observeManualTrackedItems().first())
             assertEquals(emptyList<String>(), store.trackedWatchedReposFlow.first())
-            assertEquals(emptyList<TrackedItemSummary>(), store.observeCachedTrackedItems().first())
+            assertNull(
+                store.getCachedTrackedItems(
+                    filter = TrackedFilter.ASSIGNED,
+                    kind = TrackedItemKind.ALL,
+                    perPage = 20,
+                    accountKey = "github.com/octocat",
+                ),
+            )
             assertNull(
                 store
                     .observeCachedTrackedItemsEntry(

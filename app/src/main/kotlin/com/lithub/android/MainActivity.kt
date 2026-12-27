@@ -619,12 +619,7 @@ class MainActivity : AppCompatActivity() {
         handleIncomingIntent(intent)
     }
 
-    private fun hasActionableIncomingIntent(intent: Intent?): Boolean =
-        intent != null &&
-            (
-                (BuildConfig.DEBUG && intent.getBooleanExtra(DEBUG_EXTRA_SHOW_ONBOARDING, false)) ||
-                    intent.data != null
-            )
+    private fun hasActionableIncomingIntent(intent: Intent?): Boolean = intent?.data != null
 
     private fun drainPendingIncomingIntent() {
         if (appLockManager.lockState.value != AppLockState.Unlocked) return
@@ -644,13 +639,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun processIncomingIntent(intent: Intent) {
-        if (BuildConfig.DEBUG && intent.getBooleanExtra(DEBUG_EXTRA_SHOW_ONBOARDING, false)) {
-            intent.removeExtra(DEBUG_EXTRA_SHOW_ONBOARDING)
-            lifecycleScope.launch {
-                userPreferencesDataStore.get().setOnboardingCompleted(false)
-            }
-            return
-        }
         val uri = intent.data ?: return
         if (uri.scheme == "lithub" && uri.host == "oauth" && uri.path?.startsWith("/callback") == true) {
             val error = uri.getQueryParameter("error")
@@ -730,10 +718,6 @@ class MainActivity : AppCompatActivity() {
                 pendingSnackbarMessageState.value = NO_EXTERNAL_BROWSER_MESSAGE
             }
         }
-    }
-
-    private companion object {
-        const val DEBUG_EXTRA_SHOW_ONBOARDING = "debug_show_onboarding"
     }
 }
 

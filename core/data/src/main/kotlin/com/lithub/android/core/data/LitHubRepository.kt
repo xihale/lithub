@@ -179,15 +179,6 @@ interface LitHubRepository {
 
     suspend fun toggleManualTrackedItem(item: TrackedItemKey): Boolean = false
 
-    fun observeCachedTrackedItems(): Flow<List<TrackedItemSummary>> = flowOf(emptyList())
-
-    fun observeCachedTrackedItems(
-        filter: TrackedFilter,
-        kind: TrackedItemKind = TrackedItemKind.ALL,
-        watchedRepos: List<String> = emptyList(),
-        perPage: Int = 20,
-    ): Flow<List<TrackedItemSummary>> = observeCachedTrackedItems()
-
     suspend fun getCachedTrackedItemsSnapshot(
         filter: TrackedFilter,
         kind: TrackedItemKind = TrackedItemKind.ALL,
@@ -318,11 +309,7 @@ interface LitHubRepository {
 
     suspend fun setThemeMode(mode: ThemeMode)
 
-    fun observeCodeTheme(): Flow<CodeTheme>
-
     suspend fun setCodeTheme(theme: CodeTheme)
-
-    fun observeDynamicColor(): Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false)
 
     suspend fun setDynamicColor(enabled: Boolean) {}
 

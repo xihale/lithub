@@ -199,8 +199,6 @@ class Phase1WaveAContractTest {
         override val cachedUserFlow: Flow<GitHubUser?> = MutableStateFlow(null)
         override val themeMode: Flow<ThemeMode> = MutableStateFlow(ThemeMode.LIGHT)
 
-        override fun observeCodeTheme(): Flow<CodeTheme> = MutableStateFlow(CodeTheme.VITESSE)
-
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
 
         override suspend fun setCodeTheme(theme: CodeTheme) = Unit

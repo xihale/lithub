@@ -61,8 +61,6 @@ class LitHubSyncWorkerTest {
         override val oauthClientIdFlow: Flow<String?> = MutableStateFlow(null)
         override val cachedUserFlow: Flow<GitHubUser?> = MutableStateFlow(null)
 
-        override fun observeCodeTheme(): Flow<CodeTheme> = MutableStateFlow(CodeTheme.VITESSE)
-
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
 
         override suspend fun setCodeTheme(theme: CodeTheme) = Unit

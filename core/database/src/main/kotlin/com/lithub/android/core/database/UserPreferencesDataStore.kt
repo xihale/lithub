@@ -231,7 +231,6 @@ class UserPreferencesDataStore internal constructor(
         val ZEN_MINIMALIST_UI = booleanPreferencesKey("zen_mode_minimalist_ui")
         val ZEN_IMMERSIVE_READING = booleanPreferencesKey("zen_mode_immersive_reading")
         val ZEN_FOCUS_FILTERING = booleanPreferencesKey("zen_mode_focus_filtering")
-        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val INBOX_NOTIFICATION_PROMPT_DISMISSED =
             booleanPreferencesKey("inbox_notification_prompt_dismissed")
         val INBOX_LAST_SELECTED_FILTER =
@@ -266,15 +265,11 @@ class UserPreferencesDataStore internal constructor(
                 runCatching { CodeTheme.valueOf(raw) }.getOrDefault(CodeTheme.VITESSE)
             }.distinctUntilChanged()
 
-    override fun observeCodeTheme(): Flow<CodeTheme> = codeTheme
-
     val dynamicColor: Flow<Boolean> =
         dataStore.data
             .map { prefs ->
                 prefs[Keys.DYNAMIC_COLOR] ?: false
             }.distinctUntilChanged()
-
-    override fun observeDynamicColor(): Flow<Boolean> = dynamicColor
 
     override fun observeFollowingFeedPreferences(): Flow<FollowingFeedPreferences> =
         dataStore.data
@@ -414,37 +409,6 @@ class UserPreferencesDataStore internal constructor(
             store[Keys.MAINTAINED_REPOS_CACHE_JSON] = encoded
         }
     }
-
-    override fun observeCachedTrackedItems(): Flow<List<com.lithub.android.core.model.TrackedItemSummary>> =
-        dataStore.data
-            .map { prefs -> effectiveAccountKey(null) to prefs[Keys.CACHED_TRACKED_ITEMS_JSON] }
-            .distinctUntilChanged()
-            .map { (targetAccount, raw) ->
-                decodeObservers.onDecodeTrackedItemsMap()
-                val entries = CacheEnvelopeCodecs.decodeTrackedItemsMap(raw)
-                entries.values
-                    .filter { it.accountKey.equals(targetAccount, ignoreCase = true) }
-                    .maxByOrNull { it.updatedAtEpochMs }
-                    ?.items
-                    .orEmpty()
-            }.distinctUntilChanged()
-            .flowOn(Dispatchers.Default)
-
-    override fun observeCachedTrackedItems(
-        filter: com.lithub.android.core.model.TrackedFilter,
-        kind: com.lithub.android.core.model.TrackedItemKind,
-        watchedRepos: List<String>,
-        perPage: Int,
-        accountKey: String?,
-    ): Flow<List<com.lithub.android.core.model.TrackedItemSummary>> =
-        observeCachedTrackedItemsEntry(
-            filter = filter,
-            kind = kind,
-            watchedRepos = watchedRepos,
-            perPage = perPage,
-            accountKey = accountKey,
-        ).map { it?.items.orEmpty() }
-            .distinctUntilChanged()
 
     override fun observeCachedTrackedItemsEntry(
         filter: com.lithub.android.core.model.TrackedFilter,
@@ -815,8 +779,6 @@ class UserPreferencesDataStore internal constructor(
                 )
             }.distinctUntilChanged()
 
-    override fun observeZenModeConfig(): Flow<ZenModeConfig> = zenModeConfig
-
     override suspend fun setZenModeConfig(config: ZenModeConfig) {
         dataStore.edit { prefs ->
             prefs[Keys.ZEN_MODE_ENABLED] = config.enabled
@@ -941,27 +903,11 @@ class UserPreferencesDataStore internal constructor(
                 (prefs[Keys.LAST_NOTIFIED_TIMESTAMP_MS] ?: 0L).coerceAtLeast(0L)
             }.distinctUntilChanged()
 
-    override val onboardingCompleted: Flow<Boolean> =
-        dataStore.data
-            .map { prefs ->
-                prefs[Keys.ONBOARDING_COMPLETED] ?: false
-            }.distinctUntilChanged()
-
-    override suspend fun getOnboardingCompleted(): Boolean = onboardingCompleted.first()
-
-    override suspend fun setOnboardingCompleted(completed: Boolean) {
-        dataStore.edit { prefs ->
-            prefs[Keys.ONBOARDING_COMPLETED] = completed
-        }
-    }
-
     override val inboxNotificationPromptDismissed: Flow<Boolean> =
         dataStore.data
             .map { prefs ->
                 prefs[Keys.INBOX_NOTIFICATION_PROMPT_DISMISSED] ?: false
             }.distinctUntilChanged()
-
-    override suspend fun getInboxNotificationPromptDismissed(): Boolean = inboxNotificationPromptDismissed.first()
 
     override suspend fun setInboxNotificationPromptDismissed(dismissed: Boolean) {
         dataStore.edit { prefs ->
@@ -1801,7 +1747,6 @@ class UserPreferencesDataStore internal constructor(
                     immersiveReading = prefs[Keys.ZEN_IMMERSIVE_READING] ?: true,
                     focusFiltering = prefs[Keys.ZEN_FOCUS_FILTERING] ?: true,
                 ),
-            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
         )
     }
 

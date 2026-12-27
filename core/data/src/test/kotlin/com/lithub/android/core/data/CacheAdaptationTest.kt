@@ -135,8 +135,6 @@ class CacheAdaptationTest {
         override val cachedUserFlow: Flow<GitHubUser?> = flowOf(GitHubUser("alice", "Alice", ""))
         override val themeMode: Flow<ThemeMode> = flowOf(ThemeMode.LIGHT)
 
-        override fun observeCodeTheme(): Flow<CodeTheme> = flowOf(CodeTheme.VITESSE)
-
         override suspend fun setThemeMode(mode: ThemeMode) {}
 
         override suspend fun setCodeTheme(theme: CodeTheme) {}

@@ -1289,8 +1289,6 @@ private class FakeSearchRepository : LitHubRepository {
 
     override suspend fun setThemeMode(mode: ThemeMode) {}
 
-    override fun observeCodeTheme(): Flow<CodeTheme> = flowOf(CodeTheme.VITESSE)
-
     override suspend fun setCodeTheme(theme: CodeTheme) {}
 
     override suspend fun toggleStar(

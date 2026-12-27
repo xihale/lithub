@@ -733,10 +733,6 @@ class TrackedItemsTest {
         override val cachedUserFlow: Flow<GitHubUser?> = cachedUserState
         override val themeMode: Flow<ThemeMode> = themeState
 
-        override fun observeCodeTheme(): Flow<CodeTheme> = codeThemeState
-
-        override fun observeDynamicColor(): Flow<Boolean> = dynamicColorState
-
         override suspend fun setThemeMode(mode: ThemeMode) {
             themeState.value = mode
         }
