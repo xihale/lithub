@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -35,12 +36,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,6 +88,8 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.MarkdownDetailsState
+import com.lithub.android.core.designsystem.component.MarkdownSection
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.formatCompactCount
@@ -892,23 +897,35 @@ fun RepoDiscussionsSheet(
                                 .weight(1f),
                     )
                 } else {
+                    val onLinkClick =
+                        remember(uriHandler) {
+                            { url: String -> runCatching { uriHandler.openUri(url) }.getOrElse {} }
+                        }
+                    val onRetryDetail =
+                        remember(viewModel) {
+                            { viewModel.refreshDetail() }
+                        }
+                    val onDetailComposerTriggerChanged =
+                        remember(viewModel) {
+                            { trigger: ComposerTriggerToken? ->
+                                viewModel.onComposerTriggerChanged(trigger?.kind, trigger?.query.orEmpty())
+                            }
+                        }
                     DiscussionDetailBody(
                         owner = owner,
                         repo = repo,
                         uiState = uiState,
-                        onRetry = { viewModel.refreshDetail() },
+                        onRetry = onRetryDetail,
                         onReplyTo = viewModel::setReplyingTo,
                         onToggleMarkAsAnswer = viewModel::toggleMarkAsAnswer,
                         onSubmitComment = viewModel::submitComment,
                         onUserClick = onUserClick,
-                        onLinkClick = { url -> runCatching { uriHandler.openUri(url) }.getOrElse {} },
+                        onLinkClick = onLinkClick,
                         savedReplies = savedReplies,
                         onOpenSavedRepliesSettings = onOpenSavedReplies,
                         composerSuggestions = composerAutocomplete.suggestions,
                         isLoadingComposerSuggestions = composerAutocomplete.isLoading,
-                        onComposerTriggerChanged = { trigger ->
-                            viewModel.onComposerTriggerChanged(trigger?.kind, trigger?.query.orEmpty())
-                        },
+                        onComposerTriggerChanged = onDetailComposerTriggerChanged,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -1382,8 +1399,70 @@ internal fun DiscussionListRow(
     }
 }
 
+internal val LocalDiscussionItemCompositionObserver =
+    staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+@Immutable
+internal sealed interface DiscussionThreadRow {
+    val key: String
+    val contentType: String
+
+    @Immutable
+    data class Comment(
+        val comment: DiscussionComment,
+        val hasReplies: Boolean,
+    ) : DiscussionThreadRow {
+        override val key: String = "comment_${comment.id}"
+        override val contentType: String = "discussion_comment"
+    }
+
+    @Immutable
+    data class Reply(
+        val parentCommentId: String,
+        val reply: DiscussionComment,
+        val isParentAnswer: Boolean,
+        val isFirstReply: Boolean,
+        val isLastReply: Boolean,
+    ) : DiscussionThreadRow {
+        override val key: String = "reply_${parentCommentId}_${reply.id}"
+        override val contentType: String = "discussion_reply"
+    }
+
+    @Immutable
+    data class Divider(
+        val afterCommentId: String,
+    ) : DiscussionThreadRow {
+        override val key: String = "divider_$afterCommentId"
+        override val contentType: String = "discussion_divider"
+    }
+}
+
+internal fun flattenDiscussionThreadRows(comments: List<DiscussionComment>): ImmutableList<DiscussionThreadRow> =
+    buildList {
+        comments.forEach { comment ->
+            add(
+                DiscussionThreadRow.Comment(
+                    comment = comment,
+                    hasReplies = comment.replies.isNotEmpty(),
+                ),
+            )
+            comment.replies.forEachIndexed { index, reply ->
+                add(
+                    DiscussionThreadRow.Reply(
+                        parentCommentId = comment.id,
+                        reply = reply,
+                        isParentAnswer = comment.isAnswer,
+                        isFirstReply = index == 0,
+                        isLastReply = index == comment.replies.lastIndex,
+                    ),
+                )
+            }
+            add(DiscussionThreadRow.Divider(afterCommentId = comment.id))
+        }
+    }.toImmutableList()
+
 @Composable
-private fun DiscussionDetailBody(
+internal fun DiscussionDetailBody(
     owner: String,
     repo: String,
     uiState: RepoDiscussionsUiState,
@@ -1401,10 +1480,6 @@ private fun DiscussionDetailBody(
     onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val detail = uiState.activeDetail
-    val extended = LitHubTheme.extendedColors
-    var commentDraft by remember(uiState.activeDiscussionNumber) { mutableStateOf("") }
-    val commentFocusRequester = remember(uiState.activeDiscussionNumber) { FocusRequester() }
-
     val isCategoryAnswerable =
         remember(detail?.summary?.categoryName, uiState.categories) {
             val catName = detail?.summary?.categoryName
@@ -1439,136 +1514,274 @@ private fun DiscussionDetailBody(
         }
 
         detail != null -> {
-            val baseWebUrl = remember(owner, repo) { "https://github.com/$owner/$repo/blob/HEAD/" }
-            val pageWebUrl =
-                remember(owner, repo, uiState.activeDiscussionNumber) {
-                    uiState.activeDiscussionNumber?.let { "https://github.com/$owner/$repo/discussions/$it" }
-                }
-            val bodyBlocks =
-                rememberParsedMarkdown(
-                    markdown = detail.body,
-                    baseWebUrl = baseWebUrl,
-                )
-            val bodyDetailsState = rememberMarkdownDetailsState(owner, repo, uiState.activeDiscussionNumber)
-            val detailListState = rememberLazyListState()
-            val discussionKeyPrefix = "discussion_body_${uiState.activeDiscussionNumber}"
-            val onDiscussionAnchorClick =
-                rememberMarkdownAnchorNavigator(
-                    listState = detailListState,
-                    blocks = bodyBlocks,
-                    keyPrefix = discussionKeyPrefix,
-                    headerItemCount = { 1 },
-                    detailsState = bodyDetailsState,
-                )
-            Column(modifier = modifier) {
-                val detailError = uiState.detailError
-                if (detailError != null) {
-                    LitHubInlineStatusPill(
-                        message = detailError.asString(),
-                        onRetry = onRetry,
-                        retryLabel = stringResource(R.string.repo_action_retry),
-                    )
-                }
-                LazyColumn(
-                    state = detailListState,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                ) {
-                    item(key = "discussion-header") {
-                        DiscussionDetailHeader(
-                            detail = detail,
-                            onUserClick = onUserClick,
-                        )
-                    }
+            DiscussionDetailLoadedContent(
+                owner = owner,
+                repo = repo,
+                detail = detail,
+                uiState = uiState,
+                isCategoryAnswerable = isCategoryAnswerable,
+                onRetry = onRetry,
+                onReplyTo = onReplyTo,
+                onToggleMarkAsAnswer = onToggleMarkAsAnswer,
+                onSubmitComment = onSubmitComment,
+                onUserClick = onUserClick,
+                onLinkClick = onLinkClick,
+                savedReplies = savedReplies,
+                onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+                composerSuggestions = composerSuggestions,
+                isLoadingComposerSuggestions = isLoadingComposerSuggestions,
+                onComposerTriggerChanged = onComposerTriggerChanged,
+                modifier = modifier,
+            )
+        }
+    }
+}
 
-                    if (bodyBlocks.isNotEmpty()) {
-                        litHubMarkdownItems(
-                            blocks = bodyBlocks,
-                            keyPrefix = discussionKeyPrefix,
-                            baseWebUrl = baseWebUrl,
-                            pageWebUrl = pageWebUrl,
-                            onLinkClick = onLinkClick,
-                            onUserClick = onUserClick,
-                            onAnchorClick = onDiscussionAnchorClick,
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            detailsState = bodyDetailsState,
-                        )
-                    } else if (detail.body.isBlank()) {
-                        item(key = "discussion-no-body") {
-                            Text(
-                                text = "No description provided.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                        }
-                    }
+@Composable
+private fun DiscussionDetailLoadedContent(
+    owner: String,
+    repo: String,
+    detail: DiscussionDetail,
+    uiState: RepoDiscussionsUiState,
+    isCategoryAnswerable: Boolean,
+    onRetry: () -> Unit,
+    onReplyTo: (DiscussionComment?) -> Unit,
+    onToggleMarkAsAnswer: (DiscussionComment) -> Unit,
+    onSubmitComment: (String, () -> Unit) -> Unit,
+    onUserClick: (String) -> Unit,
+    onLinkClick: (String) -> Unit,
+    savedReplies: List<SavedReply>,
+    onOpenSavedRepliesSettings: (() -> Unit)?,
+    composerSuggestions: List<ComposerSuggestion>,
+    isLoadingComposerSuggestions: Boolean,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val commentFocusRequester = remember(uiState.activeDiscussionNumber) { FocusRequester() }
+    val onCancelReply = remember(onReplyTo) { { onReplyTo(null) } }
 
-                    item(key = "discussion-comments-header") {
-                        LitHubCommentSectionHeader(
-                            title = "Comments",
-                            count = detail.comments.size,
-                            isLoading = uiState.isLoadingDetail,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 10.dp),
-                        )
-                    }
+    Column(modifier = modifier) {
+        val detailError = uiState.detailError
+        if (detailError != null) {
+            LitHubInlineStatusPill(
+                message = detailError.asString(),
+                onRetry = onRetry,
+                retryLabel = stringResource(R.string.repo_action_retry),
+            )
+        }
+        DiscussionDetailList(
+            owner = owner,
+            repo = repo,
+            detail = detail,
+            uiState = uiState,
+            isCategoryAnswerable = isCategoryAnswerable,
+            commentFocusRequester = commentFocusRequester,
+            onReplyTo = onReplyTo,
+            onToggleMarkAsAnswer = onToggleMarkAsAnswer,
+            onUserClick = onUserClick,
+            onLinkClick = onLinkClick,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+        )
+        DiscussionCommentComposer(
+            discussionNumber = uiState.activeDiscussionNumber,
+            replyingTo = uiState.replyingToComment,
+            onCancelReply = onCancelReply,
+            isSubmitting = uiState.isSubmittingComment,
+            focusRequester = commentFocusRequester,
+            onSubmitComment = onSubmitComment,
+            savedReplies = savedReplies,
+            onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+            composerSuggestions = composerSuggestions,
+            isLoadingComposerSuggestions = isLoadingComposerSuggestions,
+            onComposerTriggerChanged = onComposerTriggerChanged,
+        )
+    }
+}
 
-                    if (detail.comments.isEmpty()) {
-                        item(key = "discussion-no-comments") {
-                            LitHubCommentEmptyCard(
-                                title = "No comments",
-                                subtitle = null,
-                                onClick = { commentFocusRequester.requestFocus() },
-                            )
-                        }
-                    } else {
-                        items(
-                            items = detail.comments,
-                            key = { it.id },
-                            contentType = { "discussion_comment" },
-                        ) { comment ->
-                            DiscussionCommentItem(
-                                owner = owner,
-                                repo = repo,
-                                comment = comment,
-                                canToggleAnswer = isCategoryAnswerable || comment.isAnswer,
-                                isMarkingAnswer = uiState.markingCommentId == comment.id,
-                                pageWebUrl = pageWebUrl,
-                                onReply = {
-                                    onReplyTo(comment)
-                                    commentFocusRequester.requestFocus()
-                                },
-                                onToggleAnswer = { onToggleMarkAsAnswer(comment) },
-                                onUserClick = onUserClick,
-                                onLinkClick = onLinkClick,
-                            )
-                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                        }
-                    }
-                }
+private data class DiscussionDetailMarkdownContext(
+    val listState: LazyListState,
+    val baseWebUrl: String,
+    val pageWebUrl: String?,
+    val bodyBlocks: List<MarkdownSection>,
+    val bodyDetailsState: MarkdownDetailsState,
+    val discussionKeyPrefix: String,
+    val onAnchorClick: (String) -> Boolean,
+)
 
-                DiscussionCommentComposer(
-                    draft = commentDraft,
-                    onDraftChange = { commentDraft = it },
-                    replyingTo = uiState.replyingToComment,
-                    onCancelReply = { onReplyTo(null) },
-                    isSubmitting = uiState.isSubmittingComment,
-                    focusRequester = commentFocusRequester,
-                    onSubmit = {
-                        onSubmitComment(commentDraft) {
-                            commentDraft = ""
-                        }
-                    },
-                    savedReplies = savedReplies,
-                    onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
-                    composerSuggestions = composerSuggestions,
-                    isLoadingComposerSuggestions = isLoadingComposerSuggestions,
-                    onComposerTriggerChanged = onComposerTriggerChanged,
+@Composable
+private fun rememberDiscussionDetailMarkdownContext(
+    owner: String,
+    repo: String,
+    activeDiscussionNumber: Int?,
+    body: String,
+): DiscussionDetailMarkdownContext {
+    val listState = rememberLazyListState()
+    val baseWebUrl = remember(owner, repo) { "https://github.com/$owner/$repo/blob/HEAD/" }
+    val pageWebUrl =
+        remember(owner, repo, activeDiscussionNumber) {
+            activeDiscussionNumber?.let { "https://github.com/$owner/$repo/discussions/$it" }
+        }
+    val bodyBlocks = rememberParsedMarkdown(markdown = body, baseWebUrl = baseWebUrl)
+    val bodyDetailsState = rememberMarkdownDetailsState(owner, repo, activeDiscussionNumber)
+    val discussionKeyPrefix = "discussion_body_$activeDiscussionNumber"
+    val onAnchorClick =
+        rememberMarkdownAnchorNavigator(
+            listState = listState,
+            blocks = bodyBlocks,
+            keyPrefix = discussionKeyPrefix,
+            headerItemCount = { 1 },
+            detailsState = bodyDetailsState,
+        )
+    return DiscussionDetailMarkdownContext(
+        listState = listState,
+        baseWebUrl = baseWebUrl,
+        pageWebUrl = pageWebUrl,
+        bodyBlocks = bodyBlocks,
+        bodyDetailsState = bodyDetailsState,
+        discussionKeyPrefix = discussionKeyPrefix,
+        onAnchorClick = onAnchorClick,
+    )
+}
+
+@Composable
+private fun DiscussionDetailList(
+    owner: String,
+    repo: String,
+    detail: DiscussionDetail,
+    uiState: RepoDiscussionsUiState,
+    isCategoryAnswerable: Boolean,
+    commentFocusRequester: FocusRequester,
+    onReplyTo: (DiscussionComment?) -> Unit,
+    onToggleMarkAsAnswer: (DiscussionComment) -> Unit,
+    onUserClick: (String) -> Unit,
+    onLinkClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val markdownContext =
+        rememberDiscussionDetailMarkdownContext(owner, repo, uiState.activeDiscussionNumber, detail.body)
+    val threadRows = remember(detail.comments) { flattenDiscussionThreadRows(detail.comments) }
+    val onEmptyCommentClick: () -> Unit = remember(commentFocusRequester) { { commentFocusRequester.requestFocus() } }
+
+    LazyColumn(
+        state = markdownContext.listState,
+        modifier = modifier,
+        contentPadding = PaddingValues(bottom = 16.dp),
+    ) {
+        item(key = "discussion-header") { DiscussionDetailHeader(detail = detail, onUserClick = onUserClick) }
+        if (markdownContext.bodyBlocks.isNotEmpty()) {
+            litHubMarkdownItems(
+                blocks = markdownContext.bodyBlocks,
+                keyPrefix = markdownContext.discussionKeyPrefix,
+                baseWebUrl = markdownContext.baseWebUrl,
+                pageWebUrl = markdownContext.pageWebUrl,
+                onLinkClick = onLinkClick,
+                onUserClick = onUserClick,
+                onAnchorClick = markdownContext.onAnchorClick,
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                detailsState = markdownContext.bodyDetailsState,
+            )
+        } else if (detail.body.isBlank()) {
+            item(key = "discussion-no-body") { DiscussionNoBodyPlaceholder() }
+        }
+        item(key = "discussion-comments-header") {
+            LitHubCommentSectionHeader(
+                title = "Comments",
+                count = detail.comments.size,
+                isLoading = uiState.isLoadingDetail,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 10.dp),
+            )
+        }
+        if (threadRows.isEmpty()) {
+            item(key = "discussion-no-comments") {
+                LitHubCommentEmptyCard(title = "No comments", subtitle = null, onClick = onEmptyCommentClick)
+            }
+        } else {
+            items(items = threadRows, key = { it.key }, contentType = { it.contentType }) { row ->
+                DiscussionThreadRowContent(
+                    owner = owner,
+                    repo = repo,
+                    row = row,
+                    isCategoryAnswerable = isCategoryAnswerable,
+                    markingCommentId = uiState.markingCommentId,
+                    pageWebUrl = markdownContext.pageWebUrl,
+                    commentFocusRequester = commentFocusRequester,
+                    onReplyTo = onReplyTo,
+                    onToggleMarkAsAnswer = onToggleMarkAsAnswer,
+                    onUserClick = onUserClick,
+                    onLinkClick = onLinkClick,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun DiscussionNoBodyPlaceholder() {
+    Text(
+        text = "No description provided.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp),
+    )
+}
+
+@Composable
+private fun DiscussionThreadRowContent(
+    owner: String,
+    repo: String,
+    row: DiscussionThreadRow,
+    isCategoryAnswerable: Boolean,
+    markingCommentId: String?,
+    pageWebUrl: String?,
+    commentFocusRequester: FocusRequester,
+    onReplyTo: (DiscussionComment?) -> Unit,
+    onToggleMarkAsAnswer: (DiscussionComment) -> Unit,
+    onUserClick: (String) -> Unit,
+    onLinkClick: (String) -> Unit,
+) {
+    when (row) {
+        is DiscussionThreadRow.Comment -> {
+            val onReply: () -> Unit =
+                remember(row.comment, onReplyTo, commentFocusRequester) {
+                    {
+                        onReplyTo(row.comment)
+                        commentFocusRequester.requestFocus()
+                    }
+                }
+            val onToggleAnswer =
+                remember(row.comment, onToggleMarkAsAnswer) {
+                    { onToggleMarkAsAnswer(row.comment) }
+                }
+            DiscussionCommentItem(
+                owner = owner,
+                repo = repo,
+                comment = row.comment,
+                canToggleAnswer = isCategoryAnswerable || row.comment.isAnswer,
+                isMarkingAnswer = markingCommentId == row.comment.id,
+                pageWebUrl = pageWebUrl,
+                onReply = onReply,
+                onToggleAnswer = onToggleAnswer,
+                onUserClick = onUserClick,
+                onLinkClick = onLinkClick,
+            )
+        }
+
+        is DiscussionThreadRow.Reply -> {
+            DiscussionReplyRowContainer(
+                owner = owner,
+                repo = repo,
+                row = row,
+                pageWebUrl = pageWebUrl,
+                onUserClick = onUserClick,
+                onLinkClick = onLinkClick,
+            )
+        }
+
+        is DiscussionThreadRow.Divider -> {
+            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
         }
     }
 }
@@ -1709,6 +1922,9 @@ internal fun DiscussionDetailHeader(
     }
 }
 
+private const val DISCUSSION_ANSWER_HIGHLIGHT_ALPHA = 0.22f
+private const val DISCUSSION_REPLY_INSET_ALPHA = 0.35f
+
 @Composable
 internal fun DiscussionCommentItem(
     owner: String,
@@ -1722,19 +1938,24 @@ internal fun DiscussionCommentItem(
     onLinkClick: (String) -> Unit,
     pageWebUrl: String? = null,
 ) {
+    val compositionObserver = LocalDiscussionItemCompositionObserver.current
+    if (compositionObserver != null) {
+        SideEffect { compositionObserver("comment_${comment.id}") }
+    }
     val extended = LitHubTheme.extendedColors
     val clickableAuthor = clickableDiscussionAuthorLogin(comment.authorLogin)
     val createdLabel = rememberFormattedRelativeTime(comment.createdAt)
+    val bottomPadding = if (comment.replies.isNotEmpty()) 8.dp else 12.dp
     val containerModifier =
         if (comment.isAnswer) {
             Modifier
                 .fillMaxWidth()
-                .background(extended.emeraldContainer.copy(alpha = 0.22f))
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .background(extended.emeraldContainer.copy(alpha = DISCUSSION_ANSWER_HIGHLIGHT_ALPHA))
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomPadding)
         } else {
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomPadding)
         }
 
     Column(
@@ -1865,27 +2086,56 @@ internal fun DiscussionCommentItem(
                 }
             }
         }
+    }
+}
 
-        if (comment.replies.isNotEmpty()) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(extended.surfaceInset.copy(alpha = 0.35f))
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                comment.replies.forEach { reply ->
-                    DiscussionReplyItem(
-                        owner = owner,
-                        repo = repo,
-                        reply = reply,
-                        pageWebUrl = pageWebUrl,
-                        onUserClick = onUserClick,
-                        onLinkClick = onLinkClick,
-                    )
-                }
-            }
+@Composable
+private fun DiscussionReplyRowContainer(
+    owner: String,
+    repo: String,
+    row: DiscussionThreadRow.Reply,
+    pageWebUrl: String?,
+    onUserClick: (String) -> Unit,
+    onLinkClick: (String) -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val outerModifier =
+        if (row.isParentAnswer) {
+            Modifier
+                .fillMaxWidth()
+                .background(extended.emeraldContainer.copy(alpha = DISCUSSION_ANSWER_HIGHLIGHT_ALPHA))
+        } else {
+            Modifier.fillMaxWidth()
+        }
+
+    Box(
+        modifier =
+            outerModifier.padding(
+                start = 16.dp,
+                end = 16.dp,
+                bottom = if (row.isLastReply) 12.dp else 0.dp,
+            ),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(extended.surfaceInset.copy(alpha = DISCUSSION_REPLY_INSET_ALPHA))
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 10.dp,
+                        bottom = if (row.isLastReply) 10.dp else 0.dp,
+                    ),
+        ) {
+            DiscussionReplyItem(
+                owner = owner,
+                repo = repo,
+                reply = row.reply,
+                pageWebUrl = pageWebUrl,
+                onUserClick = onUserClick,
+                onLinkClick = onLinkClick,
+            )
         }
     }
 }
@@ -1899,6 +2149,10 @@ internal fun DiscussionReplyItem(
     onLinkClick: (String) -> Unit,
     pageWebUrl: String? = null,
 ) {
+    val compositionObserver = LocalDiscussionItemCompositionObserver.current
+    if (compositionObserver != null) {
+        SideEffect { compositionObserver("reply_${reply.id}") }
+    }
     val clickableAuthor = clickableDiscussionAuthorLogin(reply.authorLogin)
     val createdLabel = rememberFormattedRelativeTime(reply.createdAt)
 
@@ -1955,13 +2209,12 @@ internal fun DiscussionReplyItem(
 
 @Composable
 private fun DiscussionCommentComposer(
-    draft: String,
-    onDraftChange: (String) -> Unit,
+    discussionNumber: Int?,
     replyingTo: DiscussionComment?,
     onCancelReply: () -> Unit,
     isSubmitting: Boolean,
     focusRequester: FocusRequester,
-    onSubmit: () -> Unit,
+    onSubmitComment: (String, () -> Unit) -> Unit,
     savedReplies: List<SavedReply> = emptyList(),
     onOpenSavedRepliesSettings: (() -> Unit)? = null,
     composerSuggestions: List<ComposerSuggestion> = emptyList(),
@@ -1969,10 +2222,15 @@ private fun DiscussionCommentComposer(
     onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
+    var commentDraft by remember(discussionNumber) { mutableStateOf("") }
     LitHubCommentComposerBar(
-        draft = draft,
-        onDraftChange = onDraftChange,
-        onSubmit = onSubmit,
+        draft = commentDraft,
+        onDraftChange = { commentDraft = it },
+        onSubmit = {
+            onSubmitComment(commentDraft) {
+                commentDraft = ""
+            }
+        },
         placeholder = if (replyingTo != null) "Reply…" else "Comment…",
         isPosting = isSubmitting,
         focusRequester = focusRequester,
