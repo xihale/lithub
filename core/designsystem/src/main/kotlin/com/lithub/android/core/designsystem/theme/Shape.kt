@@ -1,6 +1,5 @@
 package com.lithub.android.core.designsystem.theme
 
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.graphics.RectangleShape
@@ -12,7 +11,6 @@ val LitHubControlShape = RectangleShape
 val LitHubMenuShape = RectangleShape
 val LitHubDialogShape = RectangleShape
 val LitHubSheetShape = RectangleShape
-val LitHubPillShape = CircleShape
 
 val LitHubShapes =
     Shapes(

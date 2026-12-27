@@ -1599,7 +1599,6 @@
     <ID>MagicNumber:WidgetsHubScreen.kt$0xFFD9E2EC</ID>
     <ID>MagicNumber:WidgetsHubScreen.kt$0xFFEAF0F6</ID>
     <ID>MagicNumber:ZenScrollChrome.kt$ZenScrollChromeState.&lt;no name provided&gt;$0.5f</ID>
-    <ID>MatchingDeclarationName:LitHubComposerGuard.kt$LitHubUnsavedChangesGuardState</ID>
     <ID>MatchingDeclarationName:LitHubImageViewer.kt$MediaPreviewRequest</ID>
     <ID>MatchingDeclarationName:LitHubPagination.kt$LitHubPaginationState</ID>
     <ID>MatchingDeclarationName:LitHubUnsavedDraftGuard.kt$LitHubUnsavedDraftGuardState</ID>
@@ -2037,7 +2036,6 @@
     <ID>TooManyFunctions:UserPreferencesDataStore.kt$UserPreferencesDataStore : TokenProviderGitHubEndpointProviderNetworkAccelerationConfigProviderUserPreferencesStore</ID>
     <ID>TooManyFunctions:UserProfileSections.kt$com.lithub.android.feature.user.UserProfileSections.kt</ID>
     <ID>TooManyFunctions:UserProfileViewModel.kt$UserProfileViewModel : ViewModel</ID>
-    <ID>UnusedParameter:LitHubMotion.kt$LitHubMotion$isLeftEdge: Boolean</ID>
     <ID>UnusedParameter:PrSyntaxAndMarkdown.kt$stateKey: String</ID>
     <ID>UnusedParameter:RepoActionsScreen.kt$status: String</ID>
     <ID>UnusedParameter:RepoDiscussionsScreen.kt$actionVerb: String</ID>
