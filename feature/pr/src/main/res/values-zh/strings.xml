@@ -153,4 +153,10 @@
     <string name="pr_reviewers_section_teams">团队</string>
     <string name="pr_reviewers_section_people">成员</string>
     <string name="pr_no_reviewers_found">未找到可指派的用户或团队。</string>
+    <plurals name="pr_offline_comments_queued_and_failed">
+        <item quantity="other">%1$d 条评论等待同步 · %2$d 项失败</item>
+    </plurals>
+    <plurals name="pr_offline_comments_queued">
+        <item quantity="other">%1$d 条评论等待同步</item>
+    </plurals>
 </resources>

@@ -153,4 +153,12 @@
     <string name="pr_reviewers_section_teams">Teams</string>
     <string name="pr_reviewers_section_people">People</string>
     <string name="pr_no_reviewers_found">No assignable users or teams found.</string>
+    <plurals name="pr_offline_comments_queued_and_failed">
+        <item quantity="one">1 comment queued · %2$d failed</item>
+        <item quantity="other">%1$d comments queued · %2$d failed</item>
+    </plurals>
+    <plurals name="pr_offline_comments_queued">
+        <item quantity="one">1 comment queued for sync</item>
+        <item quantity="other">%1$d comments queued for sync</item>
+    </plurals>
 </resources>
