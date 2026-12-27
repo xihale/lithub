@@ -2298,6 +2298,7 @@ private fun LitHubAppShell(
                                                         owner = route.owner,
                                                         onBack = popBack,
                                                         onOpenUrl = currentOnOpenUrl,
+                                                        onUserClick = onOpenUser,
                                                     )
                                                 }
                                             }

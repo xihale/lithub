@@ -2061,6 +2061,7 @@ internal fun GistDetailScreen(
     onEditGist: () -> Unit = {},
     onDeleteGist: () -> Unit = {},
     snackbarHostState: SnackbarHostState? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val externalUrlOpener = LocalExternalUrlOpener.current
@@ -2090,7 +2091,6 @@ internal fun GistDetailScreen(
         mutableStateOf<GistLineQuote?>(null)
     }
     val composerFocusRequester = remember(gist.id) { FocusRequester() }
-    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
 
     LaunchedEffect(singleFileCopied) {
         if (singleFileCopied) {
@@ -2522,10 +2522,8 @@ internal fun GistDetailScreen(
                                         GistCommentTimelineRow(
                                             comment = comment,
                                             pageWebUrl = gistPageWebUrl,
-                                            onLinkClick = { url ->
-                                                runCatching { uriHandler.openUri(url) }
-                                                    .fold(onSuccess = {}, onFailure = {})
-                                            },
+                                            onLinkClick = onOpenUrl,
+                                            onUserClick = onUserClick,
                                         )
                                         if (index < comments.lastIndex) {
                                             LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
@@ -2563,6 +2561,8 @@ internal fun GistDetailScreen(
                                     focusRequester = composerFocusRequester,
                                     docked = false,
                                     applyBottomInsets = false,
+                                    onLinkClick = onOpenUrl,
+                                    onUserClick = onUserClick,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                                     contextBanner =
                                         if (quote != null) {
@@ -2591,6 +2591,7 @@ private fun GistCommentTimelineRow(
     onLinkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     pageWebUrl: String? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val author = comment.authorLogin.ifBlank { "ghost" }
@@ -2644,6 +2645,7 @@ private fun GistCommentTimelineRow(
                 markdown = comment.body.trim(),
                 pageWebUrl = pageWebUrl,
                 onLinkClick = onLinkClick,
+                onUserClick = onUserClick,
             )
         }
     }

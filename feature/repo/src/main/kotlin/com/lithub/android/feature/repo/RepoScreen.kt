@@ -1984,6 +1984,7 @@ private fun RepoSubpageHost(
                         isDirectCommits = isDirectCommits,
                         onBack = onBack,
                         onUserClick = onUserClick,
+                        openUrl = openUrl,
                         openExternalUrl = openExternalUrl,
                         onOpenSavedReplies = onOpenSavedReplies,
                         snackbarHostState = snackbarHostState,
@@ -2103,6 +2104,7 @@ private fun RepoSubpageHost(
                             repo = resolvedName,
                             onUserClick = onUserClick,
                             onDismiss = if (isDirectDiscussions) onBack else viewModel::dismissDiscussionsPage,
+                            onOpenUrl = openUrl,
                             onOpenSavedReplies = onOpenSavedReplies,
                             onNestedLayerOpenChanged = { hasNestedDiscussionsLayer = it },
                             initialDiscussionNumber = directDiscussionNumber,
@@ -2421,6 +2423,7 @@ private fun RepoCommitsSubpageHost(
     isDirectCommits: Boolean,
     onBack: () -> Unit,
     onUserClick: (String) -> Unit,
+    openUrl: (String) -> Unit,
     openExternalUrl: (String) -> Unit,
     onOpenSavedReplies: (() -> Unit)?,
     snackbarHostState: SnackbarHostState,
@@ -2467,6 +2470,7 @@ private fun RepoCommitsSubpageHost(
                         }
                     },
                     onOpenCommitInBrowser = openExternalUrl,
+                    onOpenUrl = openUrl,
                     onOpenSavedReplies = onOpenSavedReplies,
                     onOpenBranchSwitcher = viewModel::openBranchSheet,
                     onOpenCompare = {

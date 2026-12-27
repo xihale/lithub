@@ -410,6 +410,8 @@ internal fun DetailTriageAndCommentSheets(
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
     baseWebUrl: String? = null,
+    onOpenUrl: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     activeTriagePicker?.let { pickerKind ->
         DetailTriagePickerHost(
@@ -452,6 +454,8 @@ internal fun DetailTriageAndCommentSheets(
             isLoadingSuggestions = isLoadingSuggestions,
             onTriggerChanged = onTriggerChanged,
             baseWebUrl = baseWebUrl,
+            onOpenUrl = onOpenUrl,
+            onUserClick = onUserClick,
         )
     }
 
@@ -590,6 +594,8 @@ private fun DetailEditCommentSheetHost(
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
     baseWebUrl: String? = null,
+    onOpenUrl: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     EditCommentBottomSheet(
         bodyDraft = bodyDraft(),
@@ -607,5 +613,7 @@ private fun DetailEditCommentSheetHost(
         isLoadingSuggestions = isLoadingSuggestions,
         onTriggerChanged = onTriggerChanged,
         baseWebUrl = baseWebUrl,
+        onOpenUrl = onOpenUrl,
+        onUserClick = onUserClick,
     )
 }

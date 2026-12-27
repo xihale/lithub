@@ -261,6 +261,8 @@ fun LitHubCommentComposerBar(
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
     showFormattingToolbar: Boolean = true,
     baseWebUrl: String? = null,
+    onLinkClick: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val haptics = rememberLitHubHaptics()
@@ -480,6 +482,8 @@ fun LitHubCommentComposerBar(
                                 LitHubMarkdown(
                                     markdown = draft,
                                     baseWebUrl = baseWebUrl,
+                                    onLinkClick = onLinkClick,
+                                    onUserClick = onUserClick,
                                 )
                             }
                         }

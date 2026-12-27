@@ -507,6 +507,8 @@ fun PrDetailScreen(
                             isLoadingSuggestions = composerAutocomplete.isLoading,
                             onTriggerChanged = onComposerTriggerChanged,
                             baseWebUrl = screenBaseWebUrl,
+                            onOpenUrl = onOpenUrl,
+                            onUserClick = onUserClick,
                         )
                     }
                 }
@@ -945,6 +947,8 @@ fun PrDetailScreen(
             isLoadingSuggestions = composerAutocomplete.isLoading,
             onTriggerChanged = onComposerTriggerChanged,
             baseWebUrl = screenBaseWebUrl,
+            onOpenUrl = onOpenUrl,
+            onUserClick = onUserClick,
         )
     }
 
@@ -1082,6 +1086,8 @@ fun PrDetailScreen(
         isLoadingSuggestions = composerAutocomplete.isLoading,
         onTriggerChanged = onComposerTriggerChanged,
         baseWebUrl = screenBaseWebUrl,
+        onOpenUrl = onOpenUrl,
+        onUserClick = onUserClick,
     )
 }
 
@@ -1108,6 +1114,8 @@ private fun PrDetailActionFloatingDock(
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
     baseWebUrl: String? = null,
+    onOpenUrl: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
     PrActionFloatingDock(
@@ -1136,6 +1144,8 @@ private fun PrDetailActionFloatingDock(
         isLoadingSuggestions = isLoadingSuggestions,
         onTriggerChanged = onTriggerChanged,
         baseWebUrl = baseWebUrl,
+        onOpenUrl = onOpenUrl,
+        onUserClick = onUserClick,
     )
 }
 
@@ -1153,6 +1163,8 @@ private fun PrDetailCommentFullscreenComposer(
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
     baseWebUrl: String? = null,
+    onOpenUrl: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
     CommentFullscreenComposer(
@@ -1169,6 +1181,8 @@ private fun PrDetailCommentFullscreenComposer(
         isLoadingSuggestions = isLoadingSuggestions,
         onTriggerChanged = onTriggerChanged,
         baseWebUrl = baseWebUrl,
+        onOpenUrl = onOpenUrl,
+        onUserClick = onUserClick,
     )
 }
 
@@ -1953,6 +1967,8 @@ internal fun PrActionFloatingDock(
     isLoadingSuggestions: Boolean = false,
     onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
     baseWebUrl: String? = null,
+    onOpenUrl: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -1978,6 +1994,8 @@ internal fun PrActionFloatingDock(
             LitHubMarkdown(
                 markdown = draft,
                 baseWebUrl = baseWebUrl,
+                onLinkClick = onOpenUrl,
+                onUserClick = onUserClick,
             )
         },
         onExpand = onExpand,
@@ -1987,6 +2005,8 @@ internal fun PrActionFloatingDock(
         suggestions = suggestions,
         isLoadingSuggestions = isLoadingSuggestions,
         onTriggerChanged = onTriggerChanged,
+        onLinkClick = onOpenUrl,
+        onUserClick = onUserClick,
         contextBanner = {
             Row(
                 modifier = Modifier.fillMaxWidth(),

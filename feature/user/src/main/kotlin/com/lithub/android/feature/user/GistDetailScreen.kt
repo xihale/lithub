@@ -16,6 +16,7 @@ fun GistDetailScreen(
     owner: String? = null,
     onBack: () -> Unit,
     onOpenUrl: (String) -> Unit = {},
+    onUserClick: ((String) -> Unit)? = null,
     viewModel: GistDetailViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(gistId, owner) {
@@ -47,6 +48,7 @@ fun GistDetailScreen(
         onRefresh = viewModel::refresh,
         onOpenUrl = onOpenUrl,
         onBack = onBack,
+        onUserClick = onUserClick,
         isOwnProfile = uiState.isOwner,
         comments = uiState.comments,
         isLoadingComments = uiState.isLoadingComments,
