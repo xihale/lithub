@@ -214,79 +214,41 @@ class Phase2WaveAContractTest {
         apiService = api,
     )
 
+    private fun samplePolymorphicTimelineJson(): List<JsonObject> =
+        listOf(
+            """
+            {"event":"committed","sha":"abc1234def5678","message":"feat: add timeline",
+             "author":{"name":"Alice","date":"2026-01-01T00:00:00Z"}}
+            """.trimIndent(),
+            """
+            {"id":901,"event":"labeled",
+             "actor":{"login":"bob","avatar_url":"https://avatars.example/bob"},
+             "created_at":"2026-01-02T00:00:00Z","label":{"name":"enhancement","color":"a2eeef"}}
+            """.trimIndent(),
+            """
+            {"id":902,"event":"renamed",
+             "actor":{"login":"carol","avatar_url":"https://avatars.example/carol"},
+             "created_at":"2026-01-03T00:00:00Z","rename":{"from":"Old title","to":"New title"}}
+            """.trimIndent(),
+            """
+            {"id":903,"event":"locked","actor":{"login":"mod"},
+             "lock_reason":"resolved","created_at":"2026-01-04T00:00:00Z"}
+            """.trimIndent(),
+            """
+            {"id":904,"event":"reviewed",
+             "user":{"login":"reviewer1","avatar_url":"https://avatars.example/r1"},
+             "state":"approved","body":"LGTM!","submitted_at":"2026-01-05T00:00:00Z"}
+            """.trimIndent(),
+            """
+            {"id":905,"event":"review_requested","actor":{"login":"alice"},
+             "requested_reviewer":{"login":"dave"},"created_at":"2026-01-06T00:00:00Z"}
+            """.trimIndent(),
+        ).map { Json.parseToJsonElement(it) as JsonObject }
+
     @Test
     fun `getIssueTimelinePaged maps polymorphic GitHub timeline events and getPullRequestReviews maps reviews`() =
         runBlocking {
-            val timelineJson =
-                listOf(
-                    Json.parseToJsonElement(
-                        """
-                        {
-                          "event": "committed",
-                          "sha": "abc1234def5678",
-                          "message": "feat: add timeline",
-                          "author": { "name": "Alice", "date": "2026-01-01T00:00:00Z" }
-                        }
-                        """.trimIndent(),
-                    ) as JsonObject,
-                    Json.parseToJsonElement(
-                        """
-                        {
-                          "id": 901,
-                          "event": "labeled",
-                          "actor": { "login": "bob", "avatar_url": "https://avatars.example/bob" },
-                          "created_at": "2026-01-02T00:00:00Z",
-                          "label": { "name": "enhancement", "color": "a2eeef" }
-                        }
-                        """.trimIndent(),
-                    ) as JsonObject,
-                    Json.parseToJsonElement(
-                        """
-                        {
-                          "id": 902,
-                          "event": "renamed",
-                          "actor": { "login": "carol", "avatar_url": "https://avatars.example/carol" },
-                          "created_at": "2026-01-03T00:00:00Z",
-                          "rename": { "from": "Old title", "to": "New title" }
-                        }
-                        """.trimIndent(),
-                    ) as JsonObject,
-                    Json.parseToJsonElement(
-                        """
-                        {
-                          "id": 903,
-                          "event": "locked",
-                          "actor": { "login": "mod" },
-                          "lock_reason": "resolved",
-                          "created_at": "2026-01-04T00:00:00Z"
-                        }
-                        """.trimIndent(),
-                    ) as JsonObject,
-                    Json.parseToJsonElement(
-                        """
-                        {
-                          "id": 904,
-                          "event": "reviewed",
-                          "user": { "login": "reviewer1", "avatar_url": "https://avatars.example/r1" },
-                          "state": "approved",
-                          "body": "LGTM!",
-                          "submitted_at": "2026-01-05T00:00:00Z"
-                        }
-                        """.trimIndent(),
-                    ) as JsonObject,
-                    Json.parseToJsonElement(
-                        """
-                        {
-                          "id": 905,
-                          "event": "review_requested",
-                          "actor": { "login": "alice" },
-                          "requested_reviewer": { "login": "dave" },
-                          "created_at": "2026-01-06T00:00:00Z"
-                        }
-                        """.trimIndent(),
-                    ) as JsonObject,
-                )
-
+            val timelineJson = samplePolymorphicTimelineJson()
             val api =
                 fakeApi { method, _ ->
                     when (method) {
@@ -316,23 +278,18 @@ class Phase2WaveAContractTest {
             assertEquals("abc1234def5678", events[0].commitSha)
             assertEquals("feat: add timeline", events[0].commitMessage)
             assertEquals("Alice", events[0].actorLogin)
-
             assertEquals("labeled", events[1].eventType)
             assertEquals("enhancement", events[1].labelName)
             assertEquals("a2eeef", events[1].labelColor)
-
             assertEquals("renamed", events[2].eventType)
             assertEquals("Old title", events[2].renameFrom)
             assertEquals("New title", events[2].renameTo)
-
             assertEquals("locked", events[3].eventType)
             assertEquals("resolved", events[3].lockReason)
-
             assertEquals("reviewed", events[4].eventType)
             assertEquals("approved", events[4].reviewState)
             assertEquals("LGTM!", events[4].body)
             assertEquals("reviewer1", events[4].actorLogin)
-
             assertEquals("review_requested", events[5].eventType)
             assertEquals("dave", events[5].targetLogin)
 
