@@ -64,9 +64,6 @@
     <string name="pr_triage_reviewer">Reviewer</string>
     <string name="pr_triage_reviewers">Reviewers</string>
     <string name="pr_action_retry">Retry</string>
-    <string name="pr_selected_cd">Selected</string>
-    <string name="pr_no_milestone">No milestone</string>
-    <string name="pr_milestone_counts">%1$d open · %2$d closed</string>
     <string name="pr_edit_comment_title">Edit comment</string>
     <string name="pr_field_comment_md">Comment (Markdown)</string>
     <string name="pr_delete_comment_title">Delete comment?</string>
@@ -150,9 +147,6 @@
     <string name="pr_branch_out_of_date_title">Branch is out of date</string>
     <string name="pr_branch_out_of_date_body">Update %1$s with the latest changes from %2$s.</string>
     <string name="pr_action_update_branch">Update branch</string>
-    <string name="pr_reviewers_section_teams">Teams</string>
-    <string name="pr_reviewers_section_people">People</string>
-    <string name="pr_no_reviewers_found">No assignable users or teams found.</string>
     <plurals name="pr_offline_comments_queued_and_failed">
         <item quantity="one">1 comment queued · %2$d failed</item>
         <item quantity="other">%1$d comments queued · %2$d failed</item>

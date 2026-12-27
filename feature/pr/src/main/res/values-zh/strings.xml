@@ -64,9 +64,6 @@
     <string name="pr_triage_reviewer">审阅者</string>
     <string name="pr_triage_reviewers">审阅者</string>
     <string name="pr_action_retry">重试</string>
-    <string name="pr_selected_cd">已选中</string>
-    <string name="pr_no_milestone">无里程碑</string>
-    <string name="pr_milestone_counts">%1$d 打开 · %2$d 已关闭</string>
     <string name="pr_edit_comment_title">编辑评论</string>
     <string name="pr_field_comment_md">评论（Markdown）</string>
     <string name="pr_delete_comment_title">删除评论？</string>
@@ -150,9 +147,6 @@
     <string name="pr_branch_out_of_date_title">分支已落后</string>
     <string name="pr_branch_out_of_date_body">使用 %2$s 的最新更改更新 %1$s。</string>
     <string name="pr_action_update_branch">更新分支</string>
-    <string name="pr_reviewers_section_teams">团队</string>
-    <string name="pr_reviewers_section_people">成员</string>
-    <string name="pr_no_reviewers_found">未找到可指派的用户或团队。</string>
     <plurals name="pr_offline_comments_queued_and_failed">
         <item quantity="other">%1$d 条评论等待同步 · %2$d 项失败</item>
     </plurals>

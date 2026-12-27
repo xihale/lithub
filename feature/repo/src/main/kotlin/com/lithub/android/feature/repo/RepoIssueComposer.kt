@@ -15,39 +15,29 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,20 +66,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
-import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
-import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
-import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.parseGitHubHexColor
+import com.lithub.android.core.designsystem.component.LitHubTriagePickerContent
+import com.lithub.android.core.designsystem.component.LitHubTriagePickerSheet
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
-import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.GitHubError
@@ -101,7 +88,7 @@ import com.lithub.android.core.model.IssueTemplateConfig
 import com.lithub.android.core.model.IssueTemplateParser
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
-import com.lithub.android.core.model.SimpleUser
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 private val COMPOSER_MARKDOWN_SHORTCUTS: List<Pair<String, Pair<String, Int>>> =
     listOf(
@@ -334,28 +321,67 @@ internal fun NewIssueComposerFlow(
 
     val openPicker = activeTriagePicker
     if (openPicker != null && canTriageIssues) {
-        IssueComposerTriagePickerSheet(
-            kind = openPicker,
-            state = state,
-            selectedLabels = selectedLabels,
-            selectedAssignees = selectedAssignees,
-            selectedMilestoneNumber = selectedMilestoneNumber,
-            onToggleLabel = { name ->
-                selectedLabels = if (name in selectedLabels) selectedLabels - name else selectedLabels + name
-            },
-            onToggleAssignee = { login ->
-                selectedAssignees =
-                    if (login in selectedAssignees) {
-                        selectedAssignees - login
-                    } else {
-                        selectedAssignees + login
-                    }
-            },
-            onSelectMilestone = { number ->
-                selectedMilestoneNumber = number
-            },
+        val pickerTitle =
+            when (openPicker) {
+                IssueComposerTriageKind.LABELS -> stringResource(DesignSystemR.string.designsystem_triage_title_labels)
+                IssueComposerTriageKind.ASSIGNEES ->
+                    stringResource(DesignSystemR.string.designsystem_triage_title_assignees)
+                IssueComposerTriageKind.MILESTONE ->
+                    stringResource(DesignSystemR.string.designsystem_triage_title_milestone)
+            }
+        val isLoading =
+            when (openPicker) {
+                IssueComposerTriageKind.LABELS -> state.isLoadingLabels
+                IssueComposerTriageKind.ASSIGNEES -> state.isLoadingAssignees
+                IssueComposerTriageKind.MILESTONE -> state.isLoadingMilestones
+            }
+        val errorMessage: GitHubError? =
+            when (openPicker) {
+                IssueComposerTriageKind.LABELS -> state.labelsError
+                IssueComposerTriageKind.ASSIGNEES -> state.assigneesError
+                IssueComposerTriageKind.MILESTONE -> state.milestonesError
+            }
+        val pickerContent =
+            when (openPicker) {
+                IssueComposerTriageKind.LABELS ->
+                    LitHubTriagePickerContent.Labels(
+                        availableLabels = state.availableLabels,
+                        selectedLabels = selectedLabels,
+                        onToggleLabel = { name ->
+                            selectedLabels =
+                                if (name in selectedLabels) selectedLabels - name else selectedLabels + name
+                        },
+                    )
+                IssueComposerTriageKind.ASSIGNEES ->
+                    LitHubTriagePickerContent.Users(
+                        availableUsers = state.availableAssignees,
+                        selectedUsers = selectedAssignees,
+                        onToggleUser = { login ->
+                            selectedAssignees =
+                                if (login in selectedAssignees) {
+                                    selectedAssignees - login
+                                } else {
+                                    selectedAssignees + login
+                                }
+                        },
+                    )
+                IssueComposerTriageKind.MILESTONE ->
+                    LitHubTriagePickerContent.Milestones(
+                        availableMilestones = state.availableMilestones,
+                        selectedMilestoneNumber = selectedMilestoneNumber,
+                        onSelectMilestone = { number -> selectedMilestoneNumber = number },
+                    )
+            }
+        LitHubTriagePickerSheet(
+            title = pickerTitle,
+            primaryActionLabel = stringResource(DesignSystemR.string.designsystem_triage_action_done),
+            content = pickerContent,
+            isLoading = isLoading,
+            errorMessage = errorMessage,
             onRetry = { onLoadTriageOptions(openPicker, true) },
+            onPrimaryAction = { activeTriagePicker = null },
             onDismiss = { activeTriagePicker = null },
+            primaryActionEnabled = true,
         )
     }
 
@@ -1595,341 +1621,4 @@ private fun TriageActionChip(
             overflow = TextOverflow.Ellipsis,
         )
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun IssueComposerTriagePickerSheet(
-    kind: IssueComposerTriageKind,
-    state: RepoIssuesSheetState,
-    selectedLabels: Set<String>,
-    selectedAssignees: Set<String>,
-    selectedMilestoneNumber: Int?,
-    onToggleLabel: (String) -> Unit,
-    onToggleAssignee: (String) -> Unit,
-    onSelectMilestone: (Int?) -> Unit,
-    onRetry: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState =
-        rememberBottomSheetState(
-            SheetValue.Hidden,
-            setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
-    val isLoading =
-        when (kind) {
-            IssueComposerTriageKind.LABELS -> state.isLoadingLabels
-            IssueComposerTriageKind.ASSIGNEES -> state.isLoadingAssignees
-            IssueComposerTriageKind.MILESTONE -> state.isLoadingMilestones
-        }
-    val error: GitHubError? =
-        when (kind) {
-            IssueComposerTriageKind.LABELS -> state.labelsError
-            IssueComposerTriageKind.ASSIGNEES -> state.assigneesError
-            IssueComposerTriageKind.MILESTONE -> state.milestonesError
-        }
-
-    LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
-        ) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = kind.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Button(
-                    onClick = onDismiss,
-                    shape = LitHubControlShape,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                ) {
-                    Text("Done", style = MaterialTheme.typography.labelLarge)
-                }
-            }
-
-            when {
-                isLoading -> {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 32.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    }
-                }
-                error != null -> {
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = error.asString(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = LitHubTheme.extendedColors.coral,
-                        )
-                        TextButton(onClick = onRetry) {
-                            Text(stringResource(R.string.repo_action_retry))
-                        }
-                    }
-                }
-                else -> {
-                    TriagePickerListContent(
-                        kind = kind,
-                        availableLabels = state.availableLabels,
-                        selectedLabels = selectedLabels,
-                        availableAssignees = state.availableAssignees,
-                        selectedAssignees = selectedAssignees,
-                        availableMilestones = state.availableMilestones,
-                        selectedMilestoneNumber = selectedMilestoneNumber,
-                        onToggleLabel = onToggleLabel,
-                        onToggleAssignee = onToggleAssignee,
-                        onSelectMilestone = onSelectMilestone,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TriagePickerListContent(
-    kind: IssueComposerTriageKind,
-    availableLabels: List<RepoLabel>,
-    selectedLabels: Set<String>,
-    availableAssignees: List<SimpleUser>,
-    selectedAssignees: Set<String>,
-    availableMilestones: List<RepoMilestone>,
-    selectedMilestoneNumber: Int?,
-    onToggleLabel: (String) -> Unit,
-    onToggleAssignee: (String) -> Unit,
-    onSelectMilestone: (Int?) -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    LazyColumn(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = 420.dp),
-    ) {
-        when (kind) {
-            IssueComposerTriageKind.LABELS -> {
-                if (availableLabels.isEmpty()) {
-                    item(key = "empty-labels") {
-                        TriageEmptyRow("No labels found in this repository.")
-                    }
-                } else {
-                    items(items = availableLabels, key = { it.name }) { label ->
-                        val isSelected = label.name in selectedLabels
-                        val dotColor =
-                            remember(label.colorHex, extended.textTertiary) {
-                                parseGitHubHexColor(label.colorHex, extended.textTertiary)
-                            }
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onToggleLabel(label.name) }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(dotColor),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = label.name,
-                                    style =
-                                        MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = FontWeight.Medium,
-                                        ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (label.description.isNotBlank()) {
-                                    Text(
-                                        text = label.description,
-                                        style = LitHubMetaTextStyle,
-                                        color = extended.textTertiary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = LitHubIcons.Check,
-                                    contentDescription = "Selected",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                    }
-                }
-            }
-            IssueComposerTriageKind.ASSIGNEES -> {
-                if (availableAssignees.isEmpty()) {
-                    item(key = "empty-assignees") {
-                        TriageEmptyRow("No assignable users found.")
-                    }
-                } else {
-                    items(items = availableAssignees, key = { it.login }) { user ->
-                        val isSelected = user.login in selectedAssignees
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onToggleAssignee(user.login) }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            LitHubAvatar(
-                                avatarUrl = user.avatarUrl.ifBlank { null },
-                                fallbackName = user.login,
-                                size = 28.dp,
-                            )
-                            Text(
-                                text = user.login,
-                                style =
-                                    MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = LitHubIcons.Check,
-                                    contentDescription = "Selected",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                    }
-                }
-            }
-            IssueComposerTriageKind.MILESTONE -> {
-                item(key = "clear-milestone") {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectMilestone(null) }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "No milestone",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (selectedMilestoneNumber == null) {
-                            Icon(
-                                imageVector = LitHubIcons.Check,
-                                contentDescription = "Selected",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                }
-                if (availableMilestones.isEmpty()) {
-                    item(key = "empty-milestones") {
-                        TriageEmptyRow("No open milestones in this repository.")
-                    }
-                } else {
-                    items(items = availableMilestones, key = { it.number }) { milestone ->
-                        val isSelected = milestone.number == selectedMilestoneNumber
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onSelectMilestone(milestone.number) }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = milestone.title,
-                                    style =
-                                        MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = FontWeight.Medium,
-                                        ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "${milestone.openIssues} open · ${milestone.closedIssues} closed",
-                                    style = LitHubMetaTextStyle,
-                                    color = extended.textTertiary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = LitHubIcons.Check,
-                                    contentDescription = "Selected",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TriageEmptyRow(message: String) {
-    Text(
-        text = message,
-        style = MaterialTheme.typography.bodyMedium,
-        color = LitHubTheme.extendedColors.textTertiary,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 20.dp),
-    )
 }
