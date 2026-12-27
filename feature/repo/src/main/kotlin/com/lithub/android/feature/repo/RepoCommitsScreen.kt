@@ -98,6 +98,7 @@ import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.CommitCommentItem
@@ -107,6 +108,7 @@ import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLineType
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubUrlBuilder
 import kotlinx.collections.immutable.ImmutableList
 import java.util.Locale
 import com.lithub.android.core.designsystem.R as DesignSystemR
@@ -268,9 +270,11 @@ internal fun RepoCommitsScreen(
                         actions = {
                             if (selectedSha != null) {
                                 val context = LocalContext.current
+                                val webBaseUrl = LocalGitHubWebBaseUrl.current
                                 val commitUrl =
                                     if (resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()) {
-                                        "https://github.com/$resolvedOwner/$resolvedRepo/commit/$selectedSha"
+                                        val base = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+                                        "$base/$resolvedOwner/$resolvedRepo/commit/$selectedSha"
                                     } else {
                                         ""
                                     }
@@ -461,14 +465,20 @@ internal fun RepoCommitsScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             if (selectedSha != null) {
+                val webBaseUrl = LocalGitHubWebBaseUrl.current
                 val baseWebUrl =
-                    remember(resolvedOwner, resolvedRepo, canComment) {
-                        if (canComment) "https://github.com/$resolvedOwner/$resolvedRepo" else null
+                    remember(resolvedOwner, resolvedRepo, canComment, webBaseUrl) {
+                        if (canComment) {
+                            GitHubUrlBuilder.repoUrl(resolvedOwner, resolvedRepo, webBaseUrl)
+                        } else {
+                            null
+                        }
                     }
                 val pageWebUrl =
-                    remember(resolvedOwner, resolvedRepo, selectedSha, canComment) {
+                    remember(resolvedOwner, resolvedRepo, selectedSha, canComment, webBaseUrl) {
                         if (canComment) {
-                            "https://github.com/$resolvedOwner/$resolvedRepo/commit/$selectedSha"
+                            val base = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+                            "$base/$resolvedOwner/$resolvedRepo/commit/$selectedSha"
                         } else {
                             null
                         }

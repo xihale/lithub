@@ -11,7 +11,7 @@ data class NotificationCommentAnchor(
 )
 
 sealed interface NotificationDestination {
-    fun toDeepLinkUri(): String
+    fun toDeepLinkUri(webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL): String
 
     data class PullRequest(
         val repoFullName: String,
@@ -20,8 +20,10 @@ sealed interface NotificationDestination {
         val commentKind: NotificationCommentKind? =
             if (targetCommentId != null) NotificationCommentKind.ISSUE_COMMENT else null,
     ) : NotificationDestination {
-        override fun toDeepLinkUri(): String =
-            "https://github.com/$repoFullName/pull/$number${formatCommentFragment(targetCommentId, commentKind)}"
+        override fun toDeepLinkUri(webBaseUrl: String): String {
+            val base = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+            return "$base/$repoFullName/pull/$number${formatCommentFragment(targetCommentId, commentKind)}"
+        }
     }
 
     data class Discussion(
@@ -29,7 +31,8 @@ sealed interface NotificationDestination {
         val repo: String,
         val number: Int,
     ) : NotificationDestination {
-        override fun toDeepLinkUri(): String = "https://github.com/$owner/$repo/discussions/$number"
+        override fun toDeepLinkUri(webBaseUrl: String): String =
+            "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$owner/$repo/discussions/$number"
     }
 
     data class Issue(
@@ -40,8 +43,10 @@ sealed interface NotificationDestination {
         val commentKind: NotificationCommentKind? =
             if (targetCommentId != null) NotificationCommentKind.ISSUE_COMMENT else null,
     ) : NotificationDestination {
-        override fun toDeepLinkUri(): String =
-            "https://github.com/$owner/$repo/issues/$number${formatCommentFragment(targetCommentId, commentKind)}"
+        override fun toDeepLinkUri(webBaseUrl: String): String {
+            val base = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+            return "$base/$owner/$repo/issues/$number${formatCommentFragment(targetCommentId, commentKind)}"
+        }
     }
 
     data class Release(
@@ -49,12 +54,13 @@ sealed interface NotificationDestination {
         val repo: String,
         val releaseId: Long? = null,
     ) : NotificationDestination {
-        override fun toDeepLinkUri(): String {
+        override fun toDeepLinkUri(webBaseUrl: String): String {
+            val base = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
             val validReleaseId = releaseId?.takeIf { it > 0L }
             return if (validReleaseId != null) {
-                "https://github.com/$owner/$repo/releases?release_id=$validReleaseId"
+                "$base/$owner/$repo/releases?release_id=$validReleaseId"
             } else {
-                "https://github.com/$owner/$repo/releases"
+                "$base/$owner/$repo/releases"
             }
         }
     }
@@ -64,7 +70,8 @@ sealed interface NotificationDestination {
         val repo: String,
         val sha: String,
     ) : NotificationDestination {
-        override fun toDeepLinkUri(): String = "https://github.com/$owner/$repo/commit/$sha"
+        override fun toDeepLinkUri(webBaseUrl: String): String =
+            "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$owner/$repo/commit/$sha"
     }
 
     data class WorkflowRun(
@@ -72,27 +79,30 @@ sealed interface NotificationDestination {
         val repo: String,
         val runId: Long,
     ) : NotificationDestination {
-        override fun toDeepLinkUri(): String = "https://github.com/$owner/$repo/actions/runs/$runId"
+        override fun toDeepLinkUri(webBaseUrl: String): String =
+            "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$owner/$repo/actions/runs/$runId"
     }
 
     data class Actions(
         val owner: String,
         val repo: String,
     ) : NotificationDestination {
-        override fun toDeepLinkUri(): String = "https://github.com/$owner/$repo/actions"
+        override fun toDeepLinkUri(webBaseUrl: String): String =
+            "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$owner/$repo/actions"
     }
 
     data class ExternalUrl(
         val url: String,
     ) : NotificationDestination {
-        override fun toDeepLinkUri(): String = url
+        override fun toDeepLinkUri(webBaseUrl: String): String = url
     }
 
     data class Repository(
         val owner: String,
         val repo: String,
     ) : NotificationDestination {
-        override fun toDeepLinkUri(): String = "https://github.com/$owner/$repo"
+        override fun toDeepLinkUri(webBaseUrl: String): String =
+            "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$owner/$repo"
     }
 }
 
@@ -105,12 +115,16 @@ private val PR_NUMBER_REGEX = Regex("""/pulls?/(\d+)(?:[/?#]|$)""", RegexOption.
 private val ISSUE_NUMBER_REGEX = Regex("""/issues/(\d+)(?:[/?#]|$)""", RegexOption.IGNORE_CASE)
 private val WORKFLOW_RUN_ID_REGEX = Regex("""/actions/runs/(\d+)(?:[/?#]|$)""", RegexOption.IGNORE_CASE)
 
-fun resolveNotificationDestination(item: NotificationItem): NotificationDestination? {
+fun resolveNotificationDestination(
+    item: NotificationItem,
+    webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+): NotificationDestination? {
     val parts = item.repoFullName.split("/")
     val owner = parts.getOrNull(0)?.trim().orEmpty()
     val repo = parts.getOrNull(1)?.trim().orEmpty()
     if (parts.size != 2 || owner.isEmpty() || repo.isEmpty()) return null
 
+    val base = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
     val subjectUrl = item.subjectUrl?.trim().orEmpty()
     val commentAnchor = parseNotificationCommentAnchor(item.latestCommentUrl)
 
@@ -123,10 +137,10 @@ fun resolveNotificationDestination(item: NotificationItem): NotificationDestinat
         "discussion" -> resolveDiscussionDestination(owner, repo, item.subjectNumber, subjectUrl)
         "repositoryvulnerabilityalert",
         "repositorydependabotalertsthread",
-        -> NotificationDestination.ExternalUrl(url = "https://github.com/$owner/$repo/security/dependabot")
+        -> NotificationDestination.ExternalUrl(url = "$base/$owner/$repo/security/dependabot")
         "repositoryinvitation" ->
             NotificationDestination.ExternalUrl(
-                url = "https://github.com/$owner/$repo/invitations",
+                url = "$base/$owner/$repo/invitations",
             )
         else -> NotificationDestination.Repository(owner = owner, repo = repo)
     }

@@ -60,7 +60,10 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.tabularNumbers
+import com.lithub.android.core.model.GitHubEndpointProvider
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoComparison
 import java.util.Locale
@@ -116,6 +119,7 @@ internal fun RepoCompareScreen(
         showTopBarDivider = true,
         actions = {
             if (owner.isNotBlank() && repoName.isNotBlank()) {
+                val webBaseUrl = LocalGitHubWebBaseUrl.current
                 IconButton(
                     onClick = {
                         val url =
@@ -124,6 +128,7 @@ internal fun RepoCompareScreen(
                                 repo = repoName,
                                 base = state.baseRef,
                                 head = state.headRef,
+                                webBaseUrl = webBaseUrl,
                             )
                         onOpenInBrowser(url)
                     },
@@ -762,15 +767,17 @@ private fun buildCompareWebUrl(
     repo: String,
     base: String,
     head: String,
+    webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
 ): String {
     val cleanBase = base.trim()
     val cleanHead = head.trim()
+    val normalizedBase = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
     return when {
         cleanBase.isNotEmpty() && cleanHead.isNotEmpty() ->
-            "https://github.com/$owner/$repo/compare/$cleanBase...$cleanHead"
+            "$normalizedBase/$owner/$repo/compare/$cleanBase...$cleanHead"
         cleanHead.isNotEmpty() ->
-            "https://github.com/$owner/$repo/compare/$cleanHead"
+            "$normalizedBase/$owner/$repo/compare/$cleanHead"
         else ->
-            "https://github.com/$owner/$repo/compare"
+            "$normalizedBase/$owner/$repo/compare"
     }
 }

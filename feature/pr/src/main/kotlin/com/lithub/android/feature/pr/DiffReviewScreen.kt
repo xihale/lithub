@@ -119,6 +119,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.DiffFile
@@ -126,6 +127,7 @@ import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLine
 import com.lithub.android.core.model.DiffLineType
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrReviewThreadComment
@@ -214,22 +216,25 @@ fun DiffReviewScreen(
         },
     )
 
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
     val baseRawImageUrl =
-        remember(repoFullName) {
-            repoFullName.takeIf { it.contains("/") }?.let {
-                "https://raw.githubusercontent.com/$it/HEAD/"
+        remember(repoFullName, webBaseUrl) {
+            repoFullName.takeIf { it.contains("/") }?.let { full ->
+                val parts = full.split("/", limit = 2)
+                GitHubUrlBuilder.rawBaseUrl(parts[0], parts[1], "HEAD", webBaseUrl = webBaseUrl)
             }
         }
     val baseWebUrl =
-        remember(repoFullName) {
-            repoFullName.takeIf { it.contains("/") }?.let {
-                "https://github.com/$it/blob/HEAD/"
+        remember(repoFullName, webBaseUrl) {
+            repoFullName.takeIf { it.contains("/") }?.let { full ->
+                val parts = full.split("/", limit = 2)
+                GitHubUrlBuilder.blobBaseUrl(parts[0], parts[1], "HEAD", webBaseUrl = webBaseUrl)
             }
         }
     val pageWebUrl =
-        remember(repoFullName, prNumber) {
+        remember(repoFullName, prNumber, webBaseUrl) {
             repoFullName.takeIf { it.contains("/") }?.let {
-                "https://github.com/$it/pull/$prNumber"
+                "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$it/pull/$prNumber"
             }
         }
     val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -2322,9 +2327,10 @@ private fun ReviewThreadCommentRow(
 ) {
     val extended = LitHubTheme.extendedColors
     val authorLogin = comment.authorLogin.ifBlank { "ghost" }
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
     val avatarUrl =
-        remember(comment.authorAvatarUrl, authorLogin) {
-            comment.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
+        remember(comment.authorAvatarUrl, authorLogin, webBaseUrl) {
+            comment.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin, webBaseUrl) }
         }
     val relativeTime = rememberFormattedRelativeTime(comment.createdAt)
 

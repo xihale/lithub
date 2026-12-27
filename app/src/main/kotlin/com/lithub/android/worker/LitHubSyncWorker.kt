@@ -44,8 +44,9 @@ class LitHubSyncWorker
         private val preferences: UserPreferencesDataStore,
         private val tokenRefresher: TokenRefresher,
     ) : CoroutineWorker(appContext, workerParams) {
-        override suspend fun doWork(): Result =
-            executeSync(
+        override suspend fun doWork(): Result {
+            preferences.awaitPreload()
+            return executeSync(
                 repository = repository,
                 preferences = preferences,
                 tokenRefresher = tokenRefresher,
@@ -53,6 +54,7 @@ class LitHubSyncWorker
                 onPostNotifications = ::postGroupedInboxNotifications,
                 onUpdateWidgets = { LitHubWidgetUpdater.updateAll(applicationContext) },
             )
+        }
 
         private fun postGroupedInboxNotifications(items: List<NotificationItem>) {
             val notificationManager =
@@ -61,6 +63,7 @@ class LitHubSyncWorker
             if (!canPostNotifications(notificationManager)) return
             ensureInboxAlertChannel(notificationManager)
 
+            val activeWebBaseUrl = preferences.webBaseUrl
             val visibleItems = items.take(MAX_INDIVIDUAL_NOTIFICATIONS)
             visibleItems.forEach { item ->
                 val notificationId =
@@ -69,7 +72,7 @@ class LitHubSyncWorker
                 val contentIntent =
                     buildPendingIntent(
                         requestCode = notificationId,
-                        deepLinkUri = deepLinkUriFor(item),
+                        deepLinkUri = deepLinkUriFor(item, webBaseUrl = activeWebBaseUrl),
                     )
                 val notification =
                     NotificationCompat
@@ -287,8 +290,13 @@ class LitHubSyncWorker
 
             internal fun isHighPriorityReason(reason: NotificationReason): Boolean = reason in HIGH_PRIORITY_REASONS
 
-            internal fun deepLinkUriFor(item: NotificationItem): String =
-                resolveNotificationDestination(item)?.toDeepLinkUri() ?: INBOX_DEEP_LINK_URI
+            internal fun deepLinkUriFor(
+                item: NotificationItem,
+                webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+            ): String =
+                resolveNotificationDestination(item, webBaseUrl = webBaseUrl)
+                    ?.toDeepLinkUri(webBaseUrl = webBaseUrl)
+                    ?: INBOX_DEEP_LINK_URI
 
             internal fun estimateNotificationTimestampMs(
                 updatedAtRelative: String,

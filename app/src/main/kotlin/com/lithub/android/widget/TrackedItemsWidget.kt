@@ -36,6 +36,7 @@ private data class TrackedWidgetSnapshot(
     val isSignedIn: Boolean = false,
     val loadError: Boolean = false,
     val userLogin: String = "",
+    val webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val filter: TrackedFilter = TrackedFilter.ASSIGNED,
     val kind: TrackedItemKind = TrackedItemKind.ALL,
@@ -152,6 +153,8 @@ class TrackedItemsWidget : GlanceAppWidget() {
                 )
             val repository = entryPoint.repository()
             val preferences = entryPoint.preferences()
+            preferences.awaitPreload()
+            val activeWebBaseUrl = preferences.webBaseUrl
             resolvedThemeMode = preferences.themeMode.firstOrNull() ?: ThemeMode.SYSTEM
             val user = preferences.cachedUserFlow.firstOrNull()
             if (user == null || user.login.isBlank()) {
@@ -241,6 +244,7 @@ class TrackedItemsWidget : GlanceAppWidget() {
                 isSignedIn = true,
                 loadError = liveResult?.isFailure == true && items.isEmpty(),
                 userLogin = user.login,
+                webBaseUrl = activeWebBaseUrl,
                 themeMode = resolvedThemeMode,
                 filter = filter,
                 kind = kind,
@@ -348,6 +352,7 @@ private fun TrackedItemsWidgetContent(
                     TrackedWidgetRow(
                         context = context,
                         item = item,
+                        webBaseUrl = snapshot.webBaseUrl,
                         palette = palette,
                         isChinese = isChinese,
                         showSubtitle = !isCompact,
@@ -362,11 +367,12 @@ private fun TrackedItemsWidgetContent(
 private fun TrackedWidgetRow(
     context: Context,
     item: TrackedItemSummary,
+    webBaseUrl: String,
     palette: LitHubWidgetPalette,
     isChinese: Boolean,
     showSubtitle: Boolean,
 ) {
-    val openAction = actionStartActivity(githubUrlIntent(context, item.githubUrl))
+    val openAction = actionStartActivity(githubUrlIntent(context, item.githubUrl(webBaseUrl)))
     val dotColor =
         when {
             item.isPullRequest && item.state == "MERGED" -> palette.purple

@@ -1,5 +1,8 @@
 package com.lithub.android.feature.repo
 
+import com.lithub.android.core.model.GitHubEndpointProvider
+import com.lithub.android.core.model.GitHubUrlBuilder
+
 /**
  * Toggles a 0-based line selection range in a source file using the same single-line / range
  * behavior as Gist code blocks:
@@ -59,17 +62,20 @@ internal fun formatLineRangeLabel(selectedLineRange: IntRange): String {
 /**
  * Builds a GitHub blob permalink for the given 0-based selected line range.
  */
+@Suppress("LongParameterList")
 internal fun buildCodePermalink(
     owner: String,
     repoName: String,
     ref: String,
     path: String,
     selectedLineRange: IntRange,
+    webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
 ): String {
     val resolvedRef = ref.trim().ifBlank { "HEAD" }
     val cleanPath = path.trim().trimStart('/')
     val anchor = formatLineRangeLabel(selectedLineRange)
-    return "https://github.com/$owner/$repoName/blob/$resolvedRef/$cleanPath#$anchor"
+    val base = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+    return "$base/$owner/$repoName/blob/$resolvedRef/$cleanPath#$anchor"
 }
 
 /**

@@ -115,6 +115,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeFile
@@ -562,6 +563,7 @@ internal fun CodeBrowserScreen(
                                                 onCopyFile(selectedFile.lines.joinToString("\n"))
                                             },
                                         )
+                                        val webBaseUrl = LocalGitHubWebBaseUrl.current
                                         LitHubDropdownMenuItem(
                                             text = "Open in browser",
                                             leadingIcon = LitHubIcons.OpenInNew,
@@ -573,6 +575,7 @@ internal fun CodeBrowserScreen(
                                                         repo = repoName,
                                                         ref = branch,
                                                         path = selectedFile.path,
+                                                        webBaseUrl = webBaseUrl,
                                                     )
                                                 onOpenInBrowser(url)
                                             },
@@ -1110,15 +1113,19 @@ private fun CodeFileViewer(
     val isSvgFile = remember(codeFile.path) { isSvgFilePath(codeFile.path) }
     val isMarkdownFile = remember(codeFile.path) { isMarkdownFilePath(codeFile.path) }
 
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
     if (isImageFile && (!isSvgFile || !showSource)) {
         val rawUrl =
-            remember(codeFile.rawUrl, owner, repoName, branch, codeFile.path) {
+            remember(codeFile.rawUrl, owner, repoName, branch, codeFile.path, webBaseUrl) {
                 codeFile.rawUrl?.takeIf { it.isNotBlank() }
-                    ?: "https://raw.githubusercontent.com/$owner/$repoName/$branch/${codeFile.path}"
+                    ?: (
+                        GitHubUrlBuilder.rawBaseUrl(owner, repoName, branch, webBaseUrl = webBaseUrl) +
+                            codeFile.path.trimStart('/')
+                    )
             }
         val blobUrl =
-            remember(owner, repoName, branch, codeFile.path) {
-                "https://github.com/$owner/$repoName/blob/$branch/${codeFile.path}"
+            remember(owner, repoName, branch, codeFile.path, webBaseUrl) {
+                GitHubUrlBuilder.blobUrl(owner, repoName, branch, codeFile.path, webBaseUrl = webBaseUrl)
             }
         val imagePreviewer = LocalImagePreviewer.current
         var useLightBackdrop by remember(codeFile.path) { mutableStateOf(!isDark) }
@@ -1250,20 +1257,20 @@ private fun CodeFileViewer(
                 codeFile.path.substringBeforeLast('/', missingDelimiterValue = "")
             }
         val repoRootRawImageUrl =
-            remember(owner, repoName, branch) {
-                GitHubUrlBuilder.rawBaseUrl(owner, repoName, branch)
+            remember(owner, repoName, branch, webBaseUrl) {
+                GitHubUrlBuilder.rawBaseUrl(owner, repoName, branch, webBaseUrl = webBaseUrl)
             }
         val repoRootWebUrl =
-            remember(owner, repoName, branch) {
-                GitHubUrlBuilder.blobBaseUrl(owner, repoName, branch)
+            remember(owner, repoName, branch, webBaseUrl) {
+                GitHubUrlBuilder.blobBaseUrl(owner, repoName, branch, webBaseUrl = webBaseUrl)
             }
         val baseRawImageUrl =
-            remember(owner, repoName, branch, parentDir) {
-                GitHubUrlBuilder.rawBaseUrl(owner, repoName, branch, parentDir)
+            remember(owner, repoName, branch, parentDir, webBaseUrl) {
+                GitHubUrlBuilder.rawBaseUrl(owner, repoName, branch, parentDir, webBaseUrl = webBaseUrl)
             }
         val baseWebUrl =
-            remember(owner, repoName, branch, parentDir) {
-                GitHubUrlBuilder.blobBaseUrl(owner, repoName, branch, parentDir)
+            remember(owner, repoName, branch, parentDir, webBaseUrl) {
+                GitHubUrlBuilder.blobBaseUrl(owner, repoName, branch, parentDir, webBaseUrl = webBaseUrl)
             }
         val markdownBlocks =
             rememberParsedMarkdown(
@@ -1274,8 +1281,14 @@ private fun CodeFileViewer(
                 repoRootWebUrl = repoRootWebUrl,
             )
         val fileBlobUrl =
-            remember(owner, repoName, branch, codeFile.path) {
-                "https://github.com/$owner/$repoName/blob/$branch/${codeFile.path.trimStart('/')}"
+            remember(owner, repoName, branch, codeFile.path, webBaseUrl) {
+                GitHubUrlBuilder.blobUrl(
+                    owner = owner,
+                    repo = repoName,
+                    ref = branch,
+                    path = codeFile.path.trimStart('/'),
+                    webBaseUrl = webBaseUrl,
+                )
             }
         val detailsState = rememberMarkdownDetailsState(owner, repoName, branch, codeFile.path)
         val markdownListState = rememberLazyListState()
@@ -1301,6 +1314,7 @@ private fun CodeFileViewer(
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
                 pageWebUrl = fileBlobUrl,
+                webBaseUrl = webBaseUrl,
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 detailsState = detailsState,
             )
@@ -1427,6 +1441,7 @@ private fun CodeFileViewer(
                                     ref = branch,
                                     path = codeFile.path,
                                     selectedLineRange = activeRange,
+                                    webBaseUrl = webBaseUrl,
                                 )
                             onCopyLink(permalink, rangeLabel)
                         },

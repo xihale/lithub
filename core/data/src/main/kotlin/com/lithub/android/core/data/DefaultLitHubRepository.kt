@@ -52,10 +52,12 @@ import com.lithub.android.core.model.DiscussionDetail
 import com.lithub.android.core.model.DiscussionSummary
 import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistSummary
+import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorException
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.InboxFilterSelection
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssuePrSortOption
@@ -2307,9 +2309,19 @@ class DefaultLitHubRepository private constructor(
                     val ext = resolvedPath.substringAfterLast('.', missingDelimiterValue = "").lowercase()
                     val isBinaryImage =
                         ext in setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "ico", "avif", "heic", "heif")
+                    val webBaseUrl =
+                        (preferences as? GitHubEndpointProvider)?.webBaseUrl
+                            ?: GitHubEndpointProvider.DEFAULT_WEB_BASE_URL
                     val rawUrl =
                         dto.downloadUrl?.takeIf { it.isNotBlank() }
-                            ?: "https://raw.githubusercontent.com/$owner/$repo/$resolvedBranch/$resolvedPath"
+                            ?: (
+                                GitHubUrlBuilder.rawBaseUrl(
+                                    owner = owner,
+                                    repo = repo,
+                                    ref = resolvedBranch,
+                                    webBaseUrl = webBaseUrl,
+                                ) + resolvedPath.trimStart('/')
+                            )
                     val lines =
                         if (isBinaryImage) {
                             emptyList()

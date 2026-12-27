@@ -50,6 +50,7 @@ private data class RepoSpotlightSnapshot(
     val isSignedIn: Boolean = false,
     val loadError: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
     val primaryRepo: RepoSummary? = null,
     val unresolvedRepoFullName: String? = null,
     val runnerUpRepos: List<RepoSummary> = emptyList(),
@@ -105,6 +106,8 @@ class RepoSpotlightWidget : GlanceAppWidget() {
                 )
             val repo = entryPoint.repository()
             val prefs = entryPoint.preferences()
+            prefs.awaitPreload()
+            val activeWebBaseUrl = prefs.webBaseUrl
             resolvedThemeMode = prefs.themeMode.firstOrNull() ?: ThemeMode.SYSTEM
             val user = prefs.cachedUserFlow.firstOrNull()
             if (user == null || user.login.isBlank()) {
@@ -173,6 +176,7 @@ class RepoSpotlightWidget : GlanceAppWidget() {
                 return RepoSpotlightSnapshot(
                     isSignedIn = true,
                     themeMode = resolvedThemeMode,
+                    webBaseUrl = activeWebBaseUrl,
                     primaryRepo = primary,
                     unresolvedRepoFullName = if (primary == null) normalizedConfigured else null,
                     runnerUpRepos = runnerUps,
@@ -191,6 +195,7 @@ class RepoSpotlightWidget : GlanceAppWidget() {
             RepoSpotlightSnapshot(
                 isSignedIn = true,
                 themeMode = resolvedThemeMode,
+                webBaseUrl = activeWebBaseUrl,
                 primaryRepo = primary,
                 runnerUpRepos = runnerUps,
                 canCycle = runnerUps.isNotEmpty(),
@@ -242,9 +247,12 @@ private fun RepoSpotlightContent(
             val parts = unresolvedFullName.split('/')
             val owner = parts.getOrElse(0) { "" }
             val name = parts.getOrElse(1) { unresolvedFullName }
+            val normalizedWebBase =
+                com.lithub.android.core.model.GitHubUrlBuilder
+                    .normalizeWebBaseUrl(snapshot.webBaseUrl)
             val openRepo =
                 actionStartActivity(
-                    githubUrlIntent(context, "https://github.com/$unresolvedFullName"),
+                    githubUrlIntent(context, "$normalizedWebBase/$unresolvedFullName"),
                 )
             Column(
                 modifier =
@@ -360,6 +368,7 @@ private fun RepoSpotlightContent(
                     repo = primary,
                     palette = palette,
                     canCycle = snapshot.canCycle,
+                    webBaseUrl = snapshot.webBaseUrl,
                     modifier =
                         GlanceModifier
                             .defaultWeight()
@@ -381,6 +390,7 @@ private fun RepoSpotlightContent(
                             context = context,
                             repo = runnerUp,
                             palette = palette,
+                            webBaseUrl = snapshot.webBaseUrl,
                         )
                     }
                 }
@@ -391,23 +401,29 @@ private fun RepoSpotlightContent(
                 repo = primary,
                 palette = palette,
                 canCycle = snapshot.canCycle,
+                webBaseUrl = snapshot.webBaseUrl,
                 modifier = GlanceModifier.fillMaxSize(),
             )
         }
     }
 }
 
+@Suppress("LongMethod")
 @Composable
 private fun PrimaryRepoSpotlightColumn(
     context: Context,
     repo: RepoSummary,
     palette: LitHubWidgetPalette,
     canCycle: Boolean,
+    webBaseUrl: String,
     modifier: GlanceModifier = GlanceModifier,
 ) {
+    val normalizedWebBase =
+        com.lithub.android.core.model.GitHubUrlBuilder
+            .normalizeWebBaseUrl(webBaseUrl)
     val openRepo =
         actionStartActivity(
-            githubUrlIntent(context, "https://github.com/${repo.fullName}"),
+            githubUrlIntent(context, "$normalizedWebBase/${repo.fullName}"),
         )
     val langColor = languageDotColor(repo, palette)
     val langLabel = repo.primaryLanguage.ifBlank { repo.owner }
@@ -516,15 +532,20 @@ private fun PrimaryRepoSpotlightColumn(
     }
 }
 
+@Suppress("LongMethod")
 @Composable
 private fun RunnerUpRepoRow(
     context: Context,
     repo: RepoSummary,
     palette: LitHubWidgetPalette,
+    webBaseUrl: String,
 ) {
+    val normalizedWebBase =
+        com.lithub.android.core.model.GitHubUrlBuilder
+            .normalizeWebBaseUrl(webBaseUrl)
     val openRepo =
         actionStartActivity(
-            githubUrlIntent(context, "https://github.com/${repo.fullName}"),
+            githubUrlIntent(context, "$normalizedWebBase/${repo.fullName}"),
         )
     val langColor = languageDotColor(repo, palette)
 

@@ -38,6 +38,7 @@ private data class StreakWidgetSnapshot(
     val isSignedIn: Boolean = false,
     val loadError: Boolean = false,
     val userLogin: String = "",
+    val webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val currentStreak: Int = 0,
     val todayCount: Int = 0,
@@ -82,6 +83,7 @@ class ContributionStreakWidget : GlanceAppWidget() {
             isSignedIn = base.isSignedIn,
             loadError = base.loadError,
             userLogin = base.userLogin,
+            webBaseUrl = base.webBaseUrl,
             themeMode = base.themeMode,
             currentStreak = stats?.currentStreak ?: 0,
             todayCount = stats?.todayCount ?: 0,
@@ -113,7 +115,11 @@ private fun ContributionStreakContent(
 
     val openProfile =
         actionStartActivity(
-            githubUrlIntent(context, "https://github.com/${snapshot.userLogin}"),
+            githubUrlIntent(
+                context,
+                com.lithub.android.core.model.GitHubUrlBuilder
+                    .userUrl(snapshot.userLogin, snapshot.webBaseUrl),
+            ),
         )
     val flameColor = if (snapshot.currentStreak > 0) palette.emerald else palette.mutedInk
 

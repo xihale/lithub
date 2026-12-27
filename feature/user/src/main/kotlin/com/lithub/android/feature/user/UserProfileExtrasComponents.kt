@@ -55,9 +55,12 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.GistSummary
+import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableList
@@ -431,11 +434,13 @@ internal fun LazyListScope.orgTeamsTabItems(
 internal fun buildOrgTeamUrl(
     orgLogin: String,
     teamSlug: String,
+    webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
 ): String? {
     val org = orgLogin.trim()
     val slug = teamSlug.trim()
     if (org.isEmpty() || slug.isEmpty()) return null
-    return "https://github.com/orgs/$org/teams/$slug"
+    val normalizedBase = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+    return "$normalizedBase/orgs/$org/teams/$slug"
 }
 
 @Composable
@@ -446,7 +451,8 @@ internal fun OrgTeamRow(
 ) {
     val extended = LitHubTheme.extendedColors
     val externalUrlOpener = LocalExternalUrlOpener.current
-    val teamUrl = buildOrgTeamUrl(orgLogin = orgLogin, teamSlug = team.slug)
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
+    val teamUrl = buildOrgTeamUrl(orgLogin = orgLogin, teamSlug = team.slug, webBaseUrl = webBaseUrl)
     val rawPrivacy = team.privacy?.trim().orEmpty()
     val privacyLabel =
         when (rawPrivacy.lowercase()) {

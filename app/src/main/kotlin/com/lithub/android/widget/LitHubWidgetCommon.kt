@@ -151,6 +151,7 @@ internal data class ContributionCalendarSnapshot(
     val isSignedIn: Boolean = false,
     val loadError: Boolean = false,
     val userLogin: String = "",
+    val webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val calendar: ContributionCalendar = ContributionCalendar(),
 )
@@ -173,6 +174,7 @@ internal suspend fun loadContributionCalendarSnapshot(context: Context): Contrib
         }
     val repo = entryPoint.repository()
     val prefs = entryPoint.preferences()
+    prefs.awaitPreload()
     return loadContributionCalendarSnapshot(
         readThemeMode = { prefs.themeMode.firstOrNull() ?: ThemeMode.SYSTEM },
         readUserLogin = { prefs.cachedUserFlow.firstOrNull()?.login },
@@ -182,9 +184,11 @@ internal suspend fun loadContributionCalendarSnapshot(context: Context): Contrib
         saveCachedEntry = { accountKey, calendar ->
             prefs.saveCachedContributionCalendarEntry(accountKey, calendar)
         },
+        readWebBaseUrl = { prefs.webBaseUrl },
     )
 }
 
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod", "NestedBlockDepth", "ThrowsCount")
 internal suspend fun loadContributionCalendarSnapshot(
     readThemeMode: suspend () -> ThemeMode,
     readUserLogin: suspend () -> String?,
@@ -194,15 +198,20 @@ internal suspend fun loadContributionCalendarSnapshot(
     saveCachedEntry: suspend (accountKey: String, calendar: ContributionCalendar) -> Unit,
     ttlMs: Long = ContributionCalendarCacheEntry.DEFAULT_TTL_MS,
     nowMs: Long = System.currentTimeMillis(),
+    readWebBaseUrl: suspend () -> String = {
+        com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL
+    },
 ): ContributionCalendarSnapshot {
     var resolvedThemeMode = ThemeMode.SYSTEM
     var resolvedSignedIn = false
     return try {
         resolvedThemeMode = readThemeMode()
+        val resolvedWebBaseUrl = readWebBaseUrl()
         val userLogin = readUserLogin()
         if (userLogin.isNullOrBlank()) {
             return ContributionCalendarSnapshot(
                 isSignedIn = false,
+                webBaseUrl = resolvedWebBaseUrl,
                 themeMode = resolvedThemeMode,
             )
         }
@@ -244,6 +253,7 @@ internal suspend fun loadContributionCalendarSnapshot(
             isSignedIn = true,
             loadError = networkFailed && (calendar == null || calendar.isEmpty),
             userLogin = userLogin,
+            webBaseUrl = resolvedWebBaseUrl,
             themeMode = resolvedThemeMode,
             calendar = calendar ?: ContributionCalendar(),
         )

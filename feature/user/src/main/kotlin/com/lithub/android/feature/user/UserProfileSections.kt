@@ -122,6 +122,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.ContributionCalendar
@@ -130,6 +131,7 @@ import com.lithub.android.core.model.GistFileItem
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserSummary
@@ -230,11 +232,13 @@ fun ProfileHeroHeader(
         ) {
             // Identity Row: 56dp Avatar + Deduplicated Name + Trailing Action
             val imagePreviewer = LocalImagePreviewer.current
+            val webBaseUrl = LocalGitHubWebBaseUrl.current
             val previewableAvatarUrl =
-                remember(avatarUrl, login) {
+                remember(avatarUrl, login, webBaseUrl) {
+                    val normalizedBase = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
                     val raw =
                         avatarUrl.takeIf { it.isNotBlank() }
-                            ?: login.takeIf { it.isNotBlank() }?.let { "https://github.com/$it.png?size=512" }
+                            ?: login.takeIf { it.isNotBlank() }?.let { "$normalizedBase/$it.png?size=512" }
                     raw?.let(::upgradeAvatarUrlForPreview)
                 }
             Row(
@@ -2302,15 +2306,17 @@ internal fun GistDetailScreen(
     ) { innerPadding ->
         val hasLoadedContent = gist.files.any { it.content != null }
         val gistErrorText = errorMessage?.asString()
+        val webBaseUrl = LocalGitHubWebBaseUrl.current
         val gistPageWebUrl =
-            remember(gist.htmlUrl, gist.ownerLogin, gist.id) {
+            remember(gist.htmlUrl, gist.ownerLogin, gist.id, webBaseUrl) {
                 gist.htmlUrl.trim().takeIf { it.isNotEmpty() }
                     ?: gist.id.trim().takeIf { it.isNotEmpty() }?.let { id ->
                         val owner = gist.ownerLogin.trim()
+                        val gistBase = GitHubUrlBuilder.gistBaseUrl(webBaseUrl)
                         if (owner.isNotEmpty()) {
-                            "https://gist.github.com/$owner/$id"
+                            "$gistBase/$owner/$id"
                         } else {
-                            "https://gist.github.com/$id"
+                            "$gistBase/$id"
                         }
                     }
             }

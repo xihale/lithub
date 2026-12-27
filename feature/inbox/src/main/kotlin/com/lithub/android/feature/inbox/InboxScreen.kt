@@ -352,6 +352,7 @@ fun InboxScreen(
         },
     )
 
+    val activeWebBaseUrl = com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl.current
     val openNotification: (NotificationItem) -> Unit = { item ->
         if (uiState.isSelectionMode) {
             viewModel.toggleSelection(item.id)
@@ -360,7 +361,7 @@ fun InboxScreen(
             if (item.isUnread) {
                 viewModel.markRead(item.id)
             }
-            when (val destination = resolveNotificationDestination(item)) {
+            when (val destination = resolveNotificationDestination(item, webBaseUrl = activeWebBaseUrl)) {
                 is NotificationDestination.PullRequest -> {
                     onOpenPrComment(destination.repoFullName, destination.number, destination.targetCommentId)
                 }

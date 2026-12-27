@@ -200,7 +200,10 @@ fun ProfileScreen(
                     trailing = {
                         val login = signedInUser?.login?.takeIf { it.isNotBlank() }
                         if (login != null) {
-                            val profileUrl = "https://github.com/$login"
+                            val webBaseUrl = com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl.current
+                            val profileUrl =
+                                com.lithub.android.core.model.GitHubUrlBuilder
+                                    .userUrl(login, webBaseUrl)
                             val shareProfileTitle =
                                 stringResource(
                                     DesignSystemR.string.designsystem_share_chooser_title,

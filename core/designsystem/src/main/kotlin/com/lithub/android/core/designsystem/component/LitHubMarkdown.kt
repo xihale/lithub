@@ -169,6 +169,7 @@ private data class MarkdownCacheKey(
     val repoRootRawImageUrl: String?,
     val repoRootWebUrl: String?,
     val isDark: Boolean,
+    val webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
 )
 
 private val markdownCacheLock = Any()
@@ -262,6 +263,7 @@ sealed interface MarkdownSection {
  * Preprocesses GitHub Flavored Markdown (relative raw/blob URLs, `#gh-dark/light-mode-only`,
  * `<picture>`, `<details>`, and `@mentions`) and splits top-level sections for lazy composition.
  */
+@Suppress("ReturnCount")
 @Composable
 fun rememberParsedMarkdown(
     markdown: String,
@@ -269,12 +271,21 @@ fun rememberParsedMarkdown(
     baseWebUrl: String? = null,
     repoRootRawImageUrl: String? = null,
     repoRootWebUrl: String? = null,
+    webBaseUrl: String = com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl.current,
 ): List<MarkdownSection> {
     if (markdown.isBlank()) return emptyList()
     val isDark = LitHubTheme.extendedColors.isDark
     val cacheKey =
-        remember(markdown, baseRawImageUrl, baseWebUrl, repoRootRawImageUrl, repoRootWebUrl, isDark) {
-            MarkdownCacheKey(markdown, baseRawImageUrl, baseWebUrl, repoRootRawImageUrl, repoRootWebUrl, isDark)
+        remember(markdown, baseRawImageUrl, baseWebUrl, repoRootRawImageUrl, repoRootWebUrl, isDark, webBaseUrl) {
+            MarkdownCacheKey(
+                markdown = markdown,
+                baseRawImageUrl = baseRawImageUrl,
+                baseWebUrl = baseWebUrl,
+                repoRootRawImageUrl = repoRootRawImageUrl,
+                repoRootWebUrl = repoRootWebUrl,
+                isDark = isDark,
+                webBaseUrl = webBaseUrl,
+            )
         }
     val cached = remember(cacheKey) { getCachedMarkdownSections(cacheKey) }
     if (cached != null) return cached
@@ -288,6 +299,7 @@ fun rememberParsedMarkdown(
                 repoRootRawImageUrl = repoRootRawImageUrl,
                 repoRootWebUrl = repoRootWebUrl,
                 isDark = isDark,
+                webBaseUrl = webBaseUrl,
             ).also { putCachedMarkdownSections(cacheKey, it) }
         }
     }
@@ -310,6 +322,7 @@ fun rememberParsedMarkdown(
                     repoRootRawImageUrl = repoRootRawImageUrl,
                     repoRootWebUrl = repoRootWebUrl,
                     isDark = isDark,
+                    webBaseUrl = webBaseUrl,
                 ).also { putCachedMarkdownSections(cacheKey, it) }
             }
     }
@@ -628,6 +641,7 @@ internal fun flattenMarkdownSectionsForLazyList(
  * lazy items so large collapsible sections compose incrementally without triggering layout
  * size animations inside the parent `LazyColumn`.
  */
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 fun LazyListScope.litHubMarkdownItems(
     blocks: List<MarkdownSection>,
     keyPrefix: String = "md",
@@ -640,8 +654,9 @@ fun LazyListScope.litHubMarkdownItems(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     detailsState: MarkdownDetailsState? = null,
     onTaskCheckboxToggle: ((Int, Boolean) -> Unit)? = null,
+    webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
 ) {
-    val effectiveWebUrl = baseWebUrl ?: deriveBaseWebUrl(baseRawImageUrl)
+    val effectiveWebUrl = baseWebUrl ?: deriveBaseWebUrl(baseRawImageUrl, webBaseUrl)
     if (detailsState == null) {
         itemsIndexed(
             items = blocks,
@@ -890,7 +905,8 @@ fun LitHubMarkdown(
     onAnchorClick: ((String) -> Boolean)? = null,
     onTaskCheckboxToggle: ((Int, Boolean) -> Unit)? = null,
 ) {
-    val effectiveWebUrl = baseWebUrl ?: deriveBaseWebUrl(baseRawImageUrl)
+    val activeWebBaseUrl = com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl.current
+    val effectiveWebUrl = baseWebUrl ?: deriveBaseWebUrl(baseRawImageUrl, activeWebBaseUrl)
     val sections =
         rememberParsedMarkdown(
             markdown = markdown,
@@ -898,6 +914,7 @@ fun LitHubMarkdown(
             baseWebUrl = baseWebUrl,
             repoRootRawImageUrl = repoRootRawImageUrl,
             repoRootWebUrl = repoRootWebUrl,
+            webBaseUrl = activeWebBaseUrl,
         )
     if (sections.isEmpty()) return
 
@@ -1324,6 +1341,7 @@ private fun MarkdownDetailsHeader(
             }
         val fallbackUriHandler = LocalUriHandler.current
         val externalUrlOpener = LocalExternalUrlOpener.current
+        val activeWebBaseUrl = com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl.current
         val summaryUriHandler =
             remember(
                 onLinkClick,
@@ -1333,6 +1351,7 @@ private fun MarkdownDetailsHeader(
                 pageWebUrl,
                 externalUrlOpener,
                 fallbackUriHandler,
+                activeWebBaseUrl,
             ) {
                 createMarkdownUriHandler(
                     onLinkClick = onLinkClick,
@@ -1342,6 +1361,7 @@ private fun MarkdownDetailsHeader(
                     onAnchorFallbackClick = externalUrlOpener,
                     baseWebUrl = baseWebUrl,
                     pageWebUrl = pageWebUrl,
+                    webBaseUrl = activeWebBaseUrl,
                 )
             }
         CompositionLocalProvider(LocalUriHandler provides summaryUriHandler) {
@@ -1439,6 +1459,7 @@ private fun LitHubMarkdownCore(
     val fallbackUriHandler = LocalUriHandler.current
     val externalUrlOpener = LocalExternalUrlOpener.current
     val externalImagePreviewer = LocalImagePreviewer.current
+    val activeWebBaseUrl = com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl.current
     var localPreviewRequest by remember { mutableStateOf<MediaPreviewRequest?>(null) }
 
     val imagePreviewer: (MediaPreviewRequest) -> Unit =
@@ -1462,6 +1483,7 @@ private fun LitHubMarkdownCore(
             externalUrlOpener,
             fallbackUriHandler,
             imagePreviewer,
+            activeWebBaseUrl,
         ) {
             createMarkdownUriHandler(
                 onLinkClick = onLinkClick,
@@ -1472,6 +1494,7 @@ private fun LitHubMarkdownCore(
                 onAnchorFallbackClick = externalUrlOpener,
                 baseWebUrl = baseWebUrl,
                 pageWebUrl = pageWebUrl,
+                webBaseUrl = activeWebBaseUrl,
             )
         }
 
@@ -3802,6 +3825,7 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
     }
 }
 
+@Suppress("LongParameterList")
 internal fun createMarkdownUriHandler(
     onLinkClick: ((String) -> Unit)?,
     onUserClick: ((String) -> Unit)?,
@@ -3811,6 +3835,7 @@ internal fun createMarkdownUriHandler(
     onAnchorFallbackClick: ((String) -> Unit)? = null,
     baseWebUrl: String? = null,
     pageWebUrl: String? = null,
+    webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
 ): UriHandler =
     object : UriHandler {
         override fun openUri(uri: String) {
@@ -3832,13 +3857,15 @@ internal fun createMarkdownUriHandler(
                 if (onUserClick != null) {
                     onUserClick(username)
                 } else {
-                    val profileUrl = "https://github.com/$username"
+                    val profileUrl =
+                        com.lithub.android.core.model.GitHubUrlBuilder
+                            .userUrl(username, webBaseUrl)
                     onLinkClick?.invoke(profileUrl)
                         ?: runCatching { fallbackUriHandler.openUri(profileUrl) }.getOrElse { }
                 }
             } else if (isAllowedMarkdownUri(trimmed)) {
                 if (onImagePreview != null) {
-                    val blobRawImageUrl = resolveGitHubBlobToRawImageUrl(trimmed)
+                    val blobRawImageUrl = resolveGitHubBlobToRawImageUrl(trimmed, webBaseUrl = webBaseUrl)
                     if (blobRawImageUrl != null) {
                         onImagePreview(
                             MediaPreviewRequest(
@@ -4562,21 +4589,41 @@ internal fun cleanDetailsBody(rawBody: String): String {
 
 private val RAW_GITHUB_URL_REGEX =
     Regex("^https?://raw\\.githubusercontent\\.com/([^/]+)/([^/]+)/(.+?)/?$", RegexOption.IGNORE_CASE)
+private val GHES_RAW_URL_REGEX =
+    Regex("^(https?://[^/?#]+)/([^/?#]+)/([^/?#]+)/raw/(.+?)/?$", RegexOption.IGNORE_CASE)
 private val GITHUB_WEB_ROOT_REGEX =
-    Regex("^(https?://(?:www\\.)?github\\.com/[^/]+/[^/]+/(?:blob|tree)/[^/]+)(?:/.*)?$", RegexOption.IGNORE_CASE)
+    Regex("^(https?://[^/?#]+/[^/?#]+/[^/?#]+/(?:blob|tree|raw)/[^/?#]+)(?:/.*)?$", RegexOption.IGNORE_CASE)
 private val RAW_GITHUB_ROOT_REGEX =
     Regex("^(https?://raw\\.githubusercontent\\.com/[^/]+/[^/]+/[^/]+)(?:/.*)?$", RegexOption.IGNORE_CASE)
 private val GENERIC_ORIGIN_REGEX =
     Regex("^(https?://[^/]+)(?:/.*)?$", RegexOption.IGNORE_CASE)
 
-internal fun deriveBaseWebUrl(baseRawImageUrl: String?): String? {
+internal fun deriveBaseWebUrl(
+    baseRawImageUrl: String?,
+    webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+): String? {
     val raw = baseRawImageUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    val match = RAW_GITHUB_URL_REGEX.matchEntire(raw) ?: return null
-    val owner = match.groupValues[1]
-    val repo = match.groupValues[2]
-    val refAndPath = match.groupValues[3].trim('/')
-    if (refAndPath.isEmpty()) return null
-    return "https://github.com/$owner/$repo/blob/$refAndPath/"
+    val rawGitHubMatch = RAW_GITHUB_URL_REGEX.matchEntire(raw)
+    return if (rawGitHubMatch != null) {
+        val (owner, repo, rawTail) = rawGitHubMatch.destructured
+        val refAndPath = rawTail.trim('/')
+        if (refAndPath.isEmpty()) null else "https://github.com/$owner/$repo/blob/$refAndPath/"
+    } else {
+        val ghesRawMatch = GHES_RAW_URL_REGEX.matchEntire(raw)
+        val normalizedBase =
+            com.lithub.android.core.model.GitHubUrlBuilder
+                .normalizeWebBaseUrl(webBaseUrl)
+        val origin = ghesRawMatch?.groupValues?.get(1)?.trimEnd('/')
+        if (ghesRawMatch == null || !origin.equals(normalizedBase, ignoreCase = true)) {
+            null
+        } else {
+            val groups = ghesRawMatch.groupValues
+            val owner = groups[2]
+            val repo = groups[3]
+            val refAndPath = groups.last().trim('/')
+            if (refAndPath.isEmpty()) null else "$normalizedBase/$owner/$repo/blob/$refAndPath/"
+        }
+    }
 }
 
 private fun inferRepositoryRootBase(normalizedBase: String): String =
@@ -4656,6 +4703,7 @@ internal fun resolveRelativeUrl(
     }
 }
 
+@Suppress("LongParameterList")
 internal fun preprocessGitHubMarkdownSections(
     rawMarkdown: String,
     baseRawImageUrl: String? = null,
@@ -4663,12 +4711,13 @@ internal fun preprocessGitHubMarkdownSections(
     repoRootRawImageUrl: String? = null,
     repoRootWebUrl: String? = null,
     isDark: Boolean = false,
+    webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
 ): List<MarkdownSection> {
     val normalized = rawMarkdown.replace("\r\n", "\n").trim()
     if (normalized.isEmpty()) return emptyList()
 
-    val effectiveWebUrl = baseWebUrl ?: deriveBaseWebUrl(baseRawImageUrl)
-    val effectiveRootWebUrl = repoRootWebUrl ?: deriveBaseWebUrl(repoRootRawImageUrl)
+    val effectiveWebUrl = baseWebUrl ?: deriveBaseWebUrl(baseRawImageUrl, webBaseUrl)
+    val effectiveRootWebUrl = repoRootWebUrl ?: deriveBaseWebUrl(repoRootRawImageUrl, webBaseUrl)
     val preprocessed =
         transformOutsideFences(normalized) { chunk ->
             preprocessProseChunk(
@@ -4678,6 +4727,7 @@ internal fun preprocessGitHubMarkdownSections(
                 repoRootRawImageUrl = repoRootRawImageUrl,
                 repoRootWebUrl = effectiveRootWebUrl,
                 isDark = isDark,
+                webBaseUrl = webBaseUrl,
             )
         }
 
@@ -5346,6 +5396,7 @@ private fun convertHtmlAnchors(
     }
 }
 
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 private fun preprocessProseChunk(
     chunk: String,
     baseRawImageUrl: String?,
@@ -5353,6 +5404,7 @@ private fun preprocessProseChunk(
     repoRootRawImageUrl: String?,
     repoRootWebUrl: String?,
     isDark: Boolean,
+    webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
 ): String =
     transformOutsideInlineCode(chunk) { segment ->
         var out = stripHtmlComments(segment, "")
@@ -5490,8 +5542,15 @@ private fun preprocessProseChunk(
             }
 
         // Repo-aware issue/PR reference autolinking (owner/repo#123, #123, GH-123) outside links/URLs/code.
-        val repoContext = extractGitHubRepoContext(baseWebUrl, repoRootWebUrl, baseRawImageUrl, repoRootRawImageUrl)
-        out = autolinkGitHubIssueReferences(out, repoContext)
+        val repoContext =
+            extractGitHubRepoContext(
+                baseWebUrl,
+                repoRootWebUrl,
+                baseRawImageUrl,
+                repoRootRawImageUrl,
+                webBaseUrl = webBaseUrl,
+            )
+        out = autolinkGitHubIssueReferences(out, repoContext, webBaseUrl = webBaseUrl)
 
         // Decode HTML entities AFTER HTML tag processing so escaped tags (e.g. &lt;div&gt;) stay visible.
         out = decodeHtmlEntities(out)
@@ -5771,16 +5830,28 @@ private fun assignSectionAnchors(sections: List<MarkdownSection>): List<Markdown
 
 private val GITHUB_REPO_CONTEXT_REGEX =
     Regex(
-        """^https?://(?:(?:www\.)?github\.com|raw\.githubusercontent\.com)/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)/([A-Za-z0-9._-]+)(?:/|$)""",
+        """^https?://([^/?#]+)/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)/([A-Za-z0-9._-]+)(?:/|$)""",
         RegexOption.IGNORE_CASE,
     )
 
-internal fun extractGitHubRepoContext(vararg urls: String?): Pair<String, String>? {
+internal fun extractGitHubRepoContext(
+    vararg urls: String?,
+    webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+): Pair<String, String>? {
+    val configuredAuthority =
+        com.lithub.android.core.model.GitHubUrlBuilder
+            .normalizeWebBaseUrl(webBaseUrl)
+            .substringAfter("://")
+            .substringBefore('/')
+            .lowercase()
+    val allowedAuthorities = setOf("github.com", "www.github.com", "raw.githubusercontent.com", configuredAuthority)
     for (url in urls) {
         val trimmed = url?.trim()?.takeIf { it.isNotEmpty() } ?: continue
         val match = GITHUB_REPO_CONTEXT_REGEX.find(trimmed) ?: continue
-        val owner = match.groupValues[1]
-        val repo = match.groupValues[2].removeSuffix(".git")
+        val authority = match.groupValues[1].lowercase()
+        if (authority !in allowedAuthorities) continue
+        val owner = match.groupValues[2]
+        val repo = match.groupValues[3].removeSuffix(".git")
         if (owner.isNotEmpty() && repo.isNotEmpty()) {
             return owner to repo
         }
@@ -5795,36 +5866,44 @@ private val ISSUE_AUTOLINK_TOKEN_REGEX =
 
 /**
  * Rewrites GitHub issue/PR references (`owner/repo#123`, `GH-123`, and repo-local `#123`) into
- * Markdown links pointing to `https://github.com/<owner>/<repo>/issues/<number>`, while skipping
+ * Markdown links pointing to `<webBaseUrl>/<owner>/<repo>/issues/<number>`, while skipping
  * existing Markdown links/images, bare URLs, HTML/autolink angle-bracket tags, and hex color literals.
  */
 internal fun autolinkGitHubIssueReferences(
     input: String,
     repoContext: Pair<String, String>?,
+    webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
 ): String {
     if (!input.contains('#') && !input.contains("gh-", ignoreCase = true)) return input
+    val normalizedBase =
+        com.lithub.android.core.model.GitHubUrlBuilder
+            .normalizeWebBaseUrl(webBaseUrl)
     val protectedRanges = findProtectedAutolinkRanges(input)
-    if (protectedRanges.isEmpty()) {
-        return replaceIssueReferencesInSegment(input, repoContext)
-    }
-    val sb = StringBuilder(input.length + 32)
-    var cursor = 0
-    for (range in protectedRanges) {
-        if (range.first > cursor) {
-            sb.append(replaceIssueReferencesInSegment(input.substring(cursor, range.first), repoContext))
+    return if (protectedRanges.isEmpty()) {
+        replaceIssueReferencesInSegment(input, repoContext, normalizedBase)
+    } else {
+        val sb = StringBuilder(input.length + 32)
+        var cursor = 0
+        for (range in protectedRanges) {
+            if (range.first > cursor) {
+                sb.append(
+                    replaceIssueReferencesInSegment(input.substring(cursor, range.first), repoContext, normalizedBase),
+                )
+            }
+            sb.append(input, range.first, range.last + 1)
+            cursor = range.last + 1
         }
-        sb.append(input, range.first, range.last + 1)
-        cursor = range.last + 1
+        if (cursor < input.length) {
+            sb.append(replaceIssueReferencesInSegment(input.substring(cursor), repoContext, normalizedBase))
+        }
+        sb.toString()
     }
-    if (cursor < input.length) {
-        sb.append(replaceIssueReferencesInSegment(input.substring(cursor), repoContext))
-    }
-    return sb.toString()
 }
 
 private fun replaceIssueReferencesInSegment(
     segment: String,
     repoContext: Pair<String, String>?,
+    normalizedBase: String,
 ): String {
     if (!segment.contains('#') && !segment.contains("gh-", ignoreCase = true)) return segment
     return ISSUE_AUTOLINK_TOKEN_REGEX.replace(segment) { match ->
@@ -5833,14 +5912,14 @@ private fun replaceIssueReferencesInSegment(
         val crossNumber = match.groupValues[3]
         if (crossOwner.isNotEmpty() && crossRepo.isNotEmpty() && crossNumber.isNotEmpty()) {
             val label = "$crossOwner/$crossRepo#$crossNumber"
-            return@replace "[$label](https://github.com/$crossOwner/$crossRepo/issues/$crossNumber)"
+            return@replace "[$label]($normalizedBase/$crossOwner/$crossRepo/issues/$crossNumber)"
         }
 
         val ghLabel = match.groupValues[4]
         val ghNumber = match.groupValues[5]
         if (ghLabel.isNotEmpty() && ghNumber.isNotEmpty()) {
             val ctx = repoContext ?: return@replace match.value
-            return@replace "[$ghLabel](https://github.com/${ctx.first}/${ctx.second}/issues/$ghNumber)"
+            return@replace "[$ghLabel]($normalizedBase/${ctx.first}/${ctx.second}/issues/$ghNumber)"
         }
 
         val localNumber = match.groupValues[6]
@@ -5848,7 +5927,7 @@ private fun replaceIssueReferencesInSegment(
             val ctx = repoContext ?: return@replace match.value
             // Guard against 6-digit / 8-digit hex color literals such as #123456 or #12345678.
             if (localNumber.length == 6 || localNumber.length == 8) return@replace match.value
-            return@replace "[#$localNumber](https://github.com/${ctx.first}/${ctx.second}/issues/$localNumber)"
+            return@replace "[#$localNumber]($normalizedBase/${ctx.first}/${ctx.second}/issues/$localNumber)"
         }
 
         match.value

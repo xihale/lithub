@@ -107,4 +107,76 @@ class GitHubUrlBuilderTest {
             ),
         )
     }
+
+    @Test
+    fun `enterprise webBaseUrl builds GHES repo, blob, tree, release, raw, user, and gist URLs`() {
+        val ghes = "https://git.corp.example:8443/"
+        assertEquals(
+            "https://git.corp.example:8443/acme/service",
+            GitHubUrlBuilder.repoUrl("acme", "service", ghes),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/blob/main/src/App.kt#L12",
+            GitHubUrlBuilder.blobUrl("acme", "service", "main", "src/App.kt", startLine = 12, webBaseUrl = ghes),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/tree/main/docs",
+            GitHubUrlBuilder.treeUrl("acme", "service", "main", "docs", webBaseUrl = ghes),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/releases/tag/v1.0.0",
+            GitHubUrlBuilder.releaseTagUrl("acme", "service", "v1.0.0", webBaseUrl = ghes),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/raw/main/docs/",
+            GitHubUrlBuilder.rawBaseUrl("acme", "service", "main", "docs", webBaseUrl = ghes),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/blob/main/docs/",
+            GitHubUrlBuilder.blobBaseUrl("acme", "service", "main", "docs", webBaseUrl = ghes),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/octocat",
+            GitHubUrlBuilder.userUrl("octocat", ghes),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/gist",
+            GitHubUrlBuilder.gistBaseUrl(ghes),
+        )
+        assertEquals(
+            "https://gist.github.com",
+            GitHubUrlBuilder.gistBaseUrl("https://github.com/"),
+        )
+    }
+
+    @Test
+    fun `normalizeWebBaseUrl trims trailing slashes and rejects unsafe schemes`() {
+        assertEquals("https://git.corp.example", GitHubUrlBuilder.normalizeWebBaseUrl("https://git.corp.example///"))
+        assertEquals("http://git.local:3000", GitHubUrlBuilder.normalizeWebBaseUrl("http://git.local:3000/"))
+        assertEquals("https://github.com", GitHubUrlBuilder.normalizeWebBaseUrl("javascript:alert(1)"))
+        assertEquals("https://github.com", GitHubUrlBuilder.normalizeWebBaseUrl("   "))
+    }
+
+    @Test
+    fun `tracked item helpers honor custom GHES webBaseUrl and default to github com`() {
+        val prKey = TrackedItemKey(owner = "acme", repo = "service", number = 42, isPullRequest = true)
+        val issueKey = TrackedItemKey(owner = "acme", repo = "service", number = 7, isPullRequest = false)
+        assertEquals("https://github.com/acme/service/pull/42", prKey.githubUrl)
+        assertEquals("https://git.corp.example/acme/service/pull/42", prKey.githubUrl("https://git.corp.example/"))
+        assertEquals("https://git.corp.example/acme/service/issues/7", issueKey.githubUrl("https://git.corp.example"))
+
+        val summary =
+            TrackedItemSummary(
+                owner = "acme",
+                repo = "service",
+                number = 42,
+                title = "Fix build",
+                state = "OPEN",
+                isPullRequest = true,
+            )
+        assertEquals(
+            "https://git.corp.example/acme/service/pull/42",
+            summary.githubUrl("https://git.corp.example/"),
+        )
+    }
 }

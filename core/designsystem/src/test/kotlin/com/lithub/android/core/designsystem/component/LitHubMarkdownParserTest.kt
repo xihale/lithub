@@ -2115,4 +2115,20 @@ class LitHubMarkdownParserTest {
             listElapsedMs < 2_000L,
         )
     }
+
+    @Test
+    fun `preprocessGitHubMarkdownSections autolinks issues and relative links on configured GHES host`() {
+        val ghes = "https://git.corp.example/"
+        val sections =
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = "Fixes #42 and acme/other#7 and [guide](docs/guide.md)",
+                baseRawImageUrl = "https://git.corp.example/acme/service/raw/main/",
+                baseWebUrl = "https://git.corp.example/acme/service/blob/main/",
+                webBaseUrl = ghes,
+            )
+        val content = sections.single() as MarkdownSection.Content
+        assertTrue(content.markdown.contains("[#42](https://git.corp.example/acme/service/issues/42)"))
+        assertTrue(content.markdown.contains("[acme/other#7](https://git.corp.example/acme/other/issues/7)"))
+        assertTrue(content.markdown.contains("[guide](https://git.corp.example/acme/service/blob/main/docs/guide.md)"))
+    }
 }

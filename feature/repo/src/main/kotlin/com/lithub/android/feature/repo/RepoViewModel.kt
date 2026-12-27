@@ -17,6 +17,7 @@ import com.lithub.android.core.model.ComposerTriggerKind
 import com.lithub.android.core.model.DownloadConflictStrategy
 import com.lithub.android.core.model.DownloadEnqueueResult
 import com.lithub.android.core.model.DownloadTask
+import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubUrlBuilder
@@ -534,17 +535,20 @@ class RepoViewModel internal constructor(
     private val authRepository: AuthRepository,
     private val downloadController: FileDownloadController,
     viewModelScope: CoroutineScope,
+    private val endpointProvider: GitHubEndpointProvider = GitHubEndpointProvider.Default,
 ) : ViewModel(viewModelScope) {
     @Inject
     constructor(
         repository: LitHubRepository,
         authRepository: AuthRepository,
         downloadController: FileDownloadController,
+        endpointProvider: GitHubEndpointProvider,
     ) : this(
         repository = repository,
         authRepository = authRepository,
         downloadController = downloadController,
         viewModelScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        endpointProvider = endpointProvider,
     )
 
     val downloadsByUrl: StateFlow<ImmutableMap<String, DownloadTask>> =
@@ -2585,6 +2589,7 @@ class RepoViewModel internal constructor(
                                         refAndPath = cleanTail,
                                         startLine = normalizedStart,
                                         endLine = normalizedEnd,
+                                        webBaseUrl = endpointProvider.webBaseUrl,
                                     )
                             }
                         }
@@ -2732,6 +2737,7 @@ class RepoViewModel internal constructor(
                                         owner = key.owner,
                                         repo = key.name,
                                         refAndPath = cleanTail,
+                                        webBaseUrl = endpointProvider.webBaseUrl,
                                     )
                             }
                         }
