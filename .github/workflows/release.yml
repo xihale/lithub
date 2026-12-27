@@ -78,11 +78,17 @@ jobs:
             exit 1
           fi
           ROBOLECTRIC_SDKS="$(python3 - <<'PY'
-          import pathlib, re
+          import hashlib, pathlib, re, sys
 
           sdks = set()
+          has_unannotated_robolectric = False
+          robolectric_runner_re = re.compile(
+              r'@RunWith\s*\(\s*(?:[\w.]+\.)?(?:Parameterized)?RobolectricTestRunner::class\s*\)',
+              re.S,
+          )
           for path in pathlib.Path('.').glob('**/src/test/**/*.kt'):
               text = path.read_text(encoding='utf-8')
+              file_has_sdk = False
               for match in re.finditer(r'@Config\s*\(([^)]*)\)', text, re.S):
                   body = match.group(1)
                   for sdk_list in re.finditer(r'\bsdk\s*=\s*\[([^\]]+)\]', body):
@@ -90,16 +96,40 @@ jobs:
                           token = item.strip()
                           if token:
                               sdks.add(token)
+                              file_has_sdk = True
                   for bound in re.finditer(r'\b(?:minSdk|maxSdk)\s*=\s*([A-Za-z0-9_.]+)', body):
                       sdks.add(bound.group(1))
+                      file_has_sdk = True
+              if robolectric_runner_re.search(text) and not file_has_sdk:
+                  has_unannotated_robolectric = True
+          has_prop_sdk = False
           for prop_file in pathlib.Path('.').glob('**/src/test/**/robolectric.properties'):
               for line in prop_file.read_text(encoding='utf-8').splitlines():
-                  m = re.match(r'^\s*sdk\s*=\s*(.+)$', line)
+                  m = re.match(r'^\s*(?:sdk|minSdk|maxSdk)\s*=\s*(.+)$', line)
                   if m:
                       for item in m.group(1).split(','):
                           token = item.strip()
                           if token:
                               sdks.add(token)
+                              has_prop_sdk = True
+          if has_unannotated_robolectric and not has_prop_sdk:
+              target_sdks = set()
+              for gradle_file in pathlib.Path('.').glob('**/build.gradle.kts'):
+                  gradle_text = gradle_file.read_text(encoding='utf-8')
+                  for target_match in re.finditer(r'\btargetSdk\s*(?:=|\()\s*(\d+)\b', gradle_text):
+                      target_sdks.add(target_match.group(1))
+              if target_sdks:
+                  sdks.update(target_sdks)
+              else:
+                  versions_toml = pathlib.Path('gradle/libs.versions.toml')
+                  if not versions_toml.is_file():
+                      print(
+                          '::error::Unannotated Robolectric test found, but targetSdk could not be parsed from build.gradle.kts and gradle/libs.versions.toml is missing',
+                          file=sys.stderr,
+                      )
+                      sys.exit(1)
+                  digest = hashlib.sha256(versions_toml.read_bytes()).hexdigest()[:12]
+                  sdks.add(f'target-{digest}')
           print('-'.join(sorted(sdks)) or 'default')
           PY
           )"
