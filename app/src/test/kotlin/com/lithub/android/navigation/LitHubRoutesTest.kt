@@ -144,6 +144,25 @@ class LitHubRoutesTest {
     }
 
     @Test
+    fun diffReviewRoutePreservesTargetReviewCommentIdAcrossSerialization() {
+        val route =
+            LitHubRoute.DiffReview(
+                repoFullName = "xihale/lithub",
+                number = 42,
+                baseSha = "abc1234",
+                headSha = "def5678",
+                targetReviewCommentId = 555111L,
+            )
+        val decoded = Json.decodeFromString<LitHubRoute>(Json.encodeToString<LitHubRoute>(route))
+        assertEquals(route, decoded)
+
+        val defaultRoute = LitHubRoute.DiffReview(repoFullName = "xihale/lithub", number = 42)
+        assertEquals(null, defaultRoute.targetReviewCommentId)
+        val decodedDefault = Json.decodeFromString<LitHubRoute>(Json.encodeToString<LitHubRoute>(defaultRoute))
+        assertEquals(defaultRoute, decodedDefault)
+    }
+
+    @Test
     fun shareableGitHubUrlForRoundTripsEverySupportedRouteThroughDeepLinkParser() {
         val routes = shareableRoutesForRoundTrip()
         for (route in routes) {

@@ -260,6 +260,47 @@ class NotificationRoutingTest {
     }
 
     @Test
+    fun `inbox dispatches pull request review comments to diff review and issue comments to pr detail`() {
+        val reviewDest =
+            resolveNotificationDestination(
+                notification(
+                    subjectType = "PullRequest",
+                    subjectNumber = 12,
+                    subjectUrl = "https://api.github.com/repos/xihale/easytier-android/pulls/12",
+                    latestCommentUrl = "https://api.github.com/repos/xihale/easytier-android/pulls/comments/555111",
+                ),
+            ) as NotificationDestination.PullRequest
+        val prDetailCalls = mutableListOf<Triple<String, Int, Long?>>()
+        val diffReviewCalls = mutableListOf<Triple<String, Int, Long>>()
+
+        dispatchPullRequestNotification(
+            destination = reviewDest,
+            onOpenPrComment = { repo, num, commentId -> prDetailCalls += Triple(repo, num, commentId) },
+            onOpenPrReviewComment = { repo, num, reviewId -> diffReviewCalls += Triple(repo, num, reviewId) },
+        )
+        assertEquals(emptyList<Triple<String, Int, Long?>>(), prDetailCalls)
+        assertEquals(listOf(Triple("xihale/easytier-android", 12, 555111L)), diffReviewCalls)
+
+        val issueCommentDest =
+            resolveNotificationDestination(
+                notification(
+                    subjectType = "PullRequest",
+                    subjectNumber = 12,
+                    subjectUrl = "https://api.github.com/repos/xihale/easytier-android/pulls/12",
+                    latestCommentUrl = "https://api.github.com/repos/xihale/easytier-android/issues/comments/888222",
+                ),
+            ) as NotificationDestination.PullRequest
+
+        dispatchPullRequestNotification(
+            destination = issueCommentDest,
+            onOpenPrComment = { repo, num, commentId -> prDetailCalls += Triple(repo, num, commentId) },
+            onOpenPrReviewComment = { repo, num, reviewId -> diffReviewCalls += Triple(repo, num, reviewId) },
+        )
+        assertEquals(listOf(Triple("xihale/easytier-android", 12, 888222L)), prDetailCalls)
+        assertEquals(1, diffReviewCalls.size)
+    }
+
+    @Test
     fun `invalid repo full name returns null`() {
         assertNull(
             resolveNotificationDestination(

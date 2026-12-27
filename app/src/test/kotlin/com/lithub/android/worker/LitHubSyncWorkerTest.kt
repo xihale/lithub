@@ -248,7 +248,11 @@ class LitHubSyncWorkerTest {
             )
         assertEquals("https://github.com/xihale/lithub/pull/12#discussion_r555111", prReviewUri)
         assertEquals(
-            LitHubRoute.PrDetail(repoFullName = "xihale/lithub", number = 12, targetCommentId = 555111L),
+            LitHubRoute.DiffReview(
+                repoFullName = "xihale/lithub",
+                number = 12,
+                targetReviewCommentId = 555111L,
+            ),
             GitHubDeepLinkParser.parse(prReviewUri),
         )
 

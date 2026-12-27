@@ -164,6 +164,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.LoadState
+import com.lithub.android.core.model.NotificationCommentKind
 import com.lithub.android.core.model.NotificationDestination
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
@@ -174,12 +175,29 @@ import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
+internal fun dispatchPullRequestNotification(
+    destination: NotificationDestination.PullRequest,
+    onOpenPrComment: (repoFullName: String, number: Int, targetCommentId: Long?) -> Unit,
+    onOpenPrReviewComment: (repoFullName: String, number: Int, targetReviewCommentId: Long) -> Unit,
+) {
+    val reviewCommentId = destination.targetCommentId?.takeIf { it > 0L }
+    if (destination.commentKind == NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT && reviewCommentId != null) {
+        onOpenPrReviewComment(destination.repoFullName, destination.number, reviewCommentId)
+    } else {
+        onOpenPrComment(destination.repoFullName, destination.number, destination.targetCommentId)
+    }
+}
+
 @Composable
 fun InboxScreen(
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
     onOpenPrComment: (repoFullName: String, number: Int, targetCommentId: Long?) -> Unit = { repo, num, _ ->
         onOpenPr(repo, num)
     },
+    onOpenPrReviewComment: (repoFullName: String, number: Int, targetReviewCommentId: Long) -> Unit =
+        { repo, num, targetId ->
+            onOpenPrComment(repo, num, targetId)
+        },
     onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
     onOpenRelease: (owner: String, repo: String, releaseId: Long?) -> Unit = { owner, repo, _ ->
         onOpenRepo(owner, repo)
@@ -369,7 +387,11 @@ fun InboxScreen(
             }
             when (val destination = resolveNotificationDestination(item)) {
                 is NotificationDestination.PullRequest -> {
-                    onOpenPrComment(destination.repoFullName, destination.number, destination.targetCommentId)
+                    dispatchPullRequestNotification(
+                        destination = destination,
+                        onOpenPrComment = onOpenPrComment,
+                        onOpenPrReviewComment = onOpenPrReviewComment,
+                    )
                 }
                 is NotificationDestination.Issue -> {
                     onIssueCommentClick(

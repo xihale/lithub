@@ -3,6 +3,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -60,6 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -136,10 +138,54 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
+
+private const val REVIEW_COMMENT_HIGHLIGHT_DURATION_MS = 2400L
+
+internal fun PullRequestReviewThread.matchesTargetReviewComment(
+    targetReviewCommentId: Long,
+    resolvedTargetThreadId: String?,
+): Boolean =
+    matchesReviewCommentId(targetReviewCommentId) ||
+        (!resolvedTargetThreadId.isNullOrBlank() && threadId == resolvedTargetThreadId)
+
+internal fun findTargetReviewCommentListIndex(
+    hunkCount: Int,
+    hunkThreadsMap: Map<Int, ImmutableList<PullRequestReviewThread>>,
+    unmatchedThreads: List<PullRequestReviewThread>,
+    targetReviewCommentId: Long?,
+    resolvedTargetThreadId: String?,
+): Int? {
+    val targetId = targetReviewCommentId?.takeIf { it > 0L } ?: return null
+    val matchingHunkIndex =
+        hunkThreadsMap.entries
+            .firstOrNull { (_, threads) ->
+                threads.any { thread ->
+                    thread.matchesTargetReviewComment(targetId, resolvedTargetThreadId)
+                }
+            }?.key
+    val matchingUnmatchedIndex =
+        if (matchingHunkIndex == null) {
+            unmatchedThreads.indexOfFirst { thread ->
+                thread.matchesTargetReviewComment(targetId, resolvedTargetThreadId)
+            }
+        } else {
+            -1
+        }
+    return when {
+        matchingHunkIndex != null -> matchingHunkIndex
+        matchingUnmatchedIndex >= 0 -> {
+            val hunksSectionCount = if (hunkCount == 0) 1 else hunkCount
+            hunksSectionCount + 1 + matchingUnmatchedIndex
+        }
+        else -> null
+    }
+}
 
 @Composable
 fun DiffReviewScreen(
@@ -147,14 +193,15 @@ fun DiffReviewScreen(
     prNumber: Int,
     baseSha: String? = null,
     headSha: String? = null,
+    targetReviewCommentId: Long? = null,
     onBack: () -> Unit = {},
     onUserClick: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: DiffReviewViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(repoFullName, prNumber, baseSha, headSha) {
-        viewModel.bind(repoFullName, prNumber, baseSha, headSha)
+    LaunchedEffect(repoFullName, prNumber, baseSha, headSha, targetReviewCommentId) {
+        viewModel.bind(repoFullName, prNumber, baseSha, headSha, targetReviewCommentId)
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -163,6 +210,9 @@ fun DiffReviewScreen(
     val zenMode = LitHubTheme.zenMode
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    var highlightedReviewCommentId by remember(repoFullName, prNumber, baseSha, headSha, targetReviewCommentId) {
+        mutableStateOf<Long?>(null)
+    }
     var isExplicitImmersive by rememberSaveable(repoFullName, prNumber, baseSha, headSha) { mutableStateOf(false) }
     val interactionActive =
         uiState.isSelectingRange ||
@@ -183,6 +233,21 @@ fun DiffReviewScreen(
             isExplicitImmersive = false
             scrollChromeState.show()
         }
+    }
+
+    LaunchedEffect(highlightedReviewCommentId) {
+        val activeId = highlightedReviewCommentId ?: return@LaunchedEffect
+        delay(REVIEW_COMMENT_HIGHLIGHT_DURATION_MS)
+        if (highlightedReviewCommentId == activeId) {
+            highlightedReviewCommentId = null
+        }
+    }
+
+    val targetReviewCommentNotFoundMessage = stringResource(R.string.pr_diff_review_comment_not_found)
+    LaunchedEffect(uiState.targetReviewCommentNotFound) {
+        if (!uiState.targetReviewCommentNotFound) return@LaunchedEffect
+        snackbarHostState.showSnackbar(targetReviewCommentNotFoundMessage)
+        viewModel.clearTargetReviewCommentNotFound()
     }
 
     LaunchedEffect(uiState.snackbarMessage, uiState.snackbarError) {
@@ -389,12 +454,54 @@ fun DiffReviewScreen(
                         val flingScope = rememberCoroutineScope()
                         val flingDecay = rememberSplineBasedDecay<Float>()
                         var flingJob by remember { mutableStateOf<Job?>(null) }
+                        val pendingTargetScrollIndex =
+                            remember(
+                                uiState.targetReviewCommentId,
+                                uiState.resolvedTargetThreadId,
+                                uiState.resolvedTargetFilePath,
+                                uiState.hasFocusedTargetReviewComment,
+                                targetFile.path,
+                                targetFile.hunks.size,
+                                hunkThreadsMap,
+                                unmatchedThreads,
+                            ) {
+                                if (
+                                    uiState.targetReviewCommentId != null &&
+                                    !uiState.hasFocusedTargetReviewComment &&
+                                    uiState.resolvedTargetFilePath == targetFile.path
+                                ) {
+                                    findTargetReviewCommentListIndex(
+                                        hunkCount = targetFile.hunks.size,
+                                        hunkThreadsMap = hunkThreadsMap,
+                                        unmatchedThreads = unmatchedThreads,
+                                        targetReviewCommentId = uiState.targetReviewCommentId,
+                                        resolvedTargetThreadId = uiState.resolvedTargetThreadId,
+                                    )
+                                } else {
+                                    null
+                                }
+                            }
                         SyncZenChromeAtTop(listState = listState, chromeState = scrollChromeState)
                         LaunchedEffect(targetKey) {
                             flingJob?.cancel()
-                            listState.scrollToItem(0)
+                            if (pendingTargetScrollIndex == null) {
+                                listState.scrollToItem(0)
+                            }
                             sharedHorizontalScroll.scrollTo(0)
                             scrollChromeState.show()
+                        }
+                        LaunchedEffect(targetKey, pendingTargetScrollIndex) {
+                            val targetId = uiState.targetReviewCommentId ?: return@LaunchedEffect
+                            val targetIndex = pendingTargetScrollIndex ?: return@LaunchedEffect
+                            if (uiState.hasFocusedTargetReviewComment) return@LaunchedEffect
+                            flingJob?.cancel()
+                            sharedHorizontalScroll.scrollTo(0)
+                            scrollChromeState.show()
+                            val totalItems = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+                            val clampedIndex = targetIndex.coerceIn(0, totalItems - 1)
+                            listState.animateScrollToItem(clampedIndex)
+                            highlightedReviewCommentId = targetId
+                            viewModel.markTargetReviewCommentFocused(targetId)
                         }
                         val loadingMoreFilesLabel = stringResource(R.string.pr_loading_more_files)
                         val filesPaginationState =
@@ -559,6 +666,7 @@ fun DiffReviewScreen(
                                         replyDraftFlow = viewModel.replyDraft,
                                         isSubmittingReply = uiState.isSubmittingReply,
                                         resolvingThreadIds = uiState.resolvingThreadIds,
+                                        highlightedCommentId = highlightedReviewCommentId,
                                         baseRawImageUrl = baseRawImageUrl,
                                         baseWebUrl = baseWebUrl,
                                         pageWebUrl = pageWebUrl,
@@ -616,6 +724,7 @@ fun DiffReviewScreen(
                                         replyDraftFlow = viewModel.replyDraft,
                                         isSubmittingReply = uiState.isSubmittingReply,
                                         isResolving = thread.threadId in uiState.resolvingThreadIds,
+                                        highlightedCommentId = highlightedReviewCommentId,
                                         baseRawImageUrl = baseRawImageUrl,
                                         baseWebUrl = baseWebUrl,
                                         pageWebUrl = pageWebUrl,
@@ -1458,6 +1567,7 @@ private fun DiffHunkCard(
     replyDraftFlow: StateFlow<String>,
     isSubmittingReply: Boolean,
     resolvingThreadIds: ImmutableSet<String>,
+    highlightedCommentId: Long? = null,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
     pageWebUrl: String? = null,
@@ -1672,6 +1782,7 @@ private fun DiffHunkCard(
                                 replyDraftFlow = replyDraftFlow,
                                 isSubmittingReply = isSubmittingReply,
                                 isResolving = thread.threadId in resolvingThreadIds,
+                                highlightedCommentId = highlightedCommentId,
                                 baseRawImageUrl = baseRawImageUrl,
                                 baseWebUrl = baseWebUrl,
                                 pageWebUrl = pageWebUrl,
@@ -2085,6 +2196,7 @@ private fun ReviewThreadCard(
     replyDraftFlow: StateFlow<String>,
     isSubmittingReply: Boolean,
     isResolving: Boolean,
+    highlightedCommentId: Long? = null,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
     pageWebUrl: String? = null,
@@ -2161,9 +2273,22 @@ private fun ReviewThreadCard(
         }
 
         // All comments in thread
-        thread.comments.forEach { comment ->
+        val matchesThreadHighlight =
+            highlightedCommentId != null &&
+                thread.matchesReviewCommentId(highlightedCommentId)
+        val hasExplicitCommentMatch =
+            matchesThreadHighlight &&
+                thread.comments.any { it.databaseId == highlightedCommentId }
+        thread.comments.forEachIndexed { index, comment ->
+            val isCommentHighlighted =
+                if (hasExplicitCommentMatch) {
+                    comment.databaseId == highlightedCommentId
+                } else {
+                    matchesThreadHighlight && index == 0
+                }
             ReviewThreadCommentRow(
                 comment = comment,
+                isHighlighted = isCommentHighlighted,
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
                 pageWebUrl = pageWebUrl,
@@ -2312,8 +2437,24 @@ private fun ReviewThreadReplyComposer(
 }
 
 @Composable
+private fun rememberReviewCommentHighlightBackground(isHighlighted: Boolean): Color {
+    val background by animateColorAsState(
+        targetValue =
+            if (isHighlighted) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            } else {
+                Color.Transparent
+            },
+        animationSpec = LitHubMotion.specOrSnap(tween(durationMillis = 360)),
+        label = "reviewCommentHighlight",
+    )
+    return background
+}
+
+@Composable
 private fun ReviewThreadCommentRow(
     comment: PrReviewThreadComment,
+    isHighlighted: Boolean = false,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
     pageWebUrl: String? = null,
@@ -2327,11 +2468,13 @@ private fun ReviewThreadCommentRow(
             comment.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
         }
     val relativeTime = rememberFormattedRelativeTime(comment.createdAt)
+    val rowBackground = rememberReviewCommentHighlightBackground(isHighlighted)
 
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .background(rowBackground)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

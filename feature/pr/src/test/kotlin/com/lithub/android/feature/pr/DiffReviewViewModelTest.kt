@@ -763,6 +763,189 @@ class DiffReviewViewModelTest {
         }
     }
 
+    @Test
+    fun targetReviewComment_matchesByCommentDatabaseIdsAndCommentDatabaseId_andSelectsFile() {
+        val threads =
+            listOf(
+                PullRequestReviewThread(
+                    threadId = "thread-db-ids",
+                    isResolved = false,
+                    commentDatabaseIds = listOf(9001L),
+                    path = "src/Helper.kt",
+                    line = 12,
+                ),
+                PullRequestReviewThread(
+                    threadId = "thread-comment-obj",
+                    isResolved = false,
+                    path = "src/Main.kt",
+                    line = 5,
+                    comments =
+                        listOf(
+                            PrReviewThreadComment(
+                                id = "c-9002",
+                                databaseId = 9002L,
+                                authorLogin = "alice",
+                                body = "Inline comment",
+                            ),
+                        ),
+                ),
+            )
+        val harness = createHarness(threads = threads)
+        try {
+            val vm = harness.viewModel
+            vm.bind("octocat/hello-world", 42, targetReviewCommentId = 9001L)
+            assertEquals(1, vm.uiState.value.selectedFileIndex)
+            assertEquals("src/Helper.kt", vm.uiState.value.resolvedTargetFilePath)
+            assertEquals("thread-db-ids", vm.uiState.value.resolvedTargetThreadId)
+            assertFalse(vm.uiState.value.targetReviewCommentNotFound)
+
+            vm.markTargetReviewCommentFocused(9001L)
+            assertTrue(vm.uiState.value.hasFocusedTargetReviewComment)
+
+            vm.bind("octocat/hello-world", 42, targetReviewCommentId = 9002L)
+            assertEquals(0, vm.uiState.value.selectedFileIndex)
+            assertEquals("src/Main.kt", vm.uiState.value.resolvedTargetFilePath)
+            assertEquals("thread-comment-obj", vm.uiState.value.resolvedTargetThreadId)
+            assertFalse(vm.uiState.value.hasFocusedTargetReviewComment)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun targetReviewComment_paginatesToFindTargetFile() {
+        val page1File =
+            DiffFile(path = "src/Page1.kt", fileName = "Page1.kt", status = "modified", additions = 1, deletions = 0)
+        val page2File =
+            DiffFile(path = "src/Page2.kt", fileName = "Page2.kt", status = "modified", additions = 1, deletions = 0)
+        val targetThread =
+            PullRequestReviewThread(
+                threadId = "thread-page2",
+                isResolved = false,
+                commentDatabaseIds = listOf(4242L),
+                path = "src/Page2.kt",
+                line = 20,
+            )
+        val repo =
+            FakeDiffReviewRepository(
+                files = listOf(page1File),
+                threads = listOf(targetThread),
+                observedFilesInitiallyEmpty = true,
+            )
+        val requestedPages = mutableListOf<Int>()
+        repo.pagedResultForPage = { page ->
+            requestedPages += page
+            when (page) {
+                1 -> Result.success(PagedResult(items = listOf(page1File), page = 1, hasNextPage = true))
+                else -> Result.success(PagedResult(items = listOf(page2File), page = page, hasNextPage = false))
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(repo, scope, Dispatchers.Unconfined)
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            vm.bind("octocat/hello-world", 42, targetReviewCommentId = 4242L)
+            assertEquals(listOf(1, 2), requestedPages)
+            assertEquals(1, vm.uiState.value.selectedFileIndex)
+            assertEquals("src/Page2.kt", vm.uiState.value.resolvedTargetFilePath)
+            assertFalse(vm.uiState.value.targetReviewCommentNotFound)
+        } finally {
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun targetReviewComment_stopsAutoPaginationAtBound() {
+        val unboundedRepo =
+            FakeDiffReviewRepository(
+                files = emptyList(),
+                threads =
+                    listOf(
+                        PullRequestReviewThread(
+                            threadId = "thread-far",
+                            isResolved = false,
+                            commentDatabaseIds = listOf(7777L),
+                            path = "src/NeverReached.kt",
+                            line = 1,
+                        ),
+                    ),
+                observedFilesInitiallyEmpty = true,
+            )
+        val farPages = mutableListOf<Int>()
+        unboundedRepo.pagedResultForPage = { page ->
+            farPages += page
+            val file =
+                DiffFile(
+                    path = "src/Other$page.kt",
+                    fileName = "Other$page.kt",
+                    status = "modified",
+                    additions = 1,
+                    deletions = 0,
+                )
+            Result.success(PagedResult(items = listOf(file), page = page, hasNextPage = true))
+        }
+        val boundedScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val boundedVm = DiffReviewViewModel(unboundedRepo, boundedScope, Dispatchers.Unconfined)
+        val boundedCollector = boundedScope.launch { boundedVm.uiState.collect {} }
+        try {
+            boundedVm.bind("octocat/hello-world", 42, targetReviewCommentId = 7777L)
+            assertEquals(1 + MAX_TARGET_COMMENT_AUTO_PAGINATION_PAGES, farPages.size)
+            assertTrue(boundedVm.uiState.value.targetReviewCommentNotFound)
+        } finally {
+            boundedCollector.cancel()
+            boundedScope.cancel()
+        }
+    }
+
+    @Test
+    fun targetReviewComment_resolvesOutdatedThread_andReportsMissingCommentFallback() {
+        val outdatedThread =
+            PullRequestReviewThread(
+                threadId = "thread-outdated",
+                isResolved = true,
+                isOutdated = true,
+                commentDatabaseIds = listOf(6060L),
+                path = "src/Helper.kt",
+                line = null,
+            )
+        val harness = createHarness(threads = listOf(outdatedThread))
+        try {
+            val vm = harness.viewModel
+            vm.bind("octocat/hello-world", 42, targetReviewCommentId = 6060L)
+            assertEquals(1, vm.uiState.value.selectedFileIndex)
+            assertEquals("thread-outdated", vm.uiState.value.resolvedTargetThreadId)
+            assertFalse(vm.uiState.value.targetReviewCommentNotFound)
+
+            val hunks =
+                listOf(
+                    DiffHunk(
+                        header = "@@ -1,2 +1,2 @@",
+                        lines = listOf(DiffLine(null, 1, "val a = 1", DiffLineType.ADD)),
+                    ),
+                )
+            val (hunkThreadsMap, unmatchedThreads) = partitionThreadsForFile(hunks, listOf(outdatedThread))
+            assertEquals(
+                2,
+                findTargetReviewCommentListIndex(
+                    hunkCount = hunks.size,
+                    hunkThreadsMap = hunkThreadsMap,
+                    unmatchedThreads = unmatchedThreads,
+                    targetReviewCommentId = 6060L,
+                    resolvedTargetThreadId = "thread-outdated",
+                ),
+            )
+
+            vm.bind("octocat/hello-world", 42, targetReviewCommentId = 999999L)
+            assertTrue(vm.uiState.value.targetReviewCommentNotFound)
+            vm.clearTargetReviewCommentNotFound()
+            assertFalse(vm.uiState.value.targetReviewCommentNotFound)
+            assertTrue(vm.uiState.value.hasFocusedTargetReviewComment)
+        } finally {
+            harness.close()
+        }
+    }
+
     private class TestHarness(
         val repo: FakeDiffReviewRepository,
         val viewModel: DiffReviewViewModel,

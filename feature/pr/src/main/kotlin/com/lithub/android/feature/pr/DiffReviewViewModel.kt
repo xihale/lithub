@@ -108,6 +108,15 @@ data class SuggestionCommitSheetState(
     val isConflictError: Boolean = false,
 )
 
+internal const val MAX_TARGET_COMMENT_AUTO_PAGINATION_PAGES = 5
+
+internal fun PullRequestReviewThread.matchesReviewCommentId(targetCommentId: Long): Boolean =
+    targetCommentId > 0L &&
+        (
+            targetCommentId in commentDatabaseIds ||
+                comments.any { it.databaseId == targetCommentId }
+        )
+
 internal fun suggestionCardKey(
     threadId: String,
     commentId: String,
@@ -186,6 +195,11 @@ data class DiffReviewUiState(
     val prDetail: PullRequestDetail? = null,
     val committedSuggestionKeys: ImmutableSet<String> = persistentSetOf(),
     val suggestionCommitSheet: SuggestionCommitSheetState? = null,
+    val targetReviewCommentId: Long? = null,
+    val resolvedTargetThreadId: String? = null,
+    val resolvedTargetFilePath: String? = null,
+    val hasFocusedTargetReviewComment: Boolean = false,
+    val targetReviewCommentNotFound: Boolean = false,
 ) {
     val isHistoricalDiffView: Boolean
         get() = isRangeFallback || (!baseSha.isNullOrBlank() && !headSha.isNullOrBlank())
@@ -330,6 +344,14 @@ private data class DiffLocalState(
     val prDetail: PullRequestDetail? = null,
     val committedSuggestionKeys: Set<String> = emptySet(),
     val suggestionCommitSheet: SuggestionCommitSheetState? = null,
+    val targetReviewCommentId: Long? = null,
+    val resolvedTargetThreadId: String? = null,
+    val resolvedTargetFilePath: String? = null,
+    val hasFocusedTargetReviewComment: Boolean = false,
+    val targetReviewCommentNotFound: Boolean = false,
+    val reviewThreadsLoaded: Boolean = false,
+    val initialFilesLoaded: Boolean = false,
+    val targetAutoPaginationPagesLoaded: Int = 0,
 ) {
     val effectiveWrapLines: Boolean
         get() = wrapLinesOverride ?: defaultWrapLines
@@ -634,6 +656,11 @@ class DiffReviewViewModel
                     prDetail = local.prDetail,
                     committedSuggestionKeys = local.committedSuggestionKeys.toImmutableSet(),
                     suggestionCommitSheet = local.suggestionCommitSheet,
+                    targetReviewCommentId = local.targetReviewCommentId,
+                    resolvedTargetThreadId = local.resolvedTargetThreadId,
+                    resolvedTargetFilePath = local.resolvedTargetFilePath,
+                    hasFocusedTargetReviewComment = local.hasFocusedTargetReviewComment,
+                    targetReviewCommentNotFound = local.targetReviewCommentNotFound,
                 )
             }.filterNotNull()
                 .distinctUntilChanged()
@@ -648,9 +675,11 @@ class DiffReviewViewModel
             prNumber: Int,
             baseSha: String? = null,
             headSha: String? = null,
+            targetReviewCommentId: Long? = null,
         ) {
             val normalizedBase = baseSha?.takeIf { it.isNotBlank() }
             val normalizedHead = headSha?.takeIf { it.isNotBlank() }
+            val normalizedTargetId = targetReviewCommentId?.takeIf { it > 0L }
             val next = DiffKey(repoFullName, prNumber, normalizedBase, normalizedHead)
             if (diffKey.value != next) {
                 filesMetadataJob?.cancel()
@@ -703,6 +732,14 @@ class DiffReviewViewModel
                         prDetail = snapshot?.prDetail,
                         committedSuggestionKeys = emptySet(),
                         suggestionCommitSheet = null,
+                        targetReviewCommentId = normalizedTargetId,
+                        resolvedTargetThreadId = null,
+                        resolvedTargetFilePath = null,
+                        hasFocusedTargetReviewComment = false,
+                        targetReviewCommentNotFound = false,
+                        reviewThreadsLoaded = false,
+                        initialFilesLoaded = false,
+                        targetAutoPaginationPagesLoaded = 0,
                     )
                 }
                 pendingReviewObserveJob =
@@ -717,6 +754,18 @@ class DiffReviewViewModel
                             }
                     }
                 loadDiffMetadata(repoFullName, prNumber, normalizedBase, normalizedHead)
+            } else if (normalizedTargetId != null && normalizedTargetId != localState.value.targetReviewCommentId) {
+                localState.update {
+                    it.copy(
+                        targetReviewCommentId = normalizedTargetId,
+                        resolvedTargetThreadId = null,
+                        resolvedTargetFilePath = null,
+                        hasFocusedTargetReviewComment = false,
+                        targetReviewCommentNotFound = false,
+                        targetAutoPaginationPagesLoaded = 0,
+                    )
+                }
+                resolveTargetReviewComment()
             }
         }
 
@@ -731,9 +780,34 @@ class DiffReviewViewModel
                     isLoadingMoreFiles = false,
                     loadMoreFilesError = null,
                     isRangeFallback = false,
+                    resolvedTargetThreadId = null,
+                    resolvedTargetFilePath = null,
+                    targetReviewCommentNotFound = false,
+                    reviewThreadsLoaded = false,
+                    initialFilesLoaded = false,
+                    targetAutoPaginationPagesLoaded = 0,
                 )
             }
             loadDiffMetadata(key.repoFullName, key.prNumber, key.baseSha, key.headSha)
+        }
+
+        fun markTargetReviewCommentFocused(targetCommentId: Long) {
+            localState.update { state ->
+                if (state.targetReviewCommentId == targetCommentId) {
+                    state.copy(hasFocusedTargetReviewComment = true)
+                } else {
+                    state
+                }
+            }
+        }
+
+        fun clearTargetReviewCommentNotFound() {
+            localState.update { state ->
+                state.copy(
+                    targetReviewCommentNotFound = false,
+                    hasFocusedTargetReviewComment = true,
+                )
+            }
         }
 
         private fun rememberDiffSnapshot(key: DiffKey) {
@@ -776,9 +850,11 @@ class DiffReviewViewModel
                                         isLoadingMoreFiles = false,
                                         loadMoreFilesError = null,
                                         isRangeFallback = false,
+                                        initialFilesLoaded = true,
                                     )
                                 }
                                 rememberDiffSnapshot(expectedKey)
+                                resolveTargetReviewComment()
                             }.onFailure {
                                 if (diffKey.value != expectedKey) return@launch
                                 localState.update {
@@ -834,9 +910,19 @@ class DiffReviewViewModel
                             .onSuccess { threads ->
                                 if (diffKey.value != expectedKey) return@launch
                                 localState.update { state ->
-                                    state.copy(reviewThreads = threads)
+                                    state.copy(
+                                        reviewThreads = threads,
+                                        reviewThreadsLoaded = true,
+                                    )
                                 }
                                 rememberDiffSnapshot(expectedKey)
+                                resolveTargetReviewComment()
+                            }.onFailure {
+                                if (diffKey.value != expectedKey) return@launch
+                                localState.update { state ->
+                                    state.copy(reviewThreadsLoaded = true)
+                                }
+                                resolveTargetReviewComment()
                             }
                     }
                 pendingReviewJob =
@@ -852,6 +938,9 @@ class DiffReviewViewModel
                                 rememberDiffSnapshot(expectedKey)
                             }
                     }
+            } else {
+                localState.update { it.copy(reviewThreadsLoaded = true) }
+                resolveTargetReviewComment()
             }
         }
 
@@ -904,9 +993,11 @@ class DiffReviewViewModel
                             hasMoreFiles = paged.hasNextPage,
                             isLoadingMoreFiles = false,
                             loadMoreFilesError = null,
+                            initialFilesLoaded = true,
                         )
                     }
                     rememberDiffSnapshot(expectedKey)
+                    resolveTargetReviewComment()
                 }.onFailure { error ->
                     if (error is CancellationException) throw error
                     if (diffKey.value != expectedKey) return@coroutineScope
@@ -926,9 +1017,11 @@ class DiffReviewViewModel
                             hasMoreFiles = false,
                             isLoadingMoreFiles = false,
                             loadMoreFilesError = null,
+                            initialFilesLoaded = true,
                         )
                     }
                     rememberDiffSnapshot(expectedKey)
+                    resolveTargetReviewComment()
                 }
         }
 
@@ -1077,8 +1170,15 @@ class DiffReviewViewModel
                                 composerInitialDraft.value = ""
                                 _replyDraft.value = ""
                             }
+                            val updatedLoadedFiles =
+                                if (current.loadedFilesKey == key) {
+                                    (current.loadedFiles + paged.items).distinctBy { it.path }
+                                } else {
+                                    current.loadedFiles
+                                }
                             current.copy(
                                 selectedFileIndex = nextSelectedIndex,
+                                loadedFiles = updatedLoadedFiles,
                                 filesPage = paged.page,
                                 hasMoreFiles = paged.hasNextPage,
                                 isLoadingMoreFiles = false,
@@ -1103,6 +1203,7 @@ class DiffReviewViewModel
                                     },
                             )
                         }
+                        resolveTargetReviewComment()
                     }.onFailure { error ->
                         if (diffKey.value != key) return@launch
                         val classified = GitHubErrorFormatter.classify(error)
@@ -1114,7 +1215,104 @@ class DiffReviewViewModel
                                 snackbarMessage = null,
                             )
                         }
+                        resolveTargetReviewComment(paginationFailed = true)
                     }
+            }
+        }
+
+        private fun resolveTargetReviewComment(paginationFailed: Boolean = false) {
+            val state = localState.value
+            val targetId = state.targetReviewCommentId
+            if (targetId == null || state.hasFocusedTargetReviewComment || state.targetReviewCommentNotFound) return
+
+            val currentFiles = currentFilesForTargetResolution(state)
+            val matchingThread = findMatchingTargetThread(state, currentFiles, targetId)
+            if (matchingThread != null) {
+                val fileIndex = currentFiles.indexOfFirst { it.path == matchingThread.path }
+                if (fileIndex >= 0) {
+                    selectResolvedTargetFile(fileIndex, matchingThread)
+                } else {
+                    handleUnloadedTargetFile(state, paginationFailed)
+                }
+            } else if (state.reviewThreadsLoaded && state.initialFilesLoaded && !state.isLoadingMoreFiles) {
+                localState.update { it.copy(targetReviewCommentNotFound = true) }
+            }
+        }
+
+        private fun currentFilesForTargetResolution(state: DiffLocalState): List<DiffFile> {
+            val loaded = if (state.loadedFilesKey == diffKey.value) state.loadedFiles else emptyList()
+            val observed = uiState.value.files
+            return if (loaded.size >= observed.size) loaded else observed
+        }
+
+        private fun findMatchingTargetThread(
+            state: DiffLocalState,
+            files: List<DiffFile>,
+            targetId: Long,
+        ): PullRequestReviewThread? {
+            val graphQlMatch = state.reviewThreads.firstOrNull { it.matchesReviewCommentId(targetId) }
+            if (graphQlMatch != null) return graphQlMatch
+            val legacyFile =
+                files.firstOrNull { file ->
+                    file.hunks.any { hunk -> hunk.inlineComments.any { it.databaseId == targetId } }
+                }
+            return legacyFile?.let { file ->
+                val comment =
+                    file.hunks
+                        .asSequence()
+                        .flatMap { it.inlineComments.asSequence() }
+                        .first { it.databaseId == targetId }
+                PullRequestReviewThread(
+                    threadId = comment.threadId?.takeIf { it.isNotBlank() } ?: "legacy-${comment.id}",
+                    isResolved = comment.isResolved,
+                    commentDatabaseIds = listOf(targetId),
+                    path = file.path,
+                    line = comment.lineNumber,
+                )
+            }
+        }
+
+        private fun selectResolvedTargetFile(
+            fileIndex: Int,
+            thread: PullRequestReviewThread,
+        ) {
+            if (localState.value.selectedFileIndex != fileIndex) {
+                _composerDraft.value = ""
+                composerInitialDraft.value = ""
+                _replyDraft.value = ""
+            }
+            localState.update {
+                it.copy(
+                    selectedFileIndex = fileIndex,
+                    resolvedTargetThreadId = thread.threadId,
+                    resolvedTargetFilePath = thread.path,
+                    targetReviewCommentNotFound = false,
+                    activeComposerLine = null,
+                    composerStartLine = null,
+                    isSelectingRange = false,
+                    rangeAnchorLine = null,
+                    activeReplyThreadId = null,
+                    isFileTreeSheetOpen = false,
+                )
+            }
+        }
+
+        private fun handleUnloadedTargetFile(
+            state: DiffLocalState,
+            paginationFailed: Boolean,
+        ) {
+            if (!state.initialFilesLoaded || state.isLoadingMoreFiles) return
+            val canAutoPaginate =
+                !paginationFailed &&
+                    state.hasMoreFiles &&
+                    state.targetAutoPaginationPagesLoaded < MAX_TARGET_COMMENT_AUTO_PAGINATION_PAGES
+            if (canAutoPaginate) {
+                localState.update {
+                    it.copy(targetAutoPaginationPagesLoaded = it.targetAutoPaginationPagesLoaded + 1)
+                }
+                loadMoreFiles(advanceToNextAfterLoad = false)
+            } else {
+                localState.update { it.copy(targetReviewCommentNotFound = true) }
             }
         }
 
