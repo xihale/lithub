@@ -125,7 +125,6 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.ActivityEvent
-import com.lithub.android.core.model.ActivityTargetKind
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.FollowingEventDisplayItem
 import com.lithub.android.core.model.FollowingFeedPreferences
@@ -151,6 +150,7 @@ fun TodayScreen(
     onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
     onOpenDiscussions: ((owner: String, repo: String, discussionNumber: Int?) -> Unit)? = null,
+    onOpenCodeBrowser: ((owner: String, repo: String, ref: String) -> Unit)? = null,
     onOpenSearch: () -> Unit = {},
     onOpenSavedSearch: (SavedSearch) -> Unit = {},
     onToggleTheme: (() -> Unit)? = null,
@@ -179,6 +179,7 @@ fun TodayScreen(
             onOpenRelease,
             onOpenCommit,
             onOpenDiscussions,
+            onOpenCodeBrowser,
         ) {
             { event: GitHubEventItem ->
                 event.dispatchTarget(
@@ -200,6 +201,34 @@ fun TodayScreen(
                     onOpenRelease = onOpenRelease,
                     onOpenCommit = onOpenCommit,
                     onOpenDiscussions = onOpenDiscussions,
+                    onOpenCodeBrowser = onOpenCodeBrowser,
+                )
+            }
+        }
+    val onOpenActivityEvent =
+        remember(
+            onOpenRepo,
+            onOpenPr,
+            onOpenPrComment,
+            onOpenIssue,
+            onOpenIssueComment,
+            onOpenRelease,
+            onOpenCommit,
+            onOpenDiscussions,
+            onOpenCodeBrowser,
+        ) {
+            { event: ActivityEvent ->
+                dispatchActivityEventClick(
+                    event = event,
+                    onOpenPr = onOpenPr,
+                    onOpenIssue = onOpenIssue,
+                    onOpenRepo = onOpenRepo,
+                    onOpenPrComment = onOpenPrComment,
+                    onOpenIssueComment = onOpenIssueComment,
+                    onOpenRelease = onOpenRelease,
+                    onOpenCommit = onOpenCommit,
+                    onOpenDiscussions = onOpenDiscussions,
+                    onOpenCodeBrowser = onOpenCodeBrowser,
                 )
             }
         }
@@ -1161,15 +1190,8 @@ fun TodayScreen(
                                     { onUserClick(event.actorLogin) }
                                 }
                             val onActivityClick =
-                                remember(event, onOpenPr, onOpenIssue, onOpenRepo) {
-                                    {
-                                        dispatchActivityEventClick(
-                                            event = event,
-                                            onOpenPr = onOpenPr,
-                                            onOpenIssue = onOpenIssue,
-                                            onOpenRepo = onOpenRepo,
-                                        )
-                                    }
+                                remember(event, onOpenActivityEvent) {
+                                    { onOpenActivityEvent(event) }
                                 }
                             Column(
                                 modifier =
@@ -2038,41 +2060,40 @@ private fun FollowingEventRow(
     }
 }
 
+@Suppress("LongParameterList")
 internal fun dispatchActivityEventClick(
     event: ActivityEvent,
     onOpenPr: (repoFullName: String, number: Int) -> Unit,
     onOpenIssue: (owner: String, repo: String, number: Int) -> Unit,
     onOpenRepo: (owner: String, name: String) -> Unit,
+    onOpenPrComment: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenIssueComment: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
+    onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenDiscussions: ((owner: String, repo: String, discussionNumber: Int?) -> Unit)? = null,
+    onOpenCodeBrowser: ((owner: String, repo: String, ref: String) -> Unit)? = null,
 ) {
-    val number =
-        event.targetRef
-            .removePrefix("#")
-            .toIntOrNull()
-            ?.takeIf { it > 0 }
-    val repoParts = event.repoFullName.split("/")
-    val owner = repoParts.getOrNull(0)?.takeIf { repoParts.size == 2 && it.isNotBlank() }
-    val repo = repoParts.getOrNull(1)?.takeIf { repoParts.size == 2 && it.isNotBlank() }
-    if (owner == null || repo == null) return
-
-    when (event.targetKind) {
-        ActivityTargetKind.PULL_REQUEST -> {
-            if (number != null) {
-                onOpenPr(event.repoFullName, number)
+    event.dispatchTarget(
+        onOpenRepo = onOpenRepo,
+        onOpenPr = { repoFullName, number, commentId ->
+            if (onOpenPrComment != null) {
+                onOpenPrComment(repoFullName, number, commentId)
             } else {
-                onOpenRepo(owner, repo)
+                onOpenPr(repoFullName, number)
             }
-        }
-
-        ActivityTargetKind.ISSUE -> {
-            if (number != null) {
+        },
+        onOpenIssue = { owner, repo, number, commentId ->
+            if (onOpenIssueComment != null) {
+                onOpenIssueComment(owner, repo, number, commentId)
+            } else {
                 onOpenIssue(owner, repo, number)
-            } else {
-                onOpenRepo(owner, repo)
             }
-        }
-
-        ActivityTargetKind.REPOSITORY -> onOpenRepo(owner, repo)
-    }
+        },
+        onOpenRelease = onOpenRelease,
+        onOpenCommit = onOpenCommit,
+        onOpenDiscussions = onOpenDiscussions,
+        onOpenCodeBrowser = onOpenCodeBrowser,
+    )
 }
 
 @Composable

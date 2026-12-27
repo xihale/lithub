@@ -257,6 +257,7 @@ class SavedInboxFilterDaoTest {
                         LitHubDatabase.MIGRATION_10_11,
                         LitHubDatabase.MIGRATION_11_12,
                         LitHubDatabase.MIGRATION_12_13,
+                        LitHubDatabase.MIGRATION_13_14,
                     ).allowMainThreadQueries()
                     .build()
             try {

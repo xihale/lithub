@@ -273,7 +273,7 @@ class SavedSearchDaoTest {
                 Room
                     .databaseBuilder(context, LitHubDatabase::class.java, dbName)
                     .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
-                    .addMigrations(LitHubDatabase.MIGRATION_12_13)
+                    .addMigrations(LitHubDatabase.MIGRATION_12_13, LitHubDatabase.MIGRATION_13_14)
                     .allowMainThreadQueries()
                     .build()
             try {

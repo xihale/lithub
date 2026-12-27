@@ -1,14 +1,14 @@
 package com.lithub.android.feature.today
 
 import com.lithub.android.core.model.ActivityEvent
-import com.lithub.android.core.model.ActivityTargetKind
+import com.lithub.android.core.model.EventTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TodayActivityRoutingTest {
     private fun sampleEvent(
-        targetKind: ActivityTargetKind,
+        target: EventTarget,
         repoFullName: String = "octocat/hello-world",
         targetRef: String = "#42",
     ) = ActivityEvent(
@@ -18,120 +18,125 @@ class TodayActivityRoutingTest {
         repoFullName = repoFullName,
         targetRef = targetRef,
         timestampRelative = "5m ago",
-        targetKind = targetKind,
+        target = target,
     )
 
     @Test
-    fun `routes ISSUE activity event to onOpenIssue`() {
+    fun `routes all typed ActivityEvent targets to matching callbacks`() {
+        val routed = mutableListOf<String>()
+
+        val dispatch: (ActivityEvent) -> Unit = { event ->
+            dispatchActivityEventClick(
+                event = event,
+                onOpenPr = { repo, num -> routed += "pr-plain:$repo#$num" },
+                onOpenIssue = { owner, repo, num -> routed += "issue-plain:$owner/$repo#$num" },
+                onOpenRepo = { owner, name -> routed += "repo:$owner/$name" },
+                onOpenPrComment = { repo, num, commentId -> routed += "pr:$repo#$num:$commentId" },
+                onOpenIssueComment = { owner, repo, num, commentId ->
+                    routed += "issue:$owner/$repo#$num:$commentId"
+                },
+                onOpenRelease = { owner, repo, tag, id -> routed += "release:$owner/$repo:$tag:$id" },
+                onOpenCommit = { owner, repo, sha -> routed += "commit:$owner/$repo@$sha" },
+                onOpenDiscussions = { owner, repo, num -> routed += "discussion:$owner/$repo:$num" },
+                onOpenCodeBrowser = { owner, repo, ref -> routed += "code:$owner/$repo@$ref" },
+            )
+        }
+
+        dispatch(sampleEvent(EventTarget.PullRequest(number = 99, commentId = 501L)))
+        dispatch(sampleEvent(EventTarget.Issue(number = 42, commentId = 602L)))
+        dispatch(sampleEvent(EventTarget.Release(releaseId = 77L, tagName = "v1.2.3")))
+        dispatch(sampleEvent(EventTarget.Commit(sha = "abc1234")))
+        dispatch(sampleEvent(EventTarget.Discussion(number = 12)))
+        dispatch(sampleEvent(EventTarget.CodeBrowser(ref = "feature/events")))
+        dispatch(sampleEvent(EventTarget.Repository, targetRef = "#42"))
+
+        assertEquals(
+            listOf(
+                "pr:octocat/hello-world#99:501",
+                "issue:octocat/hello-world#42:602",
+                "release:octocat/hello-world:v1.2.3:77",
+                "commit:octocat/hello-world@abc1234",
+                "discussion:octocat/hello-world:12",
+                "code:octocat/hello-world@feature/events",
+                "repo:octocat/hello-world",
+            ),
+            routed,
+        )
+    }
+
+    @Test
+    fun `falls back to plain PR and Issue callbacks when comment callbacks are null`() {
         val openedIssues = mutableListOf<Triple<String, String, Int>>()
         val openedPrs = mutableListOf<Pair<String, Int>>()
         val openedRepos = mutableListOf<Pair<String, String>>()
 
         dispatchActivityEventClick(
-            event = sampleEvent(targetKind = ActivityTargetKind.ISSUE, targetRef = "#42"),
+            event = sampleEvent(EventTarget.Issue(number = 42, commentId = 100L)),
+            onOpenPr = { repo, num -> openedPrs += repo to num },
+            onOpenIssue = { owner, repo, num -> openedIssues += Triple(owner, repo, num) },
+            onOpenRepo = { owner, name -> openedRepos += owner to name },
+        )
+        dispatchActivityEventClick(
+            event = sampleEvent(EventTarget.PullRequest(number = 99, commentId = 200L)),
             onOpenPr = { repo, num -> openedPrs += repo to num },
             onOpenIssue = { owner, repo, num -> openedIssues += Triple(owner, repo, num) },
             onOpenRepo = { owner, name -> openedRepos += owner to name },
         )
 
         assertEquals(listOf(Triple("octocat", "hello-world", 42)), openedIssues)
-        assertTrue(openedPrs.isEmpty())
-        assertTrue(openedRepos.isEmpty())
-    }
-
-    @Test
-    fun `routes PULL_REQUEST activity event to onOpenPr`() {
-        val openedIssues = mutableListOf<Triple<String, String, Int>>()
-        val openedPrs = mutableListOf<Pair<String, Int>>()
-        val openedRepos = mutableListOf<Pair<String, String>>()
-
-        dispatchActivityEventClick(
-            event = sampleEvent(targetKind = ActivityTargetKind.PULL_REQUEST, targetRef = "#99"),
-            onOpenPr = { repo, num -> openedPrs += repo to num },
-            onOpenIssue = { owner, repo, num -> openedIssues += Triple(owner, repo, num) },
-            onOpenRepo = { owner, name -> openedRepos += owner to name },
-        )
-
         assertEquals(listOf("octocat/hello-world" to 99), openedPrs)
-        assertTrue(openedIssues.isEmpty())
         assertTrue(openedRepos.isEmpty())
     }
 
     @Test
-    fun `routes REPOSITORY activity event to onOpenRepo even when targetRef is numeric`() {
-        val openedIssues = mutableListOf<Triple<String, String, Int>>()
-        val openedPrs = mutableListOf<Pair<String, Int>>()
+    fun `falls back to onOpenRepo when optional typed callbacks are omitted`() {
         val openedRepos = mutableListOf<Pair<String, String>>()
 
-        dispatchActivityEventClick(
-            event = sampleEvent(targetKind = ActivityTargetKind.REPOSITORY, targetRef = "main"),
-            onOpenPr = { repo, num -> openedPrs += repo to num },
-            onOpenIssue = { owner, repo, num -> openedIssues += Triple(owner, repo, num) },
-            onOpenRepo = { owner, name -> openedRepos += owner to name },
-        )
-        dispatchActivityEventClick(
-            event = sampleEvent(targetKind = ActivityTargetKind.REPOSITORY, targetRef = "#42"),
-            onOpenPr = { repo, num -> openedPrs += repo to num },
-            onOpenIssue = { owner, repo, num -> openedIssues += Triple(owner, repo, num) },
-            onOpenRepo = { owner, name -> openedRepos += owner to name },
-        )
-
-        assertEquals(
-            listOf("octocat" to "hello-world", "octocat" to "hello-world"),
-            openedRepos,
-        )
-        assertTrue(openedIssues.isEmpty())
-        assertTrue(openedPrs.isEmpty())
-    }
-
-    @Test
-    fun `falls back to onOpenRepo when ISSUE or PULL_REQUEST targetRef is malformed`() {
-        val malformedRefs = listOf("", "main", "#abc", "#0", "#-5")
-
-        for (kind in listOf(ActivityTargetKind.ISSUE, ActivityTargetKind.PULL_REQUEST)) {
-            for (ref in malformedRefs) {
-                val openedIssues = mutableListOf<Triple<String, String, Int>>()
-                val openedPrs = mutableListOf<Pair<String, Int>>()
-                val openedRepos = mutableListOf<Pair<String, String>>()
-
-                dispatchActivityEventClick(
-                    event = sampleEvent(targetKind = kind, targetRef = ref),
-                    onOpenPr = { repo, num -> openedPrs += repo to num },
-                    onOpenIssue = { owner, repo, num -> openedIssues += Triple(owner, repo, num) },
-                    onOpenRepo = { owner, name -> openedRepos += owner to name },
-                )
-
-                assertEquals(
-                    "Expected repo fallback for kind=$kind ref=$ref",
-                    listOf("octocat" to "hello-world"),
-                    openedRepos,
-                )
-                assertTrue(openedIssues.isEmpty())
-                assertTrue(openedPrs.isEmpty())
-            }
+        listOf(
+            EventTarget.Commit(sha = "abc1234"),
+            EventTarget.Release(releaseId = 1L, tagName = "v1.0.0"),
+            EventTarget.Discussion(number = 5),
+            EventTarget.CodeBrowser(ref = "main"),
+            EventTarget.PullRequest(number = 0),
+            EventTarget.Issue(number = -1),
+        ).forEach { target ->
+            dispatchActivityEventClick(
+                event = sampleEvent(target = target),
+                onOpenPr = { _, _ -> error("Unexpected PR navigation for $target") },
+                onOpenIssue = { _, _, _ -> error("Unexpected Issue navigation for $target") },
+                onOpenRepo = { owner, name -> openedRepos += owner to name },
+            )
         }
+
+        assertEquals(List(6) { "octocat" to "hello-world" }, openedRepos)
     }
 
     @Test
     fun `no-ops safely when repoFullName is malformed`() {
         val malformedRepos = listOf("", "octocat", "a/b/c", "/hello-world", "octocat/")
+        val targets =
+            listOf(
+                EventTarget.PullRequest(number = 42, commentId = 1L),
+                EventTarget.Issue(number = 42, commentId = 2L),
+                EventTarget.Commit(sha = "abc1234"),
+                EventTarget.CodeBrowser(ref = "main"),
+                EventTarget.Repository,
+            )
 
-        for (kind in ActivityTargetKind.entries) {
+        for (target in targets) {
             for (repoFullName in malformedRepos) {
-                val openedIssues = mutableListOf<Triple<String, String, Int>>()
-                val openedPrs = mutableListOf<Pair<String, Int>>()
-                val openedRepos = mutableListOf<Pair<String, String>>()
+                val routed = mutableListOf<String>()
 
                 dispatchActivityEventClick(
-                    event = sampleEvent(targetKind = kind, repoFullName = repoFullName, targetRef = "#42"),
-                    onOpenPr = { repo, num -> openedPrs += repo to num },
-                    onOpenIssue = { owner, repo, num -> openedIssues += Triple(owner, repo, num) },
-                    onOpenRepo = { owner, name -> openedRepos += owner to name },
+                    event = sampleEvent(target = target, repoFullName = repoFullName),
+                    onOpenPr = { repo, num -> routed += "pr:$repo#$num" },
+                    onOpenIssue = { owner, repo, num -> routed += "issue:$owner/$repo#$num" },
+                    onOpenRepo = { owner, name -> routed += "repo:$owner/$name" },
+                    onOpenCommit = { owner, repo, sha -> routed += "commit:$owner/$repo@$sha" },
+                    onOpenCodeBrowser = { owner, repo, ref -> routed += "code:$owner/$repo@$ref" },
                 )
 
-                assertTrue("Expected no issue navigation for $repoFullName", openedIssues.isEmpty())
-                assertTrue("Expected no PR navigation for $repoFullName", openedPrs.isEmpty())
-                assertTrue("Expected no repo navigation for $repoFullName", openedRepos.isEmpty())
+                assertTrue("Expected no navigation for $repoFullName and $target", routed.isEmpty())
             }
         }
     }

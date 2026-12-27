@@ -9,7 +9,6 @@ import com.lithub.android.core.database.RepoEntity
 import com.lithub.android.core.database.RepoSummaryProjection
 import com.lithub.android.core.database.SearchHistoryEntity
 import com.lithub.android.core.model.ActivityEvent
-import com.lithub.android.core.model.ActivityTargetKind
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeSearchMatch
@@ -77,6 +76,7 @@ import com.lithub.android.core.network.GitHubContentItemDto
 import com.lithub.android.core.network.GitHubContributorDto
 import com.lithub.android.core.network.GitHubDependabotAlertDto
 import com.lithub.android.core.network.GitHubEventDto
+import com.lithub.android.core.network.GitHubEventPayloadDto
 import com.lithub.android.core.network.GitHubGistCommentDto
 import com.lithub.android.core.network.GitHubGistDto
 import com.lithub.android.core.network.GitHubIssueCommentDto
@@ -614,7 +614,6 @@ internal fun GitHubEventDto.toActivityEvent(): ActivityEvent {
     val action = payload?.action
     val prNumber = payload?.pullRequest?.number
     val issueNumber = payload?.issue?.number
-    val isPrIssueComment = payload?.issue?.pullRequest?.let { it !is JsonNull } == true
     val ref = payload?.ref?.removePrefix("refs/heads/")
 
     val (summary, targetRef) =
@@ -632,25 +631,6 @@ internal fun GitHubEventDto.toActivityEvent(): ActivityEvent {
             else -> type.removeSuffix("Event").lowercase() to repo.name
         }
 
-    val targetKind =
-        when (type) {
-            "PullRequestEvent",
-            "PullRequestReviewEvent",
-            "PullRequestReviewCommentEvent",
-            -> ActivityTargetKind.PULL_REQUEST
-
-            "IssuesEvent" -> ActivityTargetKind.ISSUE
-
-            "IssueCommentEvent" ->
-                if (isPrIssueComment) {
-                    ActivityTargetKind.PULL_REQUEST
-                } else {
-                    ActivityTargetKind.ISSUE
-                }
-
-            else -> ActivityTargetKind.REPOSITORY
-        }
-
     return ActivityEvent(
         id = id.ifBlank { "${actor.login}-${repo.name}-$createdAt" },
         actorLogin = actor.login,
@@ -658,7 +638,7 @@ internal fun GitHubEventDto.toActivityEvent(): ActivityEvent {
         repoFullName = repo.name,
         targetRef = targetRef,
         timestampRelative = createdAt.trim(),
-        targetKind = targetKind,
+        target = resolveEventTarget(),
     )
 }
 
@@ -867,6 +847,49 @@ internal fun ActivePrSummaryProjection.toModel() =
         isDraft = isDraft,
     )
 
+private val EventTargetJson =
+    Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = false
+    }
+
+private const val ZERO_GIT_SHA = "0000000000000000000000000000000000000000"
+
+private fun EventTarget.encodeEventTargetJson(): String? =
+    takeUnless { it is EventTarget.Repository }?.let {
+        EventTargetJson.encodeToString(EventTarget.serializer(), it)
+    }
+
+private fun decodeEventTargetJson(targetJson: String?): EventTarget? =
+    targetJson
+        ?.takeIf { it.isNotBlank() }
+        ?.let { encoded ->
+            runCatching { EventTargetJson.decodeFromString(EventTarget.serializer(), encoded) }.getOrNull()
+        }
+
+private fun EventTarget.toLegacyActivityTargetKind(): String =
+    when (this) {
+        is EventTarget.PullRequest -> "PULL_REQUEST"
+        is EventTarget.Issue -> "ISSUE"
+        else -> "REPOSITORY"
+    }
+
+private fun legacyActivityTarget(
+    targetKind: String,
+    targetRef: String,
+): EventTarget {
+    val number =
+        targetRef
+            .removePrefix("#")
+            .toIntOrNull()
+            ?.takeIf { it > 0 }
+    return when (targetKind) {
+        "PULL_REQUEST" -> number?.let { EventTarget.PullRequest(number = it) } ?: EventTarget.Repository
+        "ISSUE" -> number?.let { EventTarget.Issue(number = it) } ?: EventTarget.Repository
+        else -> EventTarget.Repository
+    }
+}
+
 internal fun ActivityEvent.toEntity(orderIndex: Int) =
     ActivityEventEntity(
         id = id,
@@ -876,7 +899,8 @@ internal fun ActivityEvent.toEntity(orderIndex: Int) =
         targetRef = targetRef,
         timestampRelative = timestampRelative,
         orderIndex = orderIndex,
-        targetKind = targetKind.name,
+        targetKind = target.toLegacyActivityTargetKind(),
+        targetJson = target.encodeEventTargetJson(),
     )
 
 internal fun ActivityEventEntity.toModel() =
@@ -887,16 +911,8 @@ internal fun ActivityEventEntity.toModel() =
         repoFullName = repoFullName,
         targetRef = targetRef,
         timestampRelative = timestampRelative,
-        targetKind = runCatching { ActivityTargetKind.valueOf(targetKind) }.getOrDefault(ActivityTargetKind.REPOSITORY),
+        target = decodeEventTargetJson(targetJson) ?: legacyActivityTarget(targetKind, targetRef),
     )
-
-private val EventTargetJson =
-    Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = false
-    }
-
-private const val ZERO_GIT_SHA = "0000000000000000000000000000000000000000"
 
 internal fun GitHubEventItem.toFollowingEventEntity(orderIndex: Int) =
     FollowingEventEntity(
@@ -908,10 +924,7 @@ internal fun GitHubEventItem.toFollowingEventEntity(orderIndex: Int) =
         summary = summary,
         createdAt = createdAt,
         orderIndex = orderIndex,
-        targetJson =
-            target.takeUnless { it is EventTarget.Repository }?.let {
-                EventTargetJson.encodeToString(EventTarget.serializer(), it)
-            },
+        targetJson = target.encodeEventTargetJson(),
     )
 
 internal fun FollowingEventEntity.toModel() =
@@ -923,13 +936,7 @@ internal fun FollowingEventEntity.toModel() =
         repoFullName = repoFullName,
         summary = summary,
         createdAt = createdAt,
-        target =
-            targetJson
-                ?.takeIf { it.isNotBlank() }
-                ?.let { encoded ->
-                    runCatching { EventTargetJson.decodeFromString(EventTarget.serializer(), encoded) }.getOrNull()
-                }
-                ?: EventTarget.Repository,
+        target = decodeEventTargetJson(targetJson) ?: EventTarget.Repository,
     )
 
 internal fun GitHubUserDto.toUserProfileDetail(
@@ -966,19 +973,87 @@ internal fun GitHubUserDto.toUserSummary(): UserSummary =
         bio = bio.orEmpty(),
     )
 
+private fun String?.toNonZeroSha(): String? = trimOrNull()?.takeIf { it != ZERO_GIT_SHA }
+
+private fun String?.trimOrNull(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
+
+private fun GitHubEventPayloadDto?.resolveIssueCommentTarget(): EventTarget {
+    val issueNumber = this?.issue?.number?.takeIf { it > 0 } ?: return EventTarget.Repository
+    val commentId = this.comment?.id?.takeIf { it > 0L }
+    val isPrIssueComment = this.issue?.pullRequest?.let { it !is JsonNull } == true
+    return if (isPrIssueComment) {
+        EventTarget.PullRequest(number = issueNumber, commentId = commentId)
+    } else {
+        EventTarget.Issue(number = issueNumber, commentId = commentId)
+    }
+}
+
+private fun GitHubEventPayloadDto?.resolveReleaseTarget(): EventTarget {
+    val releaseId = this?.release?.id?.takeIf { it > 0L }
+    val releaseTag = this?.release?.tagName.trimOrNull()
+    return if (releaseId != null || releaseTag != null) {
+        EventTarget.Release(releaseId = releaseId, tagName = releaseTag)
+    } else {
+        EventTarget.Repository
+    }
+}
+
+private fun GitHubEventPayloadDto?.resolveCreateTarget(): EventTarget {
+    val isBranchOrTag =
+        this?.refType.equals("branch", ignoreCase = true) ||
+            this?.refType.equals("tag", ignoreCase = true)
+    val createdRef =
+        this
+            ?.ref
+            ?.removePrefix("refs/heads/")
+            ?.removePrefix("refs/tags/")
+            .trimOrNull()
+    return if (isBranchOrTag && createdRef != null) {
+        EventTarget.CodeBrowser(ref = createdRef)
+    } else {
+        EventTarget.Repository
+    }
+}
+
+private fun GitHubEventPayloadDto?.resolvePullRequestTarget(includeCommentId: Boolean): EventTarget {
+    val prNumber = this?.pullRequest?.number?.takeIf { it > 0 } ?: return EventTarget.Repository
+    val commentId = if (includeCommentId) this.comment?.id?.takeIf { it > 0L } else null
+    return EventTarget.PullRequest(number = prNumber, commentId = commentId)
+}
+
+private fun GitHubEventPayloadDto?.resolveIssueTarget(): EventTarget {
+    val issueNumber = this?.issue?.number?.takeIf { it > 0 } ?: return EventTarget.Repository
+    return EventTarget.Issue(number = issueNumber)
+}
+
+private fun String?.toCommitTarget(): EventTarget =
+    toNonZeroSha()?.let { EventTarget.Commit(sha = it) } ?: EventTarget.Repository
+
+private fun GitHubEventPayloadDto?.resolveDiscussionTarget(): EventTarget {
+    val discussion = this?.discussion ?: return EventTarget.Repository
+    return EventTarget.Discussion(number = discussion.number?.takeIf { it > 0 })
+}
+
+internal fun GitHubEventDto.resolveEventTarget(): EventTarget =
+    when (type) {
+        "PullRequestEvent", "PullRequestReviewEvent" ->
+            payload.resolvePullRequestTarget(includeCommentId = false)
+        "PullRequestReviewCommentEvent" ->
+            payload.resolvePullRequestTarget(includeCommentId = true)
+        "IssuesEvent" -> payload.resolveIssueTarget()
+        "IssueCommentEvent" -> payload.resolveIssueCommentTarget()
+        "ReleaseEvent" -> payload.resolveReleaseTarget()
+        "PushEvent" -> payload?.head.toCommitTarget()
+        "CommitCommentEvent" -> payload?.comment?.commitId.toCommitTarget()
+        "DiscussionEvent", "DiscussionCommentEvent" -> payload.resolveDiscussionTarget()
+        "CreateEvent" -> payload.resolveCreateTarget()
+        else -> EventTarget.Repository
+    }
+
 internal fun GitHubEventDto.toGitHubEventItem(): GitHubEventItem {
     val action = payload?.action
     val prNumber = payload?.pullRequest?.number?.takeIf { it > 0 }
     val issueNumber = payload?.issue?.number?.takeIf { it > 0 }
-    val commentId = payload?.comment?.id?.takeIf { it > 0L }
-    val releaseId = payload?.release?.id?.takeIf { it > 0L }
-    val releaseTag =
-        payload
-            ?.release
-            ?.tagName
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-    val pushHeadSha = payload?.head?.trim()?.takeIf { it.isNotEmpty() && it != ZERO_GIT_SHA }
     val discussionNumber = payload?.discussion?.number?.takeIf { it > 0 }
     val ref = payload?.ref?.removePrefix("refs/heads/")?.removePrefix("refs/tags/")
 
@@ -1010,38 +1085,6 @@ internal fun GitHubEventDto.toGitHubEventItem(): GitHubEventItem {
             else -> "${type.removeSuffix("Event").lowercase()} on ${repo.name}"
         }.trim()
 
-    val target =
-        when (type) {
-            "PullRequestEvent", "PullRequestReviewEvent" ->
-                prNumber?.let { EventTarget.PullRequest(number = it) } ?: EventTarget.Repository
-            "PullRequestReviewCommentEvent" ->
-                prNumber?.let { EventTarget.PullRequest(number = it, commentId = commentId) } ?: EventTarget.Repository
-            "IssuesEvent" ->
-                issueNumber?.let { EventTarget.Issue(number = it) } ?: EventTarget.Repository
-            "IssueCommentEvent" ->
-                when {
-                    issueNumber == null -> EventTarget.Repository
-                    payload?.issue?.pullRequest != null ->
-                        EventTarget.PullRequest(number = issueNumber, commentId = commentId)
-                    else -> EventTarget.Issue(number = issueNumber, commentId = commentId)
-                }
-            "ReleaseEvent" ->
-                if (releaseId != null || releaseTag != null) {
-                    EventTarget.Release(releaseId = releaseId, tagName = releaseTag)
-                } else {
-                    EventTarget.Repository
-                }
-            "PushEvent" ->
-                pushHeadSha?.let { EventTarget.Commit(sha = it) } ?: EventTarget.Repository
-            "DiscussionEvent" ->
-                if (payload?.discussion != null) {
-                    EventTarget.Discussion(number = discussionNumber)
-                } else {
-                    EventTarget.Repository
-                }
-            else -> EventTarget.Repository
-        }
-
     return GitHubEventItem(
         id = id.ifBlank { "${actor.login}-${repo.name}-$createdAt" },
         type = type,
@@ -1050,7 +1093,7 @@ internal fun GitHubEventDto.toGitHubEventItem(): GitHubEventItem {
         repoFullName = repo.name,
         summary = summary,
         createdAt = createdAt.trim(),
-        target = target,
+        target = resolveEventTarget(),
     )
 }
 

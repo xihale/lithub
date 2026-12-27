@@ -403,13 +403,6 @@ data class CodeSearchMatch(
 )
 
 @Serializable
-enum class ActivityTargetKind {
-    PULL_REQUEST,
-    ISSUE,
-    REPOSITORY,
-}
-
-@Serializable
 data class ActivityEvent(
     val id: String,
     val actorLogin: String,
@@ -417,7 +410,7 @@ data class ActivityEvent(
     val repoFullName: String,
     val targetRef: String,
     val timestampRelative: String,
-    val targetKind: ActivityTargetKind = ActivityTargetKind.REPOSITORY,
+    val target: EventTarget = EventTarget.Repository,
 )
 
 @Serializable
@@ -503,6 +496,11 @@ sealed interface EventTarget {
     ) : EventTarget
 
     @Serializable
+    data class CodeBrowser(
+        val ref: String,
+    ) : EventTarget
+
+    @Serializable
     data object Repository : EventTarget
 }
 
@@ -518,15 +516,77 @@ data class GitHubEventItem(
     val target: EventTarget = EventTarget.Repository,
 )
 
-fun GitHubEventItem.repoOwnerAndName(): Pair<String, String>? {
+private fun parseRepoOwnerAndName(repoFullName: String): Pair<String, String>? {
     val slash = repoFullName.indexOf('/')
-    if (slash <= 0 || slash >= repoFullName.lastIndex) return null
-    val owner = repoFullName.substring(0, slash).trim()
-    val repo = repoFullName.substring(slash + 1).trim()
-    if (owner.isEmpty() || repo.isEmpty()) return null
-    return owner to repo
+    val hasSingleInternalSlash =
+        slash > 0 && slash < repoFullName.lastIndex && repoFullName.indexOf('/', slash + 1) < 0
+    return if (!hasSingleInternalSlash) {
+        null
+    } else {
+        val owner = repoFullName.substring(0, slash).trim()
+        val repo = repoFullName.substring(slash + 1).trim()
+        if (owner.isNotEmpty() && repo.isNotEmpty()) owner to repo else null
+    }
 }
 
+fun GitHubEventItem.repoOwnerAndName(): Pair<String, String>? = parseRepoOwnerAndName(repoFullName)
+
+fun ActivityEvent.repoOwnerAndName(): Pair<String, String>? = parseRepoOwnerAndName(repoFullName)
+
+private fun EventTarget.Release.dispatchTo(
+    owner: String,
+    repo: String,
+    onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)?,
+): Boolean {
+    val hasIdentifier = releaseId != null || !tagName.isNullOrBlank()
+    if (onOpenRelease == null || !hasIdentifier) return false
+    onOpenRelease(owner, repo, tagName, releaseId)
+    return true
+}
+
+private fun EventTarget.CodeBrowser.dispatchTo(
+    owner: String,
+    repo: String,
+    onOpenCodeBrowser: ((owner: String, repo: String, ref: String) -> Unit)?,
+): Boolean {
+    val trimmedRef = ref.trim()
+    if (onOpenCodeBrowser == null || trimmedRef.isEmpty()) return false
+    onOpenCodeBrowser(owner, repo, trimmedRef)
+    return true
+}
+
+@Suppress("LongParameterList")
+fun EventTarget.dispatch(
+    repoFullName: String,
+    onOpenRepo: (owner: String, name: String) -> Unit,
+    onOpenPr: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenIssue: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
+    onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenDiscussions: ((owner: String, repo: String, discussionNumber: Int?) -> Unit)? = null,
+    onOpenCodeBrowser: ((owner: String, repo: String, ref: String) -> Unit)? = null,
+) {
+    val (owner, repo) = parseRepoOwnerAndName(repoFullName) ?: return
+    val handled =
+        when (this) {
+            is EventTarget.PullRequest ->
+                onOpenPr?.takeIf { number > 0 }?.also { it("$owner/$repo", number, commentId) } != null
+            is EventTarget.Issue ->
+                onOpenIssue?.takeIf { number > 0 }?.also { it(owner, repo, number, commentId) } != null
+            is EventTarget.Release -> dispatchTo(owner, repo, onOpenRelease)
+            is EventTarget.Commit ->
+                onOpenCommit?.takeIf { sha.isNotBlank() }?.also { it(owner, repo, sha) } != null
+            is EventTarget.Discussion ->
+                onOpenDiscussions?.also { it(owner, repo, number?.takeIf { n -> n > 0 }) } != null
+            is EventTarget.CodeBrowser -> dispatchTo(owner, repo, onOpenCodeBrowser)
+            EventTarget.Repository -> false
+        }
+    if (!handled) {
+        onOpenRepo(owner, repo)
+    }
+}
+
+@Suppress("LongParameterList")
 fun GitHubEventItem.dispatchTarget(
     onOpenRepo: (owner: String, name: String) -> Unit,
     onOpenPr: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
@@ -534,49 +594,40 @@ fun GitHubEventItem.dispatchTarget(
     onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
     onOpenDiscussions: ((owner: String, repo: String, discussionNumber: Int?) -> Unit)? = null,
+    onOpenCodeBrowser: ((owner: String, repo: String, ref: String) -> Unit)? = null,
 ) {
-    val (owner, repo) = repoOwnerAndName() ?: return
-    when (val resolvedTarget = target) {
-        is EventTarget.PullRequest -> {
-            if (onOpenPr != null && resolvedTarget.number > 0) {
-                onOpenPr("$owner/$repo", resolvedTarget.number, resolvedTarget.commentId)
-            } else {
-                onOpenRepo(owner, repo)
-            }
-        }
-        is EventTarget.Issue -> {
-            if (onOpenIssue != null && resolvedTarget.number > 0) {
-                onOpenIssue(owner, repo, resolvedTarget.number, resolvedTarget.commentId)
-            } else {
-                onOpenRepo(owner, repo)
-            }
-        }
-        is EventTarget.Release -> {
-            if (
-                onOpenRelease != null &&
-                (resolvedTarget.releaseId != null || !resolvedTarget.tagName.isNullOrBlank())
-            ) {
-                onOpenRelease(owner, repo, resolvedTarget.tagName, resolvedTarget.releaseId)
-            } else {
-                onOpenRepo(owner, repo)
-            }
-        }
-        is EventTarget.Commit -> {
-            if (onOpenCommit != null && resolvedTarget.sha.isNotBlank()) {
-                onOpenCommit(owner, repo, resolvedTarget.sha)
-            } else {
-                onOpenRepo(owner, repo)
-            }
-        }
-        is EventTarget.Discussion -> {
-            if (onOpenDiscussions != null) {
-                onOpenDiscussions(owner, repo, resolvedTarget.number?.takeIf { it > 0 })
-            } else {
-                onOpenRepo(owner, repo)
-            }
-        }
-        EventTarget.Repository -> onOpenRepo(owner, repo)
-    }
+    target.dispatch(
+        repoFullName = repoFullName,
+        onOpenRepo = onOpenRepo,
+        onOpenPr = onOpenPr,
+        onOpenIssue = onOpenIssue,
+        onOpenRelease = onOpenRelease,
+        onOpenCommit = onOpenCommit,
+        onOpenDiscussions = onOpenDiscussions,
+        onOpenCodeBrowser = onOpenCodeBrowser,
+    )
+}
+
+@Suppress("LongParameterList")
+fun ActivityEvent.dispatchTarget(
+    onOpenRepo: (owner: String, name: String) -> Unit,
+    onOpenPr: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenIssue: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
+    onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenDiscussions: ((owner: String, repo: String, discussionNumber: Int?) -> Unit)? = null,
+    onOpenCodeBrowser: ((owner: String, repo: String, ref: String) -> Unit)? = null,
+) {
+    target.dispatch(
+        repoFullName = repoFullName,
+        onOpenRepo = onOpenRepo,
+        onOpenPr = onOpenPr,
+        onOpenIssue = onOpenIssue,
+        onOpenRelease = onOpenRelease,
+        onOpenCommit = onOpenCommit,
+        onOpenDiscussions = onOpenDiscussions,
+        onOpenCodeBrowser = onOpenCodeBrowser,
+    )
 }
 
 @Serializable

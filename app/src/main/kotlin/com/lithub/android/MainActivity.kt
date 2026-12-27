@@ -1747,6 +1747,7 @@ private fun LitHubAppShell(
                                             onOpenRelease = onOpenRelease,
                                             onOpenCommit = onOpenCommit,
                                             onOpenDiscussions = onOpenDiscussions,
+                                            onOpenCodeBrowser = onOpenCodeBrowser,
                                             onOpenSearch = onOpenSearch,
                                             onOpenSavedSearch = onOpenSavedSearch,
                                             onUserClick = onOpenUser,
@@ -1801,6 +1802,7 @@ private fun LitHubAppShell(
                                             onOpenRelease = onOpenRelease,
                                             onOpenCommit = onOpenCommit,
                                             onOpenDiscussions = onOpenDiscussions,
+                                            onOpenCodeBrowser = onOpenCodeBrowser,
                                             onOpenInbox = onOpenInbox,
                                             onOpenUrl = currentOnOpenUrl,
                                             onAddAccount = currentOnAddAccount,
@@ -2274,6 +2276,7 @@ private fun LitHubAppShell(
                                                         onOpenRelease = onOpenRelease,
                                                         onOpenCommit = onOpenCommit,
                                                         onOpenDiscussions = onOpenDiscussions,
+                                                        onOpenCodeBrowser = onOpenCodeBrowser,
                                                         onUserClick = { username ->
                                                             if (username.isNotBlank() &&
                                                                 !username.equals(
