@@ -4445,55 +4445,55 @@ class DefaultLitHubRepositoryTest {
              "created_at":"2026-04-01T12:00:00Z","body":"Timeline comment",
              "author_association":"MEMBER","reactions":{"+1":2,"heart":1}}
             """.trimIndent()
-            val api =
-                fakeApi { methodName, _ ->
-                    when (methodName) {
-                        "getPullRequest" ->
-                            GitHubPullRequestDto(
-                                id = 601L,
-                                number = 42,
-                                title = "Timeline single source",
-                                body = "PR body",
-                                state = "open",
-                                user = GitHubOwnerDto(login = "alice"),
-                                head = GitHubPullRequestBranchDto(ref = "feat/timeline", sha = "sha-601"),
-                                base = GitHubPullRequestBranchDto(ref = "main"),
-                            )
-                        "getIssue" ->
-                            GitHubIssueDto(
-                                id = 701L,
-                                number = 99,
-                                title = "Initial issue title",
-                                body = "Initial body",
-                                state = "open",
-                                user = GitHubOwnerDto(login = "alice"),
-                            )
-                        "updateIssue" -> {
-                            updateIssueCalls.incrementAndGet()
-                            GitHubIssueDto(
-                                id = 701L,
-                                number = 99,
-                                title = "Updated issue title",
-                                body = "Updated body",
-                                state = "closed",
-                                user = GitHubOwnerDto(login = "alice"),
-                            )
-                        }
-                        "getIssueTimeline" -> {
-                            getIssueTimelineCalls.incrementAndGet()
-                        Response.success(listOf(Json.parseToJsonElement(commentJson) as JsonObject))
-                        }
-                        "getRepo" -> sampleRepoDto(id = 10L, owner = "xihale", name = "lithub")
-                        "getCheckRuns" -> GitHubCheckRunsResponseDto(totalCount = 0, checkRuns = emptyList())
-                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+        val api =
+            fakeApi { methodName, _ ->
+                when (methodName) {
+                    "getPullRequest" ->
+                        GitHubPullRequestDto(
+                            id = 601L,
+                            number = 42,
+                            title = "Timeline single source",
+                            body = "PR body",
+                            state = "open",
+                            user = GitHubOwnerDto(login = "alice"),
+                            head = GitHubPullRequestBranchDto(ref = "feat/timeline", sha = "sha-601"),
+                            base = GitHubPullRequestBranchDto(ref = "main"),
+                        )
+                    "getIssue" ->
+                        GitHubIssueDto(
+                            id = 701L,
+                            number = 99,
+                            title = "Initial issue title",
+                            body = "Initial body",
+                            state = "open",
+                            user = GitHubOwnerDto(login = "alice"),
+                        )
+                    "updateIssue" -> {
+                        updateIssueCalls.incrementAndGet()
+                        GitHubIssueDto(
+                            id = 701L,
+                            number = 99,
+                            title = "Updated issue title",
+                            body = "Updated body",
+                            state = "closed",
+                            user = GitHubOwnerDto(login = "alice"),
+                        )
                     }
+                    "getIssueTimeline" -> {
+                        getIssueTimelineCalls.incrementAndGet()
+                        Response.success(listOf(Json.parseToJsonElement(commentJson) as JsonObject))
+                    }
+                    "getRepo" -> sampleRepoDto(id = 10L, owner = "xihale", name = "lithub")
+                    "getCheckRuns" -> GitHubCheckRunsResponseDto(totalCount = 0, checkRuns = emptyList())
+                    else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
                 }
+            }
         return DefaultLitHubRepository(
-                    repoDao = InMemoryRepoDao(),
-                    notificationDao = InMemoryNotificationDao(),
-                    preferences = FakeUserPreferencesStore(token = "token-123"),
-                    apiService = api,
-                )
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(token = "token-123"),
+            apiService = api,
+        )
     }
 
     private fun buildCommentTimelinePayload(count: Int): String =

@@ -926,23 +926,23 @@ fun PrDetailScreen(
     }
 
     if (isCommentFullscreen) {
-            PrDetailCommentFullscreenComposer(
-                viewModel = viewModel,
-                subtitle = "$effectiveRepo#$effectiveNumber",
-                isPosting = uiState.isPostingComment,
-                cursorToStartRequestId = uiState.commentCursorToStartId,
-                onCollapse = { isCommentFullscreen = false },
-                onSend = {
-                    viewModel.submitComment()
-                    isCommentFullscreen = false
-                },
-                savedReplies = savedReplies,
-                onOpenSavedRepliesSettings = onOpenSavedReplies,
-                suggestions = composerAutocomplete.suggestions,
-                isLoadingSuggestions = composerAutocomplete.isLoading,
-                onTriggerChanged = onComposerTriggerChanged,
-            )
-        }
+        PrDetailCommentFullscreenComposer(
+            viewModel = viewModel,
+            subtitle = "$effectiveRepo#$effectiveNumber",
+            isPosting = uiState.isPostingComment,
+            cursorToStartRequestId = uiState.commentCursorToStartId,
+            onCollapse = { isCommentFullscreen = false },
+            onSend = {
+                viewModel.submitComment()
+                isCommentFullscreen = false
+            },
+            savedReplies = savedReplies,
+            onOpenSavedRepliesSettings = onOpenSavedReplies,
+            suggestions = composerAutocomplete.suggestions,
+            isLoadingSuggestions = composerAutocomplete.isLoading,
+            onTriggerChanged = onComposerTriggerChanged,
+        )
+    }
 
     if (uiState.isEditPrSheetOpen) {
         EditPullRequestBottomSheet(
@@ -972,8 +972,8 @@ fun PrDetailScreen(
         LitHubDestructiveConfirmDialog(
             title = "Close pull request #$effectiveNumber?",
             message =
-                    "Close PR #$effectiveNumber? Participants will be notified " +
-                        "and this pull request will no longer be open.",
+                "Close PR #$effectiveNumber? Participants will be notified " +
+                    "and this pull request will no longer be open.",
             confirmLabel = stringResource(R.string.pr_close_pr),
             dismissLabel = stringResource(R.string.pr_action_cancel),
             isLoading = uiState.isUpdatingState,
@@ -2459,133 +2459,132 @@ internal fun PrCommitsBottomSheet(
 
     LitHubFullScreenSheetScaffold(
         title =
-                                    if (commits.isEmpty()) {
-                                        stringResource(R.string.pr_commits_title)
-                                    } else {
-                                        stringResource(R.string.pr_commits_count, commits.size)
-                                    },
+            if (commits.isEmpty()) {
+                stringResource(R.string.pr_commits_title)
+            } else {
+                stringResource(R.string.pr_commits_count, commits.size)
+            },
         onBack = onDismiss,
         navigationContentDescription = stringResource(R.string.pr_back_cd),
-        ) { innerPadding ->
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .navigationBarsPadding(),
-            ) {
-                when {
-                    isLoading -> {
-                        Box(modifier = Modifier.padding(16.dp)) {
-                            FlatDetailSkeleton(sectionCount = 3)
-                        }
+    ) { innerPadding ->
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding(),
+        ) {
+            when {
+                isLoading -> {
+                    Box(modifier = Modifier.padding(16.dp)) {
+                        FlatDetailSkeleton(sectionCount = 3)
                     }
-                    errorMessage != null -> {
-                        LitHubErrorState(
-                            error = errorMessage,
-                            title = stringResource(R.string.pr_unable_load_commits),
-                            onRetry = onRetry,
-                        )
-                    }
-                    commits.isEmpty() -> {
-                        Text(
-                            text = stringResource(R.string.pr_no_commits_found),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                        )
-                    }
-                    else -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(0.dp),
-                        ) {
-                            itemsIndexed(
-                                items = commits,
-                                key = { index, commit -> commit.sha.ifBlank { "commit-$index" } },
-                                contentType = { _, _ -> "commit-row" },
-                            ) { index, commit ->
-                                val authorLogin = commit.authorLogin.ifBlank { commit.authorName }
-                                val clickableAuthorLogin =
-                                    commit.authorLogin
-                                        .trim()
-                                        .takeIf { it.isNotEmpty() && !it.equals("ghost", ignoreCase = true) }
-                                val commitSha = commit.sha.trim().takeIf { it.isNotEmpty() }
-                                val avatarUrl = commit.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
-                                val relativeDate = rememberFormattedRelativeTime(commit.authoredAt)
+                }
+                errorMessage != null -> {
+                    LitHubErrorState(
+                        error = errorMessage,
+                        title = stringResource(R.string.pr_unable_load_commits),
+                        onRetry = onRetry,
+                    )
+                }
+                commits.isEmpty() -> {
+                    Text(
+                        text = stringResource(R.string.pr_no_commits_found),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                    )
+                }
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
+                    ) {
+                        itemsIndexed(
+                            items = commits,
+                            key = { index, commit -> commit.sha.ifBlank { "commit-$index" } },
+                            contentType = { _, _ -> "commit-row" },
+                        ) { index, commit ->
+                            val authorLogin = commit.authorLogin.ifBlank { commit.authorName }
+                            val clickableAuthorLogin =
+                                commit.authorLogin
+                                    .trim()
+                                    .takeIf { it.isNotEmpty() && !it.equals("ghost", ignoreCase = true) }
+                            val commitSha = commit.sha.trim().takeIf { it.isNotEmpty() }
+                            val avatarUrl = commit.authorAvatarUrl.ifBlank { githubAvatarUrl(authorLogin) }
+                            val relativeDate = rememberFormattedRelativeTime(commit.authoredAt)
 
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .then(
-                                                    if (commitSha != null) {
-                                                        Modifier.clickable {
-                                                            onDismiss()
-                                                            onCommitClick(commitSha)
-                                                        }
-                                                    } else {
-                                                        Modifier
-                                                    },
-                                                ).padding(horizontal = 16.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.Top,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        LitHubAvatar(
-                                            avatarUrl = avatarUrl,
-                                            fallbackName = authorLogin,
-                                            size = 28.dp,
-                                            onClick =
-                                                clickableAuthorLogin?.let { login ->
-                                                    {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .then(
+                                                if (commitSha != null) {
+                                                    Modifier.clickable {
                                                         onDismiss()
-                                                        onUserClick(login)
+                                                        onCommitClick(commitSha)
                                                     }
+                                                } else {
+                                                    Modifier
                                                 },
+                                            ).padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    LitHubAvatar(
+                                        avatarUrl = avatarUrl,
+                                        fallbackName = authorLogin,
+                                        size = 28.dp,
+                                        onClick =
+                                            clickableAuthorLogin?.let { login ->
+                                                {
+                                                    onDismiss()
+                                                    onUserClick(login)
+                                                }
+                                            },
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        Text(
+                                            text = commit.messageHeadline,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                                        ) {
+                                        val meta =
+                                            listOfNotNull(
+                                                authorLogin.takeIf { it.isNotBlank() },
+                                                relativeDate.takeIf { it.isNotBlank() },
+                                            ).joinToString(" · ")
+                                        if (meta.isNotBlank()) {
                                             Text(
-                                                text = commit.messageHeadline,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 2,
+                                                text = meta,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = extended.textTertiary,
+                                                maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            val meta =
-                                                listOfNotNull(
-                                                    authorLogin.takeIf { it.isNotBlank() },
-                                                    relativeDate.takeIf { it.isNotBlank() },
-                                                ).joinToString(" · ")
-                                            if (meta.isNotBlank()) {
-                                                Text(
-                                                    text = meta,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = extended.textTertiary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        }
-                                        Surface(
-                                            shape = LitHubControlShape,
-                                            color = Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f),
-                                        ) {
-                                            Text(
-                                                text = commit.shortSha.ifBlank { commit.sha.take(7) },
-                                                style = LitHubInlineCodeTextStyle,
-                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
-                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                                            )
                                         }
                                     }
-                                    if (index < commits.lastIndex) {
-                                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                                    Surface(
+                                        shape = LitHubControlShape,
+                                        color = Color.Black.copy(alpha = if (extended.isDark) 0.28f else 0.05f),
+                                    ) {
+                                        Text(
+                                            text = commit.shortSha.ifBlank { commit.sha.take(7) },
+                                            style = LitHubInlineCodeTextStyle,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                        )
                                     }
+                                }
+                                if (index < commits.lastIndex) {
+                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                 }
                             }
                         }
@@ -2594,3 +2593,4 @@ internal fun PrCommitsBottomSheet(
             }
         }
     }
+}

@@ -213,34 +213,34 @@ class Phase2WaveAContractTest {
     )
 
     private fun samplePolymorphicTimelineJson(): List<JsonObject> =
-                listOf(
-                        """
+        listOf(
+            """
             {"event":"committed","sha":"abc1234def5678","message":"feat: add timeline",
              "author":{"name":"Alice","date":"2026-01-01T00:00:00Z"}}
-                        """.trimIndent(),
-                        """
+            """.trimIndent(),
+            """
             {"id":901,"event":"labeled",
                           "actor": { "login": "bob", "avatar_url": "https://avatars.example/bob" },
              "created_at":"2026-01-02T00:00:00Z","label":{"name":"enhancement","color":"a2eeef"}}
-                        """.trimIndent(),
-                        """
+            """.trimIndent(),
+            """
             {"id":902,"event":"renamed",
                           "actor": { "login": "carol", "avatar_url": "https://avatars.example/carol" },
              "created_at":"2026-01-03T00:00:00Z","rename":{"from":"Old title","to":"New title"}}
-                        """.trimIndent(),
-                        """
+            """.trimIndent(),
+            """
             {"id":903,"event":"locked","actor":{"login":"mod"},
              "lock_reason":"resolved","created_at":"2026-01-04T00:00:00Z"}
-                        """.trimIndent(),
-                        """
+            """.trimIndent(),
+            """
             {"id":904,"event":"reviewed",
                           "user": { "login": "reviewer1", "avatar_url": "https://avatars.example/r1" },
              "state":"approved","body":"LGTM!","submitted_at":"2026-01-05T00:00:00Z"}
-                        """.trimIndent(),
-                        """
+            """.trimIndent(),
+            """
             {"id":905,"event":"review_requested","actor":{"login":"alice"},
              "requested_reviewer":{"login":"dave"},"created_at":"2026-01-06T00:00:00Z"}
-                        """.trimIndent(),
+            """.trimIndent(),
         ).map { Json.parseToJsonElement(it) as JsonObject }
 
     @Test

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,7 +32,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,24 +61,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
-import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubMarkdownFormattingToolbar
-import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubTriagePickerContent
 import com.lithub.android.core.designsystem.component.LitHubTriagePickerSheet
 import com.lithub.android.core.designsystem.component.applyMarkdownFormat
-import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.parseGitHubHexColor
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
-import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.IssueContactLink
@@ -339,24 +332,24 @@ internal fun NewIssueComposerFlow(
                 IssueComposerTriageKind.LABELS ->
                     LitHubTriagePickerContent.Labels(
                         availableLabels = state.availableLabels,
-            selectedLabels = selectedLabels,
-            onToggleLabel = { name ->
+                        selectedLabels = selectedLabels,
+                        onToggleLabel = { name ->
                             selectedLabels =
                                 if (name in selectedLabels) selectedLabels - name else selectedLabels + name
-            },
+                        },
                     )
                 IssueComposerTriageKind.ASSIGNEES ->
                     LitHubTriagePickerContent.Users(
                         availableUsers = state.availableAssignees,
                         selectedUsers = selectedAssignees,
                         onToggleUser = { login ->
-                selectedAssignees =
-                    if (login in selectedAssignees) {
-                        selectedAssignees - login
-                    } else {
-                        selectedAssignees + login
-                    }
-            },
+                            selectedAssignees =
+                                if (login in selectedAssignees) {
+                                    selectedAssignees - login
+                                } else {
+                                    selectedAssignees + login
+                                }
+                        },
                     )
                 IssueComposerTriageKind.MILESTONE ->
                     LitHubTriagePickerContent.Milestones(
@@ -438,56 +431,56 @@ internal fun NewIssueComposerFlow(
         navigationIcon = LitHubIcons.Close,
         navigationContentDescription = stringResource(R.string.repo_action_close),
         navigationEnabled = !state.isCreatingIssue,
-                    actions = {
-                        if (hasChooserOptions && !state.isCreatingIssue) {
-                            TextButton(
-                                onClick = { modeKey = ISSUE_COMPOSER_MODE_CHOOSER },
-                            ) {
-                                Text(
-                                    text = "Templates",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        TextButton(
-                            onClick = submitAction,
-                            enabled = canSubmit,
-                            modifier = Modifier.padding(end = 6.dp),
-                        ) {
-                            if (state.isCreatingIssue) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            } else {
-                                Text(
-                                    text = stringResource(R.string.repo_action_create),
-                                    style =
-                                        MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                    color =
-                                        if (canSubmit) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            extended.textTertiary
-                                        },
-                                )
-                            }
-                        }
-                    },
-        topBarBanner = {
-                if (state.isLoadingTemplates) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
+        actions = {
+            if (hasChooserOptions && !state.isCreatingIssue) {
+                TextButton(
+                    onClick = { modeKey = ISSUE_COMPOSER_MODE_CHOOSER },
+                ) {
+                    Text(
+                        text = "Templates",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            TextButton(
+                onClick = submitAction,
+                enabled = canSubmit,
+                modifier = Modifier.padding(end = 6.dp),
+            ) {
+                if (state.isCreatingIssue) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
                         color = MaterialTheme.colorScheme.primary,
-                        trackColor = extended.codeWell,
                     )
                 } else {
-                    LitHubHairlineDivider()
+                    Text(
+                        text = stringResource(R.string.repo_action_create),
+                        style =
+                            MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                        color =
+                            if (canSubmit) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                extended.textTertiary
+                            },
+                    )
                 }
+            }
+        },
+        topBarBanner = {
+            if (state.isLoadingTemplates) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = extended.codeWell,
+                )
+            } else {
+                LitHubHairlineDivider()
+            }
         },
     ) { innerPadding ->
         Column(

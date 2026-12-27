@@ -152,18 +152,25 @@ class TodayTouchTargetTest {
                 isLoadingMore = true,
             ),
         )
-        setFollowingActivityContent(stateProvider = { feedState }, onLoadMore = { loadMoreClicks++ })
+        composeRule.mainClock.autoAdvance = false
+        try {
+            setFollowingActivityContent(stateProvider = { feedState }, onLoadMore = { loadMoreClicks++ })
+            composeRule.mainClock.advanceTimeByFrame()
 
-        composeRule.onNodeWithText("Loading more…").assertIsDisplayed()
-        composeRule.onNodeWithText("Retry").assertDoesNotExist()
-        composeRule.onNodeWithText("You're all caught up").assertDoesNotExist()
+            composeRule.onNodeWithText("Loading more…").assertIsDisplayed()
+            composeRule.onNodeWithText("Retry").assertDoesNotExist()
+            composeRule.onNodeWithText("You're all caught up").assertDoesNotExist()
 
-        composeRule.runOnIdle {
-            feedState =
-                feedState.copy(
-                    isLoadingMore = false,
-                    loadMoreError = GitHubError.CustomMessage("Page 2 failed"),
-                )
+            composeRule.runOnIdle {
+                feedState =
+                    feedState.copy(
+                        isLoadingMore = false,
+                        loadMoreError = GitHubError.CustomMessage("Page 2 failed"),
+                    )
+            }
+            composeRule.mainClock.advanceTimeByFrame()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Loading more…").assertDoesNotExist()

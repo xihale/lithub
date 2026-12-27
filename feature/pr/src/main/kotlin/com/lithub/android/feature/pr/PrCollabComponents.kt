@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -37,7 +36,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -83,7 +81,6 @@ import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaff
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconActionButton
 import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
-import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
@@ -1186,45 +1183,45 @@ internal fun DetailEditSheetScaffold(
         interceptBackExit = hasUnsavedChanges,
         navigationContentDescription = stringResource(R.string.pr_back_cd),
         navigationEnabled = !isSaving,
-                        actions = {
-                            Button(
-                                onClick = onSave,
-                                enabled = canSave && !isSaving,
-                                shape = LitHubControlShape,
-                                modifier =
-                                    Modifier
-                                        .padding(end = 8.dp)
-                                        .height(34.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                            ) {
-                                if (isSaving) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                    )
-                                } else {
-                                    Text(
-                                        text = stringResource(R.string.pr_action_save),
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                }
-                            }
-                        },
-        ) { innerPadding ->
-            Column(
+        actions = {
+            Button(
+                onClick = onSave,
+                enabled = canSave && !isSaving,
+                shape = LitHubControlShape,
                 modifier =
                     Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = contentHorizontalPadding, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                content = content,
-            )
-        }
+                        .padding(end = 8.dp)
+                        .height(34.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+            ) {
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.pr_action_save),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        },
+    ) { innerPadding ->
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = contentHorizontalPadding, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
 
     if (showDiscardDialog) {
         LitHubUnsavedChangesDialog(
@@ -2030,171 +2027,316 @@ internal fun CheckRunDetailSheet(
         title = check.name,
         onBack = onDismiss,
         navigationContentDescription = stringResource(R.string.pr_back_cd),
-            snackbarHost = {
-                if (snackbarHostState != null) {
-                    LitHubSnackbarHost(
-                        hostState = snackbarHostState,
-                        windowInsets = WindowInsets.navigationBars,
+        snackbarHost = {
+            if (snackbarHostState != null) {
+                LitHubSnackbarHost(
+                    hostState = snackbarHostState,
+                    windowInsets = WindowInsets.navigationBars,
+                )
+            }
+        },
+        titleContent = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = statusIcon,
+                    contentDescription = statusLabel,
+                    tint = statusTint,
+                    modifier = Modifier.size(18.dp),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = check.name,
+                        style =
+                            MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = meta,
+                        style = LitHubMetaTextStyle,
+                        color = extended.textTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-            },
-        titleContent = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(
-                                    imageVector = statusIcon,
-                                    contentDescription = statusLabel,
-                                    tint = statusTint,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                    Text(
-                                        text = check.name,
-                                        style =
-                                            MaterialTheme.typography.titleMedium.copy(
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = meta,
-                                        style = LitHubMetaTextStyle,
-                                        color = extended.textTertiary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        },
-                        actions = {
-                            if (workflowRunId != null) {
-                                Box {
-                                    if (rerunningWorkflowRunId == workflowRunId) {
-                                        Box(
-                                            modifier = Modifier.size(48.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(18.dp),
-                                                strokeWidth = 2.dp,
-                                            )
-                                        }
-                                    } else {
-                                        IconButton(
-                                            onClick = { rerunMenuExpanded = true },
-                                            enabled = rerunningWorkflowRunId == null,
-                                        ) {
-                                            Icon(
-                                                imageVector = LitHubIcons.Sync,
-                                                contentDescription = stringResource(R.string.pr_rerun_workflow_cd),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                    }
-                                    LitHubDropdownMenu(
-                                        expanded = rerunMenuExpanded,
-                                        onDismissRequest = { rerunMenuExpanded = false },
-                                    ) {
-                                        if (check.status == CheckStatus.FAILING) {
-                                            LitHubDropdownMenuItem(
-                                                text = stringResource(R.string.pr_rerun_failed_jobs),
-                                                leadingIcon = LitHubIcons.PlayCircle,
-                                                onClick = {
-                                                    rerunMenuExpanded = false
-                                                    onRerunFailedJobs(workflowRunId)
-                                                },
-                                            )
-                                        }
-                                        LitHubDropdownMenuItem(
-                                            text = stringResource(R.string.pr_rerun_all_jobs),
-                                            leadingIcon = LitHubIcons.Sync,
-                                            onClick = {
-                                                rerunMenuExpanded = false
-                                                onRerunAllJobs(workflowRunId)
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                            if (isGitHubActions && !jobLogs.isNullOrBlank()) {
-                                IconButton(
-                                    onClick = {
-                                        val result = copySensitiveTextToClipboard(context, check.name, jobLogs)
-                                        onLogsCopied(result)
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.ContentCopy,
-                                        contentDescription = stringResource(R.string.pr_copy_logs),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = { externalUrlOpener?.invoke(externalUrl) ?: onOpenUrl(externalUrl) },
-                            ) {
-                                Icon(
-                                    imageVector = LitHubIcons.OpenInNew,
-                                    contentDescription = stringResource(R.string.pr_open_check_github_cd),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        },
-        ) { innerPadding ->
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .navigationBarsPadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (!check.outputTitle.isNullOrBlank() || !check.outputSummary.isNullOrBlank()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        if (!check.outputTitle.isNullOrBlank()) {
-                            Text(
-                                text = check.outputTitle,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
+            }
+        },
+        actions = {
+            if (workflowRunId != null) {
+                Box {
+                    if (rerunningWorkflowRunId == workflowRunId) {
+                        Box(
+                            modifier = Modifier.size(48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
                             )
                         }
-                        if (!check.outputSummary.isNullOrBlank()) {
-                            Text(
-                                text = check.outputSummary,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    } else {
+                        IconButton(
+                            onClick = { rerunMenuExpanded = true },
+                            enabled = rerunningWorkflowRunId == null,
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Sync,
+                                contentDescription = stringResource(R.string.pr_rerun_workflow_cd),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }
-                }
-
-                // Annotations section
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text =
-                            if (annotations.isNotEmpty()) {
-                                stringResource(R.string.pr_annotations_count, annotations.size)
-                            } else {
-                                stringResource(R.string.pr_annotations_title)
+                    LitHubDropdownMenu(
+                        expanded = rerunMenuExpanded,
+                        onDismissRequest = { rerunMenuExpanded = false },
+                    ) {
+                        if (check.status == CheckStatus.FAILING) {
+                            LitHubDropdownMenuItem(
+                                text = stringResource(R.string.pr_rerun_failed_jobs),
+                                leadingIcon = LitHubIcons.PlayCircle,
+                                onClick = {
+                                    rerunMenuExpanded = false
+                                    onRerunFailedJobs(workflowRunId)
+                                },
+                            )
+                        }
+                        LitHubDropdownMenuItem(
+                            text = stringResource(R.string.pr_rerun_all_jobs),
+                            leadingIcon = LitHubIcons.Sync,
+                            onClick = {
+                                rerunMenuExpanded = false
+                                onRerunAllJobs(workflowRunId)
                             },
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+            if (isGitHubActions && !jobLogs.isNullOrBlank()) {
+                IconButton(
+                    onClick = {
+                        val result = copySensitiveTextToClipboard(context, check.name, jobLogs)
+                        onLogsCopied(result)
+                    },
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.ContentCopy,
+                        contentDescription = stringResource(R.string.pr_copy_logs),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
                     )
+                }
+            }
+            IconButton(
+                onClick = { externalUrlOpener?.invoke(externalUrl) ?: onOpenUrl(externalUrl) },
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.OpenInNew,
+                    contentDescription = stringResource(R.string.pr_open_check_github_cd),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        },
+    ) { innerPadding ->
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (!check.outputTitle.isNullOrBlank() || !check.outputSummary.isNullOrBlank()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (!check.outputTitle.isNullOrBlank()) {
+                        Text(
+                            text = check.outputTitle,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    if (!check.outputSummary.isNullOrBlank()) {
+                        Text(
+                            text = check.outputSummary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            // Annotations section
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text =
+                        if (annotations.isNotEmpty()) {
+                            stringResource(R.string.pr_annotations_count, annotations.size)
+                        } else {
+                            stringResource(R.string.pr_annotations_title)
+                        },
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+
+                when {
+                    isLoadingAnnotations -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text(
+                                text = stringResource(R.string.pr_loading_annotations),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extended.textTertiary,
+                            )
+                        }
+                    }
+                    annotationsError != null -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = annotationsError.asString(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extended.coral,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onRetry) {
+                                Text(stringResource(R.string.pr_action_retry))
+                            }
+                        }
+                    }
+                    annotations.isEmpty() -> {
+                        Text(
+                            text = stringResource(R.string.pr_no_annotations),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extended.textTertiary,
+                        )
+                    }
+                    else -> {
+                        annotations.forEach { annotation ->
+                            val level = annotation.annotationLevel.lowercase()
+                            val levelColor =
+                                when (level) {
+                                    "failure" -> extended.coral
+                                    "warning" -> extended.amber
+                                    else -> MaterialTheme.colorScheme.primary
+                                }
+                            val lineRange =
+                                if (annotation.endLine > annotation.startLine) {
+                                    "${annotation.startLine}-${annotation.endLine}"
+                                } else {
+                                    "${annotation.startLine}"
+                                }
+                            Surface(
+                                shape = LitHubCodeShape,
+                                color = extended.codeWell,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Surface(
+                                            shape = LitHubControlShape,
+                                            color = levelColor.copy(alpha = 0.14f),
+                                        ) {
+                                            Text(
+                                                text = level.uppercase(),
+                                                style =
+                                                    LitHubMetaTextStyle.copy(
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
+                                                color = levelColor,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                            )
+                                        }
+                                        Text(
+                                            text = "${annotation.path}:$lineRange",
+                                            style = LitHubMonoMetaTextStyle,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    if (!annotation.title.isNullOrBlank()) {
+                                        Text(
+                                            text = annotation.title.orEmpty(),
+                                            style =
+                                                MaterialTheme.typography.bodySmall.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                    Text(
+                                        text = annotation.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isGitHubActions) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.pr_job_logs_title),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (!jobLogs.isNullOrBlank()) {
+                            TextButton(
+                                onClick = {
+                                    val result = copySensitiveTextToClipboard(context, check.name, jobLogs)
+                                    onLogsCopied(result)
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.ContentCopy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(stringResource(R.string.pr_copy_logs))
+                            }
+                        }
+                    }
 
                     when {
-                        isLoadingAnnotations -> {
+                        isLoadingJobLogs -> {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2202,20 +2344,20 @@ internal fun CheckRunDetailSheet(
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Text(
-                                    text = stringResource(R.string.pr_loading_annotations),
+                                    text = stringResource(R.string.pr_fetching_job_logs),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = extended.textTertiary,
                                 )
                             }
                         }
-                        annotationsError != null -> {
+                        jobLogsError != null -> {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    text = annotationsError.asString(),
+                                    text = jobLogsError.asString(),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = extended.coral,
                                     modifier = Modifier.weight(1f),
@@ -2225,195 +2367,50 @@ internal fun CheckRunDetailSheet(
                                 }
                             }
                         }
-                        annotations.isEmpty() -> {
+                        jobLogs.isNullOrBlank() -> {
                             Text(
-                                text = stringResource(R.string.pr_no_annotations),
+                                text = stringResource(R.string.pr_no_job_logs),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = extended.textTertiary,
                             )
                         }
                         else -> {
-                            annotations.forEach { annotation ->
-                                val level = annotation.annotationLevel.lowercase()
-                                val levelColor =
-                                    when (level) {
-                                        "failure" -> extended.coral
-                                        "warning" -> extended.amber
-                                        else -> MaterialTheme.colorScheme.primary
-                                    }
-                                val lineRange =
-                                    if (annotation.endLine > annotation.startLine) {
-                                        "${annotation.startLine}-${annotation.endLine}"
-                                    } else {
-                                        "${annotation.startLine}"
-                                    }
-                                Surface(
-                                    shape = LitHubCodeShape,
-                                    color = extended.codeWell,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            Surface(
-                                                shape = LitHubControlShape,
-                                                color = levelColor.copy(alpha = 0.14f),
-                                            ) {
-                                                Text(
-                                                    text = level.uppercase(),
-                                                    style =
-                                                        LitHubMetaTextStyle.copy(
-                                                            fontSize = 10.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                        ),
-                                                    color = levelColor,
-                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                                )
-                                            }
-                                            Text(
-                                                text = "${annotation.path}:$lineRange",
-                                                style = LitHubMonoMetaTextStyle,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                        if (!annotation.title.isNullOrBlank()) {
-                                            Text(
-                                                text = annotation.title.orEmpty(),
-                                                style =
-                                                    MaterialTheme.typography.bodySmall.copy(
-                                                        fontWeight = FontWeight.SemiBold,
-                                                    ),
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            )
-                                        }
-                                        Text(
-                                            text = annotation.message,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
+                            val jobLogLines =
+                                remember(jobLogs) {
+                                    jobLogs.lines().map(::AnnotatedString)
                                 }
+                            Surface(
+                                shape = LitHubCodeShape,
+                                color = extended.codeWell,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(420.dp),
+                            ) {
+                                LitHubFreePanCodeSurface(
+                                    lines = jobLogLines,
+                                    wrapLines = false,
+                                    showLineNumbers = true,
+                                    contentPadding = PaddingValues(vertical = 8.dp),
+                                    modifier = Modifier.fillMaxSize(),
+                                )
                             }
-                        }
-                    }
-                }
-
-                if (isGitHubActions) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.pr_job_logs_title),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            if (!jobLogs.isNullOrBlank()) {
-                                TextButton(
-                                    onClick = {
-                                        val result = copySensitiveTextToClipboard(context, check.name, jobLogs)
-                                        onLogsCopied(result)
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.ContentCopy,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(stringResource(R.string.pr_copy_logs))
-                                }
-                            }
-                        }
-
-                        when {
-                            isLoadingJobLogs -> {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                    Text(
-                                        text = stringResource(R.string.pr_fetching_job_logs),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = extended.textTertiary,
-                                    )
-                                }
-                            }
-                            jobLogsError != null -> {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = jobLogsError.asString(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = extended.coral,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    TextButton(onClick = onRetry) {
-                                        Text(stringResource(R.string.pr_action_retry))
-                                    }
-                                }
-                            }
-                            jobLogs.isNullOrBlank() -> {
+                            if (jobLogsTruncated) {
                                 Text(
-                                    text = stringResource(R.string.pr_no_job_logs),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = stringResource(R.string.pr_job_logs_truncated),
+                                    style = LitHubMetaTextStyle,
                                     color = extended.textTertiary,
                                 )
                             }
-                            else -> {
-                                val jobLogLines =
-                                    remember(jobLogs) {
-                                        jobLogs.lines().map(::AnnotatedString)
-                                    }
-                                Surface(
-                                    shape = LitHubCodeShape,
-                                    color = extended.codeWell,
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .height(420.dp),
-                                ) {
-                                    LitHubFreePanCodeSurface(
-                                        lines = jobLogLines,
-                                        wrapLines = false,
-                                        showLineNumbers = true,
-                                        contentPadding = PaddingValues(vertical = 8.dp),
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-                                if (jobLogsTruncated) {
-                                    Text(
-                                        text = stringResource(R.string.pr_job_logs_truncated),
-                                        style = LitHubMetaTextStyle,
-                                        color = extended.textTertiary,
-                                    )
-                                }
-                            }
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
+}
 
 private val LowSignalPrTimelineEventTypes =
     setOf(
@@ -2871,35 +2868,35 @@ internal fun CommentFullscreenComposer(
         navigationIcon = LitHubIcons.Close,
         navigationContentDescription = stringResource(R.string.pr_collapse_editor_cd),
         navigationEnabled = !isPosting,
-                    actions = {
-                        TextButton(
-                            onClick = onSend,
-                            enabled = canSubmit,
-                            modifier = Modifier.padding(end = 6.dp),
-                        ) {
-                            if (isPosting) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+        actions = {
+            TextButton(
+                onClick = onSend,
+                enabled = canSubmit,
+                modifier = Modifier.padding(end = 6.dp),
+            ) {
+                if (isPosting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.pr_action_send),
+                        style =
+                            MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                        color =
+                            if (canSubmit) {
+                                MaterialTheme.colorScheme.primary
                             } else {
-                                Text(
-                                    text = stringResource(R.string.pr_action_send),
-                                    style =
-                                        MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                    color =
-                                        if (canSubmit) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            extended.textTertiary
-                                        },
-                                )
-                            }
-                        }
-                    },
+                                extended.textTertiary
+                            },
+                    )
+                }
+            }
+        },
         topBarBanner = { LitHubHairlineDivider() },
     ) { innerPadding ->
         LitHubMarkdownComposer(

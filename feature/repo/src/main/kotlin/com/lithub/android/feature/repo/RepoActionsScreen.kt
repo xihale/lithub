@@ -777,14 +777,14 @@ internal fun RepoActionsScreen(
             LitHubDestructiveConfirmDialog(
                 title = "Cancel workflow run?",
                 message =
-                        "Cancel \"$runLabel\"? In-progress jobs will be stopped and this action cannot be undone.",
+                    "Cancel \"$runLabel\"? In-progress jobs will be stopped and this action cannot be undone.",
                 confirmLabel = "Cancel run",
                 dismissLabel = "Keep running",
                 isLoading = state.isPerformingRunAction,
                 onConfirm = {
-                            runPendingCancel = null
-                            onCancelRun(pendingCancel)
-                        },
+                    runPendingCancel = null
+                    onCancelRun(pendingCancel)
+                },
                 onDismiss = { runPendingCancel = null },
             )
         }
@@ -2760,192 +2760,192 @@ private fun DispatchWorkflowSheetContent(
         backEnabled = !isSubmitting,
         navigationContentDescription = stringResource(R.string.repo_back_cd),
         navigationEnabled = !isSubmitting,
-        ) { innerPadding ->
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                FlatBranchPickerField(
-                    label = "Use workflow from branch",
-                    selectedBranch = selectedBranch,
-                    branches = branchNames,
-                    isLoading = isLoadingBranches,
-                    enabled = !isSubmitting,
-                    onSelect = { selectedBranch = it },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+    ) { innerPadding ->
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            FlatBranchPickerField(
+                label = "Use workflow from branch",
+                selectedBranch = selectedBranch,
+                branches = branchNames,
+                isLoading = isLoadingBranches,
+                enabled = !isSubmitting,
+                onSelect = { selectedBranch = it },
+                modifier = Modifier.fillMaxWidth(),
+            )
 
-                Text(
-                    text = "WORKFLOW",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Text(
+                text = "WORKFLOW",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
-                when {
-                    isLoadingWorkflows && workflows.isEmpty() -> {
-                        LitHubListSkeleton(itemCount = 3)
-                    }
+            when {
+                isLoadingWorkflows && workflows.isEmpty() -> {
+                    LitHubListSkeleton(itemCount = 3)
+                }
 
-                    workflowsError != null && workflows.isEmpty() -> {
-                        LitHubErrorState(
-                            error = workflowsError,
-                            onRetry = onRetryWorkflows,
-                        )
-                    }
+                workflowsError != null && workflows.isEmpty() -> {
+                    LitHubErrorState(
+                        error = workflowsError,
+                        onRetry = onRetryWorkflows,
+                    )
+                }
 
-                    workflows.isEmpty() -> {
-                        LitHubEmptyState(
-                            title = "No workflows found",
-                            subtitle = "Add a workflow with workflow_dispatch to run it manually.",
-                            icon = LitHubIcons.PlayCircle,
-                        )
-                    }
+                workflows.isEmpty() -> {
+                    LitHubEmptyState(
+                        title = "No workflows found",
+                        subtitle = "Add a workflow with workflow_dispatch to run it manually.",
+                        icon = LitHubIcons.PlayCircle,
+                    )
+                }
 
-                    else -> {
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(LitHubControlShape)
-                                    .border(
-                                        width = 1.dp,
-                                        color = extended.cardBorder,
-                                        shape = LitHubControlShape,
-                                    ),
-                        ) {
-                            workflows.forEachIndexed { index, workflow ->
-                                val isSelected = workflow.id == selectedWorkflowId
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .clickable(enabled = !isSubmitting) { selectedWorkflowId = workflow.id }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                else -> {
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(LitHubControlShape)
+                                .border(
+                                    width = 1.dp,
+                                    color = extended.cardBorder,
+                                    shape = LitHubControlShape,
+                                ),
+                    ) {
+                        workflows.forEachIndexed { index, workflow ->
+                            val isSelected = workflow.id == selectedWorkflowId
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = !isSubmitting) { selectedWorkflowId = workflow.id }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                                    ) {
+                                    Text(
+                                        text = workflow.name.ifBlank { workflow.path },
+                                        style =
+                                            MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight =
+                                                    if (isSelected) {
+                                                        FontWeight.SemiBold
+                                                    } else {
+                                                        FontWeight.Medium
+                                                    },
+                                            ),
+                                        color =
+                                            if (isSelected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (workflow.path.isNotBlank()) {
                                         Text(
-                                            text = workflow.name.ifBlank { workflow.path },
-                                            style =
-                                                MaterialTheme.typography.bodyMedium.copy(
-                                                    fontWeight =
-                                                        if (isSelected) {
-                                                            FontWeight.SemiBold
-                                                        } else {
-                                                            FontWeight.Medium
-                                                        },
-                                                ),
-                                            color =
-                                                if (isSelected) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurface
-                                                },
+                                            text = workflow.path,
+                                            style = LitHubMonoMetaTextStyle,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        if (workflow.path.isNotBlank()) {
-                                            Text(
-                                                text = workflow.path,
-                                                style = LitHubMonoMetaTextStyle,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
                                     }
-                                    if (workflow.path.isNotBlank()) {
-                                        LitHubIconButton(
-                                            onClick = { onViewWorkflowYaml(workflow.path) },
-                                        ) {
-                                            Icon(
-                                                imageVector = LitHubIcons.Code,
-                                                contentDescription = "View YAML",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    }
-                                    if (isSelected) {
+                                }
+                                if (workflow.path.isNotBlank()) {
+                                    LitHubIconButton(
+                                        onClick = { onViewWorkflowYaml(workflow.path) },
+                                    ) {
                                         Icon(
-                                            imageVector = LitHubIcons.Check,
-                                            contentDescription = "Selected",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp),
+                                            imageVector = LitHubIcons.Code,
+                                            contentDescription = "View YAML",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp),
                                         )
                                     }
+                                }
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = LitHubIcons.Check,
+                                        contentDescription = "Selected",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
                                 }
                             }
                         }
                     }
                 }
+            }
 
-                if (selectedWorkflowPath.isNotBlank() && selectedBranch.isNotBlank()) {
-                    DispatchWorkflowInputsSection(
-                        inputsState = inputsState,
-                        values = inputValues,
-                        validationErrors = validationErrors,
-                        enabled = !isSubmitting,
-                        onValueChange = { key, updated ->
-                            inputValues = inputValues + (key to updated)
-                            if (validationErrors.containsKey(key)) {
-                                validationErrors = validationErrors - key
-                            }
-                        },
-                        onRetry = { onLoadWorkflowInputs(selectedWorkflowPath, selectedBranch) },
-                        onViewWorkflowYaml = { onViewWorkflowYaml(selectedWorkflowPath) },
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Button(
-                        onClick = {
-                            val workflowId = selectedWorkflowId ?: return@Button
-                            val errors = WorkflowDispatchParser.validate(inputsState.inputs, inputValues)
-                            if (errors.isNotEmpty()) {
-                                validationErrors = errors
-                                return@Button
-                            }
-                            validationErrors = emptyMap()
-                            val payload =
-                                WorkflowDispatchParser.buildDispatchPayload(
-                                    inputs = inputsState.inputs,
-                                    values = inputValues,
-                                )
-                            onSubmit(workflowId, selectedBranch, payload)
-                        },
-                        enabled = canSubmit,
-                        shape = LitHubControlShape,
-                    ) {
-                        if (isSubmitting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
+            if (selectedWorkflowPath.isNotBlank() && selectedBranch.isNotBlank()) {
+                DispatchWorkflowInputsSection(
+                    inputsState = inputsState,
+                    values = inputValues,
+                    validationErrors = validationErrors,
+                    enabled = !isSubmitting,
+                    onValueChange = { key, updated ->
+                        inputValues = inputValues + (key to updated)
+                        if (validationErrors.containsKey(key)) {
+                            validationErrors = validationErrors - key
                         }
-                        Text("Run workflow")
+                    },
+                    onRetry = { onLoadWorkflowInputs(selectedWorkflowPath, selectedBranch) },
+                    onViewWorkflowYaml = { onViewWorkflowYaml(selectedWorkflowPath) },
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = {
+                        val workflowId = selectedWorkflowId ?: return@Button
+                        val errors = WorkflowDispatchParser.validate(inputsState.inputs, inputValues)
+                        if (errors.isNotEmpty()) {
+                            validationErrors = errors
+                            return@Button
+                        }
+                        validationErrors = emptyMap()
+                        val payload =
+                            WorkflowDispatchParser.buildDispatchPayload(
+                                inputs = inputsState.inputs,
+                                values = inputValues,
+                            )
+                        onSubmit(workflowId, selectedBranch, payload)
+                    },
+                    enabled = canSubmit,
+                    shape = LitHubControlShape,
+                ) {
+                    if (isSubmitting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                     }
+                    Text("Run workflow")
                 }
             }
         }
     }
+}
 
 @Composable
 private fun WorkflowRunRow(
