@@ -11,6 +11,7 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.GistFileItem
 import com.lithub.android.core.model.GistSummary
+import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.UserProfileDetail
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -111,8 +112,12 @@ private class GistRoutingFakeRepository(
             ),
         )
 
-    override suspend fun getUserGists(username: String): Result<List<GistSummary>> {
+    override suspend fun getUserGists(
+        username: String,
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<GistSummary>> {
         getUserGistsCallCount++
-        return Result.success(gists)
+        return Result.success(PagedResult(items = gists, page = 1, hasNextPage = false))
     }
 }

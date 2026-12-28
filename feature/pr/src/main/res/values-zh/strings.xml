@@ -154,28 +154,12 @@
     <plurals name="pr_offline_comments_queued">
         <item quantity="other">%1$d 条评论等待同步</item>
     </plurals>
-    <string name="pr_entity_label">拉取请求</string>
-    <string name="pr_clipboard_ref_label">拉取请求引用</string>
-    <string name="pr_clipboard_url_label">拉取请求链接</string>
     <string name="pr_close_dialog_title">关闭拉取请求 #%1$d？</string>
     <string name="pr_close_dialog_message">要关闭 PR #%1$d 吗？参与者将收到通知，此拉取请求将不再处于打开状态。</string>
     <string name="pr_delete_branch_dialog_title">删除分支？</string>
     <string name="pr_delete_branch_dialog_message">要从 %2$s 中删除「%1$s」吗？此操作将从 GitHub 移除该分支。</string>
-    <string name="pr_status_open">打开</string>
-    <string name="pr_status_draft">草稿</string>
     <string name="pr_branch_deleted">分支已删除</string>
-    <string name="pr_deleting_branch">正在删除分支…</string>
-    <string name="pr_delete_branch">删除分支</string>
-    <plurals name="pr_checks_running_count">
-        <item quantity="other">%1$d 项运行中</item>
-    </plurals>
-    <string name="pr_checks_all_passing">全部通过</string>
-    <plurals name="pr_checks_failed_count">
-        <item quantity="other">%1$d 项失败</item>
-    </plurals>
     <string name="pr_status_pending">待处理</string>
-    <string name="pr_send_comment_cd">发送评论</string>
-    <string name="pr_action_merge">合并</string>
     <string name="pr_checking_merge_rules">正在检查仓库合并规则…</string>
     <string name="pr_merge_commit_title_label">提交标题</string>
     <string name="pr_merge_commit_title_placeholder">默认 GitHub 提交标题</string>

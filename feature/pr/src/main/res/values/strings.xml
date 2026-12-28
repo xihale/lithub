@@ -156,30 +156,12 @@
         <item quantity="one">1 comment queued for sync</item>
         <item quantity="other">%1$d comments queued for sync</item>
     </plurals>
-    <string name="pr_entity_label">pull request</string>
-    <string name="pr_clipboard_ref_label">Pull request reference</string>
-    <string name="pr_clipboard_url_label">Pull request URL</string>
     <string name="pr_close_dialog_title">Close pull request #%1$d?</string>
     <string name="pr_close_dialog_message">Close PR #%1$d? Participants will be notified and this pull request will no longer be open.</string>
     <string name="pr_delete_branch_dialog_title">Delete branch?</string>
     <string name="pr_delete_branch_dialog_message">Delete \"%1$s\" from %2$s? This removes the branch from GitHub.</string>
-    <string name="pr_status_open">Open</string>
-    <string name="pr_status_draft">Draft</string>
     <string name="pr_branch_deleted">Branch deleted</string>
-    <string name="pr_deleting_branch">Deleting branch…</string>
-    <string name="pr_delete_branch">Delete branch</string>
-    <plurals name="pr_checks_running_count">
-        <item quantity="one">%1$d running</item>
-        <item quantity="other">%1$d running</item>
-    </plurals>
-    <string name="pr_checks_all_passing">All passing</string>
-    <plurals name="pr_checks_failed_count">
-        <item quantity="one">%1$d failed</item>
-        <item quantity="other">%1$d failed</item>
-    </plurals>
     <string name="pr_status_pending">Pending</string>
-    <string name="pr_send_comment_cd">Send comment</string>
-    <string name="pr_action_merge">Merge</string>
     <string name="pr_checking_merge_rules">Checking repository merge rules…</string>
     <string name="pr_merge_commit_title_label">Commit title</string>
     <string name="pr_merge_commit_title_placeholder">Default GitHub commit title</string>

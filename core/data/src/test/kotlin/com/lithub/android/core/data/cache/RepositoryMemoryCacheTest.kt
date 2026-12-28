@@ -3,6 +3,7 @@ package com.lithub.android.core.data.cache
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
+import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PullRequestTemplate
 import com.lithub.android.core.network.GitHubOwnerDto
 import com.lithub.android.core.network.GitHubRepoDto
@@ -430,7 +431,10 @@ class RepositoryMemoryCacheTest {
                 description = "Second gist",
             )
 
-        memoryCache.userGists.put("octocat", listOf(gistOne, gistTwo))
+        memoryCache.userGists.put(
+            "octocat",
+            PagedResult(items = listOf(gistOne, gistTwo), page = 1, hasNextPage = false),
+        )
         memoryCache.gistDetails.put("gist-1", gistOne)
         memoryCache.gistDetails.put("gist-2", gistTwo)
 

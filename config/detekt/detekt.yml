@@ -30,6 +30,12 @@ style:
         reason: 'Use LitHubTopAppBar from :core:designsystem instead of raw Material3 TopAppBar.'
       - value: 'androidx.compose.material3.ModalBottomSheet'
         reason: 'Use LitHubModalBottomSheet from :core:designsystem instead of raw Material3 ModalBottomSheet.'
+      - value: 'com.lithub.android.core.designsystem.component.copyTextToClipboard'
+        reason: 'Use copyTextWithFeedback instead of importing copyTextToClipboard directly.'
+      - value: 'com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard'
+        reason: 'Use copyTextWithFeedback instead of importing copySensitiveTextToClipboard directly.'
+    includes:
+      - '**/feature/**/*.kt'
     excludes:
       - '**/core/designsystem/**'
       - '**/src/test/**'
@@ -46,18 +52,6 @@ style:
     excludes:
       - '**/LitHubClipboard.kt'
       - '**/LitHubShareActions.kt'
-      - '**/src/test/**'
-      - '**/src/androidTest/**'
-  ForbiddenImport:
-    active: true
-    imports:
-      - value: 'com.lithub.android.core.designsystem.component.copyTextToClipboard'
-        reason: 'Use copyTextWithFeedback instead of importing copyTextToClipboard directly.'
-      - value: 'com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard'
-        reason: 'Use copyTextWithFeedback instead of importing copySensitiveTextToClipboard directly.'
-    includes:
-      - '**/feature/**/*.kt'
-    excludes:
       - '**/src/test/**'
       - '**/src/androidTest/**'
   MagicNumber:

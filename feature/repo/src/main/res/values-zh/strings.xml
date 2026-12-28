@@ -66,7 +66,6 @@
     <!-- RepoSecurityScreen -->
     <string name="repo_security_title">安全警报</string>
     <string name="repo_security_subtitle">%1$s/%2$s · Dependabot</string>
-    <string name="repo_security_open_github_cd">在 GitHub 中打开 Dependabot 警报</string>
     <string name="repo_security_filter_all">全部 (%1$d)</string>
     <string name="repo_security_filter_severity">%1$s (%2$d)</string>
     <string name="repo_security_severity_critical">严重</string>
@@ -109,7 +108,6 @@
 
     <!-- RepoCompareScreen -->
     <string name="repo_compare_title">比较</string>
-    <string name="repo_compare_open_browser_cd">在浏览器中打开比较页面</string>
     <string name="repo_compare_identical_title">没有可比较的差异</string>
     <string name="repo_compare_identical_subtitle">%1$s 与 %2$s 完全一致。</string>
     <string name="repo_compare_commits_tab">提交 (%1$d)</string>
@@ -238,7 +236,6 @@
     <string name="repo_code_disable_line_wrap_cd">关闭自动换行</string>
     <string name="repo_code_wrap_lines_cd">自动换行</string>
     <string name="repo_code_file_history">文件历史</string>
-    <string name="repo_code_more_actions_cd">更多操作</string>
     <string name="repo_code_jump_to_file_or_search">跳转文件 / 搜索</string>
     <string name="repo_code_copy_file">复制文件</string>
     <string name="repo_code_jump_to_file">跳转文件</string>

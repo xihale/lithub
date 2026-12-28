@@ -361,8 +361,6 @@ class PaginationContractTest {
 
         override suspend fun upsertAll(notifications: List<NotificationEntity>) = Unit
 
-        override suspend fun markDone(id: String) = Unit
-
         override suspend fun unmarkDone(id: String) = Unit
 
         override suspend fun toggleSaved(id: String) = Unit

@@ -58,6 +58,7 @@ import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
@@ -731,6 +732,7 @@ private fun IssueHeaderCard(
                     modifier =
                         Modifier
                             .clip(LitHubControlShape)
+                            .litHubMinTouchTarget()
                             .clickable { onUserClick(issue.author) }
                             .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,

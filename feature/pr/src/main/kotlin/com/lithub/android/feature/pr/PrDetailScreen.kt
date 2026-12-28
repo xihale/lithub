@@ -94,6 +94,7 @@ import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
@@ -1270,6 +1271,7 @@ private fun PrHeaderBlock(
                     modifier =
                         Modifier
                             .clip(LitHubControlShape)
+                            .litHubMinTouchTarget()
                             .clickable { onUserClick(pr.authorLogin) }
                             .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
