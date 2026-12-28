@@ -761,7 +761,6 @@ class LitHubWidgetLogicTest {
             assertEquals(WidgetRefreshResult(succeeded = 4, failed = 1), result)
             assertTrue(result.isPartialFailure)
             assertFalse(result.isFullSuccess)
-            assertFalse(result.isTotalFailure)
             assertTrue(
                 "Expected concurrent widget update elapsed ($elapsed ms) to be " +
                     "strictly less than sequential sum (900 ms)",
@@ -784,7 +783,6 @@ class LitHubWidgetLogicTest {
             assertEquals(WidgetRefreshResult(succeeded = 3, failed = 0), fullSuccess)
             assertTrue(fullSuccess.isFullSuccess)
             assertFalse(fullSuccess.isPartialFailure)
-            assertFalse(fullSuccess.isTotalFailure)
 
             val totalFailure =
                 LitHubWidgetUpdater.updateAllWidgetsConcurrently(
@@ -794,7 +792,6 @@ class LitHubWidgetLogicTest {
                     ),
                 )
             assertEquals(WidgetRefreshResult(succeeded = 0, failed = 2), totalFailure)
-            assertTrue(totalFailure.isTotalFailure)
             assertFalse(totalFailure.isFullSuccess)
             assertFalse(totalFailure.isPartialFailure)
         }

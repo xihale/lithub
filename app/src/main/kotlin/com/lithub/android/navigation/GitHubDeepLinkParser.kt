@@ -60,14 +60,6 @@ object GitHubDeepLinkParser {
     }
 
     /**
-     * Returns `true` when [rawUrl] is an allowlisted incoming deep-link fallback URL.
-     */
-    fun isAllowedFallbackUrl(
-        rawUrl: String?,
-        configuredWebBaseUrl: String? = null,
-    ): Boolean = resolveAllowedFallbackUrl(rawUrl, configuredWebBaseUrl) != null
-
-    /**
      * Top-level GitHub paths that are platform routes rather than user/org profiles or repo owners.
      */
     val RESERVED_TOP_LEVEL_PATHS: Set<String> =

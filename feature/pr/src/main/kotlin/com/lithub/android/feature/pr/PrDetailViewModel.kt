@@ -3192,7 +3192,6 @@ class PrDetailViewModel
         }
 
         companion object {
-            const val DESCRIPTION_REACTION_ID = "pr-description"
             private const val MAX_JOB_LOG_LINES = 1000
 
             internal fun createForTest(

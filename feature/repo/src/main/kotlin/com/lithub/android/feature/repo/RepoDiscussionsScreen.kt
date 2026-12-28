@@ -1649,7 +1649,6 @@ internal sealed interface DiscussionThreadRow {
     @Immutable
     data class Comment(
         val comment: DiscussionComment,
-        val hasReplies: Boolean,
     ) : DiscussionThreadRow {
         override val key: String = "comment_${comment.id}"
         override val contentType: String = "discussion_comment"
@@ -1660,7 +1659,6 @@ internal sealed interface DiscussionThreadRow {
         val parentCommentId: String,
         val reply: DiscussionComment,
         val isParentAnswer: Boolean,
-        val isFirstReply: Boolean,
         val isLastReply: Boolean,
     ) : DiscussionThreadRow {
         override val key: String = "reply_${parentCommentId}_${reply.id}"
@@ -1682,7 +1680,6 @@ internal fun flattenDiscussionThreadRows(comments: List<DiscussionComment>): Imm
             add(
                 DiscussionThreadRow.Comment(
                     comment = comment,
-                    hasReplies = comment.replies.isNotEmpty(),
                 ),
             )
             comment.replies.forEachIndexed { index, reply ->
@@ -1691,7 +1688,6 @@ internal fun flattenDiscussionThreadRows(comments: List<DiscussionComment>): Imm
                         parentCommentId = comment.id,
                         reply = reply,
                         isParentAnswer = comment.isAnswer,
-                        isFirstReply = index == 0,
                         isLastReply = index == comment.replies.lastIndex,
                     ),
                 )

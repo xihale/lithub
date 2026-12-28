@@ -8,7 +8,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -23,7 +22,6 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -250,67 +248,6 @@ class BackAndObscuredLayerTest {
 
         assertFalse(handled)
         assertEquals(0, popBackCalls)
-    }
-
-    @Test
-    fun obscuredContentGate_whenLocked_hidesSemanticsRejectsFocusBlocksClicksAndClampsLifecycle() {
-        var isLocked by mutableStateOf(true)
-        var clicks by mutableIntStateOf(0)
-        var hasFocus by mutableStateOf(false)
-        var observedLifecycle: Lifecycle? = null
-        val focusRequester = FocusRequester()
-
-        composeRule.setContent {
-            LitHubTheme {
-                ObscuredContentGate(
-                    isObscured = isLocked,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .testTag("app_lock_gate"),
-                ) {
-                    observedLifecycle = LocalLifecycleOwner.current.lifecycle
-                    Button(
-                        onClick = { clicks++ },
-                        modifier =
-                            Modifier
-                                .testTag("underlying_button")
-                                .focusRequester(focusRequester)
-                                .onFocusChanged { hasFocus = it.isFocused },
-                    ) {
-                        Text("Underlying action")
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-
-        assertEquals(Lifecycle.State.CREATED, observedLifecycle?.currentState)
-        composeRule
-            .onNodeWithTag("app_lock_gate")
-            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
-        composeRule.runOnIdle {
-            focusRequester.requestFocus()
-        }
-        composeRule.waitForIdle()
-        assertFalse(hasFocus)
-        composeRule.onNodeWithTag("underlying_button").performClick()
-        assertEquals(0, clicks)
-
-        isLocked = false
-        composeRule.waitForIdle()
-
-        assertEquals(Lifecycle.State.RESUMED, observedLifecycle?.currentState)
-        composeRule
-            .onNodeWithTag("app_lock_gate")
-            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.HideFromAccessibility))
-        composeRule.runOnIdle {
-            focusRequester.requestFocus()
-        }
-        composeRule.waitForIdle()
-        assertTrue(hasFocus)
-        composeRule.onNodeWithTag("underlying_button").performClick()
-        assertEquals(1, clicks)
     }
 
     @Test

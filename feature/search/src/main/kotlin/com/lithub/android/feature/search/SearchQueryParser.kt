@@ -21,7 +21,6 @@ data class ParsedSearchQualifier(
     val rawText: String,
     val startIndex: Int,
     val endIndex: Int,
-    val inferredWithoutColon: Boolean = false,
 ) {
     val canonicalToken: String
         get() = "${if (negated) "-" else ""}$key:$value"
@@ -677,7 +676,6 @@ object SearchQueryParser {
             rawText = token.text,
             startIndex = token.start,
             endIndex = token.end,
-            inferredWithoutColon = false,
         )
     }
 
@@ -699,7 +697,6 @@ object SearchQueryParser {
                     rawText = text,
                     startIndex = token.start,
                     endIndex = token.end,
-                    inferredWithoutColon = true,
                 )
             }
             return null
@@ -716,7 +713,6 @@ object SearchQueryParser {
                     rawText = text,
                     startIndex = token.start,
                     endIndex = token.end,
-                    inferredWithoutColon = true,
                 )
             }
             return null
@@ -732,7 +728,6 @@ object SearchQueryParser {
                 rawText = text,
                 startIndex = token.start,
                 endIndex = token.end,
-                inferredWithoutColon = true,
             )
         }
 
@@ -746,7 +741,6 @@ object SearchQueryParser {
                 rawText = text,
                 startIndex = token.start,
                 endIndex = token.end,
-                inferredWithoutColon = true,
             )
         }
 
@@ -775,7 +769,6 @@ object SearchQueryParser {
             rawText = rawQuery.substring(keyToken.start, valueToken.end),
             startIndex = keyToken.start,
             endIndex = valueToken.end,
-            inferredWithoutColon = true,
         )
     }
 

@@ -23,7 +23,6 @@ import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.TokenRefreshResult
 import com.lithub.android.core.model.TokenRefresher
-import com.lithub.android.core.model.WorkingHoursConfig
 import com.lithub.android.core.model.resolveNotificationDestination
 import com.lithub.android.widget.LitHubWidgetUpdater
 import dagger.assisted.Assisted
@@ -183,8 +182,6 @@ class LitHubSyncWorker
             private const val MAX_INDIVIDUAL_NOTIFICATIONS = 5
             private const val MAX_RETRY_ATTEMPTS = 3
 
-            private val HIGH_PRIORITY_REASONS = WorkingHoursConfig.DEFAULT_ALERT_REASONS
-
             internal suspend fun executeSync(
                 repository: LitHubRepository,
                 preferences: UserPreferencesStore,
@@ -287,8 +284,6 @@ class LitHubSyncWorker
                 onUpdateWidgets()
                 return Result.success()
             }
-
-            internal fun isHighPriorityReason(reason: NotificationReason): Boolean = reason in HIGH_PRIORITY_REASONS
 
             internal fun deepLinkUriFor(
                 item: NotificationItem,

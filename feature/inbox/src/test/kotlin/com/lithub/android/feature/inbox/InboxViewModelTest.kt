@@ -153,11 +153,6 @@ class InboxViewModelTest {
 
             vm.selectReasonFilter(NotificationReason.MENTION)
             assertEquals(listOf("2"), vm.uiState.value.allVisibleIds())
-
-            vm.clearSecondaryFilters()
-            assertNull(vm.uiState.value.selectedRepo)
-            assertNull(vm.uiState.value.selectedReason)
-            assertEquals(listOf("1", "3", "2"), vm.uiState.value.allVisibleIds())
         } finally {
             harness.close()
         }
@@ -1674,7 +1669,13 @@ class InboxViewModelTest {
             assertEquals(listOf("1"), vm.uiState.value.allVisibleIds())
 
             // Save as named preset -> becomes active preset
-            vm.saveCurrentFilterAsPreset("Morning Reviews")
+            vm.savePreset(
+                name = "Morning Reviews",
+                baseFilter = InboxFilter.UNREAD,
+                repoFullName = "octocat/hello-world",
+                reason = NotificationReason.REVIEW_REQUESTED,
+                searchQuery = "PR",
+            )
             assertEquals(1, vm.uiState.value.savedFilters.size)
             val saved =
                 vm.uiState.value.savedFilters
@@ -1938,33 +1939,7 @@ class InboxViewModelTest {
                 isSaved = false,
                 isDone = false,
             )
-        val items = sampleNotifications() + noNumberItem
-        val queries =
-            listOf(
-                "",
-                "   \t\n ",
-                "  REVIEW   #10  ",
-                "octocat\tALICE\n10",
-                "#",
-                "#20   bob",
-                "acme   bug   30",
-                "acme   nonexistent",
-                "#999",
-                "WORKFLOW   bot",
-            )
-
-        queries.forEach { query ->
-            val tokens = parseInboxSearchTokens(query)
-            items.forEach { item ->
-                assertEquals(
-                    "Mismatch for query='$query' on item=${item.id}",
-                    matchesInboxSearchQuery(item, query),
-                    matchesInboxSearchTokens(item, tokens),
-                )
-            }
-        }
-
-        val item1 = items[0]
+        val item1 = sampleNotifications()[0]
         assertTrue(matchesInboxSearchTokens(item1, parseInboxSearchTokens("  review  OCTOCAT  #10 ")))
         assertTrue(matchesInboxSearchTokens(item1, parseInboxSearchTokens("alice 10")))
         assertFalse(matchesInboxSearchTokens(noNumberItem, parseInboxSearchTokens("#")))

@@ -89,8 +89,6 @@ data class WidgetRefreshResult(
         get() = failed == 0
     val isPartialFailure: Boolean
         get() = succeeded > 0 && failed > 0
-    val isTotalFailure: Boolean
-        get() = succeeded == 0 && failed > 0
 }
 
 object LitHubWidgetUpdater {
@@ -380,7 +378,6 @@ internal data class LitHubWidgetPalette(
     val emerald: ColorProvider,
     val amber: ColorProvider,
     val purple: ColorProvider,
-    val emptyTile: ColorProvider,
     val heatmapLevels: List<ColorProvider>,
 )
 
@@ -394,7 +391,6 @@ internal object LitHubWidgetColors {
     val DarkEmerald = Color(0xFF3FB950)
     val DarkAmber = Color(0xFFE3B341)
     val DarkPurple = Color(0xFFA371F7)
-    val DarkEmptyTile = Color(0xFF222732)
 
     // Crisp Editorial Light
     val LightSurface = Color(0xFFFFFFFF)
@@ -405,7 +401,6 @@ internal object LitHubWidgetColors {
     val LightEmerald = Color(0xFF1A8754)
     val LightAmber = Color(0xFFD9820B)
     val LightPurple = Color(0xFF7552BF)
-    val LightEmptyTile = Color(0xFFECEFF4)
 
     // GitHub 5-level heatmap palettes tuned for #161920 / #FFFFFF
     val DarkHeatmapArgb =
@@ -471,7 +466,6 @@ internal object LitHubWidgetColors {
             emerald = resolve(LightEmerald, DarkEmerald),
             amber = resolve(LightAmber, DarkAmber),
             purple = resolve(LightPurple, DarkPurple),
-            emptyTile = resolve(LightEmptyTile, DarkEmptyTile),
             heatmapLevels = heatmapLevels,
         )
     }

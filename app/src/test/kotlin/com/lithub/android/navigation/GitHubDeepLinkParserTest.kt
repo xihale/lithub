@@ -4,9 +4,7 @@ import com.lithub.android.core.model.SearchScope
 import com.lithub.android.feature.user.UserProfileTab
 import com.lithub.android.feature.user.UserSocialSegment
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubDeepLinkParserTest {
@@ -947,9 +945,6 @@ class GitHubDeepLinkParserTest {
                 "http://gist.github.com/octocat/6cad326836d38bd3a7ae/revisions",
             ),
         )
-        assertTrue(GitHubDeepLinkParser.isAllowedFallbackUrl("https://github.com/settings/tokens"))
-        assertTrue(GitHubDeepLinkParser.isAllowedFallbackUrl("http://github.com/marketplace"))
-        assertTrue(GitHubDeepLinkParser.isAllowedFallbackUrl("https://gist.github.com/discover"))
     }
 
     @Test
@@ -986,8 +981,9 @@ class GitHubDeepLinkParserTest {
                 configuredWebBaseUrl = "https://git.corp.example/",
             ),
         )
-        assertTrue(
-            GitHubDeepLinkParser.isAllowedFallbackUrl(
+        assertEquals(
+            "https://github.com/orgs/my%20org/projects/1?filter=%5Bopen%5D%7C100%25#sec%232",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
                 "https://github.com/orgs/my org/projects/1?filter=[open]|100%#sec#2",
             ),
         )
@@ -1008,7 +1004,6 @@ class GitHubDeepLinkParserTest {
             )
         for (url in disallowedUrls) {
             assertNull("Expected null for fallback URL: $url", GitHubDeepLinkParser.resolveAllowedFallbackUrl(url))
-            assertFalse("Expected false for fallback URL: $url", GitHubDeepLinkParser.isAllowedFallbackUrl(url))
         }
     }
 
@@ -1029,16 +1024,9 @@ class GitHubDeepLinkParserTest {
                 configuredWebBaseUrl = enterpriseBase,
             ),
         )
-        assertTrue(
-            GitHubDeepLinkParser.isAllowedFallbackUrl(
-                rawUrl = "https://git.corp.example/settings/tokens",
-                configuredWebBaseUrl = enterpriseBase,
-            ),
-        )
 
         // Rejected when no custom enterprise base URL is configured
         assertNull(GitHubDeepLinkParser.resolveAllowedFallbackUrl("https://git.corp.example/settings/tokens"))
-        assertFalse(GitHubDeepLinkParser.isAllowedFallbackUrl("https://git.corp.example/settings/tokens"))
 
         // Rejected when configured enterprise base URL is cleartext http
         assertNull(
@@ -1184,7 +1172,6 @@ class GitHubDeepLinkParserTest {
             )
         for (url in disallowedUrls) {
             assertNull("Expected null for fallback URL: $url", GitHubDeepLinkParser.resolveAllowedFallbackUrl(url))
-            assertFalse("Expected false for fallback URL: $url", GitHubDeepLinkParser.isAllowedFallbackUrl(url))
         }
         assertNull(GitHubDeepLinkParser.parse("https://github.com@example.invalid/owner/repo"))
         assertNull(GitHubDeepLinkParser.parse("https://attacker@github.com/owner/repo"))
