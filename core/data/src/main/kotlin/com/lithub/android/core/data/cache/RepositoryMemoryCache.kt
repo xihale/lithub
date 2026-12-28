@@ -57,6 +57,15 @@ data class CachedUserStarList(
 }
 
 /**
+ * Cached repository overview snapshot that records whether the default-branch README
+ * has been fetched and hydrated into [summary].
+ */
+data class CachedRepoOverview(
+    val summary: RepoSummary,
+    val readmeHydrated: Boolean,
+)
+
+/**
  * Result wrapper for [RepositoryMemoryCache.getOrFetchConditional] indicating whether the
  * fetched [value] should be stored in the cache (e.g. confirmed hits or confirmed 404 misses)
  * or skipped (e.g. transient network/rate-limit/5xx failures).
@@ -84,7 +93,7 @@ class RepositoryMemoryCache internal constructor(
     private val singleFlight = SingleFlight<String>()
     private val generation = AtomicLong(0L)
 
-    val repoOverviews = TtlLruCache<String, RepoSummary>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
+    val repoOverviews = TtlLruCache<String, CachedRepoOverview>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
     val repoMetadata = TtlLruCache<String, GitHubRepoDto>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
     val repoDirectories =
         TtlLruCache<String, List<RepoContentItem>>(maxSize = 120, ttlMs = 3 * MINUTE_MS, clock = clock)

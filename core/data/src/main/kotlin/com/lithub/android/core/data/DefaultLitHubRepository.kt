@@ -1,5 +1,6 @@
 package com.lithub.android.core.data
 
+import com.lithub.android.core.data.cache.CachedRepoOverview
 import com.lithub.android.core.data.cache.CachedUserStarList
 import com.lithub.android.core.data.cache.ConditionalFetchResult
 import com.lithub.android.core.data.cache.ImageCacheCleaner
@@ -973,15 +974,91 @@ class DefaultLitHubRepository private constructor(
     ): RepoSummary? {
         if (owner.isBlank() || name.isBlank()) return null
         val cacheKey = "${owner.lowercase()}/${name.lowercase()}"
-        return memoryCache.getOrFetchNullable(
-            namespace = "repo_overview",
-            cache = memoryCache.repoOverviews,
-            key = cacheKey,
-            forceRefresh = httpCacheController.isForceRefreshActive,
-        ) {
-            fetchRepoOverviewFromNetwork(owner, name, includeReadme = includeReadme)
+        var fetchedWithReadme = false
+        val cached =
+            memoryCache.getOrFetchNullable(
+                namespace = "repo_overview",
+                cache = memoryCache.repoOverviews,
+                key = cacheKey,
+                forceRefresh = httpCacheController.isForceRefreshActive,
+            ) {
+                if (includeReadme) fetchedWithReadme = true
+                fetchRepoOverviewFromNetwork(owner, name, includeReadme = includeReadme)?.let { summary ->
+                    CachedRepoOverview(
+                        summary = summary,
+                        readmeHydrated = includeReadme && summary.readmeError == null,
+                    )
+                }
+            }
+        val needsReadmeUpgrade = cached != null && includeReadme && !cached.readmeHydrated
+        return if (needsReadmeUpgrade && !fetchedWithReadme) {
+            upgradeCachedOverviewReadme(owner, name, cacheKey, cached)
+        } else {
+            cached?.summary
         }
     }
+
+    private suspend fun upgradeCachedOverviewReadme(
+        owner: String,
+        name: String,
+        cacheKey: String,
+        cached: CachedRepoOverview,
+    ): RepoSummary {
+        val (fetchedReadme, fetchedReadmeError) =
+            fetchReadmeContent(owner, name).fold(
+                onSuccess = { decoded -> decoded to (null as GitHubError?) },
+                onFailure = { error -> null to GitHubErrorFormatter.classify(error) },
+            )
+        val existing = withContext(Dispatchers.IO) { repoDao.getByFullName(owner, name) }
+        val readmeText = fetchedReadme ?: cached.summary.readmePreview.ifBlank { existing?.readmePreview.orEmpty() }
+        val readmeError = if (readmeText.isBlank()) fetchedReadmeError else null
+        val hydratedSummary =
+            cached.summary.copy(
+                readmePreview = readmeText,
+                readmeError = readmeError,
+            )
+        memoryCache.repoOverviews.put(
+            cacheKey,
+            CachedRepoOverview(
+                summary = hydratedSummary,
+                readmeHydrated = fetchedReadmeError == null,
+            ),
+        )
+        repoDao.upsertAll(listOf(hydratedSummary.toEntity()))
+        return hydratedSummary
+    }
+
+    override suspend fun getRepoMetadataSummary(
+        owner: String,
+        name: String,
+    ): RepoSummary? =
+        if (owner.isBlank() || name.isBlank()) {
+            null
+        } else {
+            coroutineScope {
+                val existingDeferred = async(Dispatchers.IO) { repoDao.getByFullName(owner, name) }
+                val remoteRepo =
+                    getRepoMetadata(owner, name)
+                        .onFailureCancellable { error ->
+                            Timber.w(error, "Failed to fetch repo metadata summary")
+                        }.getOrNull()
+                val existing = existingDeferred.await()
+                if (remoteRepo == null) {
+                    existing?.toModel()
+                } else {
+                    val summary =
+                        remoteRepo.toSummary(
+                            isPinned = existing?.isPinned ?: false,
+                            isStarred = existing?.isStarred ?: false,
+                            readmePreview = existing?.readmePreview.orEmpty(),
+                            watchState = RepoWatchState.NOT_WATCHING,
+                            readmeError = null,
+                        )
+                    repoDao.upsertAll(listOf(summary.toEntity()))
+                    summary
+                }
+            }
+        }
 
     override suspend fun getRepoReadme(
         owner: String,
@@ -1313,7 +1390,7 @@ class DefaultLitHubRepository private constructor(
             val cachedOverviewPermissions =
                 if (!forceRefresh) {
                     memoryCache.repoOverviews.getFresh(repoKey)?.let { overview ->
-                        repoPermissionsCache[repoKey] ?: overview.toCachedPermissions()
+                        repoPermissionsCache[repoKey] ?: overview.summary.toCachedPermissions()
                     }
                 } else {
                     null
