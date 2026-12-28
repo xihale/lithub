@@ -1989,7 +1989,7 @@ private fun DiscussionDetailLoadedContent(
     onSubmitComment: (String, () -> Unit) -> Unit,
     onUserClick: (String) -> Unit,
     onLinkClick: (String) -> Unit,
-    targetCommentId: Long? = null,
+    targetCommentId: Long?,
     onHasUnsavedDraftChange: (Boolean) -> Unit,
     savedReplies: List<SavedReply>,
     onOpenSavedRepliesSettings: (() -> Unit)?,
@@ -2118,7 +2118,7 @@ private fun DiscussionDetailList(
     onToggleMarkAsAnswer: (DiscussionComment) -> Unit,
     onUserClick: (String) -> Unit,
     onLinkClick: (String) -> Unit,
-    targetCommentId: Long? = null,
+    targetCommentId: Long?,
     modifier: Modifier = Modifier,
 ) {
     val webBaseUrl = LocalGitHubWebBaseUrl.current
