@@ -21,9 +21,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -46,7 +48,6 @@ import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
-import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
@@ -81,13 +82,22 @@ fun UserProfileScreen(
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
     onOpenDiscussions: ((owner: String, repo: String, discussionNumber: Int?) -> Unit)? = null,
     onOpenCodeBrowser: ((owner: String, repo: String, ref: String) -> Unit)? = null,
+    onOpenGist: (gistId: String, owner: String?) -> Unit = { _, _ -> },
     onOpenUrl: (String) -> Unit = {},
     initialTab: UserProfileTab = UserProfileTab.OVERVIEW,
     initialSocialSegment: UserSocialSegment = UserSocialSegment.FOLLOWERS,
+    gistMutationVersion: Int = 0,
     viewModel: UserProfileViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(username, initialTab, initialSocialSegment) {
         viewModel.load(username, initialTab, initialSocialSegment)
+    }
+    var lastHandledGistMutationVersion by rememberSaveable { mutableIntStateOf(gistMutationVersion) }
+    LaunchedEffect(gistMutationVersion) {
+        if (gistMutationVersion != lastHandledGistMutationVersion) {
+            lastHandledGistMutationVersion = gistMutationVersion
+            viewModel.refreshGistsIfLoaded()
+        }
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -209,11 +219,10 @@ fun UserProfileScreen(
         }
 
     val isOwnProfile = profile?.isCurrentUser == true
-    val selectedGist = uiState.selectedGist
 
     Box(modifier = Modifier.fillMaxSize()) {
         LitHubBackHandler(
-            enabled = canReturnFromSocial && selectedGist == null,
+            enabled = canReturnFromSocial,
             onBack = { viewModel.closeSocialSubview() },
         )
         Box(modifier = Modifier.fillMaxSize()) {
@@ -574,7 +583,14 @@ fun UserProfileScreen(
                                                 ),
                                             onRetry = viewModel::retryGists,
                                             onLoadMore = viewModel::loadMoreGists,
-                                            onGistClick = viewModel::openGist,
+                                            onGistClick = { gist ->
+                                                val owner =
+                                                    gist.ownerLogin
+                                                        .trim()
+                                                        .ifEmpty { activeLogin.trim() }
+                                                        .ifEmpty { null }
+                                                onOpenGist(gist.id, owner)
+                                            },
                                         )
 
                                     UserProfileTab.MEMBERS ->
@@ -609,38 +625,6 @@ fun UserProfileScreen(
             }
         }
 
-        if (selectedGist != null) {
-            LitHubPredictiveBackContainer(
-                enabled = true,
-                onBack = viewModel::dismissGist,
-            ) {
-                GistDetailScreen(
-                    gist = selectedGist,
-                    isLoading = uiState.isLoadingGistDetail,
-                    errorMessage = uiState.gistDetailError,
-                    onRetry = viewModel::retryGistDetail,
-                    isRefreshing = uiState.isRefreshingGistDetail,
-                    onRefresh = viewModel::refreshGistDetail,
-                    onOpenUrl = onOpenUrl,
-                    onBack = viewModel::dismissGist,
-                    onUserClick = onUserClick,
-                    isOwnProfile = isOwnProfile,
-                    comments = uiState.gistComments,
-                    isLoadingComments = uiState.isLoadingGistComments,
-                    commentsError = uiState.gistCommentsError,
-                    hasMoreComments = uiState.hasMoreGistComments,
-                    isLoadingMoreComments = uiState.isLoadingMoreGistComments,
-                    commentsLoadMoreError = uiState.gistCommentsLoadMoreError,
-                    hasLoadedAdditionalCommentsPage = uiState.gistCommentsPage > 1,
-                    isPostingComment = uiState.isPostingGistComment,
-                    onRetryComments = viewModel::retryGistComments,
-                    onLoadMoreComments = viewModel::loadMoreGistComments,
-                    onPostComment = viewModel::postGistComment,
-                    onEditGist = { viewModel.openEditGistDialog(selectedGist) },
-                    onDeleteGist = { viewModel.requestDeleteGist(selectedGist) },
-                )
-            }
-        }
     }
 
     if (uiState.isCreateGistDialogVisible) {
@@ -657,35 +641,6 @@ fun UserProfileScreen(
                 )
             },
             onDismiss = viewModel::dismissCreateGistDialog,
-        )
-    }
-
-    val editingGist = uiState.editingGist
-    if (editingGist != null) {
-        GistEditorDialog(
-            existingGist = editingGist,
-            isSubmitting = uiState.isUpdatingGist,
-            errorMessage = uiState.updateGistError,
-            onSave = { description, originalFilename, filename, content, _ ->
-                viewModel.updateGist(
-                    gistId = editingGist.id,
-                    description = description,
-                    originalFilename = originalFilename,
-                    filename = filename,
-                    content = content,
-                )
-            },
-            onDismiss = viewModel::dismissEditGistDialog,
-        )
-    }
-
-    val deletingGist = uiState.deletingGist
-    if (deletingGist != null) {
-        DeleteGistConfirmDialog(
-            gist = deletingGist,
-            isDeleting = uiState.isDeletingGist,
-            onConfirm = viewModel::confirmDeleteGist,
-            onDismiss = viewModel::dismissDeleteGistDialog,
         )
     }
 }

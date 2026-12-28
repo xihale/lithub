@@ -5985,6 +5985,9 @@ class DefaultLitHubRepository private constructor(
                             files = files.mapValues { (_, content) -> GitHubGistFileContentDto(content = content) },
                         ),
                 ).toGistSummary()
+                .also { created ->
+                    memoryCache.invalidateGist(created.id)
+                }
         }
 
     override suspend fun updateGist(
@@ -5994,9 +5997,10 @@ class DefaultLitHubRepository private constructor(
     ): Result<GistSummary> =
         runCatchingLogged("Failed to update gist %s", gistId) {
             requireSignedIn("update a gist")
+            val cleanId = gistId.trim()
             apiService
                 .updateGist(
-                    gistId = gistId.trim(),
+                    gistId = cleanId,
                     request =
                         GitHubUpdateGistRequestDto(
                             description = description.trim(),
@@ -6006,15 +6010,20 @@ class DefaultLitHubRepository private constructor(
                                 },
                         ),
                 ).toGistSummary()
+                .also {
+                    memoryCache.invalidateGist(cleanId)
+                }
         }
 
     override suspend fun deleteGist(gistId: String): Result<Unit> =
         runCatchingLogged("Failed to delete gist %s", gistId) {
             requireSignedIn("delete a gist")
-            val response = apiService.deleteGist(gistId = gistId.trim())
+            val cleanId = gistId.trim()
+            val response = apiService.deleteGist(gistId = cleanId)
             if (!response.isSuccessful) {
                 throw HttpException(response)
             }
+            memoryCache.invalidateGist(cleanId)
         }
 
     override suspend fun getGistComments(

@@ -2351,7 +2351,7 @@ private fun RepoIssuesSubpageHost(
 }
 
 @Composable
-private fun RepoPullRequestsSubpageHost(
+internal fun RepoPullRequestsSubpageHost(
     viewModel: RepoViewModel,
     resolvedOwner: String,
     resolvedName: String,
@@ -2370,10 +2370,7 @@ private fun RepoPullRequestsSubpageHost(
     val pullRequestsState by viewModel.pullRequestsState.collectAsStateWithLifecycle()
     val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
     val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
-    ) {
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f)) {
                 RepoPullRequestsScreen(
@@ -2392,49 +2389,23 @@ private fun RepoPullRequestsSubpageHost(
                     onRetry = { viewModel.loadPullRequests() },
                     onRefresh = viewModel::refreshPullRequests,
                     onLoadMore = viewModel::loadMorePullRequests,
-                    onOpenPr = { repoFullName, prNumber ->
-                        if (!isDirectPullRequests) {
-                            viewModel.dismissPullRequestsSheet()
-                        }
-                        onOpenPr(repoFullName, prNumber)
-                    },
+                    onOpenPr = onOpenPr,
                     onOpenComposer = { viewModel.openPrComposer() },
                     onDismissComposer = viewModel::dismissPrComposer,
                     onRetryBranches = viewModel::loadPrComposerBranches,
                     onCompareBranches = { base, head ->
-                        viewModel.openCompare(
-                            baseRef = base,
-                            headRef = head,
-                            returnSubpage = RepoActiveSubpage.PULL_REQUESTS,
-                        )
+                        viewModel.openCompare(base, head, RepoActiveSubpage.PULL_REQUESTS)
                     },
                     onBaseBranchChange = viewModel::loadPrTemplates,
                     onOpenUrl = openUrl,
                     onUserClick = onUserClick,
                     onCreatePullRequest = { title, body, head, base, draft ->
-                        viewModel.createPullRequest(
-                            title = title,
-                            body = body,
-                            head = head,
-                            base = base,
-                            draft = draft,
-                        ) { result ->
-                            coroutineScope.launch {
-                                result
-                                    .onSuccess { createdPr ->
-                                        snackbarHostState.showSnackbar("Created PR #${createdPr.number}")
-                                    }.onFailure { error ->
-                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-                                    }
-                            }
+                        viewModel.createPullRequest(title, body, head, base, draft) { result ->
+                            showPrCreationResultSnackbar(result, context, snackbarHostState, coroutineScope)
                         }
                     },
                     onDismiss = {
-                        if (isDirectPullRequests) {
-                            onBack()
-                        } else {
-                            viewModel.dismissPullRequestsSheet()
-                        }
+                        if (isDirectPullRequests) onBack() else viewModel.dismissPullRequestsSheet()
                     },
                     savedReplies = savedReplies,
                     onOpenSavedRepliesSettings = onOpenSavedReplies,
@@ -2446,6 +2417,22 @@ private fun RepoPullRequestsSubpageHost(
                 )
             }
         }
+    }
+}
+
+private fun showPrCreationResultSnackbar(
+    result: Result<com.lithub.android.core.model.PullRequestDetail>,
+    context: android.content.Context,
+    snackbarHostState: SnackbarHostState,
+    coroutineScope: CoroutineScope,
+) {
+    coroutineScope.launch {
+        result
+            .onSuccess { createdPr ->
+                snackbarHostState.showSnackbar("Created PR #${createdPr.number}")
+            }.onFailure { error ->
+                snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+            }
     }
 }
 

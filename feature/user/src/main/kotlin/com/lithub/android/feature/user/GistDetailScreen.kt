@@ -4,7 +4,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,6 +20,7 @@ fun GistDetailScreen(
     onBack: () -> Unit,
     onOpenUrl: (String) -> Unit = {},
     onUserClick: ((String) -> Unit)? = null,
+    onGistMutated: () -> Unit = {},
     viewModel: GistDetailViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(gistId, owner) {
@@ -26,8 +30,13 @@ fun GistDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    var lastReportedMutationVersion by rememberSaveable(gistId) { mutableIntStateOf(0) }
 
-    LaunchedEffect(uiState.isDeleted) {
+    LaunchedEffect(uiState.mutationVersion, uiState.isDeleted) {
+        if (uiState.mutationVersion > lastReportedMutationVersion) {
+            lastReportedMutationVersion = uiState.mutationVersion
+            onGistMutated()
+        }
         if (uiState.isDeleted) {
             onBack()
         }
@@ -66,6 +75,17 @@ fun GistDetailScreen(
         snackbarHostState = snackbarHostState,
     )
 
+    GistDetailDialogs(
+        uiState = uiState,
+        viewModel = viewModel,
+    )
+}
+
+@Composable
+private fun GistDetailDialogs(
+    uiState: GistDetailUiState,
+    viewModel: GistDetailViewModel,
+) {
     val editingGist = uiState.editingGist
     if (editingGist != null) {
         GistEditorDialog(
