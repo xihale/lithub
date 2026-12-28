@@ -55,7 +55,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
@@ -1457,60 +1456,65 @@ private fun PrHeaderBlock(
                     )
                 }
 
-                Row(
-                    modifier =
-                        Modifier
-                            .clip(LitHubControlShape)
-                            .clickable { onUserClick(pr.authorLogin) }
-                            .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                LitHubTouchTarget(
+                    onClick = { onUserClick(pr.authorLogin) },
+                    contentAlignment = Alignment.CenterStart,
                 ) {
-                    val webBaseUrl = LocalGitHubWebBaseUrl.current
-                    val prAvatarUrl =
-                        remember(pr.authorLogin, pr.authorAvatarUrl, webBaseUrl) {
-                            pr.authorAvatarUrl.ifBlank { githubAvatarUrl(pr.authorLogin, webBaseUrl) }
-                        }
-                    LitHubAvatar(
-                        avatarUrl = prAvatarUrl,
-                        fallbackName = pr.authorLogin,
-                        size = 20.dp,
-                    )
-                    val authorDisplay =
-                        if (pr.authorRole.isNotBlank()) {
-                            "${pr.authorLogin} (${pr.authorRole})"
-                        } else {
-                            pr.authorLogin
-                        }
-                    val openedText =
-                        if (relativeCreatedAt.isNotBlank()) {
-                            stringResource(R.string.pr_issue_opened_by_time, authorDisplay, relativeCreatedAt)
-                        } else {
-                            stringResource(R.string.pr_issue_opened_by, authorDisplay)
-                        }
-                    Text(
-                        text =
-                            buildAnnotatedString {
-                                withStyle(SpanStyle(color = extended.textTertiary)) {
-                                    append(openedText)
-                                }
-                                val authorStart = openedText.indexOf(pr.authorLogin)
-                                if (authorStart >= 0) {
-                                    addStyle(
-                                        style =
-                                            SpanStyle(
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            ),
-                                        start = authorStart,
-                                        end = authorStart + pr.authorLogin.length,
-                                    )
-                                }
-                            },
-                        style = LitHubMetaTextStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        modifier = Modifier.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val webBaseUrl = LocalGitHubWebBaseUrl.current
+                        val prAvatarUrl =
+                            remember(pr.authorLogin, pr.authorAvatarUrl, webBaseUrl) {
+                                pr.authorAvatarUrl.ifBlank { githubAvatarUrl(pr.authorLogin, webBaseUrl) }
+                            }
+                        LitHubAvatar(
+                            avatarUrl = prAvatarUrl,
+                            fallbackName = pr.authorLogin,
+                            size = 20.dp,
+                        )
+                        val authorDisplay =
+                            if (pr.authorRole.isNotBlank()) {
+                                "${pr.authorLogin} (${pr.authorRole})"
+                            } else {
+                                pr.authorLogin
+                            }
+                        val openedText =
+                            if (relativeCreatedAt.isNotBlank()) {
+                                stringResource(
+                                    R.string.pr_issue_opened_by_time,
+                                    authorDisplay,
+                                    relativeCreatedAt,
+                                )
+                            } else {
+                                stringResource(R.string.pr_issue_opened_by, authorDisplay)
+                            }
+                        Text(
+                            text =
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(color = extended.textTertiary)) {
+                                        append(openedText)
+                                    }
+                                    val authorStart = openedText.indexOf(pr.authorLogin)
+                                    if (authorStart >= 0) {
+                                        addStyle(
+                                            style =
+                                                SpanStyle(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                ),
+                                            start = authorStart,
+                                            end = authorStart + pr.authorLogin.length,
+                                        )
+                                    }
+                                },
+                            style = LitHubMetaTextStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 

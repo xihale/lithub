@@ -1,7 +1,6 @@
 package com.lithub.android.feature.pr
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,6 +73,7 @@ import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContai
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
@@ -885,55 +885,60 @@ private fun IssueHeaderCard(
                     },
                 )
 
-                Row(
-                    modifier =
-                        Modifier
-                            .clip(LitHubControlShape)
-                            .clickable { onUserClick(issue.author) }
-                            .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                LitHubTouchTarget(
+                    onClick = { onUserClick(issue.author) },
+                    contentAlignment = Alignment.CenterStart,
                 ) {
-                    LitHubAvatar(
-                        avatarUrl = avatarUrl,
-                        fallbackName = issue.author,
-                        size = 20.dp,
-                    )
-                    val authorDisplay =
-                        if (issue.authorRole.isNotBlank()) {
-                            "${issue.author} (${issue.authorRole})"
-                        } else {
-                            issue.author
-                        }
-                    val openedText =
-                        if (relativeTime.isNotBlank()) {
-                            stringResource(R.string.pr_issue_opened_by_time, authorDisplay, relativeTime)
-                        } else {
-                            stringResource(R.string.pr_issue_opened_by, authorDisplay)
-                        }
-                    Text(
-                        text =
-                            buildAnnotatedString {
-                                withStyle(SpanStyle(color = extended.textTertiary)) {
-                                    append(openedText)
-                                }
-                                val authorStart = openedText.indexOf(issue.author)
-                                if (authorStart >= 0) {
-                                    addStyle(
-                                        style =
-                                            SpanStyle(
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            ),
-                                        start = authorStart,
-                                        end = authorStart + issue.author.length,
-                                    )
-                                }
-                            },
-                        style = LitHubMetaTextStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        modifier = Modifier.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        LitHubAvatar(
+                            avatarUrl = avatarUrl,
+                            fallbackName = issue.author,
+                            size = 20.dp,
+                        )
+                        val authorDisplay =
+                            if (issue.authorRole.isNotBlank()) {
+                                "${issue.author} (${issue.authorRole})"
+                            } else {
+                                issue.author
+                            }
+                        val openedText =
+                            if (relativeTime.isNotBlank()) {
+                                stringResource(
+                                    R.string.pr_issue_opened_by_time,
+                                    authorDisplay,
+                                    relativeTime,
+                                )
+                            } else {
+                                stringResource(R.string.pr_issue_opened_by, authorDisplay)
+                            }
+                        Text(
+                            text =
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(color = extended.textTertiary)) {
+                                        append(openedText)
+                                    }
+                                    val authorStart = openedText.indexOf(issue.author)
+                                    if (authorStart >= 0) {
+                                        addStyle(
+                                            style =
+                                                SpanStyle(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                ),
+                                            start = authorStart,
+                                            end = authorStart + issue.author.length,
+                                        )
+                                    }
+                                },
+                            style = LitHubMetaTextStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
 
                 if (!isOpen && (!issue.closedBy.isNullOrBlank() || relativeClosedAt.isNotBlank())) {

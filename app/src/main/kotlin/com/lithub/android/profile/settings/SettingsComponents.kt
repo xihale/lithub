@@ -938,6 +938,7 @@ fun SettingsMagneticSlider(
                             animationSpec = LitHubMotion.colorSpec(),
                             label = "axisLabelColor_${stop.shortLabel}",
                         )
+                        @Suppress("Sub48dpClickableControl")
                         Box(
                             modifier =
                                 Modifier

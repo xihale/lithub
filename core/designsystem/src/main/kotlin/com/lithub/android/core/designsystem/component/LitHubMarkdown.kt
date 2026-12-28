@@ -2013,40 +2013,44 @@ private fun LitHubMarkdownCodeBlock(
 
     @Composable
     fun CopyCodeButton() {
-        Row(
-            modifier =
-                Modifier
-                    .clip(CopyButtonShape)
-                    .clickable(enabled = parsed.code.isNotEmpty()) {
-                        if (copySensitiveTextToClipboard(context, "code", parsed.code).copied) {
-                            haptics.confirm()
-                            copied = true
-                        }
-                    }.padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        LitHubTouchTarget(
+            onClick = {
+                if (copySensitiveTextToClipboard(context, "code", parsed.code).copied) {
+                    haptics.confirm()
+                    copied = true
+                }
+            },
+            enabled = parsed.code.isNotEmpty(),
+            shape = CopyButtonShape,
         ) {
-            val copiedText = stringResource(com.lithub.android.core.designsystem.R.string.designsystem_markdown_copied)
-            Icon(
-                imageVector = if (copied) LitHubIcons.Check else LitHubIcons.ContentCopy,
-                contentDescription =
-                    if (copied) {
-                        copiedText
-                    } else {
-                        stringResource(
-                            com.lithub.android.core.designsystem.R.string.designsystem_markdown_copy_code,
-                        )
-                    },
-                modifier = Modifier.size(16.dp),
-                tint = if (copied) extended.emerald else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (copied) {
-                Text(
-                    text = copiedText,
-                    style = LitHubMonoMetaTextStyle,
-                    color = extended.emerald,
-                    maxLines = 1,
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val copiedText =
+                    stringResource(com.lithub.android.core.designsystem.R.string.designsystem_markdown_copied)
+                Icon(
+                    imageVector = if (copied) LitHubIcons.Check else LitHubIcons.ContentCopy,
+                    contentDescription =
+                        if (copied) {
+                            copiedText
+                        } else {
+                            stringResource(
+                                com.lithub.android.core.designsystem.R.string.designsystem_markdown_copy_code,
+                            )
+                        },
+                    modifier = Modifier.size(16.dp),
+                    tint = if (copied) extended.emerald else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (copied) {
+                    Text(
+                        text = copiedText,
+                        style = LitHubMonoMetaTextStyle,
+                        color = extended.emerald,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

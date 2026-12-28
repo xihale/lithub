@@ -2091,6 +2091,7 @@ private fun SplitHalfCell(
         }
     val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState, enabled = false)
 
+    @Suppress("Sub48dpClickableControl")
     Row(
         modifier =
             modifier

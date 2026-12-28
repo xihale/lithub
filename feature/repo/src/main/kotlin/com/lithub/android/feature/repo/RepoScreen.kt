@@ -88,6 +88,7 @@ import com.lithub.android.core.designsystem.component.LitHubRepoHeroSkeleton
 import com.lithub.android.core.designsystem.component.LitHubSectionErrorRow
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
@@ -1065,27 +1066,28 @@ internal fun RepoHeroCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier =
-                        Modifier
-                            .clip(LitHubControlShape)
-                            .clickable(onClick = onUserClick)
-                            .padding(vertical = 2.dp, horizontal = 2.dp),
+                LitHubTouchTarget(
+                    onClick = onUserClick,
+                    contentAlignment = Alignment.CenterStart,
                 ) {
-                    LitHubAvatar(
-                        avatarUrl = repo.ownerAvatarUrl,
-                        fallbackName = repo.owner,
-                        size = 20.dp,
-                    )
-                    Text(
-                        text = repo.owner,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(vertical = 2.dp, horizontal = 2.dp),
+                    ) {
+                        LitHubAvatar(
+                            avatarUrl = repo.ownerAvatarUrl,
+                            fallbackName = repo.owner,
+                            size = 20.dp,
+                        )
+                        Text(
+                            text = repo.owner,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 Text(
                     text = "/",
@@ -1136,28 +1138,29 @@ internal fun RepoHeroCard(
                     remember(homepage) {
                         homepage.removePrefix("https://").removePrefix("http://").trimEnd('/')
                     }
-                Row(
-                    modifier =
-                        Modifier
-                            .clip(LitHubControlShape)
-                            .clickable { onOpenHomepage(homepage) }
-                            .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                LitHubTouchTarget(
+                    onClick = { onOpenHomepage(homepage) },
+                    contentAlignment = Alignment.CenterStart,
                 ) {
-                    Icon(
-                        imageVector = LitHubIcons.Language,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = displayHomepage,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        modifier = Modifier.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.Language,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = displayHomepage,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 
@@ -1222,35 +1225,36 @@ internal fun RepoHeroCard(
                 }
 
                 // Borderless tappable branch switcher
-                Row(
-                    modifier =
-                        Modifier
-                            .clip(LitHubControlShape)
-                            .clickable(onClick = onOpenBranchSwitcher)
-                            .padding(horizontal = 2.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                LitHubTouchTarget(
+                    onClick = onOpenBranchSwitcher,
+                    contentAlignment = Alignment.CenterStart,
                 ) {
-                    Icon(
-                        imageVector = LitHubIcons.AccountTree,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = activeBranch,
-                        style = LitHubMonoMetaTextStyle,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Icon(
-                        imageVector = LitHubIcons.KeyboardArrowDown,
-                        contentDescription = "Switch branch or tag",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp),
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.AccountTree,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = activeBranch,
+                            style = LitHubMonoMetaTextStyle,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Icon(
+                            imageVector = LitHubIcons.KeyboardArrowDown,
+                            contentDescription = "Switch branch or tag",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                 }
 
                 if (!licenseName.isNullOrBlank() && !minimalistUi) {

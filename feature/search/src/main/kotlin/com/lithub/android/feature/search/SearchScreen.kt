@@ -126,6 +126,7 @@ import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -1453,7 +1454,7 @@ private fun ScopeFilterRow(
                 Row(
                     modifier =
                         Modifier
-                            .heightIn(min = 40.dp)
+                            .litHubMinTouchTarget()
                             .clickable { onSelectScope(scope) }
                             .drawBehind {
                                 if (selected) {
@@ -2652,29 +2653,30 @@ private fun ExploreDiscoveryFeed(
                         .padding(bottom = 10.dp)
                         .animateItem(),
                 trailing = {
-                    Row(
-                        modifier =
-                            Modifier
-                                .clip(RoundedCornerShape(0.dp))
-                                .clickable(onClick = onOpenAllTopics)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    LitHubTouchTarget(
+                        onClick = onOpenAllTopics,
+                        shape = RoundedCornerShape(0.dp),
                     ) {
-                        Text(
-                            text = stringResource(R.string.search_all_topics),
-                            style =
-                                MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                            color = primaryColor,
-                        )
-                        Icon(
-                            imageVector = LitHubIcons.ChevronRight,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp),
-                            tint = primaryColor,
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.search_all_topics),
+                                style =
+                                    MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                color = primaryColor,
+                            )
+                            Icon(
+                                imageVector = LitHubIcons.ChevronRight,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp),
+                                tint = primaryColor,
+                            )
+                        }
                     }
                 },
             )

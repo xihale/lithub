@@ -108,6 +108,7 @@ import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextToClipboard
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.formatCompactCount
+import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
@@ -901,6 +902,7 @@ internal fun UserProfileTabStrip(
                     modifier =
                         Modifier
                             .weight(1f)
+                            .litHubMinTouchTarget(minWidth = 0.dp)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -1527,6 +1529,7 @@ internal fun SocialTabContent(
                         modifier =
                             Modifier
                                 .weight(1f)
+                                .litHubMinTouchTarget(minWidth = 0.dp)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,

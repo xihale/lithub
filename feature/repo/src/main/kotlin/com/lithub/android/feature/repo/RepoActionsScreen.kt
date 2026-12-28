@@ -89,6 +89,7 @@ import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
@@ -1761,26 +1762,26 @@ private fun WorkflowRunsFilterBar(
         )
 
         if (state.hasActiveFilters) {
-            Row(
-                modifier =
-                    Modifier
-                        .clip(LitHubControlShape)
-                        .clickable(onClick = onClearFilters)
-                        .padding(horizontal = 8.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            LitHubTouchTarget(
+                onClick = onClearFilters,
             ) {
-                Icon(
-                    imageVector = LitHubIcons.Close,
-                    contentDescription = "Clear filters",
-                    tint = extended.coral,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = "Clear",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                    color = extended.coral,
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Close,
+                        contentDescription = "Clear filters",
+                        tint = extended.coral,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = "Clear",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        color = extended.coral,
+                    )
+                }
             }
         }
     }
