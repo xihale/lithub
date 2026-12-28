@@ -1,14 +1,15 @@
 package com.lithub.android.feature.pr
 
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import com.lithub.android.core.designsystem.component.ComposerTriggerToken
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
@@ -20,14 +21,13 @@ import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.theme.LitHubTheme
-import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
-import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
+import kotlinx.coroutines.flow.StateFlow
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
 @Composable
@@ -35,19 +35,11 @@ internal fun DetailTimelineEffects(
     targetCommentId: Long?,
     timelinePartition: DetailTimelinePartition,
     comments: List<TimelineComment>,
-    timelineEventsExpanded: Boolean,
-    hasScrolledToTargetComment: Boolean,
-    listState: LazyListState,
-    timelineHasMore: Boolean,
-    isLoadingMoreTimeline: Boolean,
-    isLoadingTimeline: Boolean,
-    timelineLoadMoreError: GitHubError? = null,
-    onMarkScrolled: () -> Unit,
-    onHighlightedCommentChange: (Long?) -> Unit,
-    getHighlightedCommentId: () -> Long?,
+    chrome: DetailScreenChromeState,
+    pagination: LitHubPaginationState,
     onLoadNextTimelinePage: () -> Unit,
 ) {
-    val loadingMoreTrailingCount = if (isLoadingMoreTimeline || timelineLoadMoreError != null) 1 else 0
+    val loadingMoreTrailingCount = if (pagination.isLoadingMore || pagination.loadMoreError != null) 1 else 0
     val useTimelineBranch = timelinePartition.displayEvents.isNotEmpty()
     val targetOffsetFromEnd =
         remember(
@@ -55,7 +47,7 @@ internal fun DetailTimelineEffects(
             timelinePartition,
             comments,
             useTimelineBranch,
-            timelineEventsExpanded,
+            chrome.timelineEventsExpanded,
             loadingMoreTrailingCount,
         ) {
             calculateTargetCommentOffsetFromEnd(
@@ -63,29 +55,23 @@ internal fun DetailTimelineEffects(
                 partition = timelinePartition,
                 comments = comments,
                 useTimelineBranch = useTimelineBranch,
-                timelineEventsExpanded = timelineEventsExpanded,
+                timelineEventsExpanded = chrome.timelineEventsExpanded,
                 loadingMoreTrailingCount = loadingMoreTrailingCount,
             )
         }
     DetailCommentDeepLinkEffect(
         targetCommentId = targetCommentId,
         targetOffsetFromEnd = targetOffsetFromEnd,
-        hasScrolledToTargetComment = hasScrolledToTargetComment,
-        listState = listState,
-        onMarkScrolled = onMarkScrolled,
-        onHighlightedCommentChange = onHighlightedCommentChange,
-        getHighlightedCommentId = getHighlightedCommentId,
+        hasScrolledToTargetComment = chrome.hasScrolledToTargetComment,
+        listState = chrome.listState,
+        onMarkScrolled = { chrome.hasScrolledToTargetComment = true },
+        onHighlightedCommentChange = { chrome.highlightedCommentId = it },
+        getHighlightedCommentId = { chrome.highlightedCommentId },
     )
     LitHubPaginationEffect(
-        listState = listState,
+        listState = chrome.listState,
         itemCount = if (useTimelineBranch) timelinePartition.displayEvents.size else comments.size,
-        state =
-            LitHubPaginationState(
-                hasMore = timelineHasMore,
-                isLoading = isLoadingTimeline,
-                isLoadingMore = isLoadingMoreTimeline,
-                loadMoreError = timelineLoadMoreError,
-            ),
+        state = pagination,
         onLoadMore = onLoadNextTimelinePage,
         prefetchDistance = 5,
     )
@@ -147,40 +133,65 @@ internal val PrDetailTimelineKeys =
         commentHighlightLabel = "prCommentHighlight",
     )
 
+@Immutable
+internal data class DetailTimelineThreadContext(
+    val partition: DetailTimelinePartition,
+    val comments: List<TimelineComment>,
+    val threadAuthor: String,
+    val currentUserLogin: String?,
+    val currentRepoFullName: String,
+    val urls: DetailThreadUrls,
+)
+
+@Immutable
+internal data class DetailTimelineOptions(
+    val isPullRequest: Boolean,
+    val fallbackCloseReason: String? = null,
+    val showPendingSyncBadge: Boolean = false,
+    val codeSnippetContent: (@Composable (String) -> Unit)? = null,
+)
+
+@Immutable
+internal data class DetailTimelineDisplayState(
+    val highlightedCommentId: Long?,
+    val timelineEventsExpanded: Boolean,
+    val pagination: LitHubPaginationState,
+    val timelineError: GitHubError? = null,
+    val keys: DetailTimelineKeys,
+    val options: DetailTimelineOptions,
+)
+
+@Immutable
+internal data class DetailCommentCallbacks(
+    val onToggleReaction: (TimelineComment, String) -> Unit,
+    val onToggleTaskCheckbox: ((TimelineComment, Int, Boolean) -> Unit)? = null,
+    val onReplyClick: (String) -> Unit,
+    val onQuoteReplyClick: (String) -> Unit,
+    val onEditClick: (TimelineComment) -> Unit,
+    val onDeleteClick: (TimelineComment) -> Unit,
+)
+
+@Immutable
+internal data class DetailTimelineCallbacks(
+    val onTimelineEventsExpandedChange: (Boolean) -> Unit,
+    val onLoadNextTimelinePage: () -> Unit,
+    val onRetryTimeline: () -> Unit = {},
+    val onEmptyCommentsClick: () -> Unit,
+    val onUserClick: (String) -> Unit,
+    val onOpenUrl: (String) -> Unit,
+)
+
 internal fun LazyListScope.detailTimelineItems(
-    partition: DetailTimelinePartition,
-    comments: List<TimelineComment>,
-    threadAuthor: String,
-    currentUserLogin: String?,
-    currentRepoFullName: String,
-    baseRawImageUrl: String?,
-    baseWebUrl: String?,
-    pageWebUrl: String? = null,
-    highlightedCommentId: Long?,
-    timelineEventsExpanded: Boolean,
-    timelineHasMore: Boolean,
-    isLoadingMoreTimeline: Boolean,
-    timelineError: GitHubError? = null,
-    timelineLoadMoreError: GitHubError? = null,
-    keys: DetailTimelineKeys,
-    isPullRequest: Boolean,
-    fallbackCloseReason: String? = null,
-    showPendingSyncBadge: Boolean = false,
-    codeSnippetContent: (@Composable (String) -> Unit)? = null,
-    onTimelineEventsExpandedChange: (Boolean) -> Unit,
-    onLoadNextTimelinePage: () -> Unit,
-    onRetryTimeline: () -> Unit = {},
-    onToggleCommentReaction: (TimelineComment, String) -> Unit,
-    onToggleCommentTaskCheckbox: ((TimelineComment, Int, Boolean) -> Unit)? = null,
-    onReplyClick: (String) -> Unit,
-    onQuoteReplyClick: (String) -> Unit,
-    onEditCommentClick: (TimelineComment) -> Unit,
-    onDeleteCommentClick: (TimelineComment) -> Unit,
-    onEmptyCommentsClick: () -> Unit,
-    onUserClick: (String) -> Unit,
-    onOpenUrl: (String) -> Unit,
+    thread: DetailTimelineThreadContext,
+    display: DetailTimelineDisplayState,
+    commentCallbacks: DetailCommentCallbacks,
+    timelineCallbacks: DetailTimelineCallbacks,
 ) {
+    val partition = thread.partition
     val displayEvents = partition.displayEvents
+    val keys = display.keys
+    val options = display.options
+    val pagination = display.pagination
 
     @Composable
     fun CommentRow(
@@ -189,7 +200,7 @@ internal fun LazyListScope.detailTimelineItems(
     ) {
         val canEditOrDelete =
             comment.databaseId > 0L &&
-                comment.authorLogin.equals(currentUserLogin, ignoreCase = true)
+                comment.authorLogin.equals(thread.currentUserLogin, ignoreCase = true)
         val slabColor =
             if (index % 2 == 0) {
                 LitHubTheme.extendedColors.codeWell
@@ -198,40 +209,42 @@ internal fun LazyListScope.detailTimelineItems(
             }
         DetailCommentCard(
             comment = comment,
-            threadAuthor = threadAuthor,
+            threadAuthor = thread.threadAuthor,
             canEditOrDelete = canEditOrDelete,
-            baseRawImageUrl = baseRawImageUrl,
-            baseWebUrl = baseWebUrl,
-            pageWebUrl = pageWebUrl,
+            baseRawImageUrl = thread.urls.baseRawImageUrl,
+            baseWebUrl = thread.urls.baseWebUrl,
+            pageWebUrl = thread.urls.pageWebUrl,
             stateKeyPrefix = keys.commentStateKeyPrefix,
             highlightLabel = keys.commentHighlightLabel,
             surfaceColor = slabColor,
             isHighlighted =
-                highlightedCommentId != null &&
+                display.highlightedCommentId != null &&
                     (
-                        comment.databaseId == highlightedCommentId ||
-                            comment.id == highlightedCommentId.toString()
+                        comment.databaseId == display.highlightedCommentId ||
+                            comment.id == display.highlightedCommentId.toString()
                     ),
-            showPendingSyncBadge = showPendingSyncBadge,
-            onUserClick = onUserClick,
-            onOpenUrl = onOpenUrl,
-            onReplyClick = { onReplyClick(comment.authorLogin) },
-            onQuoteReplyClick = { onQuoteReplyClick(comment.body) },
-            onEditClick = { onEditCommentClick(comment) },
-            onDeleteClick = { onDeleteCommentClick(comment) },
-            onToggleReaction = { apiContent -> onToggleCommentReaction(comment, apiContent) },
+            showPendingSyncBadge = options.showPendingSyncBadge,
+            onUserClick = timelineCallbacks.onUserClick,
+            onOpenUrl = timelineCallbacks.onOpenUrl,
+            onReplyClick = { commentCallbacks.onReplyClick(comment.authorLogin) },
+            onQuoteReplyClick = { commentCallbacks.onQuoteReplyClick(comment.body) },
+            onEditClick = { commentCallbacks.onEditClick(comment) },
+            onDeleteClick = { commentCallbacks.onDeleteClick(comment) },
+            onToggleReaction = { apiContent -> commentCallbacks.onToggleReaction(comment, apiContent) },
             onTaskCheckboxToggle =
-                if (canEditOrDelete && onToggleCommentTaskCheckbox != null) {
-                    { checkboxIndex, checked -> onToggleCommentTaskCheckbox(comment, checkboxIndex, checked) }
+                if (canEditOrDelete && commentCallbacks.onToggleTaskCheckbox != null) {
+                    { checkboxIndex, checked ->
+                        commentCallbacks.onToggleTaskCheckbox.invoke(comment, checkboxIndex, checked)
+                    }
                 } else {
                     null
                 },
-            codeSnippetContent = codeSnippetContent,
+            codeSnippetContent = options.codeSnippetContent,
         )
     }
     if (displayEvents.isNotEmpty()) {
         val latestClosedEventId =
-            if (fallbackCloseReason != null) {
+            if (options.fallbackCloseReason != null) {
                 displayEvents.lastOrNull { it.eventType.equals("closed", ignoreCase = true) }?.id
             } else {
                 null
@@ -256,14 +269,14 @@ internal fun LazyListScope.detailTimelineItems(
             } else {
                 PrTimelineEventRow(
                     event = event,
-                    baseRawImageUrl = baseRawImageUrl,
-                    baseWebUrl = baseWebUrl,
-                    pageWebUrl = pageWebUrl,
-                    currentRepoFullName = currentRepoFullName,
-                    onUserClick = onUserClick,
-                    onOpenUrl = onOpenUrl,
-                    isPullRequest = isPullRequest,
-                    fallbackCloseReason = if (event.id == latestClosedEventId) fallbackCloseReason else null,
+                    baseRawImageUrl = thread.urls.baseRawImageUrl,
+                    baseWebUrl = thread.urls.baseWebUrl,
+                    pageWebUrl = thread.urls.pageWebUrl,
+                    currentRepoFullName = thread.currentRepoFullName,
+                    onUserClick = timelineCallbacks.onUserClick,
+                    onOpenUrl = timelineCallbacks.onOpenUrl,
+                    isPullRequest = options.isPullRequest,
+                    fallbackCloseReason = if (event.id == latestClosedEventId) options.fallbackCloseReason else null,
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -278,21 +291,21 @@ internal fun LazyListScope.detailTimelineItems(
                             if (count == 1) R.string.pr_timeline_event_one else R.string.pr_timeline_event_many,
                             count,
                         ),
-                    expanded = timelineEventsExpanded,
+                    expanded = display.timelineEventsExpanded,
                     onToggle = {
-                        val nextExpanded = !timelineEventsExpanded
-                        onTimelineEventsExpandedChange(nextExpanded)
+                        val nextExpanded = !display.timelineEventsExpanded
+                        timelineCallbacks.onTimelineEventsExpandedChange(nextExpanded)
                         if (nextExpanded &&
-                            timelineHasMore &&
-                            !isLoadingMoreTimeline &&
-                            timelineLoadMoreError == null
+                            pagination.hasMore &&
+                            !pagination.isLoadingMore &&
+                            pagination.loadMoreError == null
                         ) {
-                            onLoadNextTimelinePage()
+                            timelineCallbacks.onLoadNextTimelinePage()
                         }
                     },
                 )
             }
-            if (timelineEventsExpanded) {
+            if (display.timelineEventsExpanded) {
                 itemsIndexed(
                     items = partition.lowSignalEvents,
                     key = { index, event -> "${keys.lowSignalEventPrefix}-${event.id.ifBlank { "event" }}-$index" },
@@ -300,13 +313,13 @@ internal fun LazyListScope.detailTimelineItems(
                 ) { _, event ->
                     PrTimelineEventRow(
                         event = event,
-                        baseRawImageUrl = baseRawImageUrl,
-                        baseWebUrl = baseWebUrl,
-                        pageWebUrl = pageWebUrl,
-                        currentRepoFullName = currentRepoFullName,
-                        onUserClick = onUserClick,
-                        onOpenUrl = onOpenUrl,
-                        isPullRequest = isPullRequest,
+                        baseRawImageUrl = thread.urls.baseRawImageUrl,
+                        baseWebUrl = thread.urls.baseWebUrl,
+                        pageWebUrl = thread.urls.pageWebUrl,
+                        currentRepoFullName = thread.currentRepoFullName,
+                        onUserClick = timelineCallbacks.onUserClick,
+                        onOpenUrl = timelineCallbacks.onOpenUrl,
+                        isPullRequest = options.isPullRequest,
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -324,41 +337,36 @@ internal fun LazyListScope.detailTimelineItems(
         }
 
         litHubPaginationFooter(
-            state =
-                LitHubPaginationState(
-                    hasMore = timelineHasMore,
-                    isLoadingMore = isLoadingMoreTimeline,
-                    loadMoreError = timelineLoadMoreError,
-                ),
-            onRetry = onLoadNextTimelinePage,
+            state = pagination,
+            onRetry = timelineCallbacks.onLoadNextTimelinePage,
             key = keys.loadingMoreKey,
-            contentType = if (isLoadingMoreTimeline) keys.loadingContentType else keys.errorContentType,
+            contentType = if (pagination.isLoadingMore) keys.loadingContentType else keys.errorContentType,
         )
     } else {
-        if (timelineError != null) {
+        if (display.timelineError != null) {
             item(key = keys.timelineErrorKey, contentType = keys.errorContentType) {
                 LitHubSectionErrorRow(
                     title = stringResource(R.string.pr_unable_load_timeline),
-                    message = timelineError.asString(),
-                    onRetry = onRetryTimeline,
+                    message = display.timelineError.asString(),
+                    onRetry = timelineCallbacks.onRetryTimeline,
                     retryLabel = stringResource(R.string.pr_action_retry),
                 )
             }
         }
-        if (comments.isNotEmpty()) {
+        if (thread.comments.isNotEmpty()) {
             itemsIndexed(
-                items = comments,
+                items = thread.comments,
                 key = { _, item -> item.id },
                 contentType = { _, _ -> keys.commentContentType },
             ) { index, comment ->
                 CommentRow(comment = comment, index = index)
             }
-        } else if (timelineError == null) {
+        } else if (display.timelineError == null) {
             item(key = keys.emptyCommentsKey, contentType = keys.emptyCommentsContentType) {
                 LitHubCommentEmptyCard(
                     title = stringResource(R.string.pr_no_comments),
                     subtitle = null,
-                    onClick = onEmptyCommentsClick,
+                    onClick = timelineCallbacks.onEmptyCommentsClick,
                 )
             }
         }
@@ -387,9 +395,9 @@ internal fun DetailTriageAndCommentSheets(
     onSaveTriageSelection: () -> Unit,
     onDismissTriagePicker: () -> Unit,
     editingCommentId: Long?,
-    editCommentDraft: @Composable () -> String,
+    editCommentDraftFlow: StateFlow<String>,
     isSavingCommentEdit: Boolean,
-    hasUnsavedCommentEdit: @Composable () -> Boolean,
+    hasUnsavedCommentEditFlow: StateFlow<Boolean>,
     showEditCommentDiscardDialog: Boolean,
     onEditCommentDraftChange: (String) -> Unit,
     onRequestDismissEditComment: () -> Unit,
@@ -404,84 +412,77 @@ internal fun DetailTriageAndCommentSheets(
     isUpdatingLock: Boolean,
     onDismissLockDialog: () -> Unit,
     onConfirmLock: (String?) -> Unit,
-    savedReplies: List<SavedReply> = emptyList(),
-    onOpenSavedRepliesSettings: (() -> Unit)? = null,
-    suggestions: List<ComposerSuggestion> = emptyList(),
-    isLoadingSuggestions: Boolean = false,
-    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
-    baseWebUrl: String? = null,
-    onOpenUrl: ((String) -> Unit)? = null,
-    onUserClick: ((String) -> Unit)? = null,
+    composerExtras: DetailComposerExtras = DetailComposerExtras(),
 ) {
     activeTriagePicker?.let { pickerKind ->
-        DetailTriagePickerHost(
-            pickerKind = pickerKind,
-            isLoadingTriageOptions = isLoadingTriageOptions,
-            isSavingTriage = isSavingTriage,
-            triageLoadError = triageLoadError,
-            availableLabels = availableLabels,
-            selectedLabels = selectedLabels,
-            availableUsers = availableUsers,
-            selectedUsers = selectedUsers,
-            availableTeams = availableTeams,
-            selectedTeams = selectedTeams,
-            availableMilestones = availableMilestones,
-            selectedMilestoneNumber = selectedMilestoneNumber,
-            onToggleLabel = onToggleLabel,
-            onToggleUser = onToggleUser,
-            onToggleTeam = onToggleTeam,
-            onSelectMilestone = onSelectMilestone,
-            onRetryTriageLoad = onRetryTriageLoad,
-            onSaveTriageSelection = onSaveTriageSelection,
-            onDismissTriagePicker = onDismissTriagePicker,
+        val pickerTitle =
+            when (pickerKind) {
+                TriagePickerKind.LABELS -> stringResource(DesignSystemR.string.designsystem_triage_title_labels)
+                TriagePickerKind.ASSIGNEES -> stringResource(DesignSystemR.string.designsystem_triage_title_assignees)
+                TriagePickerKind.REVIEWERS -> stringResource(DesignSystemR.string.designsystem_triage_title_reviewers)
+                TriagePickerKind.MILESTONE -> stringResource(DesignSystemR.string.designsystem_triage_title_milestone)
+            }
+        val pickerContent =
+            when (pickerKind) {
+                TriagePickerKind.LABELS ->
+                    LitHubTriagePickerContent.Labels(availableLabels, selectedLabels, onToggleLabel)
+                TriagePickerKind.ASSIGNEES ->
+                    LitHubTriagePickerContent.Users(availableUsers, selectedUsers, onToggleUser)
+                TriagePickerKind.REVIEWERS ->
+                    LitHubTriagePickerContent.Users(
+                        availableUsers = availableUsers,
+                        selectedUsers = selectedUsers,
+                        onToggleUser = onToggleUser,
+                        availableTeams = availableTeams,
+                        selectedTeams = selectedTeams,
+                        onToggleTeam = onToggleTeam,
+                        showTeamSections = true,
+                    )
+                TriagePickerKind.MILESTONE ->
+                    LitHubTriagePickerContent.Milestones(
+                        availableMilestones,
+                        selectedMilestoneNumber,
+                        onSelectMilestone,
+                    )
+            }
+        LitHubTriagePickerSheet(
+            title = pickerTitle,
+            primaryActionLabel = stringResource(DesignSystemR.string.designsystem_triage_action_save),
+            content = pickerContent,
+            isLoading = isLoadingTriageOptions,
+            errorMessage = triageLoadError,
+            onRetry = onRetryTriageLoad,
+            onPrimaryAction = onSaveTriageSelection,
+            onDismiss = onDismissTriagePicker,
+            primaryActionEnabled = !isLoadingTriageOptions && !isSavingTriage,
+            isPrimaryActionLoading = isSavingTriage,
         )
     }
 
     if (editingCommentId != null) {
-        DetailEditCommentSheetHost(
-            bodyDraft = editCommentDraft,
+        val bodyDraft by editCommentDraftFlow.collectAsStateWithLifecycle()
+        val hasUnsavedChanges by hasUnsavedCommentEditFlow.collectAsStateWithLifecycle()
+        EditCommentBottomSheet(
+            bodyDraft = bodyDraft,
             isSaving = isSavingCommentEdit,
-            hasUnsavedChanges = hasUnsavedCommentEdit,
+            hasUnsavedChanges = hasUnsavedChanges,
             showDiscardDialog = showEditCommentDiscardDialog,
             onBodyChange = onEditCommentDraftChange,
             onDismiss = onRequestDismissEditComment,
             onKeepEditing = onKeepEditingComment,
             onConfirmDiscard = onConfirmDiscardEditComment,
             onSave = onSaveCommentEdit,
-            savedReplies = savedReplies,
-            onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
-            suggestions = suggestions,
-            isLoadingSuggestions = isLoadingSuggestions,
-            onTriggerChanged = onTriggerChanged,
-            baseWebUrl = baseWebUrl,
-            onOpenUrl = onOpenUrl,
-            onUserClick = onUserClick,
+            savedReplies = composerExtras.savedReplies,
+            onOpenSavedRepliesSettings = composerExtras.onOpenSavedRepliesSettings,
+            suggestions = composerExtras.autocomplete.suggestions,
+            isLoadingSuggestions = composerExtras.autocomplete.isLoading,
+            onTriggerChanged = composerExtras.onTriggerChanged,
+            baseWebUrl = composerExtras.links.baseWebUrl,
+            onOpenUrl = composerExtras.links.onOpenUrl,
+            onUserClick = composerExtras.links.onUserClick,
         )
     }
 
-    DetailCommentActionDialogs(
-        deletingCommentId = deletingCommentId,
-        isDeletingComment = isDeletingComment,
-        onDismissDeleteComment = onDismissDeleteComment,
-        onConfirmDeleteComment = onConfirmDeleteComment,
-        isLockDialogOpen = isLockDialogOpen,
-        isUpdatingLock = isUpdatingLock,
-        onDismissLockDialog = onDismissLockDialog,
-        onConfirmLock = onConfirmLock,
-    )
-}
-
-@Composable
-private fun DetailCommentActionDialogs(
-    deletingCommentId: Long?,
-    isDeletingComment: Boolean,
-    onDismissDeleteComment: () -> Unit,
-    onConfirmDeleteComment: () -> Unit,
-    isLockDialogOpen: Boolean,
-    isUpdatingLock: Boolean,
-    onDismissLockDialog: () -> Unit,
-    onConfirmLock: (String?) -> Unit,
-) {
     if (deletingCommentId != null) {
         LitHubDestructiveConfirmDialog(
             title = stringResource(R.string.pr_delete_comment_title),
@@ -501,119 +502,4 @@ private fun DetailCommentActionDialogs(
             onConfirm = onConfirmLock,
         )
     }
-}
-
-@Composable
-private fun DetailTriagePickerHost(
-    pickerKind: TriagePickerKind,
-    isLoadingTriageOptions: Boolean,
-    isSavingTriage: Boolean,
-    triageLoadError: GitHubError?,
-    availableLabels: List<RepoLabel>,
-    selectedLabels: Set<String>,
-    availableUsers: List<SimpleUser>,
-    selectedUsers: Set<String>,
-    availableTeams: List<OrgTeamSummary>,
-    selectedTeams: Set<String>,
-    availableMilestones: List<RepoMilestone>,
-    selectedMilestoneNumber: Int?,
-    onToggleLabel: (String) -> Unit,
-    onToggleUser: (String) -> Unit,
-    onToggleTeam: (String) -> Unit,
-    onSelectMilestone: (Int?) -> Unit,
-    onRetryTriageLoad: () -> Unit,
-    onSaveTriageSelection: () -> Unit,
-    onDismissTriagePicker: () -> Unit,
-) {
-    val pickerTitle =
-        when (pickerKind) {
-            TriagePickerKind.LABELS -> stringResource(DesignSystemR.string.designsystem_triage_title_labels)
-            TriagePickerKind.ASSIGNEES -> stringResource(DesignSystemR.string.designsystem_triage_title_assignees)
-            TriagePickerKind.REVIEWERS -> stringResource(DesignSystemR.string.designsystem_triage_title_reviewers)
-            TriagePickerKind.MILESTONE -> stringResource(DesignSystemR.string.designsystem_triage_title_milestone)
-        }
-    val pickerContent =
-        when (pickerKind) {
-            TriagePickerKind.LABELS ->
-                LitHubTriagePickerContent.Labels(
-                    availableLabels = availableLabels,
-                    selectedLabels = selectedLabels,
-                    onToggleLabel = onToggleLabel,
-                )
-            TriagePickerKind.ASSIGNEES ->
-                LitHubTriagePickerContent.Users(
-                    availableUsers = availableUsers,
-                    selectedUsers = selectedUsers,
-                    onToggleUser = onToggleUser,
-                )
-            TriagePickerKind.REVIEWERS ->
-                LitHubTriagePickerContent.Users(
-                    availableUsers = availableUsers,
-                    selectedUsers = selectedUsers,
-                    onToggleUser = onToggleUser,
-                    availableTeams = availableTeams,
-                    selectedTeams = selectedTeams,
-                    onToggleTeam = onToggleTeam,
-                    showTeamSections = true,
-                )
-            TriagePickerKind.MILESTONE ->
-                LitHubTriagePickerContent.Milestones(
-                    availableMilestones = availableMilestones,
-                    selectedMilestoneNumber = selectedMilestoneNumber,
-                    onSelectMilestone = onSelectMilestone,
-                )
-        }
-    LitHubTriagePickerSheet(
-        title = pickerTitle,
-        primaryActionLabel = stringResource(DesignSystemR.string.designsystem_triage_action_save),
-        content = pickerContent,
-        isLoading = isLoadingTriageOptions,
-        errorMessage = triageLoadError,
-        onRetry = onRetryTriageLoad,
-        onPrimaryAction = onSaveTriageSelection,
-        onDismiss = onDismissTriagePicker,
-        primaryActionEnabled = !isLoadingTriageOptions && !isSavingTriage,
-        isPrimaryActionLoading = isSavingTriage,
-    )
-}
-
-@Composable
-private fun DetailEditCommentSheetHost(
-    bodyDraft: @Composable () -> String,
-    hasUnsavedChanges: @Composable () -> Boolean,
-    isSaving: Boolean,
-    showDiscardDialog: Boolean,
-    onBodyChange: (String) -> Unit,
-    onDismiss: () -> Unit,
-    onKeepEditing: () -> Unit,
-    onConfirmDiscard: () -> Unit,
-    onSave: () -> Unit,
-    savedReplies: List<SavedReply> = emptyList(),
-    onOpenSavedRepliesSettings: (() -> Unit)? = null,
-    suggestions: List<ComposerSuggestion> = emptyList(),
-    isLoadingSuggestions: Boolean = false,
-    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
-    baseWebUrl: String? = null,
-    onOpenUrl: ((String) -> Unit)? = null,
-    onUserClick: ((String) -> Unit)? = null,
-) {
-    EditCommentBottomSheet(
-        bodyDraft = bodyDraft(),
-        isSaving = isSaving,
-        hasUnsavedChanges = hasUnsavedChanges(),
-        showDiscardDialog = showDiscardDialog,
-        onBodyChange = onBodyChange,
-        onDismiss = onDismiss,
-        onKeepEditing = onKeepEditing,
-        onConfirmDiscard = onConfirmDiscard,
-        onSave = onSave,
-        savedReplies = savedReplies,
-        onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
-        suggestions = suggestions,
-        isLoadingSuggestions = isLoadingSuggestions,
-        onTriggerChanged = onTriggerChanged,
-        baseWebUrl = baseWebUrl,
-        onOpenUrl = onOpenUrl,
-        onUserClick = onUserClick,
-    )
 }

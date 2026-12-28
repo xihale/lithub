@@ -21,24 +21,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,37 +46,22 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.lithub.android.core.designsystem.component.ClipboardCopyRequest
-import com.lithub.android.core.designsystem.component.ClipboardFeedbackHost
-import com.lithub.android.core.designsystem.component.ClipboardFeedbackMessages
 import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAvatar
-import com.lithub.android.core.designsystem.component.LitHubBackHandler
-import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
-import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubMarkdown
-import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubOfflineSyncBanner
-import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
-import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
+import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
-import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
-import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
-import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
-import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
-import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
-import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.shareTextUrl
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -139,150 +115,93 @@ fun IssueDetailScreen(
     val context = LocalContext.current
     val externalUrlOpener = LocalExternalUrlOpener.current
     val webBaseUrl = LocalGitHubWebBaseUrl.current
-    val haptics = rememberLitHubHaptics()
-    val coroutineScope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
-    val copiedValueFormat = stringResource(DesignSystemR.string.designsystem_clipboard_copied_value)
-    val copyFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_failed)
+    val repoFullName = "$owner/$repo"
+    val urls =
+        rememberDetailThreadUrls(
+            repoFullName = repoFullName,
+            number = issueNumber,
+            entityPathSegment = "issues",
+            webBaseUrl = webBaseUrl,
+        )
+    val composerExtras =
+        DetailComposerExtras(
+            savedReplies = savedReplies,
+            onOpenSavedRepliesSettings = onOpenSavedReplies,
+            autocomplete = composerAutocomplete,
+            onTriggerChanged = onComposerTriggerChanged,
+            links =
+                DetailComposerLinkHandlers(
+                    baseWebUrl = urls.defaultBlobBaseUrl,
+                    onOpenUrl = onOpenUrl,
+                    onUserClick = onUserClick,
+                ),
+        )
     val shareTitle =
         stringResource(
             DesignSystemR.string.designsystem_share_chooser_title,
-            "$owner/$repo#$issueNumber",
+            "$repoFullName#$issueNumber",
         )
-    val copyToClipboard: (label: String, text: String, feedback: String) -> Unit = { label, text, feedback ->
-        copyTextWithFeedback(
-            context = context,
-            request = ClipboardCopyRequest(label = label, text = text),
-            messages =
-                ClipboardFeedbackMessages(
-                    copied = feedback,
-                    failed = copyFailedMessage,
-                ),
-            feedbackHost = ClipboardFeedbackHost(coroutineScope, snackbarHostState, haptics),
+    val chrome =
+        rememberDetailScreenChromeState(
+            repoFullName = repoFullName,
+            entityNumber = issueNumber,
+            targetCommentId = targetCommentId,
+            hasCommentDraft = hasCommentDraft,
+            isPostingComment = uiState.isPostingComment,
+            onClearCommentDraft = { viewModel.updateCommentDraft("") },
+            onBack = onBack,
         )
-    }
-    val commentFocusRequester = remember { FocusRequester() }
-    val listState = rememberLazyListState()
-    var isExplicitImmersive by rememberSaveable(owner, repo, issueNumber) { mutableStateOf(false) }
-    var isCommentFullscreen by rememberSaveable(owner, repo, issueNumber) { mutableStateOf(false) }
-    var timelineEventsExpanded by rememberSaveable(owner, repo, issueNumber) { mutableStateOf(false) }
-    var hasScrolledToTargetComment by rememberSaveable(owner, repo, issueNumber, targetCommentId) {
-        mutableStateOf(false)
-    }
-    var highlightedCommentId by remember(owner, repo, issueNumber, targetCommentId) {
-        mutableStateOf<Long?>(null)
-    }
-    val scrollChromeState =
-        rememberZenScrollChromeState(
-            enabled = zenMode.isImmersiveReadingActive,
-        )
-    SyncZenChromeAtTop(listState = listState, chromeState = scrollChromeState)
-    val explicitImmersiveActive = zenMode.isImmersiveReadingActive && isExplicitImmersive
-    val hideTopChrome = zenMode.isImmersiveReadingActive && (isExplicitImmersive || !scrollChromeState.isChromeVisible)
-    val isAtBottom by remember(listState) {
-        derivedStateOf { !listState.canScrollForward }
-    }
-    val hideBottomChrome =
-        zenMode.isImmersiveReadingActive &&
-            !hasCommentDraft &&
-            (isExplicitImmersive || (!scrollChromeState.isChromeVisible && !isAtBottom))
-
-    LaunchedEffect(zenMode.isImmersiveReadingActive) {
-        if (!zenMode.isImmersiveReadingActive) {
-            isExplicitImmersive = false
-            scrollChromeState.show()
-        }
-    }
-
-    val commentDraftGuard =
-        rememberLitHubUnsavedDraftGuard(
-            hasUnsavedChanges = hasCommentDraft,
-            isSubmitting = uiState.isPostingComment,
-            onConfirmExit = {
-                viewModel.updateCommentDraft("")
-                onBack()
-            },
-            interceptSystemBack = !explicitImmersiveActive,
-        )
-
-    LitHubBackHandler(
-        enabled = explicitImmersiveActive,
-        onBack = { isExplicitImmersive = false },
+    DetailScreenChromeEffects(
+        chrome = chrome,
+        commentFocusRequestId = uiState.commentFocusRequestId,
+        snackbar = uiState.snackbar,
+        snackbarError = uiState.snackbarError,
+        onClearSnackbar = viewModel::clearSnackbar,
+        onPerformSnackbarUndo = viewModel::performSnackbarUndo,
     )
-
-    LaunchedEffect(uiState.commentFocusRequestId) {
-        if (uiState.commentFocusRequestId > 0) {
-            runCatching { commentFocusRequester.requestFocus() }.fold(onSuccess = {}, onFailure = {})
-        }
-    }
-
-    LaunchedEffect(uiState.snackbar, uiState.snackbarError) {
-        val error = uiState.snackbarError
-        val snackbar = uiState.snackbar
-        val message = error?.resolve(context) ?: snackbar?.message ?: return@LaunchedEffect
-        val actionLabel = if (error == null) snackbar?.actionLabel else null
-        val undoAction = if (error == null) snackbar?.undoAction else null
-        val result =
-            snackbarHostState.showSnackbar(
-                message = message,
-                actionLabel = actionLabel,
-                duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
-            )
-        viewModel.clearSnackbar(snackbar?.id)
-        if (result == SnackbarResult.ActionPerformed && undoAction != null) {
-            viewModel.performSnackbarUndo(undoAction)
-        }
-    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .nestedScroll(scrollChromeState.nestedScrollConnection),
+                    .nestedScroll(chrome.scrollChromeState.nestedScrollConnection),
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 ZenAutoHideHeader(
-                    state = scrollChromeState,
-                    forceHidden = explicitImmersiveActive,
+                    state = chrome.scrollChromeState,
+                    forceHidden = chrome.explicitImmersiveActive,
                 ) {
                     Box(modifier = Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())) {
                         val extendedTopBar = LitHubTheme.extendedColors
                         val viewerCanEdit = uiState.issue?.viewerCanEdit == true
                         val isLocked = uiState.issue?.locked == true
+                        val issueUrl = urls.fallbackPageWebUrl
                         ThreadDetailTopBar(
-                            repoFullName = "$owner/$repo",
+                            repoFullName = repoFullName,
                             number = issueNumber,
                             hasEntity = uiState.issue != null,
                             entityLabel = "issue",
                             isTracked = uiState.isTracked,
                             showImmersiveToggle = zenMode.isImmersiveReadingActive,
-                            onEnterImmersive = { isExplicitImmersive = true },
-                            onBack = commentDraftGuard::requestExit,
+                            onEnterImmersive = { chrome.isExplicitImmersive = true },
+                            onBack = chrome.commentDraftGuard::requestExit,
                             onRepoClick = { onRepoClick(owner, repo) },
                             onCopyRef = {
-                                val ref = "$owner/$repo#$issueNumber"
-                                copyToClipboard("Issue reference", ref, "Copied $ref")
+                                val ref = "$repoFullName#$issueNumber"
+                                chrome.copyToClipboard("Issue reference", ref, "Copied $ref")
                             },
                             onShare = {
-                                val normalizedBase = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
-                                val issueUrl = "$normalizedBase/$owner/$repo/issues/$issueNumber"
                                 shareTextUrl(
                                     context = context,
                                     url = issueUrl,
                                     title = shareTitle,
-                                    subject = "$owner/$repo#$issueNumber",
+                                    subject = "$repoFullName#$issueNumber",
                                 )
                             },
-                            onCopyUrl = {
-                                val normalizedBase = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
-                                val issueUrl = "$normalizedBase/$owner/$repo/issues/$issueNumber"
-                                copyToClipboard("Issue URL", issueUrl, String.format(copiedValueFormat, issueUrl))
-                            },
+                            onCopyUrl = { chrome.copyUrl("Issue URL", issueUrl) },
                             onOpenInBrowser = {
-                                val normalizedBase = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
-                                val issueUrl = "$normalizedBase/$owner/$repo/issues/$issueNumber"
                                 externalUrlOpener?.invoke(issueUrl) ?: onOpenUrl(issueUrl)
                             },
                             showSubscriptionToggle = uiState.canToggleSubscription,
@@ -371,9 +290,9 @@ fun IssueDetailScreen(
             },
             snackbarHost = {
                 LitHubSnackbarHost(
-                    hostState = snackbarHostState,
+                    hostState = chrome.snackbarHostState,
                     windowInsets =
-                        if (uiState.issue == null || hideBottomChrome) {
+                        if (uiState.issue == null || chrome.hideBottomChrome) {
                             WindowInsets.navigationBars
                         } else {
                             WindowInsets(0, 0, 0, 0)
@@ -382,7 +301,7 @@ fun IssueDetailScreen(
             },
             bottomBar = {
                 AnimatedVisibility(
-                    visible = uiState.issue != null && !hideBottomChrome,
+                    visible = uiState.issue != null && !chrome.hideBottomChrome,
                     enter = LitHubMotion.bottomBarEnter(),
                     exit = LitHubMotion.bottomBarExit(),
                 ) {
@@ -411,28 +330,13 @@ fun IssueDetailScreen(
                             message = issueOfflineBannerMessage,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        val screenBaseWebUrl =
-                            remember(owner, repo) {
-                                if (owner.isNotBlank() && repo.isNotBlank()) {
-                                    GitHubUrlBuilder.blobBaseUrl(owner, repo, "HEAD")
-                                } else {
-                                    null
-                                }
-                            }
                         IssueDetailFloatingCommentBar(
                             viewModel = viewModel,
                             isPosting = uiState.isPostingComment,
-                            focusRequester = commentFocusRequester,
+                            focusRequester = chrome.commentFocusRequester,
                             cursorToStartRequestId = uiState.commentCursorToStartId,
-                            onExpand = { isCommentFullscreen = true },
-                            savedReplies = savedReplies,
-                            onOpenSavedRepliesSettings = onOpenSavedReplies,
-                            suggestions = composerAutocomplete.suggestions,
-                            isLoadingSuggestions = composerAutocomplete.isLoading,
-                            onTriggerChanged = onComposerTriggerChanged,
-                            baseWebUrl = screenBaseWebUrl,
-                            onOpenUrl = onOpenUrl,
-                            onUserClick = onUserClick,
+                            onExpand = { chrome.isCommentFullscreen = true },
+                            composerExtras = composerExtras,
                         )
                     }
                 }
@@ -480,23 +384,11 @@ fun IssueDetailScreen(
                     else -> {
                         val issue = uiState.issue!!
                         val extended = LitHubTheme.extendedColors
-                        val baseRawImageUrl =
-                            remember(owner, repo, webBaseUrl) {
-                                GitHubUrlBuilder.rawBaseUrl(owner, repo, "HEAD", webBaseUrl = webBaseUrl)
-                            }
-                        val baseWebUrl =
-                            remember(owner, repo, webBaseUrl) {
-                                GitHubUrlBuilder.blobBaseUrl(owner, repo, "HEAD", webBaseUrl = webBaseUrl)
-                            }
-                        val pageWebUrl =
-                            remember(owner, repo, issueNumber, webBaseUrl) {
-                                "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$owner/$repo/issues/$issueNumber"
-                            }
                         val issueBodyBlocks =
                             rememberParsedMarkdown(
                                 markdown = issue.body,
-                                baseRawImageUrl = baseRawImageUrl,
-                                baseWebUrl = baseWebUrl,
+                                baseRawImageUrl = urls.baseRawImageUrl,
+                                baseWebUrl = urls.baseWebUrl,
                             )
                         val issueBodyDetailsState = rememberMarkdownDetailsState(owner, repo, issueNumber)
                         val collapseLowSignal = zenMode.isMinimalistUiActive
@@ -509,7 +401,6 @@ fun IssueDetailScreen(
                                     dedupeClosedAfterMerged = false,
                                 )
                             }
-                        val displayEvents = timelinePartition.displayEvents
                         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                         val stableBottomPadding = navBarBottom + 96.dp
                         val listBottomPadding =
@@ -518,32 +409,31 @@ fun IssueDetailScreen(
                             } else {
                                 maxOf(innerPadding.calculateBottomPadding() + 24.dp, stableBottomPadding)
                             }
+                        val pagination =
+                            LitHubPaginationState(
+                                hasMore = uiState.timelineHasMore,
+                                isLoading = uiState.isLoadingTimeline,
+                                isLoadingMore = uiState.isLoadingMoreTimeline,
+                                loadMoreError = uiState.timelineLoadMoreError,
+                            )
                         DetailTimelineEffects(
                             targetCommentId = targetCommentId,
                             timelinePartition = timelinePartition,
                             comments = issue.comments,
-                            timelineEventsExpanded = timelineEventsExpanded,
-                            hasScrolledToTargetComment = hasScrolledToTargetComment,
-                            listState = listState,
-                            timelineHasMore = uiState.timelineHasMore,
-                            isLoadingMoreTimeline = uiState.isLoadingMoreTimeline,
-                            isLoadingTimeline = uiState.isLoadingTimeline,
-                            timelineLoadMoreError = uiState.timelineLoadMoreError,
-                            onMarkScrolled = { hasScrolledToTargetComment = true },
-                            onHighlightedCommentChange = { highlightedCommentId = it },
-                            getHighlightedCommentId = { highlightedCommentId },
+                            chrome = chrome,
+                            pagination = pagination,
                             onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
                         )
                         val onIssueBodyAnchorClick =
                             rememberMarkdownAnchorNavigator(
-                                listState = listState,
+                                listState = chrome.listState,
                                 blocks = issueBodyBlocks,
                                 keyPrefix = "issue-body",
                                 headerItemCount = { 2 + if (issue.locked) 1 else 0 },
                                 detailsState = issueBodyDetailsState,
                             )
                         LazyColumn(
-                            state = listState,
+                            state = chrome.listState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding =
                                 PaddingValues(
@@ -557,7 +447,7 @@ fun IssueDetailScreen(
                                     issue = issue,
                                     isOpen = uiState.isOpen,
                                     onCopyTitle = {
-                                        copyToClipboard("Issue title", issue.title, "Copied issue title")
+                                        chrome.copyToClipboard("Issue title", issue.title, "Copied issue title")
                                     },
                                     onUserClick = onUserClick,
                                     onEditTriage = viewModel::openTriagePicker,
@@ -592,9 +482,9 @@ fun IssueDetailScreen(
                                     onLinkClick = onOpenUrl,
                                     onUserClick = onUserClick,
                                     onAnchorClick = onIssueBodyAnchorClick,
-                                    baseRawImageUrl = baseRawImageUrl,
-                                    baseWebUrl = baseWebUrl,
-                                    pageWebUrl = pageWebUrl,
+                                    baseRawImageUrl = urls.baseRawImageUrl,
+                                    baseWebUrl = urls.baseWebUrl,
+                                    pageWebUrl = urls.pageWebUrl,
                                     webBaseUrl = webBaseUrl,
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     detailsState = issueBodyDetailsState,
@@ -616,59 +506,52 @@ fun IssueDetailScreen(
                                 )
                             }
 
-                            item(key = "issue-comments-header") {
-                                val commentCount = timelinePartition.totalCommentCount
-                                val showActivityOnly = commentCount == 0 && displayEvents.isNotEmpty()
-                                LitHubCommentSectionHeader(
-                                    title =
-                                        stringResource(
-                                            if (showActivityOnly) {
-                                                R.string.pr_section_activity
-                                            } else {
-                                                R.string.pr_section_discussion
-                                            },
-                                        ),
-                                    count = if (showActivityOnly) displayEvents.size else commentCount,
-                                    modifier =
-                                        Modifier.padding(
-                                            start = 16.dp,
-                                            end = 16.dp,
-                                            top = 18.dp,
-                                            bottom = 10.dp,
-                                        ),
-                                )
-                            }
+                            detailDiscussionSectionHeader(
+                                key = "issue-comments-header",
+                                timelinePartition = timelinePartition,
+                            )
 
                             detailTimelineItems(
-                                partition = timelinePartition,
-                                comments = issue.comments,
-                                threadAuthor = issue.author,
-                                currentUserLogin = uiState.currentUserLogin,
-                                currentRepoFullName = "$owner/$repo",
-                                baseRawImageUrl = baseRawImageUrl,
-                                baseWebUrl = baseWebUrl,
-                                pageWebUrl = pageWebUrl,
-                                highlightedCommentId = highlightedCommentId,
-                                timelineEventsExpanded = timelineEventsExpanded,
-                                timelineHasMore = uiState.timelineHasMore,
-                                isLoadingMoreTimeline = uiState.isLoadingMoreTimeline,
-                                timelineError = uiState.timelineError,
-                                timelineLoadMoreError = uiState.timelineLoadMoreError,
-                                keys = IssueDetailTimelineKeys,
-                                isPullRequest = false,
-                                fallbackCloseReason = if (!uiState.isOpen) issue.stateReason else null,
-                                onTimelineEventsExpandedChange = { timelineEventsExpanded = it },
-                                onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
-                                onRetryTimeline = viewModel::retryTimeline,
-                                onToggleCommentReaction = viewModel::toggleCommentReaction,
-                                onToggleCommentTaskCheckbox = viewModel::toggleCommentTaskCheckbox,
-                                onReplyClick = viewModel::startReply,
-                                onQuoteReplyClick = viewModel::quoteReply,
-                                onEditCommentClick = viewModel::openEditComment,
-                                onDeleteCommentClick = viewModel::requestDeleteComment,
-                                onEmptyCommentsClick = { commentFocusRequester.requestFocus() },
-                                onUserClick = onUserClick,
-                                onOpenUrl = onOpenUrl,
+                                thread =
+                                    DetailTimelineThreadContext(
+                                        partition = timelinePartition,
+                                        comments = issue.comments,
+                                        threadAuthor = issue.author,
+                                        currentUserLogin = uiState.currentUserLogin,
+                                        currentRepoFullName = repoFullName,
+                                        urls = urls,
+                                    ),
+                                display =
+                                    DetailTimelineDisplayState(
+                                        highlightedCommentId = chrome.highlightedCommentId,
+                                        timelineEventsExpanded = chrome.timelineEventsExpanded,
+                                        pagination = pagination,
+                                        timelineError = uiState.timelineError,
+                                        keys = IssueDetailTimelineKeys,
+                                        options =
+                                            DetailTimelineOptions(
+                                                isPullRequest = false,
+                                                fallbackCloseReason = if (!uiState.isOpen) issue.stateReason else null,
+                                            ),
+                                    ),
+                                commentCallbacks =
+                                    DetailCommentCallbacks(
+                                        onToggleReaction = viewModel::toggleCommentReaction,
+                                        onToggleTaskCheckbox = viewModel::toggleCommentTaskCheckbox,
+                                        onReplyClick = viewModel::startReply,
+                                        onQuoteReplyClick = viewModel::quoteReply,
+                                        onEditClick = viewModel::openEditComment,
+                                        onDeleteClick = viewModel::requestDeleteComment,
+                                    ),
+                                timelineCallbacks =
+                                    DetailTimelineCallbacks(
+                                        onTimelineEventsExpandedChange = { chrome.timelineEventsExpanded = it },
+                                        onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
+                                        onRetryTimeline = viewModel::retryTimeline,
+                                        onEmptyCommentsClick = { chrome.commentFocusRequester.requestFocus() },
+                                        onUserClick = onUserClick,
+                                        onOpenUrl = onOpenUrl,
+                                    ),
                             )
                         }
                     }
@@ -677,62 +560,43 @@ fun IssueDetailScreen(
         }
 
         ZenImmersiveRevealPill(
-            visible = explicitImmersiveActive,
-            onReveal = { isExplicitImmersive = false },
+            visible = chrome.explicitImmersiveActive,
+            onReveal = { chrome.isExplicitImmersive = false },
             modifier = Modifier.align(Alignment.BottomEnd),
         )
     }
 
-    val modalBaseWebUrl =
-        remember(owner, repo) {
-            if (owner.isNotBlank() && repo.isNotBlank()) {
-                GitHubUrlBuilder.blobBaseUrl(owner, repo, "HEAD")
-            } else {
-                null
-            }
-        }
-
-    if (isCommentFullscreen) {
-        LitHubPredictiveBackContainer(
-            enabled = true,
-            onBack = { if (!uiState.isPostingComment) isCommentFullscreen = false },
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            IssueDetailCommentFullscreenComposer(
-                viewModel = viewModel,
-                subtitle = "$owner/$repo#$issueNumber",
-                isPosting = uiState.isPostingComment,
-                cursorToStartRequestId = uiState.commentCursorToStartId,
-                onCollapse = { isCommentFullscreen = false },
-                onSend = {
-                    viewModel.postComment()
-                    isCommentFullscreen = false
-                },
-                savedReplies = savedReplies,
-                onOpenSavedRepliesSettings = onOpenSavedReplies,
-                suggestions = composerAutocomplete.suggestions,
-                isLoadingSuggestions = composerAutocomplete.isLoading,
-                onTriggerChanged = onComposerTriggerChanged,
-                baseWebUrl = modalBaseWebUrl,
-                onOpenUrl = onOpenUrl,
-                onUserClick = onUserClick,
-            )
-        }
+    if (chrome.isCommentFullscreen) {
+        DetailCommentFullscreenComposerOverlay(
+            commentDraft = viewModel.commentDraft,
+            subtitle = "$repoFullName#$issueNumber",
+            isPosting = uiState.isPostingComment,
+            cursorToStartRequestId = uiState.commentCursorToStartId,
+            onDraftChange = viewModel::updateCommentDraft,
+            onCollapse = { chrome.isCommentFullscreen = false },
+            onSend = {
+                viewModel.postComment()
+                chrome.isCommentFullscreen = false
+            },
+            composerExtras = composerExtras,
+        )
     }
 
     if (uiState.isEditSheetOpen) {
-        EditIssueBottomSheet(
-            viewModel = viewModel,
+        DetailEditEntityBottomSheet(
+            titleRes = R.string.pr_edit_issue,
+            titleDraftFlow = viewModel.editTitleDraft,
+            bodyDraftFlow = viewModel.editBodyDraft,
+            hasUnsavedChangesFlow = viewModel.hasUnsavedIssueEdit,
             isSaving = uiState.isSavingEdit,
             showDiscardDialog = uiState.showEditIssueDiscardDialog,
-            savedReplies = savedReplies,
-            onOpenSavedRepliesSettings = onOpenSavedReplies,
-            suggestions = composerAutocomplete.suggestions,
-            isLoadingSuggestions = composerAutocomplete.isLoading,
-            onTriggerChanged = onComposerTriggerChanged,
-            baseWebUrl = modalBaseWebUrl,
-            onOpenUrl = onOpenUrl,
-            onUserClick = onUserClick,
+            onTitleChange = viewModel::updateEditTitle,
+            onBodyChange = viewModel::updateEditBody,
+            onDismiss = viewModel::requestDismissEditSheet,
+            onKeepEditing = viewModel::keepEditingIssue,
+            onConfirmDiscard = viewModel::dismissEditSheet,
+            onSave = viewModel::saveIssueEdit,
+            composerExtras = composerExtras,
         )
     }
 
@@ -754,9 +618,9 @@ fun IssueDetailScreen(
         onSaveTriageSelection = viewModel::saveTriageSelection,
         onDismissTriagePicker = viewModel::dismissTriagePicker,
         editingCommentId = uiState.editingCommentId,
-        editCommentDraft = { viewModel.editCommentDraft.collectAsStateWithLifecycle().value },
+        editCommentDraftFlow = viewModel.editCommentDraft,
         isSavingCommentEdit = uiState.isSavingCommentEdit,
-        hasUnsavedCommentEdit = { viewModel.hasUnsavedCommentEdit.collectAsStateWithLifecycle().value },
+        hasUnsavedCommentEditFlow = viewModel.hasUnsavedCommentEdit,
         showEditCommentDiscardDialog = uiState.showEditCommentDiscardDialog,
         onEditCommentDraftChange = viewModel::updateEditCommentDraft,
         onRequestDismissEditComment = viewModel::requestDismissEditComment,
@@ -771,14 +635,7 @@ fun IssueDetailScreen(
         isUpdatingLock = uiState.isUpdatingLock,
         onDismissLockDialog = viewModel::dismissLockDialog,
         onConfirmLock = viewModel::lockIssue,
-        savedReplies = savedReplies,
-        onOpenSavedRepliesSettings = onOpenSavedReplies,
-        suggestions = composerAutocomplete.suggestions,
-        isLoadingSuggestions = composerAutocomplete.isLoading,
-        onTriggerChanged = onComposerTriggerChanged,
-        baseWebUrl = modalBaseWebUrl,
-        onOpenUrl = onOpenUrl,
-        onUserClick = onUserClick,
+        composerExtras = composerExtras,
     )
 }
 
@@ -974,15 +831,8 @@ private fun IssueDetailFloatingCommentBar(
     focusRequester: FocusRequester,
     cursorToStartRequestId: Int,
     onExpand: () -> Unit,
+    composerExtras: DetailComposerExtras,
     modifier: Modifier = Modifier,
-    savedReplies: List<SavedReply> = emptyList(),
-    onOpenSavedRepliesSettings: (() -> Unit)? = null,
-    suggestions: List<ComposerSuggestion> = emptyList(),
-    isLoadingSuggestions: Boolean = false,
-    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
-    baseWebUrl: String? = null,
-    onOpenUrl: ((String) -> Unit)? = null,
-    onUserClick: ((String) -> Unit)? = null,
 ) {
     val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
     IssueFloatingCommentBar(
@@ -994,51 +844,14 @@ private fun IssueDetailFloatingCommentBar(
         onExpand = onExpand,
         onSend = viewModel::postComment,
         modifier = modifier,
-        savedReplies = savedReplies,
-        onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
-        suggestions = suggestions,
-        isLoadingSuggestions = isLoadingSuggestions,
-        onTriggerChanged = onTriggerChanged,
-        baseWebUrl = baseWebUrl,
-        onOpenUrl = onOpenUrl,
-        onUserClick = onUserClick,
-    )
-}
-
-@Composable
-private fun IssueDetailCommentFullscreenComposer(
-    viewModel: IssueDetailViewModel,
-    subtitle: String,
-    isPosting: Boolean,
-    cursorToStartRequestId: Int,
-    onCollapse: () -> Unit,
-    onSend: () -> Unit,
-    savedReplies: List<SavedReply> = emptyList(),
-    onOpenSavedRepliesSettings: (() -> Unit)? = null,
-    suggestions: List<ComposerSuggestion> = emptyList(),
-    isLoadingSuggestions: Boolean = false,
-    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
-    baseWebUrl: String? = null,
-    onOpenUrl: ((String) -> Unit)? = null,
-    onUserClick: ((String) -> Unit)? = null,
-) {
-    val draft by viewModel.commentDraft.collectAsStateWithLifecycle()
-    CommentFullscreenComposer(
-        subtitle = subtitle,
-        draft = draft,
-        isPosting = isPosting,
-        cursorToStartRequestId = cursorToStartRequestId,
-        onDraftChange = viewModel::updateCommentDraft,
-        onCollapse = onCollapse,
-        onSend = onSend,
-        savedReplies = savedReplies,
-        onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
-        suggestions = suggestions,
-        isLoadingSuggestions = isLoadingSuggestions,
-        onTriggerChanged = onTriggerChanged,
-        baseWebUrl = baseWebUrl,
-        onOpenUrl = onOpenUrl,
-        onUserClick = onUserClick,
+        savedReplies = composerExtras.savedReplies,
+        onOpenSavedRepliesSettings = composerExtras.onOpenSavedRepliesSettings,
+        suggestions = composerExtras.autocomplete.suggestions,
+        isLoadingSuggestions = composerExtras.autocomplete.isLoading,
+        onTriggerChanged = composerExtras.onTriggerChanged,
+        baseWebUrl = composerExtras.links.baseWebUrl,
+        onOpenUrl = composerExtras.links.onOpenUrl,
+        onUserClick = composerExtras.links.onUserClick,
     )
 }
 
@@ -1061,99 +874,24 @@ internal fun IssueFloatingCommentBar(
     onOpenUrl: ((String) -> Unit)? = null,
     onUserClick: ((String) -> Unit)? = null,
 ) {
-    LitHubCommentComposerBar(
+    DetailFloatingCommentComposerBar(
         draft = draft,
-        onDraftChange = onDraftChange,
-        onSubmit = onSend,
-        placeholder = stringResource(R.string.pr_comment_placeholder),
         isPosting = isPosting,
         focusRequester = focusRequester,
-        docked = true,
-        applyBottomInsets = true,
-        maxLines = 15,
-        submitContentDescription = "Send comment",
-        surfaceColor = LitHubTheme.extendedColors.codeWell,
         cursorToStartRequestId = cursorToStartRequestId,
-        baseWebUrl = baseWebUrl,
-        previewContent = {
-            LitHubMarkdown(
-                markdown = draft,
-                baseWebUrl = baseWebUrl,
-                onLinkClick = onOpenUrl,
-                onUserClick = onUserClick,
-            )
-        },
+        onDraftChange = onDraftChange,
         onExpand = onExpand,
+        onSend = onSend,
+        modifier = modifier,
         savedReplies = savedReplies,
-        showSavedRepliesAction = true,
         onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
         suggestions = suggestions,
         isLoadingSuggestions = isLoadingSuggestions,
         onTriggerChanged = onTriggerChanged,
-        onLinkClick = onOpenUrl,
+        baseWebUrl = baseWebUrl,
+        onOpenUrl = onOpenUrl,
         onUserClick = onUserClick,
-        modifier = modifier,
     )
-}
-
-@Composable
-private fun EditIssueBottomSheet(
-    viewModel: IssueDetailViewModel,
-    isSaving: Boolean,
-    showDiscardDialog: Boolean,
-    savedReplies: List<SavedReply> = emptyList(),
-    onOpenSavedRepliesSettings: (() -> Unit)? = null,
-    suggestions: List<ComposerSuggestion> = emptyList(),
-    isLoadingSuggestions: Boolean = false,
-    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
-    baseWebUrl: String? = null,
-    onOpenUrl: ((String) -> Unit)? = null,
-    onUserClick: ((String) -> Unit)? = null,
-) {
-    val titleDraft by viewModel.editTitleDraft.collectAsStateWithLifecycle()
-    val bodyDraft by viewModel.editBodyDraft.collectAsStateWithLifecycle()
-    val hasUnsavedChanges by viewModel.hasUnsavedIssueEdit.collectAsStateWithLifecycle()
-    DetailEditSheetScaffold(
-        title = stringResource(R.string.pr_edit_issue),
-        isSaving = isSaving,
-        canSave = titleDraft.isNotBlank(),
-        contentHorizontalPadding = 0.dp,
-        hasUnsavedChanges = hasUnsavedChanges,
-        showDiscardDialog = showDiscardDialog,
-        onDismiss = viewModel::requestDismissEditSheet,
-        onKeepEditing = viewModel::keepEditingIssue,
-        onConfirmDiscard = viewModel::dismissEditSheet,
-        onSave = viewModel::saveIssueEdit,
-    ) {
-        LitHubOutlinedTextField(
-            value = titleDraft,
-            onValueChange = viewModel::updateEditTitle,
-            label = { Text(stringResource(R.string.pr_field_title)) },
-            singleLine = true,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-        )
-
-        LitHubMarkdownComposer(
-            text = bodyDraft,
-            onTextChange = viewModel::updateEditBody,
-            placeholder = stringResource(R.string.pr_field_description_md),
-            enabled = !isSaving,
-            minEditorHeight = 200.dp,
-            savedReplies = savedReplies,
-            showSavedRepliesAction = true,
-            onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
-            suggestions = suggestions,
-            isLoadingSuggestions = isLoadingSuggestions,
-            onTriggerChanged = onTriggerChanged,
-            horizontalContentPadding = 20.dp,
-            baseWebUrl = baseWebUrl,
-            onLinkClick = onOpenUrl,
-            onUserClick = onUserClick,
-        )
-    }
 }
 
 internal fun githubAvatarUrl(
