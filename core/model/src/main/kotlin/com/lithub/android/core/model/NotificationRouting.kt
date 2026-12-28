@@ -141,6 +141,10 @@ fun resolveNotificationDestination(
         "repositoryvulnerabilityalert",
         "repositorydependabotalertsthread",
         -> NotificationDestination.ExternalUrl(url = "$base/$owner/$repo/security/dependabot")
+        "repositoryadvisory" ->
+            NotificationDestination.ExternalUrl(
+                url = "$base/$owner/$repo/security/advisories",
+            )
         "repositoryinvitation" ->
             NotificationDestination.ExternalUrl(
                 url = "$base/$owner/$repo/invitations",

@@ -140,6 +140,7 @@ data class RepoActionsSheetState(
     val hasLoaded: Boolean = false,
     val errorMessage: GitHubError? = null,
     val selectedRun: WorkflowRunItem? = null,
+    val selectedAttemptNumber: Int? = null,
     val jobs: ImmutableList<WorkflowJobItem> = persistentListOf(),
     val isLoadingJobs: Boolean = false,
     val jobsError: GitHubError? = null,
@@ -1313,7 +1314,11 @@ class RepoViewModel internal constructor(
                             id = targetRunId.toString(),
                             name = "Workflow Run #$targetRunId",
                         )
-                    openWorkflowRun(targetRun, targetJobId = destination.jobId)
+                    openWorkflowRun(
+                        targetRun,
+                        targetJobId = destination.jobId,
+                        attemptNumber = destination.attemptNumber,
+                    )
                 }
             }
             is RepoInitialDestination.Releases -> {
@@ -1349,7 +1354,7 @@ class RepoViewModel internal constructor(
                 )
             }
             is RepoInitialDestination.Discussions -> openDiscussionsPage()
-            RepoInitialDestination.Security -> openSecurityPage()
+            is RepoInitialDestination.Security -> openSecurityPage()
             RepoInitialDestination.Settings -> openSettingsPage()
             RepoInitialDestination.Forks -> openForksSheet()
             is RepoInitialDestination.People -> openPeopleSheet(initialTab = destination.initialTab)
@@ -4674,6 +4679,7 @@ class RepoViewModel internal constructor(
         _actionsState.update {
             it.copy(
                 selectedRun = null,
+                selectedAttemptNumber = null,
                 jobs = persistentListOf(),
                 isLoadingJobs = false,
                 jobsError = null,
@@ -4714,6 +4720,7 @@ class RepoViewModel internal constructor(
                 _actionsState.update {
                     it.copy(
                         selectedRun = null,
+                        selectedAttemptNumber = null,
                         jobs = persistentListOf(),
                         isLoadingJobs = false,
                         jobsError = null,
@@ -4742,13 +4749,16 @@ class RepoViewModel internal constructor(
     fun openWorkflowRun(
         run: WorkflowRunItem,
         targetJobId: Long? = null,
+        attemptNumber: Int? = null,
     ) {
         val key = repoKey.value ?: return
+        val normalizedAttempt = attemptNumber?.takeIf { it > 0 }
         val runId = run.id.toLongOrNull()
         if (runId == null) {
             _actionsState.update {
                 it.copy(
                     selectedRun = run,
+                    selectedAttemptNumber = normalizedAttempt,
                     jobs = persistentListOf(),
                     isLoadingJobs = false,
                     jobsError = GitHubError.Unknown,
@@ -4768,6 +4778,7 @@ class RepoViewModel internal constructor(
             _actionsState.update {
                 it.copy(
                     selectedRun = run,
+                    selectedAttemptNumber = normalizedAttempt,
                     jobs = persistentListOf(),
                     isLoadingJobs = true,
                     jobsError = null,
@@ -4781,7 +4792,15 @@ class RepoViewModel internal constructor(
                     downloadingArtifactId = null,
                 )
             }
-            launch { fetchWorkflowRunJobs(key = key, run = run, runId = runId, targetJobId = targetJobId) }
+            launch {
+                fetchWorkflowRunJobs(
+                    key = key,
+                    run = run,
+                    runId = runId,
+                    targetJobId = targetJobId,
+                    attemptNumber = normalizedAttempt,
+                )
+            }
             launch { fetchWorkflowRunArtifacts(key = key, run = run, runId = runId) }
         }
     }
@@ -4791,9 +4810,15 @@ class RepoViewModel internal constructor(
         run: WorkflowRunItem,
         runId: Long,
         targetJobId: Long?,
+        attemptNumber: Int? = null,
     ) {
-        repository
-            .getWorkflowRunJobs(key.owner, key.name, runId)
+        val jobsResult =
+            if (attemptNumber != null && attemptNumber > 0) {
+                repository.getWorkflowRunAttemptJobs(key.owner, key.name, runId, attemptNumber)
+            } else {
+                repository.getWorkflowRunJobs(key.owner, key.name, runId)
+            }
+        jobsResult
             .onSuccess { jobs ->
                 if (repoKey.value != key || _actionsState.value.selectedRun?.id != run.id) {
                     return@onSuccess
@@ -4912,8 +4937,9 @@ class RepoViewModel internal constructor(
     }
 
     fun retryJobs() {
-        val run = _actionsState.value.selectedRun ?: return
-        openWorkflowRun(run)
+        val actions = _actionsState.value
+        val run = actions.selectedRun ?: return
+        openWorkflowRun(run, attemptNumber = actions.selectedAttemptNumber)
     }
 
     fun refreshActions(selectedTab: Int = 0) {
@@ -4937,9 +4963,17 @@ class RepoViewModel internal constructor(
                     isRefreshing = true,
                 )
             }
+            val attemptNumber = _actionsState.value.selectedAttemptNumber
             val (jobsResult, artifactsResult) =
                 coroutineScope {
-                    val jobsDeferred = async { repository.getWorkflowRunJobs(key.owner, key.name, runId) }
+                    val jobsDeferred =
+                        async {
+                            if (attemptNumber != null && attemptNumber > 0) {
+                                repository.getWorkflowRunAttemptJobs(key.owner, key.name, runId, attemptNumber)
+                            } else {
+                                repository.getWorkflowRunJobs(key.owner, key.name, runId)
+                            }
+                        }
                     val artifactsDeferred = async { repository.getWorkflowRunArtifacts(key.owner, key.name, runId) }
                     jobsDeferred.await() to artifactsDeferred.await()
                 }

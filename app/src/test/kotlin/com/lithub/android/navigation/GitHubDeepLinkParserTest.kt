@@ -387,8 +387,44 @@ class GitHubDeepLinkParserTest {
         assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/not-a-run"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/job/not-a-job"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/job/0"))
-        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/1"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/workflows/ci.yml/badge.svg"))
+    }
+
+    @Test
+    fun `parses actions workflow run attempt and attempt job routes`() {
+        assertEquals(
+            LitHubRoute.WorkflowRunDetail(
+                owner = "owner",
+                repo = "repo",
+                runId = 9876543210L,
+                jobId = null,
+                attemptNumber = 1,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/1"),
+        )
+        assertEquals(
+            LitHubRoute.WorkflowRunDetail(
+                owner = "owner",
+                repo = "repo",
+                runId = 9876543210L,
+                jobId = 123L,
+                attemptNumber = 2,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/2/job/123"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/0/attempts/1"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/0"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/-1"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/abc"))
+        assertNull(
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/1/job/0"),
+        )
+        assertNull(
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/1/job/bad"),
+        )
+        assertNull(
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/1/extra"),
+        )
     }
 
     @Test
@@ -1307,7 +1343,14 @@ class GitHubDeepLinkParserTest {
             LitHubRoute.RepoSecurity(owner = "owner", repo = "repo"),
             GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/dependabot"),
         )
-        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/dependabot/42"))
+        assertEquals(
+            LitHubRoute.RepoSecurity(owner = "owner", repo = "repo", alertNumber = 42),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/dependabot/42"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/dependabot/0"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/dependabot/-5"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/dependabot/abc"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/dependabot/42/extra"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/advisories"))
 
         assertEquals(
