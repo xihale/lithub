@@ -7,6 +7,8 @@ import androidx.compose.ui.test.performClick
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.IssuePrSortOption
+import com.lithub.android.core.model.IssuePrStateFilter
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SearchScope
 import kotlinx.collections.immutable.persistentListOf
@@ -210,6 +212,108 @@ class SearchResultsStateAndRoutingTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText("Search in Repos").assertIsDisplayed().performClick()
         assertEquals(listOf(SearchScope.REPOSITORIES), switchedScopes)
+    }
+
+    @Test
+    fun searchFocusPane_displaysIncompleteQualifierPromptBanner() {
+        val prompt = requireNotNull(SearchQueryParser.resolveIncompleteTrailingQualifier("r:"))
+
+        composeRule.setContent {
+            LitHubTheme {
+                androidx.compose.foundation.layout.Column {
+                    IncompleteQualifierPromptBanner(prompt = prompt)
+                    SearchFocusPane(
+                        searchHistory = persistentListOf(),
+                        activeScope = SearchScope.REPOSITORIES,
+                        onSelectHistory = {},
+                        onRemoveHistory = {},
+                        onClearHistory = {},
+                        onSelectQualifier = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Complete r:").assertIsDisplayed()
+        composeRule.onNodeWithText("Example: r:owner/name").assertIsDisplayed()
+    }
+
+    @Test
+    fun activeSearchResultsPane_rendersGuidedEmptyStateWhenUnsearched() {
+        var clearClicks = 0
+        val prompt = SearchQueryParser.resolveIncompleteTrailingQualifier("repo:")
+        val uiState =
+            SearchUiState(
+                hasQuery = true,
+                isSearchableQuery = false,
+                incompleteQualifierPrompt = prompt,
+                activeScope = SearchScope.REPOSITORIES,
+                isLoading = false,
+                hasSearched = false,
+            )
+
+        composeRule.setContent {
+            LitHubTheme {
+                ActiveSearchResultsPane(
+                    uiState = uiState,
+                    onRetry = {},
+                    onClearQuery = { clearClicks++ },
+                    onSwitchScope = {},
+                    onLoadMore = {},
+                    onOpenRepo = { _, _ -> },
+                    onUserClick = {},
+                    onIssueClick = {},
+                    onOpenPr = { _, _ -> },
+                    onOpenCommit = {},
+                    onOpenCodeMatch = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Complete repo:").assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Search within a repository. Example: repo:owner/name")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Clear search").assertIsDisplayed().performClick()
+        assertEquals(1, clearClicks)
+    }
+
+    @Test
+    fun filterRows_showInlineOverrideNoteWhenUnmappableQualifierActive() {
+        val selectedStates = mutableListOf<IssuePrStateFilter>()
+        var orgToggles = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                androidx.compose.foundation.layout.Column {
+                    IssuePrFilterAndSortSection(
+                        activeStateFilter = IssuePrStateFilter.ALL,
+                        activeSort = IssuePrSortOption.BEST_MATCH,
+                        inlineStateOverride = "is:merged",
+                        onSelectStateFilter = { selectedStates += it },
+                        onSelectSort = {},
+                    )
+                    UserFilterRow(
+                        organizationsOnly = false,
+                        inlineOverride = "-type:org",
+                        onToggleOrganizationsOnly = { orgToggles++ },
+                    )
+                }
+            }
+        }
+
+        composeRule
+            .onNodeWithText("Query filter active: is:merged · Tap a chip to replace")
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Query filter active: -type:org · Tap a chip to replace")
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithText("Open").performClick()
+        composeRule.onNodeWithText("Organizations only").performClick()
+
+        assertEquals(listOf(IssuePrStateFilter.OPEN), selectedStates)
+        assertEquals(1, orgToggles)
     }
 
     private fun sampleSearchRepo(
