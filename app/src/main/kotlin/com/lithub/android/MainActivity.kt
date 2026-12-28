@@ -2757,65 +2757,6 @@ internal fun handleShellPreviewKeyEvent(
 }
 
 @Composable
-internal fun ObscuredContentGate(
-    isObscured: Boolean,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val parentLifecycleOwner = LocalLifecycleOwner.current
-    val contentLifecycleOwner = remember { TabLifecycleOwner() }
-    val isInteractive = !isObscured
-
-    DisposableEffect(parentLifecycleOwner, isInteractive) {
-        val parentLifecycle = parentLifecycleOwner.lifecycle
-        contentLifecycleOwner.syncState(parentLifecycle.currentState, isInteractive)
-        val observer =
-            LifecycleEventObserver { _, _ ->
-                contentLifecycleOwner.syncState(parentLifecycle.currentState, isInteractive)
-            }
-        parentLifecycle.addObserver(observer)
-        onDispose {
-            parentLifecycle.removeObserver(observer)
-        }
-    }
-
-    DisposableEffect(contentLifecycleOwner) {
-        onDispose {
-            contentLifecycleOwner.syncState(Lifecycle.State.DESTROYED, isActive = false)
-        }
-    }
-
-    Box(
-        modifier =
-            modifier
-                .focusProperties { canFocus = isInteractive }
-                .then(
-                    if (!isInteractive) {
-                        Modifier.pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach {
-                                        it.consume()
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        Modifier
-                    },
-                ).semantics {
-                    if (!isInteractive) {
-                        hideFromAccessibility()
-                    }
-                },
-    ) {
-        CompositionLocalProvider(LocalLifecycleOwner provides contentLifecycleOwner) {
-            content()
-        }
-    }
-}
-
-@Composable
 internal fun KeepAliveTopLevelTabs(
     selectedTab: TopLevelTab,
     saveableStateHolder: androidx.compose.runtime.saveable.SaveableStateHolder,

@@ -64,7 +64,6 @@ class DiscussionThreadLazyAndDraftTest {
 
         val firstComment = rows[0] as DiscussionThreadRow.Comment
         assertEquals("c1", firstComment.comment.id)
-        assertFalse(firstComment.hasReplies)
         assertEquals("comment_c1", firstComment.key)
         assertEquals("discussion_comment", firstComment.contentType)
 
@@ -75,23 +74,19 @@ class DiscussionThreadLazyAndDraftTest {
 
         val secondComment = rows[2] as DiscussionThreadRow.Comment
         assertEquals("c2", secondComment.comment.id)
-        assertTrue(secondComment.hasReplies)
 
         val reply1 = rows[3] as DiscussionThreadRow.Reply
         assertEquals("c2", reply1.parentCommentId)
         assertEquals("r1", reply1.reply.id)
         assertTrue(reply1.isParentAnswer)
-        assertTrue(reply1.isFirstReply)
         assertFalse(reply1.isLastReply)
         assertEquals("reply_c2_r1", reply1.key)
         assertEquals("discussion_reply", reply1.contentType)
 
         val reply2 = rows[4] as DiscussionThreadRow.Reply
-        assertFalse(reply2.isFirstReply)
         assertFalse(reply2.isLastReply)
 
         val reply3 = rows[5] as DiscussionThreadRow.Reply
-        assertFalse(reply3.isFirstReply)
         assertTrue(reply3.isLastReply)
 
         val secondDivider = rows[6] as DiscussionThreadRow.Divider

@@ -528,15 +528,6 @@ class SearchViewModel private constructor(
         }
     }
 
-    fun toggleSavedSearchPinned(
-        id: Long,
-        pinnedToHome: Boolean,
-    ) {
-        vmScope.launch {
-            repository.setSavedSearchPinnedToHome(id = id, pinnedToHome = pinnedToHome)
-        }
-    }
-
     fun moveSavedSearch(
         id: Long,
         direction: Int,

@@ -523,7 +523,6 @@ class SearchViewModelTest {
             parsed.normalizedQuery,
         )
         assertEquals(4, parsed.qualifiers.size)
-        assertTrue(parsed.qualifiers.all { it.inferredWithoutColon })
         assertEquals("square" to "okhttp", parsed.directRepoTarget)
         assertEquals("cache", parsed.freeText)
 

@@ -87,16 +87,6 @@ internal fun matchesInboxSearchTokens(
     }
 }
 
-/**
- * Matches a notification against a user-entered local search query across title,
- * repository full name, author login, and subject number (supporting `#123` or `123`).
- * Every whitespace-separated token must match at least one field, case-insensitively.
- */
-internal fun matchesInboxSearchQuery(
-    item: NotificationItem,
-    rawQuery: String,
-): Boolean = matchesInboxSearchTokens(item, parseInboxSearchTokens(rawQuery))
-
 enum class InboxFilter(
     val label: String,
 ) {
@@ -187,9 +177,6 @@ data class InboxUiState(
 
     val hasActiveFilters: Boolean
         get() = selectedFilter != InboxFilter.ALL || hasSecondaryFilters || hasSearchQuery
-
-    val activePreset: SavedInboxFilter?
-        get() = activePresetId?.let { id -> savedFilters.firstOrNull { it.id == id } }
 }
 
 private data class InboxFilterState(
@@ -761,31 +748,10 @@ class InboxViewModel
             }
         }
 
-        fun clearSecondaryFilters() {
-            hasUserModifiedFilter = true
-            val wasPreset = filterState.value.activePresetId != null
-            filterState.update { it.copy(selectedRepo = null, selectedReason = null, activePresetId = null) }
-            if (wasPreset) {
-                persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
-            }
-        }
-
         fun clearAllFilters() {
             hasUserModifiedFilter = true
             filterState.value = InboxFilterState()
             persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
-        }
-
-        fun saveCurrentFilterAsPreset(name: String) {
-            val current = filterState.value
-            savePreset(
-                name = name,
-                baseFilter = current.filter,
-                repoFullName = current.selectedRepo,
-                reason = current.selectedReason,
-                searchQuery = current.searchQuery,
-                id = 0L,
-            )
         }
 
         fun savePreset(

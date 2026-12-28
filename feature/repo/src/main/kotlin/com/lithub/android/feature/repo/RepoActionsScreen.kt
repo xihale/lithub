@@ -2452,45 +2452,6 @@ internal fun applySearchHighlights(
     }
 }
 
-internal fun styleVisibleLogRow(
-    row: VisibleLogRow,
-    searchQuery: String,
-    isActiveTarget: Boolean,
-    defaultColor: Color,
-    timestampColor: Color,
-    errorColor: Color,
-    errorBgColor: Color,
-    warningColor: Color,
-    warningBgColor: Color,
-    groupColor: Color,
-    groupBgColor: Color,
-    matchHighlightBg: Color,
-    matchHighlightFg: Color,
-    activeMatchHighlightBg: Color,
-    activeMatchHighlightFg: Color,
-): Pair<AnnotatedString, Color> {
-    val (base, rowBackground) =
-        styleVisibleLogRowBase(
-            row = row,
-            colors =
-                LogRowColors(
-                    defaultColor = defaultColor,
-                    timestampColor = timestampColor,
-                    error = LogToneColors(foreground = errorColor, background = errorBgColor),
-                    warning = LogToneColors(foreground = warningColor, background = warningBgColor),
-                    group = LogToneColors(foreground = groupColor, background = groupBgColor),
-                ),
-        )
-    val styled =
-        applySearchHighlights(
-            base = base,
-            searchQuery = searchQuery,
-            highlightBg = if (isActiveTarget) activeMatchHighlightBg else matchHighlightBg,
-            highlightFg = if (isActiveTarget) activeMatchHighlightFg else matchHighlightFg,
-        )
-    return styled to rowBackground
-}
-
 private fun isWorkflowFailure(
     status: String,
     conclusion: String?,

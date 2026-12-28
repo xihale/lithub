@@ -7,7 +7,6 @@ private val LOG_TIMESTAMP_REGEX = Regex("^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\
 internal data class LogGroupInfo(
     val groupId: Int,
     val headerLineIndex: Int,
-    val endLineIndex: Int,
     val title: String,
     val childLineCount: Int,
 )
@@ -113,7 +112,6 @@ internal fun parseJobLog(rawLogs: String): ParsedJobLog {
                         LogGroupInfo(
                             groupId = closed.groupId,
                             headerLineIndex = closed.headerLineIndex,
-                            endLineIndex = index,
                             title = closed.title,
                             childLineCount = closed.childCount,
                         )
@@ -154,14 +152,12 @@ internal fun parseJobLog(rawLogs: String): ParsedJobLog {
     }
 
     // Close any unclosed ##[group] blocks at EOF
-    val lastLineIndex = parsedLines.lastIndex
     while (openGroupStack.isNotEmpty()) {
         val open = openGroupStack.removeLast()
         completedGroups[open.groupId] =
             LogGroupInfo(
                 groupId = open.groupId,
                 headerLineIndex = open.headerLineIndex,
-                endLineIndex = lastLineIndex,
                 title = open.title,
                 childLineCount = open.childCount,
             )
