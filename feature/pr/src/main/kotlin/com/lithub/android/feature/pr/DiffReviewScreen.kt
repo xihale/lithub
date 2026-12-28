@@ -1,16 +1,19 @@
 package com.lithub.android.feature.pr
+
+import android.content.Context
+import android.content.res.Resources
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateDecay
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.rememberSplineBasedDecay
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,6 +83,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -88,8 +92,11 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -121,6 +128,7 @@ import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
+import com.lithub.android.core.designsystem.component.rememberCodeGutterWidthDp
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -128,7 +136,6 @@ import com.lithub.android.core.designsystem.component.rememberZenScrollChromeSta
 import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
-import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
@@ -153,14 +160,20 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 
 private const val REVIEW_COMMENT_HIGHLIGHT_DURATION_MS = 2400L
+private const val DIFF_LINE_NUMBER_FONT_DELTA_SP = 1.5f
+private const val DIFF_LINE_NUMBER_MIN_FONT_SP = 10f
+private const val DIFF_SPLIT_CODE_FONT_DELTA_SP = 0.5f
+private const val DIFF_SPLIT_CODE_MIN_FONT_SP = 10.5f
+private const val DIFF_MARKER_WIDTH_FONT_RATIO = 0.9f
+private const val DIFF_SELECTED_ROW_ALPHA = 0.65f
 
 internal fun PullRequestReviewThread.matchesTargetReviewComment(
     targetReviewCommentId: Long,
@@ -1977,8 +1990,99 @@ private fun DiffHunkCard(
     }
 }
 
+@Immutable
+private data class UnifiedDiffMetrics(
+    val codeTextStyle: TextStyle,
+    val lineNumberTextStyle: TextStyle,
+    val markerTextStyle: TextStyle,
+    val oldGutterWidthDp: Dp,
+    val newGutterWidthDp: Dp,
+    val markerWidthDp: Dp,
+)
+
 @Composable
-private fun UnifiedCodeRun(
+private fun rememberUnifiedDiffMetrics(lines: ImmutableList<DiffLine>): UnifiedDiffMetrics {
+    val codeTextStyle = LitHubTheme.codeTextStyle
+    val density = LocalDensity.current
+    val lineNumberTextStyle =
+        remember(codeTextStyle) {
+            codeTextStyle
+                .copy(
+                    fontSize =
+                        (codeTextStyle.fontSize.value - DIFF_LINE_NUMBER_FONT_DELTA_SP)
+                            .coerceAtLeast(DIFF_LINE_NUMBER_MIN_FONT_SP)
+                            .sp,
+                    lineHeight = codeTextStyle.lineHeight,
+                ).tabularNumbers()
+        }
+    val markerTextStyle =
+        remember(codeTextStyle) {
+            codeTextStyle.copy(fontWeight = FontWeight.Bold)
+        }
+    val oldLineNumbers = remember(lines) { lines.mapNotNull { it.oldLineNumber } }
+    val newLineNumbers = remember(lines) { lines.mapNotNull { it.newLineNumber } }
+    val oldGutterWidthDp =
+        rememberCodeGutterWidthDp(
+            lineCount = 0,
+            lineNumbers = oldLineNumbers,
+            horizontalPadding = 8.dp,
+            textStyle = lineNumberTextStyle,
+        )
+    val newGutterWidthDp =
+        rememberCodeGutterWidthDp(
+            lineCount = 0,
+            lineNumbers = newLineNumbers,
+            horizontalPadding = 8.dp,
+            textStyle = lineNumberTextStyle,
+        )
+    val markerWidthDp =
+        remember(codeTextStyle, density) {
+            maxOf(
+                14.dp,
+                with(density) { (codeTextStyle.fontSize.toPx() * DIFF_MARKER_WIDTH_FONT_RATIO).toDp() },
+            )
+        }
+    return UnifiedDiffMetrics(
+        codeTextStyle = codeTextStyle,
+        lineNumberTextStyle = lineNumberTextStyle,
+        markerTextStyle = markerTextStyle,
+        oldGutterWidthDp = oldGutterWidthDp,
+        newGutterWidthDp = newGutterWidthDp,
+        markerWidthDp = markerWidthDp,
+    )
+}
+
+private fun copyDiffLineWithFeedback(
+    context: Context,
+    resources: Resources,
+    lineContent: String,
+    lineNumber: Int?,
+    clipboardFeedbackHost: ClipboardFeedbackHost,
+) {
+    val baseLabel =
+        lineNumber?.let {
+            resources.getString(R.string.pr_diff_copied_line_number, it)
+        } ?: resources.getString(R.string.pr_diff_copied_line)
+    copyTextWithFeedback(
+        context = context,
+        request =
+            ClipboardCopyRequest(
+                label = "code",
+                text = lineContent,
+                sensitive = true,
+            ),
+        messages =
+            ClipboardFeedbackMessages(
+                copied = baseLabel,
+                failed = resources.getString(R.string.pr_diff_copy_line_failed),
+                truncated = resources.getString(R.string.pr_diff_copied_truncated, baseLabel),
+            ),
+        feedbackHost = clipboardFeedbackHost,
+    )
+}
+
+@Composable
+internal fun UnifiedCodeRun(
     lines: ImmutableList<DiffLine>,
     highlightedLines: ImmutableList<AnnotatedString>,
     wrapLines: Boolean,
@@ -1990,11 +2094,8 @@ private fun UnifiedCodeRun(
     onLineClick: (Int, String) -> Unit,
     clipboardFeedbackHost: ClipboardFeedbackHost,
 ) {
-    val extended = LitHubTheme.extendedColors
-    val context = LocalContext.current
-    val resources = LocalResources.current
+    val metrics = rememberUnifiedDiffMetrics(lines)
     val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState, enabled = false)
-    val defaultColor = MaterialTheme.colorScheme.onSurface
 
     Column(
         modifier =
@@ -2003,7 +2104,6 @@ private fun UnifiedCodeRun(
                 .then(scrollMod),
     ) {
         lines.forEachIndexed { index, line ->
-            val (lineSide, effectiveLineNum) = diffLineSideAndNumber(line)
             val isSelected =
                 isDiffLineHighlighted(
                     line = line,
@@ -2012,109 +2112,129 @@ private fun UnifiedCodeRun(
                     rangeAnchorLine = rangeAnchorLine,
                     rangeAnchorSide = rangeAnchorSide,
                 )
-            val rowBackground =
-                when {
-                    isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                    line.type == DiffLineType.ADD -> extended.diffAddBackground
-                    line.type == DiffLineType.DELETE -> extended.diffDeleteBackground
-                    else -> Color.Transparent
-                }
-            val marker =
-                when (line.type) {
-                    DiffLineType.ADD -> "+"
-                    DiffLineType.DELETE -> "-"
-                    DiffLineType.CONTEXT -> " "
-                }
-            val markerColor =
-                when (line.type) {
-                    DiffLineType.ADD -> extended.emerald
-                    DiffLineType.DELETE -> extended.coral
-                    DiffLineType.CONTEXT -> Color.Transparent
-                }
             val highlightedCode =
                 highlightedLines.getOrElse(index) {
                     AnnotatedString(line.content.replace("\t", "    "))
                 }
-
-            val hairlineColor = extended.hairline
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(rowBackground)
-                        .drawBehind {
-                            val strokePx = 0.5.dp.toPx()
-                            val hairlineX = (8.dp + 30.dp + 30.dp + 4.dp).toPx() + strokePx / 2f
-                            drawLine(
-                                color = hairlineColor,
-                                start = Offset(hairlineX, 0f),
-                                end = Offset(hairlineX, size.height),
-                                strokeWidth = strokePx,
-                            )
-                        }.combinedClickable(
-                            onClick = {
-                                if (effectiveLineNum != null) {
-                                    onLineClick(effectiveLineNum, lineSide)
-                                }
-                            },
-                            onLongClick = {
-                                val baseLabel =
-                                    effectiveLineNum?.let {
-                                        resources.getString(R.string.pr_diff_copied_line_number, it)
-                                    } ?: resources.getString(R.string.pr_diff_copied_line)
-                                copyTextWithFeedback(
-                                    context = context,
-                                    request =
-                                        ClipboardCopyRequest(
-                                            label = "code",
-                                            text = line.content,
-                                            sensitive = true,
-                                        ),
-                                    messages =
-                                        ClipboardFeedbackMessages(
-                                            copied = baseLabel,
-                                            failed = resources.getString(R.string.pr_diff_copy_line_failed),
-                                            truncated =
-                                                resources.getString(R.string.pr_diff_copied_truncated, baseLabel),
-                                        ),
-                                    feedbackHost = clipboardFeedbackHost,
-                                )
-                            },
-                        ).padding(horizontal = 8.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                // Dual mono gutter line numbers (old | new) + 0.5dp hairline drawn behind row
-                Text(
-                    text = (line.oldLineNumber?.toString() ?: "").padStart(4, ' '),
-                    style = LitHubCodeTextStyle.copy(fontSize = 11.sp).tabularNumbers(),
-                    color = extended.textTertiary,
-                    modifier = Modifier.width(30.dp),
-                    maxLines = 1,
-                )
-                Text(
-                    text = (line.newLineNumber?.toString() ?: "").padStart(4, ' '),
-                    style = LitHubCodeTextStyle.copy(fontSize = 11.sp).tabularNumbers(),
-                    color = extended.textTertiary,
-                    modifier = Modifier.width(30.dp),
-                    maxLines = 1,
-                )
-                Spacer(modifier = Modifier.width(10.5.dp))
-                Text(
-                    text = marker,
-                    style = LitHubCodeTextStyle.copy(fontWeight = FontWeight.Bold),
-                    color = markerColor,
-                    modifier = Modifier.width(14.dp),
-                    maxLines = 1,
-                )
-                Text(
-                    text = highlightedCode,
-                    style = LitHubCodeTextStyle,
-                    color = defaultColor,
-                    softWrap = wrapLines,
-                    maxLines = if (wrapLines) Int.MAX_VALUE else 1,
-                )
-            }
+            UnifiedDiffLineRow(
+                line = line,
+                highlightedCode = highlightedCode,
+                wrapLines = wrapLines,
+                isSelected = isSelected,
+                metrics = metrics,
+                onLineClick = onLineClick,
+                clipboardFeedbackHost = clipboardFeedbackHost,
+            )
         }
+    }
+}
+
+@Composable
+private fun diffLineRowBackground(
+    isSelected: Boolean,
+    lineType: DiffLineType?,
+): Color {
+    val extended = LitHubTheme.extendedColors
+    return when {
+        isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = DIFF_SELECTED_ROW_ALPHA)
+        lineType == DiffLineType.ADD -> extended.diffAddBackground
+        lineType == DiffLineType.DELETE -> extended.diffDeleteBackground
+        else -> Color.Transparent
+    }
+}
+
+private fun Modifier.unifiedDiffHairline(
+    oldGutterWidthDp: Dp,
+    newGutterWidthDp: Dp,
+    hairlineColor: Color,
+): Modifier =
+    drawBehind {
+        val strokePx = 0.5.dp.toPx()
+        val hairlineX = (8.dp + oldGutterWidthDp + newGutterWidthDp + 4.dp).toPx() + strokePx / 2f
+        drawLine(
+            color = hairlineColor,
+            start = Offset(hairlineX, 0f),
+            end = Offset(hairlineX, size.height),
+            strokeWidth = strokePx,
+        )
+    }
+
+@Composable
+private fun UnifiedDiffGutterNumber(
+    lineNumber: Int?,
+    style: TextStyle,
+    width: Dp,
+) {
+    Text(
+        text = lineNumber?.toString().orEmpty(),
+        style = style,
+        color = LitHubTheme.extendedColors.textTertiary,
+        textAlign = TextAlign.End,
+        softWrap = false,
+        modifier = Modifier.width(width).padding(end = 4.dp),
+        maxLines = 1,
+    )
+}
+
+@Composable
+private fun UnifiedDiffLineRow(
+    line: DiffLine,
+    highlightedCode: AnnotatedString,
+    wrapLines: Boolean,
+    isSelected: Boolean,
+    metrics: UnifiedDiffMetrics,
+    onLineClick: (Int, String) -> Unit,
+    clipboardFeedbackHost: ClipboardFeedbackHost,
+) {
+    val extended = LitHubTheme.extendedColors
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val (lineSide, effectiveLineNum) = diffLineSideAndNumber(line)
+    val rowBackground = diffLineRowBackground(isSelected = isSelected, lineType = line.type)
+    val (marker, markerColor) =
+        when (line.type) {
+            DiffLineType.ADD -> "+" to extended.emerald
+            DiffLineType.DELETE -> "-" to extended.coral
+            DiffLineType.CONTEXT -> " " to Color.Transparent
+        }
+
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(rowBackground)
+                .unifiedDiffHairline(metrics.oldGutterWidthDp, metrics.newGutterWidthDp, extended.hairline)
+                .combinedClickable(
+                    onClick = { if (effectiveLineNum != null) onLineClick(effectiveLineNum, lineSide) },
+                    onLongClick = {
+                        copyDiffLineWithFeedback(
+                            context,
+                            resources,
+                            line.content,
+                            effectiveLineNum,
+                            clipboardFeedbackHost,
+                        )
+                    },
+                ).padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        UnifiedDiffGutterNumber(line.oldLineNumber, metrics.lineNumberTextStyle, metrics.oldGutterWidthDp)
+        UnifiedDiffGutterNumber(line.newLineNumber, metrics.lineNumberTextStyle, metrics.newGutterWidthDp)
+        Spacer(modifier = Modifier.width(10.5.dp))
+        Text(
+            text = marker,
+            style = metrics.markerTextStyle,
+            color = markerColor,
+            modifier = Modifier.width(metrics.markerWidthDp),
+            maxLines = 1,
+        )
+        Text(
+            text = highlightedCode,
+            style = metrics.codeTextStyle,
+            color = MaterialTheme.colorScheme.onSurface,
+            softWrap = wrapLines,
+            maxLines = if (wrapLines) Int.MAX_VALUE else 1,
+        )
     }
 }
 
@@ -2125,8 +2245,67 @@ private data class SplitRow(
     val rightHighlighted: AnnotatedString,
 )
 
+@Immutable
+private data class SplitDiffMetrics(
+    val codeTextStyle: TextStyle,
+    val lineNumberTextStyle: TextStyle,
+    val leftGutterWidthDp: Dp,
+    val rightGutterWidthDp: Dp,
+)
+
 @Composable
-private fun SplitCodeRun(
+private fun rememberSplitDiffMetrics(splitRows: List<SplitRow>): SplitDiffMetrics {
+    val codeTextStyle = LitHubTheme.codeTextStyle
+    val splitCodeTextStyle =
+        remember(codeTextStyle) {
+            codeTextStyle.copy(
+                fontSize =
+                    (codeTextStyle.fontSize.value - DIFF_SPLIT_CODE_FONT_DELTA_SP)
+                        .coerceAtLeast(DIFF_SPLIT_CODE_MIN_FONT_SP)
+                        .sp,
+                lineHeight = codeTextStyle.lineHeight,
+            )
+        }
+    val splitLineNumberTextStyle =
+        remember(codeTextStyle) {
+            codeTextStyle
+                .copy(
+                    fontSize =
+                        (codeTextStyle.fontSize.value - DIFF_LINE_NUMBER_FONT_DELTA_SP)
+                            .coerceAtLeast(DIFF_LINE_NUMBER_MIN_FONT_SP)
+                            .sp,
+                    lineHeight = codeTextStyle.lineHeight,
+                ).tabularNumbers()
+        }
+    val leftLineNumbers = remember(splitRows) { splitRows.mapNotNull { it.left?.oldLineNumber } }
+    val rightLineNumbers =
+        remember(splitRows) {
+            splitRows.mapNotNull { it.right?.newLineNumber ?: it.right?.oldLineNumber }
+        }
+    val leftGutterWidthDp =
+        rememberCodeGutterWidthDp(
+            lineCount = 0,
+            lineNumbers = leftLineNumbers,
+            horizontalPadding = 8.dp,
+            textStyle = splitLineNumberTextStyle,
+        )
+    val rightGutterWidthDp =
+        rememberCodeGutterWidthDp(
+            lineCount = 0,
+            lineNumbers = rightLineNumbers,
+            horizontalPadding = 8.dp,
+            textStyle = splitLineNumberTextStyle,
+        )
+    return SplitDiffMetrics(
+        codeTextStyle = splitCodeTextStyle,
+        lineNumberTextStyle = splitLineNumberTextStyle,
+        leftGutterWidthDp = leftGutterWidthDp,
+        rightGutterWidthDp = rightGutterWidthDp,
+    )
+}
+
+@Composable
+internal fun SplitCodeRun(
     lines: ImmutableList<DiffLine>,
     highlightedLines: ImmutableList<AnnotatedString>,
     wrapLines: Boolean,
@@ -2138,13 +2317,17 @@ private fun SplitCodeRun(
     onLineClick: (Int, String) -> Unit,
     clipboardFeedbackHost: ClipboardFeedbackHost,
 ) {
-    val extended = LitHubTheme.extendedColors
-    val splitRows =
-        remember(lines, highlightedLines) {
-            pairLinesForSplitView(lines, highlightedLines)
-        }
+    val splitRows = remember(lines, highlightedLines) { pairLinesForSplitView(lines, highlightedLines) }
+    val metrics = rememberSplitDiffMetrics(splitRows)
+    val hairlineColor = LitHubTheme.extendedColors.hairline
 
-    val hairlineColor = extended.hairline
+    fun isSelected(
+        line: DiffLine?,
+        side: String,
+    ): Boolean =
+        line != null &&
+            isDiffLineHighlighted(line, composerRange, composerSide, rangeAnchorLine, rangeAnchorSide, side)
+
     Column(modifier = Modifier.fillMaxWidth()) {
         splitRows.forEach { row ->
             Row(
@@ -2152,14 +2335,8 @@ private fun SplitCodeRun(
                     Modifier
                         .fillMaxWidth()
                         .drawBehind {
-                            val strokePx = 1.dp.toPx()
                             val x = size.width / 2f
-                            drawLine(
-                                color = hairlineColor,
-                                start = Offset(x, 0f),
-                                end = Offset(x, size.height),
-                                strokeWidth = strokePx,
-                            )
+                            drawLine(hairlineColor, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
                         },
             ) {
                 SplitHalfCell(
@@ -2168,18 +2345,12 @@ private fun SplitCodeRun(
                     highlightedCode = row.leftHighlighted,
                     wrapLines = wrapLines,
                     horizontalScrollState = horizontalScrollState,
-                    isSelected =
-                        row.left != null &&
-                            isDiffLineHighlighted(
-                                line = row.left,
-                                composerRange = composerRange,
-                                composerSide = composerSide,
-                                rangeAnchorLine = rangeAnchorLine,
-                                rangeAnchorSide = rangeAnchorSide,
-                                sideOverride = "LEFT",
-                            ),
+                    isSelected = isSelected(row.left, "LEFT"),
                     onLineClick = onLineClick,
                     clipboardFeedbackHost = clipboardFeedbackHost,
+                    gutterWidthDp = metrics.leftGutterWidthDp,
+                    lineNumberTextStyle = metrics.lineNumberTextStyle,
+                    codeTextStyle = metrics.codeTextStyle,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(1.dp))
@@ -2189,18 +2360,12 @@ private fun SplitCodeRun(
                     highlightedCode = row.rightHighlighted,
                     wrapLines = wrapLines,
                     horizontalScrollState = horizontalScrollState,
-                    isSelected =
-                        row.right != null &&
-                            isDiffLineHighlighted(
-                                line = row.right,
-                                composerRange = composerRange,
-                                composerSide = composerSide,
-                                rangeAnchorLine = rangeAnchorLine,
-                                rangeAnchorSide = rangeAnchorSide,
-                                sideOverride = "RIGHT",
-                            ),
+                    isSelected = isSelected(row.right, "RIGHT"),
                     onLineClick = onLineClick,
                     clipboardFeedbackHost = clipboardFeedbackHost,
+                    gutterWidthDp = metrics.rightGutterWidthDp,
+                    lineNumberTextStyle = metrics.lineNumberTextStyle,
+                    codeTextStyle = metrics.codeTextStyle,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -2218,24 +2383,15 @@ private fun SplitHalfCell(
     isSelected: Boolean,
     onLineClick: (Int, String) -> Unit,
     clipboardFeedbackHost: ClipboardFeedbackHost,
+    gutterWidthDp: Dp,
+    lineNumberTextStyle: TextStyle,
+    codeTextStyle: TextStyle,
     modifier: Modifier = Modifier,
 ) {
-    val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
     val resources = LocalResources.current
-    val bg =
-        when {
-            isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-            line?.type == DiffLineType.ADD -> extended.diffAddBackground
-            line?.type == DiffLineType.DELETE -> extended.diffDeleteBackground
-            else -> Color.Transparent
-        }
-    val lineNumber =
-        if (sideOverride == "LEFT") {
-            line?.oldLineNumber
-        } else {
-            line?.newLineNumber ?: line?.oldLineNumber
-        }
+    val bg = diffLineRowBackground(isSelected = isSelected, lineType = line?.type)
+    val lineNumber = if (sideOverride == "LEFT") line?.oldLineNumber else line?.newLineNumber ?: line?.oldLineNumber
     val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState, enabled = false)
 
     @Suppress("Sub48dpClickableControl")
@@ -2245,31 +2401,15 @@ private fun SplitHalfCell(
                 .background(bg)
                 .combinedClickable(
                     enabled = line != null,
-                    onClick = {
-                        if (lineNumber != null) onLineClick(lineNumber, sideOverride)
-                    },
+                    onClick = { if (lineNumber != null) onLineClick(lineNumber, sideOverride) },
                     onLongClick = {
                         if (line != null) {
-                            val baseLabel =
-                                lineNumber?.let {
-                                    resources.getString(R.string.pr_diff_copied_line_number, it)
-                                } ?: resources.getString(R.string.pr_diff_copied_line)
-                            copyTextWithFeedback(
-                                context = context,
-                                request =
-                                    ClipboardCopyRequest(
-                                        label = "code",
-                                        text = line.content,
-                                        sensitive = true,
-                                    ),
-                                messages =
-                                    ClipboardFeedbackMessages(
-                                        copied = baseLabel,
-                                        failed = resources.getString(R.string.pr_diff_copy_line_failed),
-                                        truncated =
-                                            resources.getString(R.string.pr_diff_copied_truncated, baseLabel),
-                                    ),
-                                feedbackHost = clipboardFeedbackHost,
+                            copyDiffLineWithFeedback(
+                                context,
+                                resources,
+                                line.content,
+                                lineNumber,
+                                clipboardFeedbackHost,
                             )
                         }
                     },
@@ -2277,21 +2417,18 @@ private fun SplitHalfCell(
         verticalAlignment = Alignment.Top,
     ) {
         Text(
-            text = (lineNumber?.toString() ?: "").padStart(4, ' '),
-            style = LitHubCodeTextStyle.copy(fontSize = 11.sp).tabularNumbers(),
+            text = lineNumber?.toString().orEmpty(),
+            style = lineNumberTextStyle,
             color = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.width(28.dp),
+            textAlign = TextAlign.End,
+            softWrap = false,
+            modifier = Modifier.width(gutterWidthDp).padding(end = 4.dp),
             maxLines = 1,
         )
-        Box(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .then(scrollMod),
-        ) {
+        Box(modifier = Modifier.weight(1f).then(scrollMod)) {
             Text(
                 text = highlightedCode,
-                style = LitHubCodeTextStyle.copy(fontSize = 12.sp),
+                style = codeTextStyle,
                 color = MaterialTheme.colorScheme.onSurface,
                 softWrap = wrapLines,
                 maxLines = if (wrapLines) Int.MAX_VALUE else 1,

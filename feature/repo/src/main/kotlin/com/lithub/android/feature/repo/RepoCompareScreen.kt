@@ -31,6 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
@@ -42,6 +43,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +72,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
+import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.GitHubEndpointProvider
@@ -116,6 +119,17 @@ internal fun RepoCompareScreen(
             )
         }
     var activePickerTarget by remember { mutableStateOf<ComparePickerTarget?>(null) }
+    val defaultWordWrap = LocalCodeWordWrapDefault.current
+    var wrapLinesOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val wrapLines = wrapLinesOverride ?: defaultWordWrap
+    val comparison = state.comparison
+    val isIdenticalComparison =
+        comparison != null &&
+            (
+                comparison.status.equals("identical", ignoreCase = true) ||
+                    (comparison.commits.isEmpty() && comparison.files.isEmpty() && comparison.totalCommits == 0)
+            )
+    val showWrapLinesToggle = state.selectedTab == 1 && comparison != null && !isIdenticalComparison
 
     val branchNames = remember(state.branches) { state.branches.map { it.name }.toSet() }
     val tagNames = remember(state.tags) { state.tags.map { it.name }.toSet() }
@@ -143,6 +157,32 @@ internal fun RepoCompareScreen(
             LitHubSnackbarHost(hostState = snackbarHostState)
         },
         actions = {
+            if (showWrapLinesToggle) {
+                IconButton(
+                    onClick = { wrapLinesOverride = !wrapLines },
+                    colors =
+                        if (wrapLines) {
+                            IconButtonDefaults.iconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.primary,
+                            )
+                        } else {
+                            IconButtonDefaults.iconButtonColors(
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.WrapText,
+                        contentDescription =
+                            if (wrapLines) {
+                                stringResource(R.string.repo_code_disable_line_wrap_cd)
+                            } else {
+                                stringResource(R.string.repo_code_wrap_lines_cd)
+                            },
+                    )
+                }
+            }
             if (owner.isNotBlank() && repoName.isNotBlank()) {
                 val webBaseUrl = LocalGitHubWebBaseUrl.current
                 val compareUrl =
@@ -362,6 +402,7 @@ internal fun RepoCompareScreen(
                                                         inferredLanguage = inferredLanguage,
                                                         isDark = extended.isDark,
                                                         codeTheme = codeTheme,
+                                                        wrapLines = wrapLines,
                                                     )
                                                 }
                                             }

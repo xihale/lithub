@@ -126,7 +126,6 @@ import com.lithub.android.core.designsystem.component.resolveLoadableSectionStat
 import com.lithub.android.core.designsystem.component.searchScopeIcon
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
-import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -3514,7 +3513,7 @@ private fun CodeMatchResultCard(
             ) {
                 Text(
                     text = match.matchedLine,
-                    style = LitHubCodeTextStyle,
+                    style = LitHubTheme.codeTextStyle,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
