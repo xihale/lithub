@@ -23,8 +23,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +52,8 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * Top-level hierarchical Settings Hub showing an account summary banner
@@ -66,10 +70,16 @@ fun SettingsHubScreen(
     val extended = LitHubTheme.extendedColors
     val haptics = rememberLitHubHaptics()
     val context = LocalContext.current
-    var activeWidgetCount by remember { mutableStateOf(queryTotalActiveWidgets(context)) }
+    val scope = rememberCoroutineScope()
+    var activeWidgetCount by remember { mutableIntStateOf(0) }
+    val widgetCountRefreshJob = remember { mutableStateOf<Job?>(null) }
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        activeWidgetCount = queryTotalActiveWidgets(context)
+        widgetCountRefreshJob.value?.cancel()
+        widgetCountRefreshJob.value =
+            scope.launch {
+                activeWidgetCount = queryTotalActiveWidgets(context)
+            }
     }
 
     Scaffold(

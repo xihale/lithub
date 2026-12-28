@@ -11,15 +11,20 @@ import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.profile.settings.resolveWidgetRefreshFeedback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -27,6 +32,11 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.system.measureTimeMillis
 
 class LitHubWidgetLogicTest {
     @Test
@@ -732,28 +742,30 @@ class LitHubWidgetLogicTest {
 
             val result =
                 LitHubWidgetUpdater.updateAllWidgetsConcurrently(
-                    listOf(
-                        {
-                            delay(200L)
-                            completed += 1
-                        },
-                        {
-                            delay(100L)
-                            error("widget 2 failed")
-                        },
-                        {
-                            delay(200L)
-                            completed += 3
-                        },
-                        {
-                            delay(200L)
-                            completed += 4
-                        },
-                        {
-                            delay(200L)
-                            completed += 5
-                        },
-                    ),
+                    updaters =
+                        listOf(
+                            {
+                                delay(200L)
+                                completed += 1
+                            },
+                            {
+                                delay(100L)
+                                error("widget 2 failed")
+                            },
+                            {
+                                delay(200L)
+                                completed += 3
+                            },
+                            {
+                                delay(200L)
+                                completed += 4
+                            },
+                            {
+                                delay(200L)
+                                completed += 5
+                            },
+                        ),
+                    dispatcher = StandardTestDispatcher(testScheduler),
                 )
 
             val elapsed = currentTime - startTime
@@ -772,13 +784,16 @@ class LitHubWidgetLogicTest {
     @Test
     fun updateAllWidgetsConcurrently_reportsFullSuccessAndTotalFailure() =
         runTest {
+            val testDispatcher = StandardTestDispatcher(testScheduler)
             val fullSuccess =
                 LitHubWidgetUpdater.updateAllWidgetsConcurrently(
-                    listOf(
-                        {},
-                        {},
-                        {},
-                    ),
+                    updaters =
+                        listOf(
+                            {},
+                            {},
+                            {},
+                        ),
+                    dispatcher = testDispatcher,
                 )
             assertEquals(WidgetRefreshResult(succeeded = 3, failed = 0), fullSuccess)
             assertTrue(fullSuccess.isFullSuccess)
@@ -786,10 +801,12 @@ class LitHubWidgetLogicTest {
 
             val totalFailure =
                 LitHubWidgetUpdater.updateAllWidgetsConcurrently(
-                    listOf(
-                        { throw IllegalStateException("boom 1") },
-                        { throw IllegalArgumentException("boom 2") },
-                    ),
+                    updaters =
+                        listOf(
+                            { throw IllegalStateException("boom 1") },
+                            { throw IllegalArgumentException("boom 2") },
+                        ),
+                    dispatcher = testDispatcher,
                 )
             assertEquals(WidgetRefreshResult(succeeded = 0, failed = 2), totalFailure)
             assertFalse(totalFailure.isFullSuccess)
@@ -864,10 +881,12 @@ class LitHubWidgetLogicTest {
                 launch {
                     try {
                         LitHubWidgetUpdater.updateAllWidgetsConcurrently(
-                            listOf(
-                                { delay(500L) },
-                                { delay(500L) },
-                            ),
+                            updaters =
+                                listOf(
+                                    { delay(500L) },
+                                    { delay(500L) },
+                                ),
+                            dispatcher = StandardTestDispatcher(testScheduler),
                         )
                         reachedAfterUpdate = true
                     } catch (ce: CancellationException) {
@@ -882,6 +901,106 @@ class LitHubWidgetLogicTest {
             assertFalse("Cancelled updateAllWidgetsConcurrently must not complete normally", reachedAfterUpdate)
             assertNotNull("Expected CancellationException to propagate", caughtCancellation)
         }
+
+    @Test
+    fun updateAllWidgetsConcurrently_executesUpdatersOnInjectedBackgroundDispatcher() {
+        val callerExecutor =
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "test-caller-thread")
+            }
+        val backgroundExecutor =
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "test-widget-io-thread")
+            }
+        val callerDispatcher = callerExecutor.asCoroutineDispatcher()
+        val backgroundDispatcher = backgroundExecutor.asCoroutineDispatcher()
+        try {
+            runBlocking(callerDispatcher) {
+                val callerThread = Thread.currentThread()
+                val observedThreads = CopyOnWriteArrayList<Thread>()
+
+                val result =
+                    LitHubWidgetUpdater.updateAllWidgetsConcurrently(
+                        updaters = List(5) { { observedThreads += Thread.currentThread() } },
+                        dispatcher = backgroundDispatcher,
+                    )
+
+                assertEquals(WidgetRefreshResult(succeeded = 5, failed = 0), result)
+                assertEquals(5, observedThreads.size)
+                observedThreads.forEach { thread ->
+                    assertNotEquals(
+                        "Widget updater must execute on background dispatcher, not caller thread",
+                        callerThread,
+                        thread,
+                    )
+                    assertTrue(
+                        "Expected updater thread to be test-widget-io-thread, was ${thread.name}",
+                        thread.name.startsWith("test-widget-io-thread"),
+                    )
+                }
+            }
+        } finally {
+            backgroundDispatcher.close()
+            callerDispatcher.close()
+            backgroundExecutor.shutdownNow()
+            callerExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun updateAllWidgetsConcurrently_switchesOffCallerThreadByDefault_andDoesNotBlockCallerDispatcher() {
+        val callerExecutor = Executors.newSingleThreadExecutor { Thread(it, "test-main-caller") }
+        val callerDispatcher = callerExecutor.asCoroutineDispatcher()
+        try {
+            runBlocking(callerDispatcher) {
+                val callerThread = Thread.currentThread()
+                val executionThreads = CopyOnWriteArrayList<Thread>()
+                val releaseWidgets = CountDownLatch(1)
+                val updaters: List<suspend () -> Unit> =
+                    List(5) { index ->
+                        {
+                            executionThreads += Thread.currentThread()
+                            if (index == 0) releaseWidgets.await(2, TimeUnit.SECONDS)
+                            Thread.sleep(60L)
+                        }
+                    }
+
+                val refreshDeferred = async { LitHubWidgetUpdater.updateAllWidgetsConcurrently(updaters) }
+                // Yield once so refreshDeferred enters updateAllWidgetsConcurrently before UI work is scheduled.
+                yield()
+
+                var uiWorkThread: Thread? = null
+                var uiWorkRanWhileWidgetsInFlight = false
+                val callerWallTimeMs =
+                    measureTimeMillis {
+                        launch {
+                            uiWorkThread = Thread.currentThread()
+                            uiWorkRanWhileWidgetsInFlight = !refreshDeferred.isCompleted
+                            releaseWidgets.countDown()
+                        }.join()
+                    }
+
+                val result = refreshDeferred.await()
+                assertEquals(WidgetRefreshResult(succeeded = 5, failed = 0), result)
+                assertEquals(callerThread, uiWorkThread)
+                assertTrue(
+                    "Expected widgets to run off caller thread (callerWallTimeMs=$callerWallTimeMs)",
+                    uiWorkRanWhileWidgetsInFlight,
+                )
+                assertTrue(
+                    "Expected caller wall time ($callerWallTimeMs ms) to stay below simulated blocking duration",
+                    callerWallTimeMs < 50L,
+                )
+                assertEquals(5, executionThreads.size)
+                executionThreads.forEach { thread ->
+                    assertNotEquals("Widget updater must not execute on caller thread", callerThread, thread)
+                }
+            }
+        } finally {
+            callerDispatcher.close()
+            callerExecutor.shutdownNow()
+        }
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test

@@ -62,11 +62,14 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.Locale
 import androidx.glance.color.ColorProvider as DayNightColorProvider
@@ -93,40 +96,50 @@ data class WidgetRefreshResult(
 }
 
 object LitHubWidgetUpdater {
-    suspend fun updateAll(context: Context): WidgetRefreshResult {
+    suspend fun updateAll(
+        context: Context,
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ): WidgetRefreshResult {
         val appContext = context.applicationContext
         return updateAllWidgetsConcurrently(
-            listOf(
-                { LitHubSummaryWidget().updateAll(appContext) },
-                { ContributionHeatmapWidget().updateAll(appContext) },
-                { ContributionStreakWidget().updateAll(appContext) },
-                { RepoSpotlightWidget().updateAll(appContext) },
-                { TrackedItemsWidget().updateAll(appContext) },
-            ),
+            updaters =
+                listOf(
+                    { LitHubSummaryWidget().updateAll(appContext) },
+                    { ContributionHeatmapWidget().updateAll(appContext) },
+                    { ContributionStreakWidget().updateAll(appContext) },
+                    { RepoSpotlightWidget().updateAll(appContext) },
+                    { TrackedItemsWidget().updateAll(appContext) },
+                ),
+            dispatcher = dispatcher,
         )
     }
 
-    internal suspend fun updateAllWidgetsConcurrently(updaters: List<suspend () -> Unit>): WidgetRefreshResult =
-        coroutineScope {
-            val outcomes =
-                updaters
-                    .map { updater ->
-                        async {
-                            try {
-                                updater()
-                                true
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (_: Throwable) {
-                                false
+    internal suspend fun updateAllWidgetsConcurrently(
+        updaters: List<suspend () -> Unit>,
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ): WidgetRefreshResult =
+        withContext(dispatcher) {
+            coroutineScope {
+                val outcomes =
+                    updaters
+                        .map { updater ->
+                            async {
+                                try {
+                                    updater()
+                                    true
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (_: Throwable) {
+                                    false
+                                }
                             }
-                        }
-                    }.awaitAll()
-            val succeeded = outcomes.count { it }
-            WidgetRefreshResult(
-                succeeded = succeeded,
-                failed = outcomes.size - succeeded,
-            )
+                        }.awaitAll()
+                val succeeded = outcomes.count { it }
+                WidgetRefreshResult(
+                    succeeded = succeeded,
+                    failed = outcomes.size - succeeded,
+                )
+            }
         }
 }
 
