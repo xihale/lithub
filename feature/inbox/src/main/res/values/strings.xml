@@ -134,4 +134,30 @@
         <item quantity="one">Mark %1$d unread notification as read across your GitHub account? This action cannot be undone.</item>
         <item quantity="other">Mark %1$d unread notifications as read across your GitHub account? This action cannot be undone.</item>
     </plurals>
+    <string name="inbox_close_search_cd">Close search</string>
+    <string name="inbox_search_notifications_cd">Search notifications</string>
+    <string name="inbox_error_refresh">Could not refresh inbox · %1$s</string>
+    <string name="inbox_error_load_title">Could not load inbox</string>
+    <string name="inbox_action_clear_all">Clear all</string>
+    <string name="inbox_search_placeholder">Search title, repo, author, or #number</string>
+    <string name="inbox_clear_search_cd">Clear search</string>
+    <string name="inbox_loading_more">Loading more notifications…</string>
+    <string name="inbox_end_of_list">You\'ve reached the end of your inbox</string>
+    <string name="inbox_action_move_to_inbox">Move to inbox</string>
+    <string name="inbox_empty_search_subtitle">No loaded notifications match \"%1$s\".</string>
+    <string name="inbox_empty_unread_subtitle">No unread notifications right now.</string>
+    <string name="inbox_action_clear_search_and_filters">Clear search &amp; filters</string>
+    <string name="inbox_action_load_older">Load older notifications</string>
+    <string name="inbox_reason_team_mentioned">Team mentioned</string>
+    <string name="inbox_reason_approval_requested">Approval requested</string>
+    <string name="inbox_reason_security_alert">Security alert</string>
+    <string name="inbox_reason_authored">Authored</string>
+    <string name="inbox_reason_subscribed">Subscribed</string>
+    <string name="inbox_reason_manual">Manual</string>
+    <string name="inbox_reason_invitation">Invitation</string>
+    <string name="inbox_reason_other">Other</string>
+    <string name="inbox_notifications_banner_title">Turn on notifications</string>
+    <string name="inbox_notifications_banner_subtitle">Get alerts for mentions, PR reviews, and downloads</string>
+    <string name="inbox_action_enable">Enable</string>
+    <string name="inbox_action_not_now">Not now</string>
 </resources>

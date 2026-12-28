@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -276,6 +277,7 @@ fun RepoOverviewScreen(
         viewModel.consumeTransientNotice()
     }
     val context = LocalContext.current
+    val resources = LocalResources.current
     val uriHandler = LocalUriHandler.current
     val haptics = rememberLitHubHaptics()
 
@@ -325,10 +327,15 @@ fun RepoOverviewScreen(
                             coroutineScope.launch {
                                 val message =
                                     when (outcome) {
-                                        is DownloadEnqueueResult.Started -> "Downloading ${outcome.task.fileName}"
-                                        is DownloadEnqueueResult.Resumed -> "Resumed ${outcome.task.fileName}"
+                                        is DownloadEnqueueResult.Started ->
+                                            resources.getString(R.string.repo_download_started, outcome.task.fileName)
+                                        is DownloadEnqueueResult.Resumed ->
+                                            resources.getString(R.string.repo_download_resumed, outcome.task.fileName)
                                         is DownloadEnqueueResult.AlreadyRunning ->
-                                            "Already downloading ${outcome.task.fileName}"
+                                            resources.getString(
+                                                R.string.repo_download_already_running,
+                                                outcome.task.fileName,
+                                            )
                                         is DownloadEnqueueResult.Failed -> outcome.reason.resolve(context)
                                         is DownloadEnqueueResult.Conflict -> return@launch
                                     }
@@ -432,7 +439,7 @@ fun RepoOverviewScreen(
             topBar = {
                 ZenAutoHideHeader(state = chromeState) {
                     LitHubTopAppBar(
-                        title = resolvedName.ifBlank { "Repository" },
+                        title = resolvedName.ifBlank { stringResource(R.string.repo_default_title) },
                         onBack = onBack,
                         actions = {
                             IconButton(
@@ -468,7 +475,7 @@ fun RepoOverviewScreen(
                                     offset = DpOffset((-12).dp, 4.dp),
                                 ) {
                                     LitHubDropdownMenuItem(
-                                        text = "Open on GitHub",
+                                        text = stringResource(R.string.repo_open_in_github),
                                         leadingIcon = LitHubIcons.OpenInNew,
                                         onClick = {
                                             showOverflowMenu = false
@@ -484,7 +491,7 @@ fun RepoOverviewScreen(
                                                 context = context,
                                                 request =
                                                     ClipboardCopyRequest(
-                                                        label = "Repository URL",
+                                                        label = resources.getString(R.string.repo_clipboard_url_label),
                                                         text = repoUrl,
                                                     ),
                                                 messages =
@@ -497,14 +504,21 @@ fun RepoOverviewScreen(
                                         },
                                     )
                                     LitHubDropdownMenuItem(
-                                        text = "Copy clone URL",
+                                        text = stringResource(R.string.repo_action_copy_clone_url),
                                         leadingIcon = LitHubIcons.ContentCopy,
                                         onClick = {
                                             showOverflowMenu = false
                                             val cloneUrl = "$repoUrl.git"
                                             copyTextWithFeedback(
                                                 context = context,
-                                                request = ClipboardCopyRequest(label = "Clone URL", text = cloneUrl),
+                                                request =
+                                                    ClipboardCopyRequest(
+                                                        label =
+                                                            resources.getString(
+                                                                R.string.repo_clipboard_clone_url_label,
+                                                            ),
+                                                        text = cloneUrl,
+                                                    ),
                                                 messages =
                                                     ClipboardFeedbackMessages(
                                                         copied = String.format(copiedValueFormat, cloneUrl),
@@ -516,7 +530,14 @@ fun RepoOverviewScreen(
                                     )
                                     if (repo != null) {
                                         LitHubDropdownMenuItem(
-                                            text = if (repo.isPinned) "Unpin from Today" else "Pin to Today",
+                                            text =
+                                                stringResource(
+                                                    if (repo.isPinned) {
+                                                        R.string.repo_action_unpin_from_today
+                                                    } else {
+                                                        R.string.repo_action_pin_to_today
+                                                    },
+                                                ),
                                             leadingIcon = LitHubIcons.PushPin,
                                             onClick = {
                                                 showOverflowMenu = false
@@ -525,9 +546,15 @@ fun RepoOverviewScreen(
                                                     coroutineScope.launch {
                                                         snackbarHostState.showSnackbar(
                                                             if (isPinned) {
-                                                                "Pinned ${repo.fullName} to Today"
+                                                                resources.getString(
+                                                                    R.string.repo_snackbar_pinned_to_today,
+                                                                    repo.fullName,
+                                                                )
                                                             } else {
-                                                                "Unpinned ${repo.fullName}"
+                                                                resources.getString(
+                                                                    R.string.repo_snackbar_unpinned,
+                                                                    repo.fullName,
+                                                                )
                                                             },
                                                         )
                                                     }
@@ -537,7 +564,7 @@ fun RepoOverviewScreen(
                                     }
                                     if (overviewState.canManageSettings && repo != null) {
                                         LitHubDropdownMenuItem(
-                                            text = "Settings",
+                                            text = stringResource(R.string.repo_settings_title),
                                             leadingIcon = LitHubIcons.Settings,
                                             onClick = {
                                                 showOverflowMenu = false
@@ -764,12 +791,16 @@ fun RepoOverviewScreen(
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         Text(
-                                            text = "No README.md",
+                                            text = stringResource(R.string.repo_readme_empty_title),
                                             style = MaterialTheme.typography.titleSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                         Text(
-                                            text = "No README file was found on ${overviewState.activeBranch}.",
+                                            text =
+                                                stringResource(
+                                                    R.string.repo_readme_empty_subtitle,
+                                                    overviewState.activeBranch,
+                                                ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = LitHubTheme.extendedColors.textTertiary,
                                         )
@@ -834,8 +865,9 @@ fun RepoOverviewScreen(
                                 .onSuccess { forked ->
                                     val action =
                                         snackbarHostState.showSnackbar(
-                                            message = "Forked to ${forked.fullName}",
-                                            actionLabel = "Open",
+                                            message =
+                                                resources.getString(R.string.repo_snackbar_forked_to, forked.fullName),
+                                            actionLabel = resources.getString(R.string.repo_action_open),
                                             duration = SnackbarDuration.Long,
                                         )
                                     if (action == SnackbarResult.ActionPerformed) {
@@ -865,10 +897,18 @@ fun RepoOverviewScreen(
                                 .onSuccess { confirmed ->
                                     val message =
                                         when (confirmed) {
-                                            RepoWatchState.WATCHING -> "Watching all activity on ${repo.fullName}"
+                                            RepoWatchState.WATCHING ->
+                                                resources.getString(R.string.repo_snackbar_watching_all, repo.fullName)
                                             RepoWatchState.NOT_WATCHING ->
-                                                "Participating & @mentions on ${repo.fullName}"
-                                            RepoWatchState.IGNORING -> "Ignoring notifications from ${repo.fullName}"
+                                                resources.getString(
+                                                    R.string.repo_snackbar_watching_participating,
+                                                    repo.fullName,
+                                                )
+                                            RepoWatchState.IGNORING ->
+                                                resources.getString(
+                                                    R.string.repo_snackbar_watching_ignoring,
+                                                    repo.fullName,
+                                                )
                                         }
                                     snackbarHostState.showSnackbar(message)
                                 }.onFailure { error ->
@@ -896,27 +936,38 @@ fun RepoOverviewScreen(
             val sizeText = Formatter.formatShortFileSize(context, conflict.existingSizeBytes.coerceAtLeast(0L))
             val title =
                 when {
-                    conflict.hashVerifiedMatch -> "File already exists (verified)"
-                    conflict.hashMismatch -> "File already exists (hash differs)"
-                    else -> "File already exists"
+                    conflict.hashVerifiedMatch -> stringResource(R.string.repo_download_conflict_title_verified)
+                    conflict.hashMismatch -> stringResource(R.string.repo_download_conflict_title_mismatch)
+                    else -> stringResource(R.string.repo_download_conflict_title)
                 }
             val body =
                 when {
                     conflict.hashVerifiedMatch -> {
                         val shortHash = conflict.expectedSha256?.take(12).orEmpty()
-                        "${conflict.fileName} ($sizeText) is already in Downloads " +
-                            "and matches the release SHA-256 ($shortHash…)."
+                        stringResource(
+                            R.string.repo_download_conflict_body_verified,
+                            conflict.fileName,
+                            sizeText,
+                            shortHash,
+                        )
                     }
                     conflict.hashMismatch -> {
                         val localShort = conflict.localSha256?.take(12).orEmpty()
                         val remoteShort = conflict.expectedSha256?.take(12).orEmpty()
-                        "${conflict.fileName} ($sizeText) already exists in Downloads, " +
-                            "but its SHA-256 ($localShort…) differs from the release ($remoteShort…). " +
-                            "Overwrite the existing file or keep both?"
+                        stringResource(
+                            R.string.repo_download_conflict_body_mismatch,
+                            conflict.fileName,
+                            sizeText,
+                            localShort,
+                            remoteShort,
+                        )
                     }
                     else -> {
-                        "${conflict.fileName} ($sizeText) already exists in Downloads. " +
-                            "Overwrite the existing file or keep both?"
+                        stringResource(
+                            R.string.repo_download_conflict_body,
+                            conflict.fileName,
+                            sizeText,
+                        )
                     }
                 }
             LitHubAlertDialog(
@@ -942,12 +993,17 @@ fun RepoOverviewScreen(
                                     }.isSuccess
                                 if (!opened) {
                                     coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("No app available to open ${conflict.fileName}")
+                                        snackbarHostState.showSnackbar(
+                                            resources.getString(
+                                                R.string.repo_download_no_app_to_open,
+                                                conflict.fileName,
+                                            ),
+                                        )
                                     }
                                 }
                             },
                         ) {
-                            Text("Open")
+                            Text(stringResource(R.string.repo_action_open))
                         }
                     } else {
                         TextButton(
@@ -962,7 +1018,7 @@ fun RepoOverviewScreen(
                                 )
                             },
                         ) {
-                            Text("Overwrite")
+                            Text(stringResource(R.string.repo_download_action_overwrite))
                         }
                     }
                 },
@@ -984,7 +1040,7 @@ fun RepoOverviewScreen(
                                     )
                                 },
                             ) {
-                                Text("Re-download")
+                                Text(stringResource(R.string.repo_download_action_redownload))
                             }
                         } else {
                             TextButton(
@@ -999,7 +1055,7 @@ fun RepoOverviewScreen(
                                     )
                                 },
                             ) {
-                                Text("Keep both")
+                                Text(stringResource(R.string.repo_download_action_keep_both))
                             }
                         }
                     }
@@ -1113,7 +1169,7 @@ internal fun RepoHeroCard(
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
                         Text(
-                            text = "Private",
+                            text = stringResource(R.string.repo_badge_private),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1247,7 +1303,7 @@ internal fun RepoHeroCard(
                     )
                     Icon(
                         imageVector = LitHubIcons.KeyboardArrowDown,
-                        contentDescription = "Switch branch or tag",
+                        contentDescription = stringResource(R.string.repo_switch_branch_or_tag),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(14.dp),
                     )
@@ -1317,7 +1373,10 @@ internal fun RepoHeroCard(
         ) {
             RepoActionSegment(
                 icon = if (repo.isStarred) LitHubIcons.Star else LitHubIcons.StarBorder,
-                label = if (repo.isStarred) "Starred" else "Star",
+                label =
+                    stringResource(
+                        if (repo.isStarred) R.string.repo_action_starred else R.string.repo_action_star,
+                    ),
                 countText = if (hideSocialMetrics) null else formatCompactCount(repo.starsCount),
                 contentColor = starContent,
                 iconModifier =
@@ -1342,11 +1401,13 @@ internal fun RepoHeroCard(
             RepoActionSegment(
                 icon = if (watchState == RepoWatchState.IGNORING) LitHubIcons.VisibilityOff else LitHubIcons.Visibility,
                 label =
-                    when (watchState) {
-                        RepoWatchState.WATCHING -> "Watching"
-                        RepoWatchState.IGNORING -> "Ignoring"
-                        RepoWatchState.NOT_WATCHING -> "Watch"
-                    },
+                    stringResource(
+                        when (watchState) {
+                            RepoWatchState.WATCHING -> R.string.repo_action_watching
+                            RepoWatchState.IGNORING -> R.string.repo_action_ignoring
+                            RepoWatchState.NOT_WATCHING -> R.string.repo_action_watch
+                        },
+                    ),
                 countText =
                     if (hideSocialMetrics) {
                         null
@@ -1369,13 +1430,13 @@ internal fun RepoHeroCard(
             )
             RepoActionSegment(
                 icon = LitHubIcons.CallSplit,
-                label = if (isForking) "Forking" else "Fork",
+                label = stringResource(if (isForking) R.string.repo_action_forking else R.string.repo_action_fork),
                 countText = if (hideSocialMetrics) null else formatCompactCount(effectiveForksCount),
                 contentColor = forkContent,
                 enabled = !isForking,
                 onClick = onForkClick,
                 onLongClick = onForkLongClick,
-                onLongClickLabel = "View forks",
+                onLongClickLabel = stringResource(R.string.repo_action_view_forks),
                 modifier = Modifier.weight(1f),
             )
         }
@@ -1474,7 +1535,7 @@ private fun RepoNavigationCard(
     Column(modifier = Modifier.fillMaxWidth()) {
         RepoNavRow(
             icon = LitHubIcons.Code,
-            title = "Code",
+            title = stringResource(R.string.repo_nav_code),
             trailing = {
                 Text(
                     text = activeBranch,
@@ -1491,7 +1552,7 @@ private fun RepoNavigationCard(
 
         RepoNavRow(
             icon = LitHubIcons.IssueOpened,
-            title = "Issues",
+            title = stringResource(R.string.repo_settings_issues),
             countText = if (repo.openIssuesCount > 0) formatCompactCount(repo.openIssuesCount) else null,
             onClick = onIssuesClick,
         )
@@ -1499,7 +1560,7 @@ private fun RepoNavigationCard(
 
         RepoNavRow(
             icon = LitHubIcons.GitPullRequest,
-            title = "Pull Requests",
+            title = stringResource(R.string.repo_settings_section_pull_requests),
             countText = if (openPrsCount > 0) formatCompactCount(openPrsCount) else null,
             onClick = onPullRequestsClick,
         )
@@ -1507,7 +1568,7 @@ private fun RepoNavigationCard(
 
         RepoNavRow(
             icon = LitHubIcons.Commit,
-            title = "Commits",
+            title = stringResource(R.string.repo_commits_title),
             onClick = onCommitsClick,
         )
         LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
@@ -1521,7 +1582,7 @@ private fun RepoNavigationCard(
         RepoNavRow(
             icon = LitHubIcons.PlayCircle,
             iconTint = if (isCiFailing) extended.coral else MaterialTheme.colorScheme.onSurfaceVariant,
-            title = "Actions",
+            title = stringResource(R.string.repo_actions_title),
             trailing =
                 activeCiDotColor?.let { dotColor ->
                     {
@@ -1540,35 +1601,35 @@ private fun RepoNavigationCard(
 
         RepoNavRow(
             icon = LitHubIcons.LocalOffer,
-            title = "Releases",
+            title = stringResource(R.string.repo_nav_releases),
             onClick = onReleasesClick,
         )
         LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
 
         RepoNavRow(
             icon = LitHubIcons.ChatBubbleOutline,
-            title = "Discussions",
+            title = stringResource(R.string.repo_discussions_title),
             onClick = onDiscussionsClick,
         )
         LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
 
         RepoNavRow(
             icon = LitHubIcons.ErrorOutline,
-            title = "Security Alerts",
+            title = stringResource(R.string.repo_security_title),
             onClick = onSecurityClick,
         )
         LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
 
         RepoNavRow(
             icon = LitHubIcons.Group,
-            title = "Contributors & Stargazers",
+            title = stringResource(R.string.repo_nav_people),
             onClick = onPeopleClick,
         )
         if (showSettings) {
             LitHubHairlineDivider(startIndent = 46.dp, endIndent = 16.dp)
             RepoNavRow(
                 icon = LitHubIcons.Settings,
-                title = "Settings",
+                title = stringResource(R.string.repo_settings_title),
                 onClick = onSettingsClick,
             )
         }
@@ -1652,7 +1713,7 @@ private fun RepoReadmeHeader(
                 modifier = Modifier.size(17.dp),
             )
             Text(
-                text = "README.md",
+                text = stringResource(R.string.repo_readme_filename),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
@@ -2175,6 +2236,7 @@ private fun RepoCodeSubpageHost(
     coroutineScope: CoroutineScope,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val codeBrowserState by viewModel.codeBrowserState.collectAsStateWithLifecycle()
     val directCodeViewer = initialDestination as? RepoInitialDestination.CodeViewer
     val directCodeBrowser = initialDestination as? RepoInitialDestination.CodeBrowser
@@ -2238,9 +2300,9 @@ private fun RepoCodeSubpageHost(
                 coroutineScope.launch {
                     val message =
                         when {
-                            !result.copied -> "Failed to copy file contents"
-                            result.truncated -> "Copied file contents (truncated to 256 KB)"
-                            else -> "Copied file contents"
+                            !result.copied -> resources.getString(R.string.repo_snackbar_copy_file_failed)
+                            result.truncated -> resources.getString(R.string.repo_snackbar_copy_file_truncated)
+                            else -> resources.getString(R.string.repo_snackbar_copy_file_success)
                         }
                     snackbarHostState.showSnackbar(message)
                 }
@@ -2269,6 +2331,7 @@ private fun RepoIssuesSubpageHost(
     coroutineScope: CoroutineScope,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val issuesState by viewModel.issuesState.collectAsStateWithLifecycle()
     val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
     val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
@@ -2313,7 +2376,9 @@ private fun RepoIssuesSubpageHost(
                             coroutineScope.launch {
                                 result
                                     .onSuccess { number ->
-                                        snackbarHostState.showSnackbar("Created issue #$number")
+                                        snackbarHostState.showSnackbar(
+                                            resources.getString(R.string.repo_snackbar_created_issue, number),
+                                        )
                                     }.onFailure { error ->
                                         snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                     }
@@ -2357,6 +2422,7 @@ private fun RepoPullRequestsSubpageHost(
     coroutineScope: CoroutineScope,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val pullRequestsState by viewModel.pullRequestsState.collectAsStateWithLifecycle()
     val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
     val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
@@ -2412,7 +2478,9 @@ private fun RepoPullRequestsSubpageHost(
                             coroutineScope.launch {
                                 result
                                     .onSuccess { createdPr ->
-                                        snackbarHostState.showSnackbar("Created PR #${createdPr.number}")
+                                        snackbarHostState.showSnackbar(
+                                            resources.getString(R.string.repo_snackbar_created_pr, createdPr.number),
+                                        )
                                     }.onFailure { error ->
                                         snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                     }
@@ -2456,6 +2524,7 @@ private fun RepoCommitsSubpageHost(
     coroutineScope: CoroutineScope,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val commitsState by viewModel.commitsState.collectAsStateWithLifecycle()
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -2489,9 +2558,16 @@ private fun RepoCommitsSubpageHost(
                         }
                     },
                     onCopySha = { sha ->
-                        if (copyTextToClipboard(context, "Commit SHA", sha).copied) {
+                        if (copyTextToClipboard(
+                                context,
+                                resources.getString(R.string.repo_clipboard_commit_sha_label),
+                                sha,
+                            ).copied
+                        ) {
                             coroutineScope.launch {
-                                snackbarHostState.showSnackbar("Copied commit ${sha.take(7)}")
+                                snackbarHostState.showSnackbar(
+                                    resources.getString(R.string.repo_snackbar_copied_commit, sha.take(7)),
+                                )
                             }
                         }
                     },
@@ -2608,6 +2684,7 @@ private fun RepoActionsSubpageHost(
     coroutineScope: CoroutineScope,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val webBaseUrl = LocalGitHubWebBaseUrl.current
     val actionsState by viewModel.actionsState.collectAsStateWithLifecycle()
     Surface(
@@ -2640,9 +2717,9 @@ private fun RepoActionsSubpageHost(
                         coroutineScope.launch {
                             val message =
                                 when {
-                                    !result.copied -> "Failed to copy job logs"
-                                    result.truncated -> "Copied job logs (truncated to 256 KB)"
-                                    else -> "Copied job logs"
+                                    !result.copied -> resources.getString(R.string.repo_snackbar_copy_logs_failed)
+                                    result.truncated -> resources.getString(R.string.repo_snackbar_copy_logs_truncated)
+                                    else -> resources.getString(R.string.repo_snackbar_copy_logs_success)
                                 }
                             snackbarHostState.showSnackbar(message)
                         }
@@ -2653,7 +2730,9 @@ private fun RepoActionsSubpageHost(
                             coroutineScope.launch {
                                 result
                                     .onSuccess {
-                                        snackbarHostState.showSnackbar("Cancelled workflow run")
+                                        snackbarHostState.showSnackbar(
+                                            resources.getString(R.string.repo_snackbar_cancelled_run),
+                                        )
                                     }.onFailure { error ->
                                         snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                     }
@@ -2665,7 +2744,9 @@ private fun RepoActionsSubpageHost(
                             coroutineScope.launch {
                                 result
                                     .onSuccess {
-                                        snackbarHostState.showSnackbar("Re-run requested")
+                                        snackbarHostState.showSnackbar(
+                                            resources.getString(R.string.repo_snackbar_rerun_requested),
+                                        )
                                     }.onFailure { error ->
                                         snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                     }
@@ -2677,7 +2758,9 @@ private fun RepoActionsSubpageHost(
                             coroutineScope.launch {
                                 result
                                     .onSuccess {
-                                        snackbarHostState.showSnackbar("Re-running failed jobs")
+                                        snackbarHostState.showSnackbar(
+                                            resources.getString(R.string.repo_snackbar_rerunning_failed),
+                                        )
                                     }.onFailure { error ->
                                         snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                     }
@@ -2693,7 +2776,9 @@ private fun RepoActionsSubpageHost(
                             coroutineScope.launch {
                                 result
                                     .onSuccess {
-                                        snackbarHostState.showSnackbar("Dispatched workflow on $ref")
+                                        snackbarHostState.showSnackbar(
+                                            resources.getString(R.string.repo_snackbar_dispatched_workflow, ref),
+                                        )
                                     }.onFailure { error ->
                                         snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                     }
@@ -2783,6 +2868,7 @@ private fun RepoReleasesSubpageHost(
     coroutineScope: CoroutineScope,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val releasesState by viewModel.releasesState.collectAsStateWithLifecycle()
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -2855,7 +2941,12 @@ private fun RepoReleasesSubpageHost(
                                 coroutineScope.launch {
                                     result
                                         .onSuccess { created ->
-                                            snackbarHostState.showSnackbar("Published release ${created.tagName}")
+                                            snackbarHostState.showSnackbar(
+                                                resources.getString(
+                                                    R.string.repo_snackbar_published_release,
+                                                    created.tagName,
+                                                ),
+                                            )
                                         }.onFailure { error ->
                                             snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                         }
@@ -2866,7 +2957,12 @@ private fun RepoReleasesSubpageHost(
                                 coroutineScope.launch {
                                     result
                                         .onSuccess { updated ->
-                                            snackbarHostState.showSnackbar("Updated release ${updated.tagName}")
+                                            snackbarHostState.showSnackbar(
+                                                resources.getString(
+                                                    R.string.repo_snackbar_updated_release,
+                                                    updated.tagName,
+                                                ),
+                                            )
                                         }.onFailure { error ->
                                             snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                         }
@@ -2879,7 +2975,12 @@ private fun RepoReleasesSubpageHost(
                             coroutineScope.launch {
                                 result
                                     .onSuccess {
-                                        snackbarHostState.showSnackbar("Deleted release ${release.tagName}")
+                                        snackbarHostState.showSnackbar(
+                                            resources.getString(
+                                                R.string.repo_snackbar_deleted_release,
+                                                release.tagName,
+                                            ),
+                                        )
                                     }.onFailure { error ->
                                         snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                                     }
@@ -2983,6 +3084,7 @@ private fun StarListsSheetHost(
     val starSheet by viewModel.starSheetState.collectAsStateWithLifecycle()
     if (!starSheet.isOpen || repo == null) return
     val context = LocalContext.current
+    val resources = LocalResources.current
     val haptics = rememberLitHubHaptics()
     StarListsSheet(
         repoFullName = repo.fullName,
@@ -2992,7 +3094,9 @@ private fun StarListsSheetHost(
             viewModel.createStarList(name, description, isPrivate) { result ->
                 result.onSuccess { created ->
                     coroutineScope.launch {
-                        snackbarHostState.showSnackbar("Created list \"${created.name}\"")
+                        snackbarHostState.showSnackbar(
+                            resources.getString(R.string.repo_snackbar_created_list, created.name),
+                        )
                     }
                 }
             }
@@ -3002,7 +3106,9 @@ private fun StarListsSheetHost(
                 coroutineScope.launch {
                     result
                         .onSuccess {
-                            snackbarHostState.showSnackbar("Deleted star list")
+                            snackbarHostState.showSnackbar(
+                                resources.getString(R.string.repo_snackbar_deleted_star_list),
+                            )
                         }.onFailure { error ->
                             snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                         }
@@ -3017,9 +3123,14 @@ private fun StarListsSheetHost(
                         .onSuccess { count ->
                             val msg =
                                 if (count == 0) {
-                                    "Removed ${repo.fullName} from lists"
+                                    resources.getString(R.string.repo_snackbar_removed_from_lists, repo.fullName)
                                 } else {
-                                    "Saved ${repo.fullName} to $count ${if (count == 1) "list" else "lists"}"
+                                    resources.getQuantityString(
+                                        R.plurals.repo_snackbar_saved_to_lists,
+                                        count,
+                                        repo.fullName,
+                                        count,
+                                    )
                                 }
                             snackbarHostState.showSnackbar(msg)
                         }.onFailure { error ->
@@ -3038,8 +3149,12 @@ private fun StarListsSheetHost(
                             if (offerUndo) {
                                 val action =
                                     snackbarHostState.showSnackbar(
-                                        message = "Removed star from ${repo.fullName}",
-                                        actionLabel = "Undo",
+                                        message =
+                                            resources.getString(
+                                                R.string.repo_snackbar_removed_star,
+                                                repo.fullName,
+                                            ),
+                                        actionLabel = resources.getString(R.string.repo_action_undo),
                                         duration = SnackbarDuration.Long,
                                     )
                                 if (action == SnackbarResult.ActionPerformed) {
@@ -3055,7 +3170,9 @@ private fun StarListsSheetHost(
                                     }
                                 }
                             } else {
-                                snackbarHostState.showSnackbar("Removed star from ${repo.fullName}")
+                                snackbarHostState.showSnackbar(
+                                    resources.getString(R.string.repo_snackbar_removed_star, repo.fullName),
+                                )
                             }
                         }.onFailure { error ->
                             snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
@@ -3080,6 +3197,7 @@ private fun BranchTagSwitcherSheetHost(
     val branchSheet by viewModel.branchSheetState.collectAsStateWithLifecycle()
     if (!branchSheet.isOpen) return
     val context = LocalContext.current
+    val resources = LocalResources.current
     val haptics = rememberLitHubHaptics()
     BranchTagSwitcherSheet(
         state = branchSheet,
@@ -3091,7 +3209,9 @@ private fun BranchTagSwitcherSheetHost(
             haptics.segmentTick()
             viewModel.selectBranch(ref)
             coroutineScope.launch {
-                snackbarHostState.showSnackbar("Switched to $ref")
+                snackbarHostState.showSnackbar(
+                    resources.getString(R.string.repo_snackbar_switched_to_ref, ref),
+                )
             }
         },
         onCreateBranch = { newBranchName, fromBranch ->
@@ -3099,7 +3219,9 @@ private fun BranchTagSwitcherSheetHost(
                 coroutineScope.launch {
                     result
                         .onSuccess {
-                            snackbarHostState.showSnackbar("Created branch $newBranchName")
+                            snackbarHostState.showSnackbar(
+                                resources.getString(R.string.repo_snackbar_created_branch, newBranchName),
+                            )
                         }.onFailure { error ->
                             snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                         }
@@ -3111,7 +3233,9 @@ private fun BranchTagSwitcherSheetHost(
                 coroutineScope.launch {
                     result
                         .onSuccess {
-                            snackbarHostState.showSnackbar("Deleted branch $branchName")
+                            snackbarHostState.showSnackbar(
+                                resources.getString(R.string.repo_snackbar_deleted_branch, branchName),
+                            )
                         }.onFailure { error ->
                             snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
                         }

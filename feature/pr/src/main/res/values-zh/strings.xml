@@ -154,4 +154,59 @@
     <plurals name="pr_offline_comments_queued">
         <item quantity="other">%1$d 条评论等待同步</item>
     </plurals>
+    <string name="pr_entity_label">拉取请求</string>
+    <string name="pr_clipboard_ref_label">拉取请求引用</string>
+    <string name="pr_clipboard_url_label">拉取请求链接</string>
+    <string name="pr_close_dialog_title">关闭拉取请求 #%1$d？</string>
+    <string name="pr_close_dialog_message">要关闭 PR #%1$d 吗？参与者将收到通知，此拉取请求将不再处于打开状态。</string>
+    <string name="pr_delete_branch_dialog_title">删除分支？</string>
+    <string name="pr_delete_branch_dialog_message">要从 %2$s 中删除「%1$s」吗？此操作将从 GitHub 移除该分支。</string>
+    <string name="pr_status_open">打开</string>
+    <string name="pr_status_draft">草稿</string>
+    <string name="pr_branch_deleted">分支已删除</string>
+    <string name="pr_deleting_branch">正在删除分支…</string>
+    <string name="pr_delete_branch">删除分支</string>
+    <plurals name="pr_checks_running_count">
+        <item quantity="other">%1$d 项运行中</item>
+    </plurals>
+    <string name="pr_checks_all_passing">全部通过</string>
+    <plurals name="pr_checks_failed_count">
+        <item quantity="other">%1$d 项失败</item>
+    </plurals>
+    <string name="pr_status_pending">待处理</string>
+    <string name="pr_send_comment_cd">发送评论</string>
+    <string name="pr_action_merge">合并</string>
+    <string name="pr_checking_merge_rules">正在检查仓库合并规则…</string>
+    <string name="pr_merge_commit_title_label">提交标题</string>
+    <string name="pr_merge_commit_title_placeholder">默认 GitHub 提交标题</string>
+    <string name="pr_merge_commit_message_label">提交信息</string>
+    <string name="pr_merge_commit_message_placeholder">添加可选的详细描述…</string>
+    <string name="pr_diff_cached_pill">显示缓存的差异 · %1$s</string>
+    <string name="pr_diff_load_error_title">无法加载差异</string>
+    <string name="pr_diff_no_files">没有可用的差异文件。</string>
+    <string name="pr_diff_outdated_conversations">已过时及其他文件会话（%1$d）</string>
+    <string name="pr_diff_mark_file_unviewed">标记文件为未查看</string>
+    <string name="pr_diff_mark_file_viewed">标记文件为已查看</string>
+    <string name="pr_diff_range_hint_start">轻点起始行，再轻点结束行以对代码范围发表评论</string>
+    <string name="pr_diff_range_hint_end">起始：L%1$d — 轻点结束行以完成范围选择</string>
+    <string name="pr_diff_copied_line_number">已复制第 %1$d 行</string>
+    <string name="pr_diff_copied_line">已复制该行</string>
+    <string name="pr_diff_copy_line_failed">复制行失败</string>
+    <string name="pr_diff_copied_truncated">%1$s（已截断）</string>
+    <string name="pr_diff_updating">正在更新…</string>
+    <string name="pr_diff_unresolve">取消解决</string>
+    <string name="pr_diff_resolve">解决</string>
+    <string name="pr_diff_comment_lines_range">对第 L%1$d–L%2$d 行发表评论</string>
+    <string name="pr_diff_comment_line">对第 %1$d 行发表评论</string>
+    <plurals name="pr_diff_insert_suggestion_lines">
+        <item quantity="other">插入建议（%1$d 行）</item>
+    </plurals>
+    <string name="pr_diff_insert_suggestion">插入建议</string>
+    <string name="pr_diff_add_single_comment">添加单条评论</string>
+    <string name="pr_diff_add_to_review">添加到审核</string>
+    <string name="pr_diff_start_review">开始审核</string>
+    <string name="pr_diff_viewed_count_more">已查看 %1$d/%2$d+</string>
+    <plurals name="pr_diff_viewed_count">
+        <item quantity="other">已查看 %1$d/%2$d</item>
+    </plurals>
 </resources>

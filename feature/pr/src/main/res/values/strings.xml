@@ -156,4 +156,63 @@
         <item quantity="one">1 comment queued for sync</item>
         <item quantity="other">%1$d comments queued for sync</item>
     </plurals>
+    <string name="pr_entity_label">pull request</string>
+    <string name="pr_clipboard_ref_label">Pull request reference</string>
+    <string name="pr_clipboard_url_label">Pull request URL</string>
+    <string name="pr_close_dialog_title">Close pull request #%1$d?</string>
+    <string name="pr_close_dialog_message">Close PR #%1$d? Participants will be notified and this pull request will no longer be open.</string>
+    <string name="pr_delete_branch_dialog_title">Delete branch?</string>
+    <string name="pr_delete_branch_dialog_message">Delete \"%1$s\" from %2$s? This removes the branch from GitHub.</string>
+    <string name="pr_status_open">Open</string>
+    <string name="pr_status_draft">Draft</string>
+    <string name="pr_branch_deleted">Branch deleted</string>
+    <string name="pr_deleting_branch">Deleting branch…</string>
+    <string name="pr_delete_branch">Delete branch</string>
+    <plurals name="pr_checks_running_count">
+        <item quantity="one">%1$d running</item>
+        <item quantity="other">%1$d running</item>
+    </plurals>
+    <string name="pr_checks_all_passing">All passing</string>
+    <plurals name="pr_checks_failed_count">
+        <item quantity="one">%1$d failed</item>
+        <item quantity="other">%1$d failed</item>
+    </plurals>
+    <string name="pr_status_pending">Pending</string>
+    <string name="pr_send_comment_cd">Send comment</string>
+    <string name="pr_action_merge">Merge</string>
+    <string name="pr_checking_merge_rules">Checking repository merge rules…</string>
+    <string name="pr_merge_commit_title_label">Commit title</string>
+    <string name="pr_merge_commit_title_placeholder">Default GitHub commit title</string>
+    <string name="pr_merge_commit_message_label">Commit message</string>
+    <string name="pr_merge_commit_message_placeholder">Add an optional extended description…</string>
+    <string name="pr_diff_cached_pill">Showing cached diff · %1$s</string>
+    <string name="pr_diff_load_error_title">Could not load diff</string>
+    <string name="pr_diff_no_files">No diff files available.</string>
+    <string name="pr_diff_outdated_conversations">Outdated &amp; other file conversations (%1$d)</string>
+    <string name="pr_diff_mark_file_unviewed">Mark file unviewed</string>
+    <string name="pr_diff_mark_file_viewed">Mark file viewed</string>
+    <string name="pr_diff_range_hint_start">Tap start line, then end line to comment on a range</string>
+    <string name="pr_diff_range_hint_end">Start: L%1$d — tap end line to complete range</string>
+    <string name="pr_diff_copied_line_number">Copied line %1$d</string>
+    <string name="pr_diff_copied_line">Copied line</string>
+    <string name="pr_diff_copy_line_failed">Failed to copy line</string>
+    <string name="pr_diff_copied_truncated">%1$s (truncated)</string>
+    <string name="pr_diff_updating">Updating…</string>
+    <string name="pr_diff_unresolve">Unresolve</string>
+    <string name="pr_diff_resolve">Resolve</string>
+    <string name="pr_diff_comment_lines_range">Comment on lines L%1$d–L%2$d</string>
+    <string name="pr_diff_comment_line">Comment on line %1$d</string>
+    <plurals name="pr_diff_insert_suggestion_lines">
+        <item quantity="one">Insert suggestion (%1$d line)</item>
+        <item quantity="other">Insert suggestion (%1$d lines)</item>
+    </plurals>
+    <string name="pr_diff_insert_suggestion">Insert suggestion</string>
+    <string name="pr_diff_add_single_comment">Add single comment</string>
+    <string name="pr_diff_add_to_review">Add to review</string>
+    <string name="pr_diff_start_review">Start a review</string>
+    <string name="pr_diff_viewed_count_more">%1$d/%2$d+ viewed</string>
+    <plurals name="pr_diff_viewed_count">
+        <item quantity="one">%1$d/%2$d viewed</item>
+        <item quantity="other">%1$d/%2$d viewed</item>
+    </plurals>
 </resources>

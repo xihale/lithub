@@ -73,6 +73,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -242,7 +244,7 @@ internal fun StarListsSheet(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = "Starred lists",
+                        text = stringResource(R.string.repo_star_lists_title),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -264,7 +266,11 @@ internal fun StarListsSheet(
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (showCreateForm) "Cancel" else "New list")
+                    Text(
+                        stringResource(
+                            if (showCreateForm) R.string.repo_action_cancel else R.string.repo_star_lists_new_list,
+                        ),
+                    )
                 }
             }
 
@@ -281,8 +287,8 @@ internal fun StarListsSheet(
                     LitHubOutlinedTextField(
                         value = newListName,
                         onValueChange = { newListName = it },
-                        label = { Text("List name") },
-                        placeholder = { Text("e.g. Android, Reading, Inspiration") },
+                        label = { Text(stringResource(R.string.repo_star_lists_name_label)) },
+                        placeholder = { Text(stringResource(R.string.repo_star_lists_name_placeholder)) },
                         singleLine = true,
                         enabled = !state.isCreatingList,
                         modifier = Modifier.fillMaxWidth(),
@@ -290,7 +296,7 @@ internal fun StarListsSheet(
                     LitHubOutlinedTextField(
                         value = newListDescription,
                         onValueChange = { newListDescription = it },
-                        label = { Text("Description (optional)") },
+                        label = { Text(stringResource(R.string.repo_star_lists_description_label)) },
                         singleLine = true,
                         enabled = !state.isCreatingList,
                         modifier = Modifier.fillMaxWidth(),
@@ -302,12 +308,12 @@ internal fun StarListsSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Private list",
+                                text = stringResource(R.string.repo_star_lists_private_title),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "Only visible to you",
+                                text = stringResource(R.string.repo_star_lists_private_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -344,7 +350,7 @@ internal fun StarListsSheet(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                             }
-                            Text("Create list")
+                            Text(stringResource(R.string.repo_star_lists_create))
                         }
                     }
                 }
@@ -388,7 +394,7 @@ internal fun StarListsSheet(
                             strokeWidth = 2.dp,
                         )
                         Text(
-                            text = "Loading lists…",
+                            text = stringResource(R.string.repo_star_lists_loading),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -404,12 +410,12 @@ internal fun StarListsSheet(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "No lists yet",
+                            text = stringResource(R.string.repo_star_lists_empty_title),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "Tap \"New list\" above to organize starred repositories into collections.",
+                            text = stringResource(R.string.repo_star_lists_empty_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -464,7 +470,7 @@ internal fun StarListsSheet(
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Remove star")
+                    Text(stringResource(R.string.repo_star_lists_remove_star))
                 }
 
                 Button(
@@ -480,7 +486,11 @@ internal fun StarListsSheet(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text(if (state.hasListChanges) "Save" else "Done")
+                    Text(
+                        stringResource(
+                            if (state.hasListChanges) R.string.repo_settings_action_save else R.string.repo_action_done,
+                        ),
+                    )
                 }
             }
         }
@@ -489,9 +499,9 @@ internal fun StarListsSheet(
     val pendingDelete = listToDelete
     if (pendingDelete != null) {
         LitHubDestructiveConfirmDialog(
-            title = "Delete star list?",
-            message = "Delete \"${pendingDelete.name}\"? Repositories in this list will remain starred.",
-            confirmLabel = "Delete",
+            title = stringResource(R.string.repo_star_lists_delete_title),
+            message = stringResource(R.string.repo_star_lists_delete_message, pendingDelete.name),
+            confirmLabel = stringResource(R.string.repo_action_delete),
             dismissLabel = stringResource(R.string.repo_action_cancel),
             onConfirm = {
                 val id = pendingDelete.id
@@ -523,7 +533,12 @@ private fun StarListOptionRow(
     ) {
         Icon(
             imageVector = if (isSelected) LitHubIcons.CheckCircle else LitHubIcons.RadioButtonUnchecked,
-            contentDescription = if (isSelected) "Selected" else "Not selected",
+            contentDescription =
+                if (isSelected) {
+                    stringResource(DesignSystemR.string.designsystem_triage_selected_cd)
+                } else {
+                    stringResource(R.string.repo_not_selected_cd)
+                },
             tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp),
         )
@@ -548,7 +563,7 @@ private fun StarListOptionRow(
                 )
                 if (list.isPrivate) {
                     RepoMicroTag(
-                        label = "Private",
+                        label = stringResource(R.string.repo_badge_private),
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -581,7 +596,7 @@ private fun StarListOptionRow(
             ) {
                 Icon(
                     imageVector = LitHubIcons.DeleteOutline,
-                    contentDescription = "Delete list ${list.name}",
+                    contentDescription = stringResource(R.string.repo_star_lists_delete_cd, list.name),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )
@@ -612,7 +627,7 @@ internal fun ForkRepoSheet(
         },
         title = {
             Text(
-                text = "Fork $repoName",
+                text = stringResource(R.string.repo_fork_sheet_title, repoName),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -624,22 +639,20 @@ internal fun ForkRepoSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "Create a personal fork",
+                        text = stringResource(R.string.repo_fork_sheet_heading),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     if (hasForked) {
                         RepoMicroTag(
-                            label = "Forked",
+                            label = stringResource(R.string.repo_fork_badge_forked),
                             containerColor = extended.emerald.copy(alpha = 0.14f),
                             contentColor = extended.emerald,
                         )
                     }
                 }
                 Text(
-                    text =
-                        "Create a copy of $repoFullName under your GitHub account so you can experiment " +
-                            "freely or open pull requests.",
+                    text = stringResource(R.string.repo_fork_sheet_description, repoFullName),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -659,7 +672,11 @@ internal fun ForkRepoSheet(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                 }
-                Text(if (isForking) "Forking…" else "Fork")
+                Text(
+                    stringResource(
+                        if (isForking) R.string.repo_fork_action_forking else R.string.repo_action_fork,
+                    ),
+                )
             }
         },
         dismissButton = {
@@ -702,7 +719,7 @@ internal fun WatchOptionsSheet(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = "Notifications",
+                    text = stringResource(R.string.repo_watch_sheet_title),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -717,24 +734,24 @@ internal fun WatchOptionsSheet(
             Spacer(modifier = Modifier.size(12.dp))
             WatchOptionRow(
                 icon = LitHubIcons.NotificationsNone,
-                title = "Participating and @mentions",
-                subtitle = "Only receive notifications from this repository when participating or @mentioned.",
+                title = stringResource(R.string.repo_watch_participating_title),
+                subtitle = stringResource(R.string.repo_watch_participating_subtitle),
                 isSelected = currentState == RepoWatchState.NOT_WATCHING,
                 onClick = { onSelectState(RepoWatchState.NOT_WATCHING) },
             )
             LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
             WatchOptionRow(
                 icon = LitHubIcons.Visibility,
-                title = "All Activity",
-                subtitle = "Notified of all notifications on this repository.",
+                title = stringResource(R.string.repo_watch_all_title),
+                subtitle = stringResource(R.string.repo_watch_all_subtitle),
                 isSelected = currentState == RepoWatchState.WATCHING,
                 onClick = { onSelectState(RepoWatchState.WATCHING) },
             )
             LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
             WatchOptionRow(
                 icon = LitHubIcons.VisibilityOff,
-                title = "Ignore",
-                subtitle = "Never be notified.",
+                title = stringResource(R.string.repo_watch_ignore_title),
+                subtitle = stringResource(R.string.repo_watch_ignore_subtitle),
                 isSelected = currentState == RepoWatchState.IGNORING,
                 onClick = { onSelectState(RepoWatchState.IGNORING) },
             )
@@ -786,7 +803,7 @@ private fun WatchOptionRow(
         if (isSelected) {
             Icon(
                 imageVector = LitHubIcons.Check,
-                contentDescription = "Selected",
+                contentDescription = stringResource(DesignSystemR.string.designsystem_triage_selected_cd),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),
             )
@@ -836,7 +853,7 @@ internal fun BranchTagSwitcherSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Switch branch or tag",
+                    text = stringResource(R.string.repo_switch_branch_or_tag),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
@@ -856,7 +873,7 @@ internal fun BranchTagSwitcherSheet(
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Compare")
+                            Text(stringResource(R.string.repo_compare_title))
                         }
                     }
                     if (canManageBranches && state.selectedTab == 0) {
@@ -870,7 +887,15 @@ internal fun BranchTagSwitcherSheet(
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (showCreateBranchForm) "Cancel" else "New branch")
+                            Text(
+                                stringResource(
+                                    if (showCreateBranchForm) {
+                                        R.string.repo_action_cancel
+                                    } else {
+                                        R.string.repo_branch_new_branch
+                                    },
+                                ),
+                            )
                         }
                     }
                 }
@@ -887,9 +912,11 @@ internal fun BranchTagSwitcherSheet(
                     LitHubOutlinedTextField(
                         value = newBranchName,
                         onValueChange = { newBranchName = it },
-                        label = { Text("New branch name") },
-                        placeholder = { Text("e.g. feature/my-change") },
-                        supportingText = { Text("Branched from $activeBranch") },
+                        label = { Text(stringResource(R.string.repo_branch_new_name_label)) },
+                        placeholder = { Text(stringResource(R.string.repo_branch_new_name_placeholder)) },
+                        supportingText = {
+                            Text(stringResource(R.string.repo_branch_from_supporting, activeBranch))
+                        },
                         singleLine = true,
                         enabled = !state.isMutatingBranch,
                         modifier = Modifier.fillMaxWidth(),
@@ -918,7 +945,7 @@ internal fun BranchTagSwitcherSheet(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                             }
-                            Text("Create branch")
+                            Text(stringResource(R.string.repo_branch_create))
                         }
                     }
                 }
@@ -927,8 +954,16 @@ internal fun BranchTagSwitcherSheet(
             LitHubSegmentedControl(
                 options =
                     listOf(
-                        if (state.branches.isNotEmpty()) "Branches (${state.branches.size})" else "Branches",
-                        if (state.tags.isNotEmpty()) "Tags (${state.tags.size})" else "Tags",
+                        if (state.branches.isNotEmpty()) {
+                            stringResource(R.string.repo_branch_tab_branches_count, state.branches.size)
+                        } else {
+                            stringResource(R.string.repo_branch_tab_branches)
+                        },
+                        if (state.tags.isNotEmpty()) {
+                            stringResource(R.string.repo_branch_tab_tags_count, state.tags.size)
+                        } else {
+                            stringResource(R.string.repo_branch_tab_tags)
+                        },
                     ),
                 selectedIndex = state.selectedTab,
                 onSelect = onSelectTab,
@@ -955,13 +990,22 @@ internal fun BranchTagSwitcherSheet(
                 items.isEmpty() -> {
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         LitHubEmptyState(
-                            title = if (state.selectedTab == 0) "No branches found" else "No tags found",
+                            title =
+                                stringResource(
+                                    if (state.selectedTab == 0) {
+                                        R.string.repo_branch_empty_branches_title
+                                    } else {
+                                        R.string.repo_branch_empty_tags_title
+                                    },
+                                ),
                             subtitle =
-                                if (state.selectedTab == 0) {
-                                    "This repository has no visible branches."
-                                } else {
-                                    "No Git tags have been published yet."
-                                },
+                                stringResource(
+                                    if (state.selectedTab == 0) {
+                                        R.string.repo_branch_empty_branches_subtitle
+                                    } else {
+                                        R.string.repo_branch_empty_tags_subtitle
+                                    },
+                                ),
                             icon = if (state.selectedTab == 0) LitHubIcons.AccountTree else LitHubIcons.LocalOffer,
                         )
                     }
@@ -1006,8 +1050,8 @@ internal fun BranchTagSwitcherSheet(
     if (pendingDeleteBranch != null) {
         LitHubAlertDialog(
             onDismissRequest = { branchToDelete = null },
-            title = { Text("Delete branch?") },
-            text = { Text("Delete branch \"$pendingDeleteBranch\" from this repository?") },
+            title = { Text(stringResource(R.string.repo_branch_delete_title)) },
+            text = { Text(stringResource(R.string.repo_branch_delete_message, pendingDeleteBranch)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1020,7 +1064,7 @@ internal fun BranchTagSwitcherSheet(
                             contentColor = MaterialTheme.colorScheme.error,
                         ),
                 ) {
-                    Text("Delete")
+                    Text(stringResource(R.string.repo_action_delete))
                 }
             },
             dismissButton = {
@@ -1079,13 +1123,13 @@ private fun BranchTagRow(
                 )
                 if (isDefault) {
                     RepoMicroTag(
-                        label = "Default",
+                        label = stringResource(R.string.repo_branch_badge_default),
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.primary,
                     )
                 } else if (item.isProtected) {
                     RepoMicroTag(
-                        label = "Protected",
+                        label = stringResource(R.string.repo_branch_badge_protected),
                         containerColor = LitHubTheme.extendedColors.surfaceInset,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1103,7 +1147,7 @@ private fun BranchTagRow(
         if (isSelected) {
             Icon(
                 imageVector = LitHubIcons.Check,
-                contentDescription = "Selected",
+                contentDescription = stringResource(DesignSystemR.string.designsystem_triage_selected_cd),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),
             )
@@ -1120,7 +1164,7 @@ private fun BranchTagRow(
                 ) {
                     Icon(
                         imageVector = LitHubIcons.DeleteOutline,
-                        contentDescription = "Delete branch ${item.name}",
+                        contentDescription = stringResource(R.string.repo_branch_delete_cd, item.name),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
@@ -1175,11 +1219,11 @@ internal fun RepoIssuesScreen(
         }
 
     RepoWorkItemListScaffold(
-        title = "Issues",
+        title = stringResource(R.string.repo_settings_issues),
         subtitle = "$owner/$repoName",
         filterState = state.filterState,
         searchQuery = state.searchQuery,
-        searchPlaceholder = "Filter issues by keyword…",
+        searchPlaceholder = stringResource(R.string.repo_issues_search_placeholder),
         labelFilter = state.labelFilter,
         authorFilter = state.authorFilter,
         sortOption = state.sortOption,
@@ -1224,7 +1268,7 @@ internal fun RepoIssuesScreen(
                 )
                 Spacer(modifier = Modifier.width(3.dp))
                 Text(
-                    text = "New",
+                    text = stringResource(R.string.repo_action_new),
                     style =
                         MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.SemiBold,
@@ -1255,7 +1299,15 @@ internal fun RepoIssuesScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (state.hasActiveFilters) "No matching issues" else "No ${state.filterState} issues",
+                        text =
+                            stringResource(
+                                when {
+                                    state.hasActiveFilters -> R.string.repo_issues_empty_matching
+                                    state.filterState == "open" -> R.string.repo_issues_empty_open
+                                    state.filterState == "closed" -> R.string.repo_issues_empty_closed
+                                    else -> R.string.repo_issues_empty_all
+                                },
+                            ),
                         style =
                             MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.SemiBold,
@@ -1266,9 +1318,9 @@ internal fun RepoIssuesScreen(
                     Text(
                         text =
                             if (state.hasActiveFilters) {
-                                "Try adjusting or clearing your active filters."
+                                stringResource(R.string.repo_filters_adjust_subtitle)
                             } else {
-                                "Issues for $owner/$repoName will appear here."
+                                stringResource(R.string.repo_issues_empty_subtitle, "$owner/$repoName")
                             },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1277,7 +1329,7 @@ internal fun RepoIssuesScreen(
                     if (state.hasActiveFilters) {
                         TextButton(onClick = onClearFilters) {
                             Text(
-                                text = "Clear filters",
+                                text = stringResource(R.string.repo_actions_clear_filters),
                                 style =
                                     MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.SemiBold,
@@ -1295,7 +1347,7 @@ internal fun RepoIssuesScreen(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "New Issue",
+                                text = stringResource(R.string.repo_issues_new_issue),
                                 style =
                                     MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.SemiBold,
@@ -1353,13 +1405,15 @@ private fun RepoIssueRow(
             else -> extended.purpleContainer
         }
     val statusLabel =
-        when {
-            !isClosed -> "Open"
-            normalizedReason == "not_planned" -> "Not planned"
-            normalizedReason == "duplicate" -> "Duplicate"
-            normalizedReason == "completed" -> "Completed"
-            else -> "Closed"
-        }
+        stringResource(
+            when {
+                !isClosed -> R.string.repo_issue_status_open
+                normalizedReason == "not_planned" -> R.string.repo_issue_status_not_planned
+                normalizedReason == "duplicate" -> R.string.repo_issue_status_duplicate
+                normalizedReason == "completed" -> R.string.repo_issue_status_completed
+                else -> R.string.repo_issue_status_closed
+            },
+        )
     val statusIcon =
         when {
             !isClosed -> LitHubIcons.IssueOpened
@@ -1367,13 +1421,15 @@ private fun RepoIssueRow(
             else -> LitHubIcons.CheckCircleOutline
         }
     val statusDescription =
-        when {
-            !isClosed -> "Open"
-            normalizedReason == "not_planned" -> "Closed as not planned"
-            normalizedReason == "duplicate" -> "Closed as duplicate"
-            normalizedReason == "completed" -> "Closed as completed"
-            else -> "Closed"
-        }
+        stringResource(
+            when {
+                !isClosed -> R.string.repo_issue_status_open
+                normalizedReason == "not_planned" -> R.string.repo_issue_status_cd_not_planned
+                normalizedReason == "duplicate" -> R.string.repo_issue_status_cd_duplicate
+                normalizedReason == "completed" -> R.string.repo_issue_status_cd_completed
+                else -> R.string.repo_issue_status_closed
+            },
+        )
     val relativeTime = rememberFormattedRelativeTime(issue.updatedAt)
 
     Column(
@@ -1535,11 +1591,11 @@ internal fun RepoPullRequestsScreen(
         }
 
     RepoWorkItemListScaffold(
-        title = "Pull Requests",
+        title = stringResource(R.string.repo_settings_section_pull_requests),
         subtitle = "$owner/$repoName",
         filterState = state.filterState,
         searchQuery = state.searchQuery,
-        searchPlaceholder = "Filter pull requests by keyword...",
+        searchPlaceholder = stringResource(R.string.repo_prs_search_placeholder),
         labelFilter = state.labelFilter,
         authorFilter = state.authorFilter,
         sortOption = state.sortOption,
@@ -1590,7 +1646,7 @@ internal fun RepoPullRequestsScreen(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "New PR",
+                    text = stringResource(R.string.repo_prs_new_pr),
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
@@ -1604,18 +1660,26 @@ internal fun RepoPullRequestsScreen(
             ) {
                 if (state.hasActiveFilters) {
                     LitHubEmptyState(
-                        title = "No matching pull requests",
-                        subtitle = "Try adjusting or clearing your active filters.",
+                        title = stringResource(R.string.repo_prs_empty_matching),
+                        subtitle = stringResource(R.string.repo_filters_adjust_subtitle),
                         icon = LitHubIcons.GitPullRequest,
-                        actionLabel = "Clear filters",
+                        actionLabel = stringResource(R.string.repo_actions_clear_filters),
                         onAction = onClearFilters,
                     )
                 } else {
                     LitHubEmptyState(
-                        title = "No ${state.filterState} pull requests",
-                        subtitle = "Pull requests for $owner/$repoName will appear here.",
+                        title =
+                            stringResource(
+                                when (state.filterState) {
+                                    "open" -> R.string.repo_prs_empty_open
+                                    "closed" -> R.string.repo_prs_empty_closed
+                                    else -> R.string.repo_prs_empty_all
+                                },
+                            ),
+                        subtitle = stringResource(R.string.repo_prs_empty_subtitle, "$owner/$repoName"),
                         icon = LitHubIcons.GitPullRequest,
-                        actionLabel = if (state.filterState == "open") "New PR" else null,
+                        actionLabel =
+                            if (state.filterState == "open") stringResource(R.string.repo_prs_new_pr) else null,
                         onAction = if (state.filterState == "open") onOpenComposer else null,
                     )
                 }
@@ -1769,9 +1833,9 @@ private fun CreatePullRequestSheetContent(
     if (pendingTemplateToApply != null) {
         LitHubAlertDialog(
             onDismissRequest = { pendingTemplateToApply = null },
-            title = { Text("Replace pull request description?") },
+            title = { Text(stringResource(R.string.repo_pr_composer_replace_title)) },
             text = {
-                Text("Applying this template will replace your current pull request description.")
+                Text(stringResource(R.string.repo_pr_composer_replace_message))
             },
             confirmButton = {
                 TextButton(
@@ -1781,7 +1845,7 @@ private fun CreatePullRequestSheetContent(
                         if (next != null) applyPrTemplate(next)
                     },
                 ) {
-                    Text("Replace")
+                    Text(stringResource(R.string.repo_pr_composer_replace_confirm))
                 }
             },
             dismissButton = {
@@ -1801,7 +1865,7 @@ private fun CreatePullRequestSheetContent(
             !isSubmitting
 
     LitHubFullScreenSheetScaffold(
-        title = "New Pull Request",
+        title = stringResource(R.string.repo_pr_composer_title),
         subtitle = repoFullName,
         onBack = { if (!isSubmitting) onCancel() },
         backEnabled = !isSubmitting,
@@ -1847,7 +1911,7 @@ private fun CreatePullRequestSheetContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         FlatBranchPickerField(
-                            label = "Base",
+                            label = stringResource(R.string.repo_pr_composer_base_label),
                             selectedBranch = baseBranch,
                             branches = branchNames,
                             isLoading = isLoadingBranches,
@@ -1856,8 +1920,9 @@ private fun CreatePullRequestSheetContent(
                             modifier = Modifier.weight(1f),
                         )
                         FlatBranchPickerField(
-                            label = "Compare (head)",
-                            selectedBranch = headBranch.ifBlank { "Select branch" },
+                            label = stringResource(R.string.repo_pr_composer_head_label),
+                            selectedBranch =
+                                headBranch.ifBlank { stringResource(R.string.repo_pr_composer_select_branch) },
                             branches = branchNames,
                             isLoading = isLoadingBranches,
                             enabled = !isSubmitting,
@@ -1889,13 +1954,13 @@ private fun CreatePullRequestSheetContent(
                         }
                     } else if (sameBranchError) {
                         Text(
-                            text = "Head and base branches must be different.",
+                            text = stringResource(R.string.repo_pr_composer_same_branch_error),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
                     } else if (!isLoadingBranches && branchNames.size <= 1) {
                         Text(
-                            text = "Only one branch found. Push another branch to open a pull request.",
+                            text = stringResource(R.string.repo_pr_composer_single_branch_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = extended.textTertiary,
                         )
@@ -1905,8 +1970,8 @@ private fun CreatePullRequestSheetContent(
                 LitHubOutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Title") },
-                    placeholder = { Text("Concise summary of the pull request") },
+                    label = { Text(stringResource(R.string.repo_pr_composer_title_label)) },
+                    placeholder = { Text(stringResource(R.string.repo_pr_composer_title_placeholder)) },
                     singleLine = true,
                     enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth(),
@@ -1915,7 +1980,7 @@ private fun CreatePullRequestSheetContent(
                 if (prTemplates.size > 1) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Templates",
+                            text = stringResource(R.string.repo_pr_composer_templates),
                             style = MaterialTheme.typography.labelSmall,
                             color = extended.textTertiary,
                         )
@@ -1984,7 +2049,7 @@ private fun CreatePullRequestSheetContent(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Compare changes")
+                        Text(stringResource(R.string.repo_pr_composer_compare_changes))
                     }
                 }
 
@@ -2004,7 +2069,7 @@ private fun CreatePullRequestSheetContent(
                     ) {
                         if (bodyValue.text.isBlank()) {
                             Text(
-                                text = "Nothing to preview yet.",
+                                text = stringResource(DesignSystemR.string.designsystem_composer_nothing_to_preview),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = extended.textTertiary,
                             )
@@ -2036,7 +2101,7 @@ private fun CreatePullRequestSheetContent(
                     ) {
                         if (bodyValue.text.isEmpty()) {
                             Text(
-                                text = "Explain what changed and why...",
+                                text = stringResource(R.string.repo_pr_composer_body_placeholder),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = extended.textTertiary,
                             )
@@ -2104,12 +2169,12 @@ private fun CreatePullRequestSheetContent(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = "Create as draft",
+                            text = stringResource(R.string.repo_pr_composer_draft_title),
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "Cannot be merged until marked ready for review.",
+                            text = stringResource(R.string.repo_pr_composer_draft_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -2139,7 +2204,15 @@ private fun CreatePullRequestSheetContent(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                         }
-                        Text(if (isDraft) "Create Draft PR" else "Create Pull Request")
+                        Text(
+                            stringResource(
+                                if (isDraft) {
+                                    R.string.repo_pr_composer_create_draft
+                                } else {
+                                    R.string.repo_pr_composer_create
+                                },
+                            ),
+                        )
                     }
                 }
             }
@@ -2239,7 +2312,8 @@ internal fun FlatBranchPickerField(
                             {
                                 Icon(
                                     imageVector = LitHubIcons.Check,
-                                    contentDescription = "Selected",
+                                    contentDescription =
+                                        stringResource(DesignSystemR.string.designsystem_triage_selected_cd),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -2268,10 +2342,18 @@ private fun RepoPullRequestRow(
     val isDraft = pr.isDraft || pr.state == PrState.DRAFT
     val (statusLabel, statusBg, statusFg) =
         when (pr.state) {
-            PrState.OPEN -> Triple("Open", extended.emeraldContainer, extended.emerald)
-            PrState.DRAFT -> Triple("Draft", extended.surfaceInset, MaterialTheme.colorScheme.onSurfaceVariant)
-            PrState.MERGED -> Triple("Merged", extended.purpleContainer, extended.purple)
-            PrState.CLOSED -> Triple("Closed", extended.coralContainer, extended.coral)
+            PrState.OPEN ->
+                Triple(stringResource(R.string.repo_issue_status_open), extended.emeraldContainer, extended.emerald)
+            PrState.DRAFT ->
+                Triple(
+                    stringResource(R.string.repo_pr_status_draft),
+                    extended.surfaceInset,
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            PrState.MERGED ->
+                Triple(stringResource(R.string.repo_pr_status_merged), extended.purpleContainer, extended.purple)
+            PrState.CLOSED ->
+                Triple(stringResource(R.string.repo_issue_status_closed), extended.coralContainer, extended.coral)
         }
     val relativeTime = rememberFormattedRelativeTime(pr.createdAtRelative)
     val effectiveComments = maxOf(commentCount, pr.comments.size)
@@ -2349,7 +2431,7 @@ private fun RepoPullRequestRow(
                 )
                 if (isDraft && pr.state != PrState.DRAFT) {
                     RepoMicroTag(
-                        label = "Draft",
+                        label = stringResource(R.string.repo_pr_status_draft),
                         containerColor = extended.surfaceInset,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -2474,7 +2556,7 @@ internal fun RepoReleasesScreen(
     )
 
     RepoSubpageScaffold(
-        title = "Releases",
+        title = stringResource(R.string.repo_nav_releases),
         subtitle = "$owner/$repoName",
         onBack = onDismiss,
         isRefreshing = state.isRefreshing,
@@ -2499,7 +2581,7 @@ internal fun RepoReleasesScreen(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "New release",
+                        text = stringResource(R.string.repo_releases_new),
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -2531,8 +2613,8 @@ internal fun RepoReleasesScreen(
                                 .padding(16.dp),
                     ) {
                         LitHubEmptyState(
-                            title = "No releases yet",
-                            subtitle = "Published releases and downloadable assets will appear here.",
+                            title = stringResource(R.string.repo_releases_empty_title),
+                            subtitle = stringResource(R.string.repo_releases_empty_subtitle),
                             icon = LitHubIcons.LocalOffer,
                         )
                     }
@@ -2683,7 +2765,7 @@ internal fun ReleaseCard(
                 ) {
                     Icon(
                         imageVector = LitHubIcons.OpenInNew,
-                        contentDescription = "Open release in browser",
+                        contentDescription = stringResource(R.string.repo_releases_open_in_browser_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
@@ -2737,7 +2819,7 @@ internal fun ReleaseCard(
             )
             if (isTruncated) {
                 Text(
-                    text = "Tap to read full release notes",
+                    text = stringResource(R.string.repo_releases_read_full_notes),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -2746,7 +2828,7 @@ internal fun ReleaseCard(
 
         if (release.assets.isNotEmpty()) {
             Text(
-                text = "ASSETS (${release.assets.size})",
+                text = stringResource(R.string.repo_releases_assets_header, release.assets.size),
                 style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -2820,7 +2902,7 @@ private fun ReleaseAssetRow(
                         DownloadStatus.PAUSED -> LitHubIcons.Pause
                         else -> LitHubIcons.Download
                     },
-                contentDescription = "Download ${asset.name}",
+                contentDescription = stringResource(R.string.repo_releases_download_asset_cd, asset.name),
                 tint =
                     when (activeTask?.status) {
                         DownloadStatus.COMPLETED -> MaterialTheme.colorScheme.primary
@@ -2842,7 +2924,7 @@ private fun ReleaseAssetRow(
                 )
                 val subtitle =
                     when (activeTask?.status) {
-                        DownloadStatus.QUEUED -> "Preparing download…"
+                        DownloadStatus.QUEUED -> stringResource(R.string.repo_releases_download_preparing)
                         DownloadStatus.RUNNING -> {
                             val downloaded =
                                 Formatter.formatShortFileSize(
@@ -2874,10 +2956,17 @@ private fun ReleaseAssetRow(
                                     .takeIf { it > 0L }
                                     ?.let { Formatter.formatShortFileSize(context, it) }
                             val sizePart = if (total != null) "$downloaded / $total" else downloaded
-                            "Paused · ${activeTask.progressPercent}% · $sizePart"
+                            stringResource(
+                                R.string.repo_releases_download_paused,
+                                activeTask.progressPercent,
+                                sizePart,
+                            )
                         }
                         DownloadStatus.FAILED -> {
-                            "Failed · ${activeTask.errorMessage ?: "Tap to retry"}"
+                            stringResource(
+                                R.string.repo_releases_download_failed,
+                                activeTask.errorMessage ?: stringResource(R.string.repo_releases_download_tap_to_retry),
+                            )
                         }
                         DownloadStatus.COMPLETED -> {
                             val size =
@@ -2887,12 +2976,19 @@ private fun ReleaseAssetRow(
                                     ?: asset.sizeBytes
                                         .takeIf { it > 0L }
                                         ?.let { Formatter.formatShortFileSize(context, it) }
-                            listOfNotNull("Downloaded", size).joinToString(" · ")
+                            listOfNotNull(
+                                stringResource(R.string.repo_releases_download_completed),
+                                size,
+                            ).joinToString(" · ")
                         }
                         else ->
                             listOfNotNull(
                                 asset.sizeBytes.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) },
-                                "${formatCompactCount(asset.downloadCount)} downloads",
+                                pluralStringResource(
+                                    R.plurals.repo_releases_download_count,
+                                    asset.downloadCount,
+                                    formatCompactCount(asset.downloadCount),
+                                ),
                             ).joinToString(" · ")
                     }
                 Text(
@@ -2919,7 +3015,7 @@ private fun ReleaseAssetRow(
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.Pause,
-                                contentDescription = "Pause ${asset.name}",
+                                contentDescription = stringResource(R.string.repo_releases_pause_asset_cd, asset.name),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -2929,7 +3025,7 @@ private fun ReleaseAssetRow(
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.Close,
-                                contentDescription = "Cancel ${asset.name}",
+                                contentDescription = stringResource(R.string.repo_releases_cancel_asset_cd, asset.name),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -2946,7 +3042,7 @@ private fun ReleaseAssetRow(
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.PlayCircle,
-                                contentDescription = "Resume ${asset.name}",
+                                contentDescription = stringResource(R.string.repo_releases_resume_asset_cd, asset.name),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -2956,7 +3052,7 @@ private fun ReleaseAssetRow(
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.Close,
-                                contentDescription = "Cancel ${asset.name}",
+                                contentDescription = stringResource(R.string.repo_releases_cancel_asset_cd, asset.name),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -2973,7 +3069,7 @@ private fun ReleaseAssetRow(
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.PlayCircle,
-                                contentDescription = "Retry ${asset.name}",
+                                contentDescription = stringResource(R.string.repo_releases_retry_asset_cd, asset.name),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -2983,7 +3079,7 @@ private fun ReleaseAssetRow(
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.Close,
-                                contentDescription = "Cancel ${asset.name}",
+                                contentDescription = stringResource(R.string.repo_releases_cancel_asset_cd, asset.name),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -3006,7 +3102,7 @@ private fun ReleaseAssetRow(
                             color = MaterialTheme.colorScheme.secondaryContainer,
                         ) {
                             Text(
-                                text = "Preview",
+                                text = stringResource(R.string.repo_releases_preview),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -3019,7 +3115,8 @@ private fun ReleaseAssetRow(
                         ) {
                             Icon(
                                 imageVector = LitHubIcons.OpenInNew,
-                                contentDescription = "Open ${asset.name} in browser",
+                                contentDescription =
+                                    stringResource(R.string.repo_releases_open_asset_in_browser_cd, asset.name),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -3079,6 +3176,7 @@ internal fun ReleaseDetailSheet(
 ) {
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
+    val resources = LocalResources.current
     val haptics = rememberLitHubHaptics()
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -3122,7 +3220,7 @@ internal fun ReleaseDetailSheet(
                 ) {
                     Icon(
                         imageVector = LitHubIcons.Edit,
-                        contentDescription = "Edit release",
+                        contentDescription = stringResource(R.string.repo_releases_edit_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -3139,7 +3237,7 @@ internal fun ReleaseDetailSheet(
                     } else {
                         Icon(
                             imageVector = LitHubIcons.DeleteOutline,
-                            contentDescription = "Delete release",
+                            contentDescription = stringResource(R.string.repo_releases_delete_cd),
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(20.dp),
                         )
@@ -3187,7 +3285,7 @@ internal fun ReleaseDetailSheet(
                                     context = context,
                                     request =
                                         ClipboardCopyRequest(
-                                            label = "Release URL",
+                                            label = resources.getString(R.string.repo_releases_clipboard_url_label),
                                             text = release.htmlUrl,
                                         ),
                                     messages =
@@ -3281,7 +3379,7 @@ internal fun ReleaseDetailSheet(
             } else {
                 item(key = "release_detail_no_notes") {
                     Text(
-                        text = "No release notes provided.",
+                        text = stringResource(R.string.repo_releases_no_notes),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -3300,7 +3398,7 @@ internal fun ReleaseDetailSheet(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = "ASSETS (${release.assets.size})",
+                            text = stringResource(R.string.repo_releases_assets_header, release.assets.size),
                             style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -3349,9 +3447,9 @@ internal fun ReleaseDetailSheet(
     if (confirmDelete) {
         val label = release.name.ifBlank { release.tagName }
         LitHubDestructiveConfirmDialog(
-            title = "Delete release?",
-            message = "Delete release \"$label\"? This action cannot be undone.",
-            confirmLabel = "Delete",
+            title = stringResource(R.string.repo_releases_delete_title),
+            message = stringResource(R.string.repo_releases_delete_message, label),
+            confirmLabel = stringResource(R.string.repo_action_delete),
             dismissLabel = stringResource(R.string.repo_action_cancel),
             onConfirm = {
                 confirmDelete = false
@@ -3379,7 +3477,7 @@ private fun ReleaseComposerSheet(
     val isEditing = editingRelease != null
 
     LitHubFullScreenSheetScaffold(
-        title = if (isEditing) "Edit release" else "New release",
+        title = stringResource(if (isEditing) R.string.repo_releases_edit_title else R.string.repo_releases_new),
         onBack = { if (!isSaving) onDismiss() },
         navigationContentDescription = stringResource(R.string.repo_back_cd),
         navigationEnabled = !isSaving,
@@ -3398,8 +3496,8 @@ private fun ReleaseComposerSheet(
             LitHubOutlinedTextField(
                 value = tagName,
                 onValueChange = { tagName = it },
-                label = { Text("Tag name") },
-                placeholder = { Text("v1.0.0") },
+                label = { Text(stringResource(R.string.repo_releases_tag_label)) },
+                placeholder = { Text(stringResource(R.string.repo_releases_tag_placeholder)) },
                 singleLine = true,
                 enabled = !isSaving,
                 modifier = Modifier.fillMaxWidth(),
@@ -3408,8 +3506,8 @@ private fun ReleaseComposerSheet(
             LitHubOutlinedTextField(
                 value = releaseName,
                 onValueChange = { releaseName = it },
-                label = { Text("Release title") },
-                placeholder = { Text("Optional title (defaults to tag)") },
+                label = { Text(stringResource(R.string.repo_releases_title_label)) },
+                placeholder = { Text(stringResource(R.string.repo_releases_title_placeholder)) },
                 singleLine = true,
                 enabled = !isSaving,
                 modifier = Modifier.fillMaxWidth(),
@@ -3421,7 +3519,7 @@ private fun ReleaseComposerSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "RELEASE NOTES",
+                    text = stringResource(R.string.repo_releases_notes_header),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -3452,14 +3550,14 @@ private fun ReleaseComposerSheet(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                     }
-                    Text("Auto-generate notes")
+                    Text(stringResource(R.string.repo_releases_autogenerate_notes))
                 }
             }
 
             LitHubOutlinedTextField(
                 value = releaseBody,
                 onValueChange = { releaseBody = it },
-                placeholder = { Text("Describe changes in this release (Markdown supported)") },
+                placeholder = { Text(stringResource(R.string.repo_releases_notes_placeholder)) },
                 minLines = 5,
                 maxLines = 14,
                 enabled = !isSaving,
@@ -3472,7 +3570,7 @@ private fun ReleaseComposerSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Save as draft",
+                    text = stringResource(R.string.repo_releases_save_as_draft),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -3489,7 +3587,7 @@ private fun ReleaseComposerSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Mark as pre-release",
+                    text = stringResource(R.string.repo_releases_mark_prerelease),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -3526,13 +3624,15 @@ private fun ReleaseComposerSheet(
                         Spacer(modifier = Modifier.width(8.dp))
                     }
                     Text(
-                        if (isEditing) {
-                            "Save changes"
-                        } else if (isDraft) {
-                            "Save draft"
-                        } else {
-                            "Publish release"
-                        },
+                        stringResource(
+                            if (isEditing) {
+                                R.string.repo_releases_save_changes
+                            } else if (isDraft) {
+                                R.string.repo_releases_save_draft
+                            } else {
+                                R.string.repo_releases_publish
+                            },
+                        ),
                     )
                 }
             }
@@ -3555,7 +3655,7 @@ internal fun RepoPeopleScreen(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     RepoSubpageScaffold(
-        title = "People",
+        title = stringResource(R.string.repo_people_title),
         subtitle = repoFullName,
         onBack = onDismiss,
         isRefreshing = state.isRefreshing,
@@ -3565,7 +3665,11 @@ internal fun RepoPeopleScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             LitHubSegmentedControl(
-                options = listOf("Contributors", "Stargazers"),
+                options =
+                    listOf(
+                        stringResource(R.string.repo_people_tab_contributors),
+                        stringResource(R.string.repo_people_tab_stargazers),
+                    ),
                 selectedIndex = state.selectedTab,
                 onSelect = onSelectTab,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -3596,13 +3700,22 @@ internal fun RepoPeopleScreen(
                                 .padding(16.dp),
                     ) {
                         LitHubEmptyState(
-                            title = if (state.selectedTab == 0) "No contributors found" else "No stargazers yet",
+                            title =
+                                stringResource(
+                                    if (state.selectedTab == 0) {
+                                        R.string.repo_people_empty_contributors_title
+                                    } else {
+                                        R.string.repo_people_empty_stargazers_title
+                                    },
+                                ),
                             subtitle =
-                                if (state.selectedTab == 0) {
-                                    "Contributor stats are not available for this repository."
-                                } else {
-                                    "Be the first to star this repository."
-                                },
+                                stringResource(
+                                    if (state.selectedTab == 0) {
+                                        R.string.repo_people_empty_contributors_subtitle
+                                    } else {
+                                        R.string.repo_people_empty_stargazers_subtitle
+                                    },
+                                ),
                             icon = LitHubIcons.Group,
                         )
                     }
@@ -3734,9 +3847,13 @@ private fun RepoContributorRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (contributor.contributions > 0) {
-                val commitUnit = if (contributor.contributions == 1) "commit" else "commits"
                 Text(
-                    text = "${formatCompactCount(contributor.contributions)} $commitUnit",
+                    text =
+                        pluralStringResource(
+                            R.plurals.repo_people_commits,
+                            contributor.contributions,
+                            formatCompactCount(contributor.contributions),
+                        ),
                     style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -3773,10 +3890,10 @@ internal fun RepoForksScreen(
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val sortOptions = remember { RepoForksSort.entries }
-    val sortLabels = remember { sortOptions.map { it.label } }
+    val sortLabels = sortOptions.map { stringResource(it.labelRes) }
 
     RepoSubpageScaffold(
-        title = "Forks",
+        title = stringResource(R.string.repo_forks_title),
         subtitle = repoFullName,
         onBack = onDismiss,
         isRefreshing = state.isRefreshing,
@@ -3814,8 +3931,8 @@ internal fun RepoForksScreen(
                                 .padding(16.dp),
                     ) {
                         LitHubEmptyState(
-                            title = "No forks yet",
-                            subtitle = "Forks of this repository will appear here.",
+                            title = stringResource(R.string.repo_forks_empty_title),
+                            subtitle = stringResource(R.string.repo_forks_empty_subtitle),
                             icon = LitHubIcons.CallSplit,
                         )
                     }
@@ -3954,19 +4071,19 @@ internal fun ReleaseTagBadgesRow(
         )
         if (isLatest) {
             RepoMicroTag(
-                label = "Latest",
+                label = stringResource(R.string.repo_releases_badge_latest),
                 containerColor = extended.emeraldContainer,
                 contentColor = extended.emerald,
             )
         } else if (release.isPrerelease) {
             RepoMicroTag(
-                label = "Pre-release",
+                label = stringResource(R.string.repo_releases_badge_prerelease),
                 containerColor = extended.amberContainer,
                 contentColor = extended.amber,
             )
         } else if (release.isDraft) {
             RepoMicroTag(
-                label = "Draft",
+                label = stringResource(R.string.repo_pr_status_draft),
                 containerColor = extended.surfaceInset,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             )

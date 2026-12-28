@@ -126,4 +126,30 @@
     <plurals name="inbox_mark_all_read_dialog_message">
         <item quantity="other">要将你的 GitHub 账号下 %1$d 条未读通知全部标为已读吗？此操作无法撤销。</item>
     </plurals>
+    <string name="inbox_close_search_cd">关闭搜索</string>
+    <string name="inbox_search_notifications_cd">搜索通知</string>
+    <string name="inbox_error_refresh">无法刷新收件箱 · %1$s</string>
+    <string name="inbox_error_load_title">无法加载收件箱</string>
+    <string name="inbox_action_clear_all">全部清除</string>
+    <string name="inbox_search_placeholder">搜索标题、仓库、作者或 #编号</string>
+    <string name="inbox_clear_search_cd">清除搜索</string>
+    <string name="inbox_loading_more">正在加载更多通知…</string>
+    <string name="inbox_end_of_list">已到达收件箱底部</string>
+    <string name="inbox_action_move_to_inbox">移回收件箱</string>
+    <string name="inbox_empty_search_subtitle">已加载的通知中没有与「%1$s」匹配的项。</string>
+    <string name="inbox_empty_unread_subtitle">目前没有未读通知。</string>
+    <string name="inbox_action_clear_search_and_filters">清除搜索和筛选</string>
+    <string name="inbox_action_load_older">加载更早的通知</string>
+    <string name="inbox_reason_team_mentioned">提及团队</string>
+    <string name="inbox_reason_approval_requested">请求批准</string>
+    <string name="inbox_reason_security_alert">安全警报</string>
+    <string name="inbox_reason_authored">由我创建</string>
+    <string name="inbox_reason_subscribed">已订阅</string>
+    <string name="inbox_reason_manual">手动订阅</string>
+    <string name="inbox_reason_invitation">邀请</string>
+    <string name="inbox_reason_other">其他</string>
+    <string name="inbox_notifications_banner_title">开启通知</string>
+    <string name="inbox_notifications_banner_subtitle">接收提及、PR 审核和下载提醒</string>
+    <string name="inbox_action_enable">开启</string>
+    <string name="inbox_action_not_now">暂不</string>
 </resources>

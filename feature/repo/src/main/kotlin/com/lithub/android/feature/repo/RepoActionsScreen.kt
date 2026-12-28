@@ -61,7 +61,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -114,34 +115,35 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 // --- 6. Actions / Workflow Runs Sheet ---
 
 private val WORKFLOW_STATUS_FILTER_OPTIONS =
     listOf(
-        "failure" to "Failure",
-        "success" to "Success",
-        "in_progress" to "In progress",
-        "queued" to "Queued",
-        "cancelled" to "Cancelled",
-        "completed" to "Completed",
-        "skipped" to "Skipped",
-        "timed_out" to "Timed out",
-        "action_required" to "Action required",
-        "neutral" to "Neutral",
-        "waiting" to "Waiting",
+        "failure" to R.string.repo_actions_status_failure,
+        "success" to R.string.repo_actions_status_success,
+        "in_progress" to R.string.repo_actions_status_in_progress,
+        "queued" to R.string.repo_actions_status_queued,
+        "cancelled" to R.string.repo_actions_status_cancelled,
+        "completed" to R.string.repo_actions_status_completed,
+        "skipped" to R.string.repo_actions_status_skipped,
+        "timed_out" to R.string.repo_actions_status_timed_out,
+        "action_required" to R.string.repo_actions_status_action_required,
+        "neutral" to R.string.repo_actions_status_neutral,
+        "waiting" to R.string.repo_actions_status_waiting,
     )
 
 private val WORKFLOW_EVENT_FILTER_OPTIONS =
     listOf(
-        "push" to "Push",
-        "pull_request" to "Pull request",
-        "workflow_dispatch" to "Manual dispatch",
-        "schedule" to "Schedule",
-        "release" to "Release",
-        "workflow_run" to "Workflow run",
-        "merge_group" to "Merge group",
-        "repository_dispatch" to "Repository dispatch",
+        "push" to R.string.repo_actions_event_push,
+        "pull_request" to R.string.repo_actions_event_pull_request,
+        "workflow_dispatch" to R.string.repo_actions_event_manual_dispatch,
+        "schedule" to R.string.repo_actions_event_schedule,
+        "release" to R.string.repo_actions_event_release,
+        "workflow_run" to R.string.repo_actions_event_workflow_run,
+        "merge_group" to R.string.repo_actions_event_merge_group,
+        "repository_dispatch" to R.string.repo_actions_event_repository_dispatch,
     )
 
 @Composable
@@ -247,7 +249,14 @@ internal fun RepoActionsScreen(
                                 ) {
                                     Icon(
                                         imageVector = LitHubIcons.WrapText,
-                                        contentDescription = if (wrapLogs) "Disable line wrap" else "Wrap lines",
+                                        contentDescription =
+                                            stringResource(
+                                                if (wrapLogs) {
+                                                    R.string.repo_code_disable_line_wrap_cd
+                                                } else {
+                                                    R.string.repo_code_wrap_lines_cd
+                                                },
+                                            ),
                                     )
                                 }
                                 if (!state.jobLogs.isNullOrEmpty()) {
@@ -256,7 +265,7 @@ internal fun RepoActionsScreen(
                                     ) {
                                         Icon(
                                             imageVector = LitHubIcons.ContentCopy,
-                                            contentDescription = "Copy logs",
+                                            contentDescription = stringResource(R.string.repo_actions_copy_logs_cd),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -267,7 +276,7 @@ internal fun RepoActionsScreen(
                                     ) {
                                         Icon(
                                             imageVector = LitHubIcons.OpenInNew,
-                                            contentDescription = "Open in browser",
+                                            contentDescription = stringResource(R.string.repo_open_in_browser),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -289,7 +298,7 @@ internal fun RepoActionsScreen(
                             },
                             title = {
                                 Text(
-                                    text = "Workflow Run #$directRunId",
+                                    text = stringResource(R.string.repo_actions_workflow_run_number, directRunId),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
@@ -353,7 +362,7 @@ internal fun RepoActionsScreen(
                                     IconButton(onClick = { onOpenUrl(selectedRun.htmlUrl) }) {
                                         Icon(
                                             imageVector = LitHubIcons.OpenInNew,
-                                            contentDescription = "Open in browser",
+                                            contentDescription = stringResource(R.string.repo_open_in_browser),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -376,7 +385,7 @@ internal fun RepoActionsScreen(
                             title = {
                                 Column {
                                     Text(
-                                        text = "Actions",
+                                        text = stringResource(R.string.repo_actions_title),
                                         style = MaterialTheme.typography.titleLarge,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
@@ -409,7 +418,7 @@ internal fun RepoActionsScreen(
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = "Run workflow",
+                                            text = stringResource(R.string.repo_actions_run_workflow),
                                             style = MaterialTheme.typography.labelLarge,
                                         )
                                     }
@@ -450,7 +459,7 @@ internal fun RepoActionsScreen(
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
-                                                text = "Open in browser",
+                                                text = stringResource(R.string.repo_open_in_browser),
                                                 style = MaterialTheme.typography.labelLarge,
                                             )
                                         }
@@ -465,8 +474,8 @@ internal fun RepoActionsScreen(
                                             .padding(16.dp),
                                 ) {
                                     LitHubEmptyState(
-                                        title = "No logs available",
-                                        subtitle = "This job has no log output to display.",
+                                        title = stringResource(R.string.repo_actions_no_logs_title),
+                                        subtitle = stringResource(R.string.repo_actions_no_logs_subtitle),
                                         icon = LitHubIcons.Description,
                                     )
                                 }
@@ -530,11 +539,11 @@ internal fun RepoActionsScreen(
                         LitHubSegmentedControl(
                             options =
                                 listOf(
-                                    "Runs",
+                                    stringResource(R.string.repo_actions_tab_runs),
                                     if (state.workflows.isNotEmpty()) {
-                                        "Workflows (${state.workflows.size})"
+                                        stringResource(R.string.repo_actions_tab_workflows_count, state.workflows.size)
                                     } else {
-                                        "Workflows"
+                                        stringResource(R.string.repo_actions_tab_workflows)
                                     },
                                 ),
                             selectedIndex = selectedActionsTab,
@@ -569,8 +578,8 @@ internal fun RepoActionsScreen(
                                                 .padding(16.dp),
                                     ) {
                                         LitHubEmptyState(
-                                            title = "No workflows found",
-                                            subtitle = "Workflow YAML files under .github/workflows will appear here.",
+                                            title = stringResource(R.string.repo_actions_no_workflows_title),
+                                            subtitle = stringResource(R.string.repo_actions_no_workflows_subtitle),
                                             icon = LitHubIcons.Code,
                                         )
                                     }
@@ -664,18 +673,21 @@ internal fun RepoActionsScreen(
                                         ) {
                                             LitHubEmptyState(
                                                 title =
-                                                    if (state.hasActiveFilters) {
-                                                        "No matching workflow runs"
-                                                    } else {
-                                                        "No workflow runs"
-                                                    },
+                                                    stringResource(
+                                                        if (state.hasActiveFilters) {
+                                                            R.string.repo_actions_no_matching_runs_title
+                                                        } else {
+                                                            R.string.repo_actions_no_runs_title
+                                                        },
+                                                    ),
                                                 subtitle =
-                                                    if (state.hasActiveFilters) {
-                                                        "Try adjusting or clearing the active run filters."
-                                                    } else {
-                                                        "GitHub Actions workflow runs for this " +
-                                                            "repository will appear here."
-                                                    },
+                                                    stringResource(
+                                                        if (state.hasActiveFilters) {
+                                                            R.string.repo_actions_no_matching_runs_subtitle
+                                                        } else {
+                                                            R.string.repo_actions_no_runs_subtitle
+                                                        },
+                                                    ),
                                                 icon = LitHubIcons.PlayCircle,
                                             )
                                             if (state.hasActiveFilters) {
@@ -684,7 +696,7 @@ internal fun RepoActionsScreen(
                                                     shape = LitHubControlShape,
                                                 ) {
                                                     Text(
-                                                        text = "Clear filters",
+                                                        text = stringResource(R.string.repo_actions_clear_filters),
                                                         style = MaterialTheme.typography.labelLarge,
                                                     )
                                                 }
@@ -773,13 +785,16 @@ internal fun RepoActionsScreen(
 
         val pendingCancel = runPendingCancel
         if (pendingCancel != null) {
-            val runLabel = formatWorkflowRunCancelLabel(pendingCancel)
+            val runLabel =
+                formatWorkflowRunCancelLabel(
+                    run = pendingCancel,
+                    fallbackTitle = stringResource(R.string.repo_actions_workflow_run_fallback),
+                )
             LitHubDestructiveConfirmDialog(
-                title = "Cancel workflow run?",
-                message =
-                    "Cancel \"$runLabel\"? In-progress jobs will be stopped and this action cannot be undone.",
-                confirmLabel = "Cancel run",
-                dismissLabel = "Keep running",
+                title = stringResource(R.string.repo_actions_cancel_run_title),
+                message = stringResource(R.string.repo_actions_cancel_run_message, runLabel),
+                confirmLabel = stringResource(R.string.repo_actions_cancel_run),
+                dismissLabel = stringResource(R.string.repo_actions_keep_running),
                 isLoading = state.isPerformingRunAction,
                 onConfirm = {
                     runPendingCancel = null
@@ -791,8 +806,11 @@ internal fun RepoActionsScreen(
     }
 }
 
-internal fun formatWorkflowRunCancelLabel(run: WorkflowRunItem): String {
-    val base = run.displayTitle.ifBlank { run.name }.ifBlank { "Workflow run" }
+internal fun formatWorkflowRunCancelLabel(
+    run: WorkflowRunItem,
+    fallbackTitle: String = "Workflow run",
+): String {
+    val base = run.displayTitle.ifBlank { run.name }.ifBlank { fallbackTitle }
     return if (run.runNumber > 0) "$base (#${run.runNumber})" else base
 }
 
@@ -908,7 +926,7 @@ private fun WorkflowRunDetailContent(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Cancel run",
+                                text = stringResource(R.string.repo_actions_cancel_run),
                                 style = MaterialTheme.typography.labelLarge,
                             )
                         }
@@ -924,7 +942,7 @@ private fun WorkflowRunDetailContent(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Re-run all jobs",
+                                text = stringResource(R.string.repo_actions_rerun_all_jobs),
                                 style = MaterialTheme.typography.labelLarge,
                             )
                         }
@@ -940,7 +958,7 @@ private fun WorkflowRunDetailContent(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Re-run failed jobs",
+                                    text = stringResource(R.string.repo_actions_rerun_failed_jobs),
                                     style = MaterialTheme.typography.labelLarge,
                                 )
                             }
@@ -958,7 +976,7 @@ private fun WorkflowRunDetailContent(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "View YAML",
+                            text = stringResource(R.string.repo_dispatch_view_yaml),
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
@@ -1006,7 +1024,7 @@ private fun WorkflowRunDetailContent(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Open in browser",
+                                text = stringResource(R.string.repo_open_in_browser),
                                 style = MaterialTheme.typography.labelLarge,
                             )
                         }
@@ -1020,8 +1038,8 @@ private fun WorkflowRunDetailContent(
                             .padding(16.dp),
                 ) {
                     LitHubEmptyState(
-                        title = "No jobs found",
-                        subtitle = "This workflow run has no jobs yet.",
+                        title = stringResource(R.string.repo_actions_no_jobs_title),
+                        subtitle = stringResource(R.string.repo_actions_no_jobs_subtitle),
                         icon = LitHubIcons.PlayCircle,
                     )
                 }
@@ -1093,7 +1111,12 @@ private fun WorkflowArtifactsSection(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = if (artifacts.isNotEmpty()) "ARTIFACTS (${artifacts.size})" else "ARTIFACTS",
+            text =
+                if (artifacts.isNotEmpty()) {
+                    stringResource(R.string.repo_actions_artifacts_header_count, artifacts.size)
+                } else {
+                    stringResource(R.string.repo_actions_artifacts_header)
+                },
             style = MaterialTheme.typography.labelSmall.tabularNumbers(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1105,7 +1128,7 @@ private fun WorkflowArtifactsSection(
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     Text(
-                        text = "Loading artifacts…",
+                        text = stringResource(R.string.repo_actions_loading_artifacts),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1147,7 +1170,8 @@ private fun WorkflowArtifactsSection(
                             } else {
                                 Icon(
                                     imageVector = LitHubIcons.Download,
-                                    contentDescription = "Download ${artifact.name}",
+                                    contentDescription =
+                                        stringResource(R.string.repo_actions_download_artifact_cd, artifact.name),
                                     tint =
                                         if (artifact.expired) {
                                             extended.textTertiary
@@ -1173,12 +1197,20 @@ private fun WorkflowArtifactsSection(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                val artifactTypeLabel =
+                                    stringResource(
+                                        if (artifact.expired) {
+                                            R.string.repo_actions_artifact_expired
+                                        } else {
+                                            R.string.repo_actions_artifact_zip
+                                        },
+                                    )
                                 val meta =
                                     listOfNotNull(
                                         artifact.sizeInBytes.takeIf { it > 0L }?.let {
                                             Formatter.formatShortFileSize(context, it)
                                         },
-                                        if (artifact.expired) "Expired" else "ZIP archive",
+                                        artifactTypeLabel,
                                     ).joinToString(" · ")
                                 Text(
                                     text = meta,
@@ -1245,7 +1277,7 @@ private fun WorkflowDefinitionRow(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "View YAML",
+                    text = stringResource(R.string.repo_dispatch_view_yaml),
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
@@ -1309,7 +1341,7 @@ private fun WorkflowJobSection(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Logs",
+                    text = stringResource(R.string.repo_actions_logs),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -1317,7 +1349,14 @@ private fun WorkflowJobSection(
             if (hasSteps) {
                 Icon(
                     imageVector = LitHubIcons.KeyboardArrowDown,
-                    contentDescription = if (isExpanded) "Collapse steps" else "Expand steps",
+                    contentDescription =
+                        stringResource(
+                            if (isExpanded) {
+                                R.string.repo_actions_collapse_steps_cd
+                            } else {
+                                R.string.repo_actions_expand_steps_cd
+                            },
+                        ),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier =
                         Modifier
@@ -1411,26 +1450,23 @@ private fun WorkflowRunsFilterBar(
     var showActorDialog by remember { mutableStateOf(false) }
 
     val selectedWorkflowName =
-        remember(state.workflowIdFilter, state.workflows) {
-            state.workflowIdFilter?.let { id ->
-                state.workflows
-                    .firstOrNull { it.id == id }
-                    ?.name
-                    ?.ifBlank { "Workflow #$id" }
-                    ?: "Workflow #$id"
-            }
+        state.workflowIdFilter?.let { id ->
+            val fallbackName = stringResource(R.string.repo_actions_workflow_number, id)
+            state.workflows
+                .firstOrNull { it.id == id }
+                ?.name
+                ?.ifBlank { fallbackName }
+                ?: fallbackName
         }
     val selectedStatusLabel =
-        remember(state.statusFilter) {
-            state.statusFilter?.let { value ->
-                WORKFLOW_STATUS_FILTER_OPTIONS.firstOrNull { it.first == value }?.second ?: value
-            }
+        state.statusFilter?.let { value ->
+            WORKFLOW_STATUS_FILTER_OPTIONS.firstOrNull { it.first == value }?.second?.let { stringResource(it) }
+                ?: value
         }
     val selectedEventLabel =
-        remember(state.eventFilter) {
-            state.eventFilter?.let { value ->
-                WORKFLOW_EVENT_FILTER_OPTIONS.firstOrNull { it.first == value }?.second ?: value
-            }
+        state.eventFilter?.let { value ->
+            WORKFLOW_EVENT_FILTER_OPTIONS.firstOrNull { it.first == value }?.second?.let { stringResource(it) }
+                ?: value
         }
     val branchOptions =
         remember(defaultBranch, activeBranch, state.dispatchBranches, state.runs) {
@@ -1464,7 +1500,7 @@ private fun WorkflowRunsFilterBar(
                 onClick = { showWorkflowMenu = true },
                 label = {
                     Text(
-                        text = selectedWorkflowName ?: "Workflow",
+                        text = selectedWorkflowName ?: stringResource(R.string.repo_actions_filter_workflow),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1482,7 +1518,7 @@ private fun WorkflowRunsFilterBar(
                 onDismissRequest = { showWorkflowMenu = false },
             ) {
                 LitHubDropdownMenuItem(
-                    text = "All workflows",
+                    text = stringResource(R.string.repo_actions_filter_all_workflows),
                     trailingIcon =
                         if (state.workflowIdFilter == null) {
                             {
@@ -1503,8 +1539,9 @@ private fun WorkflowRunsFilterBar(
                 )
                 state.workflows.forEach { workflow ->
                     val selected = state.workflowIdFilter == workflow.id
+                    val workflowFallback = stringResource(R.string.repo_actions_workflow_number, workflow.id)
                     LitHubDropdownMenuItem(
-                        text = workflow.name.ifBlank { workflow.path.ifBlank { "Workflow #${workflow.id}" } },
+                        text = workflow.name.ifBlank { workflow.path.ifBlank { workflowFallback } },
                         trailingIcon =
                             if (selected) {
                                 {
@@ -1540,7 +1577,7 @@ private fun WorkflowRunsFilterBar(
                 },
                 label = {
                     Text(
-                        text = state.branchFilter ?: "Branch",
+                        text = state.branchFilter ?: stringResource(R.string.repo_actions_filter_branch),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1558,7 +1595,7 @@ private fun WorkflowRunsFilterBar(
                 onDismissRequest = { showBranchMenu = false },
             ) {
                 LitHubDropdownMenuItem(
-                    text = "All branches",
+                    text = stringResource(R.string.repo_actions_filter_all_branches),
                     trailingIcon =
                         if (state.branchFilter.isNullOrBlank()) {
                             {
@@ -1609,7 +1646,7 @@ private fun WorkflowRunsFilterBar(
                 onClick = { showStatusMenu = true },
                 label = {
                     Text(
-                        text = selectedStatusLabel ?: "Status",
+                        text = selectedStatusLabel ?: stringResource(R.string.repo_actions_filter_status),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1627,7 +1664,7 @@ private fun WorkflowRunsFilterBar(
                 onDismissRequest = { showStatusMenu = false },
             ) {
                 LitHubDropdownMenuItem(
-                    text = "All statuses",
+                    text = stringResource(R.string.repo_actions_filter_all_statuses),
                     trailingIcon =
                         if (state.statusFilter.isNullOrBlank()) {
                             {
@@ -1646,10 +1683,10 @@ private fun WorkflowRunsFilterBar(
                         onStatusFilterChange(null)
                     },
                 )
-                WORKFLOW_STATUS_FILTER_OPTIONS.forEach { (apiValue, label) ->
+                WORKFLOW_STATUS_FILTER_OPTIONS.forEach { (apiValue, labelRes) ->
                     val selected = state.statusFilter == apiValue
                     LitHubDropdownMenuItem(
-                        text = label,
+                        text = stringResource(labelRes),
                         trailingIcon =
                             if (selected) {
                                 {
@@ -1678,7 +1715,7 @@ private fun WorkflowRunsFilterBar(
                 onClick = { showEventMenu = true },
                 label = {
                     Text(
-                        text = selectedEventLabel ?: "Event",
+                        text = selectedEventLabel ?: stringResource(R.string.repo_actions_filter_event),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1696,7 +1733,7 @@ private fun WorkflowRunsFilterBar(
                 onDismissRequest = { showEventMenu = false },
             ) {
                 LitHubDropdownMenuItem(
-                    text = "All events",
+                    text = stringResource(R.string.repo_actions_filter_all_events),
                     trailingIcon =
                         if (state.eventFilter.isNullOrBlank()) {
                             {
@@ -1715,10 +1752,10 @@ private fun WorkflowRunsFilterBar(
                         onEventFilterChange(null)
                     },
                 )
-                WORKFLOW_EVENT_FILTER_OPTIONS.forEach { (apiValue, label) ->
+                WORKFLOW_EVENT_FILTER_OPTIONS.forEach { (apiValue, labelRes) ->
                     val selected = state.eventFilter == apiValue
                     LitHubDropdownMenuItem(
-                        text = label,
+                        text = stringResource(labelRes),
                         trailingIcon =
                             if (selected) {
                                 {
@@ -1753,7 +1790,7 @@ private fun WorkflowRunsFilterBar(
             },
             label = {
                 Text(
-                    text = state.actorFilter?.let { "@$it" } ?: "Actor",
+                    text = state.actorFilter?.let { "@$it" } ?: stringResource(R.string.repo_actions_filter_actor),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1772,12 +1809,12 @@ private fun WorkflowRunsFilterBar(
             ) {
                 Icon(
                     imageVector = LitHubIcons.Close,
-                    contentDescription = "Clear filters",
+                    contentDescription = stringResource(R.string.repo_actions_clear_filters),
                     tint = extended.coral,
                     modifier = Modifier.size(14.dp),
                 )
                 Text(
-                    text = "Clear",
+                    text = stringResource(R.string.repo_action_clear),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                     color = extended.coral,
                 )
@@ -1791,7 +1828,7 @@ private fun WorkflowRunsFilterBar(
             onDismissRequest = { showActorDialog = false },
             title = {
                 Text(
-                    text = "Filter by actor",
+                    text = stringResource(R.string.repo_actions_filter_actor_title),
                     style = MaterialTheme.typography.titleMedium,
                 )
             },
@@ -1800,7 +1837,7 @@ private fun WorkflowRunsFilterBar(
                     LitHubOutlinedTextField(
                         value = draftActor,
                         onValueChange = { draftActor = it },
-                        placeholder = { Text("GitHub username") },
+                        placeholder = { Text(stringResource(R.string.repo_actions_filter_actor_placeholder)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions =
@@ -1838,7 +1875,7 @@ private fun WorkflowRunsFilterBar(
                         onActorFilterChange(draftActor)
                     },
                 ) {
-                    Text("Apply")
+                    Text(stringResource(R.string.repo_action_apply))
                 }
             },
             dismissButton = {
@@ -1850,11 +1887,11 @@ private fun WorkflowRunsFilterBar(
                                 onActorFilterChange(null)
                             },
                         ) {
-                            Text("Clear")
+                            Text(stringResource(R.string.repo_action_clear))
                         }
                     }
                     TextButton(onClick = { showActorDialog = false }) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.repo_action_cancel))
                     }
                 }
             },
@@ -2006,6 +2043,7 @@ private fun WorkflowJobLogsViewer(
             )
         }
 
+    val resources = LocalResources.current
     val styledState by produceState(
         initialValue = StyledLogDisplayData.EMPTY,
         visibleRows,
@@ -2028,6 +2066,14 @@ private fun WorkflowJobLogsViewer(
                         styleVisibleLogRowBase(
                             row = row,
                             colors = logRowColors,
+                            formatCollapsedLineCount = { count ->
+                                "  " +
+                                    resources.getQuantityString(
+                                        R.plurals.repo_actions_collapsed_lines,
+                                        count,
+                                        count,
+                                    )
+                            },
                         )
                     lines.add(styled)
                     backgrounds.add(bg)
@@ -2130,7 +2176,7 @@ private fun WorkflowJobLogsViewer(
                 ) {
                     if (searchFieldState.text.isEmpty()) {
                         Text(
-                            text = "Search logs…",
+                            text = stringResource(R.string.repo_actions_search_logs_placeholder),
                             style = MaterialTheme.typography.bodySmall,
                             color = extended.textTertiary,
                             maxLines = 1,
@@ -2187,7 +2233,7 @@ private fun WorkflowJobLogsViewer(
                     ) {
                         Icon(
                             imageVector = LitHubIcons.Close,
-                            contentDescription = "Clear search",
+                            contentDescription = stringResource(R.string.repo_actions_clear_search_cd),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(15.dp),
                         )
@@ -2208,7 +2254,7 @@ private fun WorkflowJobLogsViewer(
             ) {
                 Icon(
                     imageVector = LitHubIcons.KeyboardArrowUp,
-                    contentDescription = "Previous match",
+                    contentDescription = stringResource(R.string.repo_actions_previous_match_cd),
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -2225,7 +2271,7 @@ private fun WorkflowJobLogsViewer(
             ) {
                 Icon(
                     imageVector = LitHubIcons.KeyboardArrowDown,
-                    contentDescription = "Next match",
+                    contentDescription = stringResource(R.string.repo_actions_next_match_cd),
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -2263,9 +2309,14 @@ private fun WorkflowJobLogsViewer(
                 label = {
                     val labelText =
                         when {
-                            errorIndices.isEmpty() -> "Jump to error"
-                            activeErrorIndex >= 0 -> "Jump to error (${activeErrorIndex + 1}/${errorIndices.size})"
-                            else -> "Jump to error (${errorIndices.size})"
+                            errorIndices.isEmpty() -> stringResource(R.string.repo_actions_jump_to_error)
+                            activeErrorIndex >= 0 ->
+                                stringResource(
+                                    R.string.repo_actions_jump_to_error_progress,
+                                    activeErrorIndex + 1,
+                                    errorIndices.size,
+                                )
+                            else -> stringResource(R.string.repo_actions_jump_to_error_count, errorIndices.size)
                         }
                     Text(
                         text = labelText,
@@ -2288,7 +2339,14 @@ private fun WorkflowJobLogsViewer(
                     },
                     label = {
                         Text(
-                            text = if (allGroupsCollapsed) "Expand groups" else "Collapse groups",
+                            text =
+                                stringResource(
+                                    if (allGroupsCollapsed) {
+                                        R.string.repo_actions_expand_groups
+                                    } else {
+                                        R.string.repo_actions_collapse_groups
+                                    },
+                                ),
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                         )
@@ -2302,7 +2360,7 @@ private fun WorkflowJobLogsViewer(
                     onClick = { showAllLines = true },
                     label = {
                         Text(
-                            text = "Show all $totalLines lines",
+                            text = pluralStringResource(R.plurals.repo_commits_show_all_lines, totalLines, totalLines),
                             style = MaterialTheme.typography.labelMedium.tabularNumbers(),
                             maxLines = 1,
                         )
@@ -2370,6 +2428,7 @@ internal data class LogRowColors(
 internal fun styleVisibleLogRowBase(
     row: VisibleLogRow,
     colors: LogRowColors,
+    formatCollapsedLineCount: (Int) -> String = { "  ($it lines)" },
 ): Pair<AnnotatedString, Color> {
     val parsed = row.line
     val groupInfo = row.groupInfo
@@ -2397,7 +2456,7 @@ internal fun styleVisibleLogRowBase(
                     pop()
                     if (row.isGroupCollapsed && groupInfo.childLineCount > 0) {
                         pushStyle(SpanStyle(color = colors.timestampColor))
-                        append("  (${groupInfo.childLineCount} lines)")
+                        append(formatCollapsedLineCount(groupInfo.childLineCount))
                         pop()
                     }
                 }
@@ -2519,37 +2578,37 @@ private fun workflowRunStatusVisual(
     return when {
         run.conclusion == "cancelled" ->
             Triple(
-                "Cancelled",
+                stringResource(R.string.repo_actions_status_cancelled),
                 LitHubIcons.Schedule,
                 MaterialTheme.colorScheme.onSurfaceVariant,
             )
         run.conclusion == "skipped" ->
             Triple(
-                "Skipped",
+                stringResource(R.string.repo_actions_status_skipped),
                 LitHubIcons.Schedule,
                 MaterialTheme.colorScheme.onSurfaceVariant,
             )
         run.status == CheckStatus.PASSING ->
             Triple(
-                "Passing",
+                stringResource(R.string.repo_actions_status_passing),
                 LitHubIcons.CheckCircle,
                 extended.emerald,
             )
         run.status == CheckStatus.RUNNING ->
             Triple(
-                "Running",
+                stringResource(R.string.repo_actions_status_running),
                 LitHubIcons.Sync,
                 MaterialTheme.colorScheme.primary,
             )
         run.status == CheckStatus.FAILING ->
             Triple(
-                "Failing",
+                stringResource(R.string.repo_actions_status_failing),
                 LitHubIcons.ErrorOutline,
                 extended.coral,
             )
         else ->
             Triple(
-                "Pending",
+                stringResource(R.string.repo_actions_status_pending),
                 LitHubIcons.Schedule,
                 extended.amber,
             )
@@ -2565,34 +2624,49 @@ private fun workflowJobStatusVisual(
     return when {
         conclusion.equals("success", ignoreCase = true) ->
             Triple(
-                "Success",
+                stringResource(R.string.repo_actions_status_success),
                 LitHubIcons.CheckCircle,
                 extended.emerald,
             )
         isWorkflowFailure(status, conclusion) ->
             Triple(
-                "Failed",
+                stringResource(R.string.repo_actions_status_failed),
                 LitHubIcons.ErrorOutline,
                 extended.coral,
             )
-        conclusion.equals("cancelled", ignoreCase = true) ||
-            conclusion.equals("skipped", ignoreCase = true) ||
-            conclusion.equals("neutral", ignoreCase = true) ||
-            conclusion.equals("stale", ignoreCase = true) ->
+        conclusion.equals("cancelled", ignoreCase = true) ->
             Triple(
-                conclusion.orEmpty().replaceFirstChar { it.titlecase(LocalLocale.current.platformLocale) },
+                stringResource(R.string.repo_actions_status_cancelled),
+                LitHubIcons.Schedule,
+                MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        conclusion.equals("skipped", ignoreCase = true) ->
+            Triple(
+                stringResource(R.string.repo_actions_status_skipped),
+                LitHubIcons.Schedule,
+                MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        conclusion.equals("neutral", ignoreCase = true) ->
+            Triple(
+                stringResource(R.string.repo_actions_status_neutral),
+                LitHubIcons.Schedule,
+                MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        conclusion.equals("stale", ignoreCase = true) ->
+            Triple(
+                stringResource(R.string.repo_actions_status_stale),
                 LitHubIcons.Schedule,
                 MaterialTheme.colorScheme.onSurfaceVariant,
             )
         status.equals("in_progress", ignoreCase = true) ->
             Triple(
-                "In progress",
+                stringResource(R.string.repo_actions_status_in_progress),
                 LitHubIcons.Sync,
                 MaterialTheme.colorScheme.primary,
             )
         else ->
             Triple(
-                "Pending",
+                stringResource(R.string.repo_actions_status_pending),
                 LitHubIcons.Schedule,
                 extended.amber,
             )
@@ -2644,7 +2718,7 @@ private fun WorkflowRunActionMenuButton(
             ) {
                 Icon(
                     imageVector = LitHubIcons.MoreVert,
-                    contentDescription = "Workflow run actions",
+                    contentDescription = stringResource(R.string.repo_actions_run_actions_cd),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
@@ -2657,7 +2731,7 @@ private fun WorkflowRunActionMenuButton(
         ) {
             if (isActive) {
                 LitHubDropdownMenuItem(
-                    text = "Cancel run",
+                    text = stringResource(R.string.repo_actions_cancel_run),
                     leadingIcon = LitHubIcons.Close,
                     destructive = true,
                     onClick = {
@@ -2667,7 +2741,7 @@ private fun WorkflowRunActionMenuButton(
                 )
             } else {
                 LitHubDropdownMenuItem(
-                    text = "Re-run all jobs",
+                    text = stringResource(R.string.repo_actions_rerun_all_jobs),
                     leadingIcon = LitHubIcons.Sync,
                     onClick = {
                         expanded = false
@@ -2676,7 +2750,7 @@ private fun WorkflowRunActionMenuButton(
                 )
                 if (isFailed) {
                     LitHubDropdownMenuItem(
-                        text = "Re-run failed jobs",
+                        text = stringResource(R.string.repo_actions_rerun_failed_jobs),
                         leadingIcon = LitHubIcons.PlayCircle,
                         onClick = {
                             expanded = false
@@ -2752,7 +2826,7 @@ private fun DispatchWorkflowSheetContent(
             !inputsState.isLoading
 
     LitHubFullScreenSheetScaffold(
-        title = "Run workflow",
+        title = stringResource(R.string.repo_actions_run_workflow),
         subtitle = repoFullName,
         onBack = {
             if (!isSubmitting) onCancel()
@@ -2773,7 +2847,7 @@ private fun DispatchWorkflowSheetContent(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             FlatBranchPickerField(
-                label = "Use workflow from branch",
+                label = stringResource(R.string.repo_actions_dispatch_branch_label),
                 selectedBranch = selectedBranch,
                 branches = branchNames,
                 isLoading = isLoadingBranches,
@@ -2783,7 +2857,7 @@ private fun DispatchWorkflowSheetContent(
             )
 
             Text(
-                text = "WORKFLOW",
+                text = stringResource(R.string.repo_actions_dispatch_workflow_header),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -2802,8 +2876,8 @@ private fun DispatchWorkflowSheetContent(
 
                 workflows.isEmpty() -> {
                     LitHubEmptyState(
-                        title = "No workflows found",
-                        subtitle = "Add a workflow with workflow_dispatch to run it manually.",
+                        title = stringResource(R.string.repo_actions_no_workflows_title),
+                        subtitle = stringResource(R.string.repo_actions_dispatch_no_workflows_subtitle),
                         icon = LitHubIcons.PlayCircle,
                     )
                 }
@@ -2871,7 +2945,7 @@ private fun DispatchWorkflowSheetContent(
                                     ) {
                                         Icon(
                                             imageVector = LitHubIcons.Code,
-                                            contentDescription = "View YAML",
+                                            contentDescription = stringResource(R.string.repo_dispatch_view_yaml),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -2880,7 +2954,8 @@ private fun DispatchWorkflowSheetContent(
                                 if (isSelected) {
                                     Icon(
                                         imageVector = LitHubIcons.Check,
-                                        contentDescription = "Selected",
+                                        contentDescription =
+                                            stringResource(DesignSystemR.string.designsystem_triage_selected_cd),
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -2940,7 +3015,7 @@ private fun DispatchWorkflowSheetContent(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text("Run workflow")
+                    Text(stringResource(R.string.repo_actions_run_workflow))
                 }
             }
         }

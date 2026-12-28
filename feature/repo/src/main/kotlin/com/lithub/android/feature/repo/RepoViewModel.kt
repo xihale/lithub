@@ -1,5 +1,6 @@
 package com.lithub.android.feature.repo
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -89,6 +90,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import javax.inject.Inject
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 enum class RepoActiveSubpage {
     NONE,
@@ -108,11 +110,11 @@ enum class RepoActiveSubpage {
 
 enum class RepoForksSort(
     val apiValue: String,
-    val label: String,
+    @param:StringRes val labelRes: Int,
 ) {
-    NEWEST("newest", "Newest"),
-    STARGAZERS("stargazers", "Stars"),
-    OLDEST("oldest", "Oldest"),
+    NEWEST("newest", R.string.repo_forks_sort_newest),
+    STARGAZERS("stargazers", R.string.repo_forks_sort_stars),
+    OLDEST("oldest", R.string.repo_forks_sort_oldest),
 }
 
 @Immutable
@@ -215,20 +217,20 @@ data class RepoBranchSheetState(
 )
 
 enum class RepoIssueSort(
-    val label: String,
+    @param:StringRes val labelRes: Int,
     val apiValue: String,
 ) {
-    UPDATED(label = "Updated", apiValue = "updated"),
-    CREATED(label = "Newest", apiValue = "created"),
-    COMMENTS(label = "Comments", apiValue = "comments"),
+    UPDATED(labelRes = R.string.repo_sort_updated, apiValue = "updated"),
+    CREATED(labelRes = R.string.repo_sort_newest, apiValue = "created"),
+    COMMENTS(labelRes = R.string.repo_sort_comments, apiValue = "comments"),
 }
 
 enum class IssueComposerTriageKind(
-    val title: String,
+    @param:StringRes val titleRes: Int,
 ) {
-    LABELS("Labels"),
-    ASSIGNEES("Assignees"),
-    MILESTONE("Milestone"),
+    LABELS(DesignSystemR.string.designsystem_triage_title_labels),
+    ASSIGNEES(DesignSystemR.string.designsystem_triage_title_assignees),
+    MILESTONE(DesignSystemR.string.designsystem_triage_title_milestone),
 }
 
 @Immutable

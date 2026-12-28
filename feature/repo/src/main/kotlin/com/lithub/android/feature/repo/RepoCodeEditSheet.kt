@@ -67,29 +67,34 @@ internal fun RepoCodeEditSheet(
     val isDelete = state.mode == FileEditMode.DELETE
     val isCreate = state.mode == FileEditMode.CREATE
     val titleText =
-        when (state.mode) {
-            FileEditMode.CREATE -> "New file"
-            FileEditMode.EDIT -> "Edit file"
-            FileEditMode.DELETE -> "Delete file"
-        }
+        stringResource(
+            when (state.mode) {
+                FileEditMode.CREATE -> R.string.repo_code_edit_new_file
+                FileEditMode.EDIT -> R.string.repo_code_edit_edit_file
+                FileEditMode.DELETE -> R.string.repo_code_edit_delete_file
+            },
+        )
     val submitLabel =
-        when {
-            state.commitTarget == FileCommitTarget.NEW_BRANCH_PR && isDelete -> "Delete & open PR"
-            state.commitTarget == FileCommitTarget.NEW_BRANCH_PR -> "Commit & open PR"
-            isDelete -> "Delete file"
-            isCreate -> "Create & commit"
-            else -> "Commit changes"
-        }
+        stringResource(
+            when {
+                state.commitTarget == FileCommitTarget.NEW_BRANCH_PR && isDelete ->
+                    R.string.repo_code_edit_delete_and_open_pr
+                state.commitTarget == FileCommitTarget.NEW_BRANCH_PR -> R.string.repo_code_edit_commit_and_open_pr
+                isDelete -> R.string.repo_code_edit_delete_file
+                isCreate -> R.string.repo_code_edit_create_and_commit
+                else -> R.string.repo_code_edit_commit_changes
+            },
+        )
 
     LitHubFullScreenSheetScaffold(
         title = titleText,
-        subtitle = "Base branch: $baseBranch",
+        subtitle = stringResource(R.string.repo_code_edit_base_branch, baseBranch),
         onBack = {
             if (!state.isSubmitting) onDismiss()
         },
         backEnabled = !state.isSubmitting,
         interceptBackExit = state.hasUnsavedChanges,
-        navigationContentDescription = "Back",
+        navigationContentDescription = stringResource(R.string.repo_back_cd),
         navigationEnabled = !state.isSubmitting,
     ) { innerPadding ->
         Column(
@@ -116,8 +121,8 @@ internal fun RepoCodeEditSheet(
                         onValueChange = onPathChange,
                         enabled = !state.isSubmitting,
                         singleLine = true,
-                        label = { Text("File path") },
-                        placeholder = { Text("path/to/file.kt") },
+                        label = { Text(stringResource(R.string.repo_code_edit_file_path_label)) },
+                        placeholder = { Text(stringResource(R.string.repo_code_edit_file_path_placeholder)) },
                         textStyle = LitHubCodeTextStyle,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -151,9 +156,7 @@ internal fun RepoCodeEditSheet(
                 // Monospaced text editor (CREATE & EDIT) or Delete confirmation note
                 if (isDelete) {
                     Text(
-                        text =
-                            "This will remove the file in a new commit. You can commit directly to " +
-                                "$baseBranch or open a pull request from a new branch.",
+                        text = stringResource(R.string.repo_code_edit_delete_warning, baseBranch),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -162,8 +165,8 @@ internal fun RepoCodeEditSheet(
                         value = state.content,
                         onValueChange = onContentChange,
                         enabled = !state.isSubmitting,
-                        label = { Text("File content") },
-                        placeholder = { Text("Enter file contents...") },
+                        label = { Text(stringResource(R.string.repo_code_edit_file_content_label)) },
+                        placeholder = { Text(stringResource(R.string.repo_code_edit_file_content_placeholder)) },
                         textStyle = LitHubCodeTextStyle,
                         minLines = 8,
                         maxLines = 18,
@@ -180,13 +183,21 @@ internal fun RepoCodeEditSheet(
                     onValueChange = onCommitMessageChange,
                     enabled = !state.isSubmitting,
                     singleLine = true,
-                    label = { Text("Commit message") },
+                    label = { Text(stringResource(R.string.repo_code_edit_commit_message_label)) },
                     placeholder = {
                         Text(
                             when (state.mode) {
-                                FileEditMode.CREATE -> "Create file"
-                                FileEditMode.EDIT -> "Update ${state.path.substringAfterLast('/')}"
-                                FileEditMode.DELETE -> "Delete ${state.path.substringAfterLast('/')}"
+                                FileEditMode.CREATE -> stringResource(R.string.repo_code_edit_commit_placeholder_create)
+                                FileEditMode.EDIT ->
+                                    stringResource(
+                                        R.string.repo_code_edit_commit_placeholder_update,
+                                        state.path.substringAfterLast('/'),
+                                    )
+                                FileEditMode.DELETE ->
+                                    stringResource(
+                                        R.string.repo_code_edit_commit_placeholder_delete,
+                                        state.path.substringAfterLast('/'),
+                                    )
                             },
                         )
                     },
@@ -196,7 +207,7 @@ internal fun RepoCodeEditSheet(
                 // Target branch selector: direct commit vs new branch & PR
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Commit target",
+                        text = stringResource(R.string.repo_code_edit_commit_target),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -213,7 +224,7 @@ internal fun RepoCodeEditSheet(
                             enabled = !state.isSubmitting,
                             label = {
                                 Text(
-                                    text = "Direct ($baseBranch)",
+                                    text = stringResource(R.string.repo_code_edit_direct_target, baseBranch),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -233,7 +244,7 @@ internal fun RepoCodeEditSheet(
                                 onCommitTargetChange(FileCommitTarget.NEW_BRANCH_PR)
                             },
                             enabled = !state.isSubmitting,
-                            label = { Text("New branch & PR", maxLines = 1) },
+                            label = { Text(stringResource(R.string.repo_code_edit_new_branch_pr), maxLines = 1) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = LitHubIcons.GitPullRequest,
@@ -251,8 +262,8 @@ internal fun RepoCodeEditSheet(
                         onValueChange = onNewBranchNameChange,
                         enabled = !state.isSubmitting,
                         singleLine = true,
-                        label = { Text("New branch name") },
-                        placeholder = { Text("patch-1234") },
+                        label = { Text(stringResource(R.string.repo_code_edit_new_branch_name_label)) },
+                        placeholder = { Text(stringResource(R.string.repo_code_edit_new_branch_name_placeholder)) },
                         textStyle = LitHubMonoMetaTextStyle,
                         leadingIcon = {
                             Icon(
@@ -268,8 +279,8 @@ internal fun RepoCodeEditSheet(
                         onValueChange = onPrTitleChange,
                         enabled = !state.isSubmitting,
                         singleLine = true,
-                        label = { Text("Pull request title") },
-                        placeholder = { Text("Defaults to commit message") },
+                        label = { Text(stringResource(R.string.repo_code_edit_pr_title_label)) },
+                        placeholder = { Text(stringResource(R.string.repo_code_edit_pr_title_placeholder)) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     LitHubOutlinedTextField(
@@ -278,7 +289,7 @@ internal fun RepoCodeEditSheet(
                         enabled = !state.isSubmitting,
                         minLines = 2,
                         maxLines = 4,
-                        label = { Text("Pull request description (optional)") },
+                        label = { Text(stringResource(R.string.repo_code_edit_pr_description_label)) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

@@ -44,6 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,6 +69,7 @@ import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoComparison
 import java.util.Locale
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 private enum class ComparePickerTarget {
     BASE,
@@ -111,7 +114,7 @@ internal fun RepoCompareScreen(
         }
 
     RepoSubpageScaffold(
-        title = "Compare",
+        title = stringResource(R.string.repo_compare_title),
         subtitle = "$owner/$repoName",
         onBack = onDismiss,
         isRefreshing = state.isRefreshing,
@@ -135,7 +138,7 @@ internal fun RepoCompareScreen(
                 ) {
                     Icon(
                         imageVector = LitHubIcons.OpenInNew,
-                        contentDescription = "Open comparison in browser",
+                        contentDescription = stringResource(R.string.repo_compare_open_browser_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -204,8 +207,13 @@ internal fun RepoCompareScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             LitHubEmptyState(
-                                title = "There isn't anything to compare",
-                                subtitle = "${comparison.baseRef} and ${comparison.headRef} are identical.",
+                                title = stringResource(R.string.repo_compare_identical_title),
+                                subtitle =
+                                    stringResource(
+                                        R.string.repo_compare_identical_subtitle,
+                                        comparison.baseRef,
+                                        comparison.headRef,
+                                    ),
                                 icon = LitHubIcons.CompareArrows,
                             )
                         }
@@ -215,8 +223,8 @@ internal fun RepoCompareScreen(
                         LitHubSegmentedControl(
                             options =
                                 listOf(
-                                    "Commits ($commitCount)",
-                                    "Files Changed ($filesCount)",
+                                    stringResource(R.string.repo_compare_commits_tab, commitCount),
+                                    stringResource(R.string.repo_compare_files_changed_tab, filesCount),
                                 ),
                             selectedIndex = state.selectedTab,
                             onSelect = onSelectTab,
@@ -233,8 +241,12 @@ internal fun RepoCompareScreen(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     LitHubEmptyState(
-                                        title = "No commits to display",
-                                        subtitle = "This comparison has no direct commits on ${comparison.headRef}.",
+                                        title = stringResource(R.string.repo_compare_no_commits_title),
+                                        subtitle =
+                                            stringResource(
+                                                R.string.repo_compare_no_commits_subtitle,
+                                                comparison.headRef,
+                                            ),
                                         icon = LitHubIcons.Commit,
                                     )
                                 }
@@ -275,8 +287,8 @@ internal fun RepoCompareScreen(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     LitHubEmptyState(
-                                        title = "No file diffs available",
-                                        subtitle = "No changed files were returned for this comparison.",
+                                        title = stringResource(R.string.repo_commits_no_diffs_title),
+                                        subtitle = stringResource(R.string.repo_compare_no_diffs_subtitle),
                                         icon = LitHubIcons.Description,
                                     )
                                 }
@@ -335,7 +347,7 @@ internal fun RepoCompareScreen(
                                                             .padding(horizontal = 16.dp, vertical = 10.dp),
                                                 ) {
                                                     Text(
-                                                        text = "Diff not shown (binary file or patch too large).",
+                                                        text = stringResource(R.string.repo_compare_diff_omitted),
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
@@ -361,7 +373,14 @@ internal fun RepoCompareScreen(
     val pickerTarget = activePickerTarget
     if (pickerTarget != null) {
         CompareRefPickerSheet(
-            title = if (pickerTarget == ComparePickerTarget.BASE) "Select base ref" else "Select compare ref",
+            title =
+                stringResource(
+                    if (pickerTarget == ComparePickerTarget.BASE) {
+                        R.string.repo_compare_select_base_ref
+                    } else {
+                        R.string.repo_compare_select_compare_ref
+                    },
+                ),
             selectedRef = if (pickerTarget == ComparePickerTarget.BASE) state.baseRef else state.headRef,
             defaultBranch = defaultBranch.ifBlank { "main" },
             branches = state.branches,
@@ -400,7 +419,7 @@ private fun CompareRefPickerBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         CompareRefButton(
-            label = "Base",
+            label = stringResource(R.string.repo_compare_label_base),
             refName = baseRef,
             isTag = isTagBase,
             isLoading = isLoadingRefs,
@@ -412,13 +431,13 @@ private fun CompareRefPickerBar(
         ) {
             Icon(
                 imageVector = LitHubIcons.SwapHoriz,
-                contentDescription = "Swap base and compare refs",
+                contentDescription = stringResource(R.string.repo_compare_swap_refs_cd),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
             )
         }
         CompareRefButton(
-            label = "Compare",
+            label = stringResource(R.string.repo_compare_label_compare),
             refName = headRef,
             isTag = isTagHead,
             isLoading = isLoadingRefs,
@@ -500,18 +519,35 @@ private fun CompareSummaryBar(
     val normalizedStatus = comparison.status.lowercase(Locale.US)
     val (statusLabel, statusContainer, statusContent) =
         when (normalizedStatus) {
-            "ahead" -> Triple("Ahead", extended.emeraldContainer, extended.emerald)
-            "behind" -> Triple("Behind", extended.amberContainer, extended.amber)
+            "ahead" ->
+                Triple(
+                    stringResource(R.string.repo_compare_status_ahead),
+                    extended.emeraldContainer,
+                    extended.emerald,
+                )
+            "behind" ->
+                Triple(
+                    stringResource(R.string.repo_compare_status_behind),
+                    extended.amberContainer,
+                    extended.amber,
+                )
             "diverged" ->
                 Triple(
-                    "Diverged",
+                    stringResource(R.string.repo_compare_status_diverged),
                     MaterialTheme.colorScheme.primaryContainer,
                     MaterialTheme.colorScheme.primary,
                 )
-            "identical" -> Triple("Identical", extended.surfaceInset, MaterialTheme.colorScheme.onSurfaceVariant)
+            "identical" ->
+                Triple(
+                    stringResource(R.string.repo_compare_status_identical),
+                    extended.surfaceInset,
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             else ->
                 Triple(
-                    comparison.status.replaceFirstChar { it.uppercase(Locale.US) }.ifBlank { "Compared" },
+                    comparison.status.replaceFirstChar { it.uppercase(Locale.US) }.ifBlank {
+                        stringResource(R.string.repo_compare_status_compared)
+                    },
                     extended.surfaceInset,
                     MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -545,11 +581,19 @@ private fun CompareSummaryBar(
             }
 
             if (comparison.aheadBy > 0 || comparison.behindBy > 0) {
-                val divergenceText =
-                    buildList {
-                        if (comparison.aheadBy > 0) add("${comparison.aheadBy} ahead")
-                        if (comparison.behindBy > 0) add("${comparison.behindBy} behind")
-                    }.joinToString(" · ")
+                val aheadText =
+                    if (comparison.aheadBy > 0) {
+                        pluralStringResource(R.plurals.repo_compare_ahead_by, comparison.aheadBy, comparison.aheadBy)
+                    } else {
+                        null
+                    }
+                val behindText =
+                    if (comparison.behindBy > 0) {
+                        pluralStringResource(R.plurals.repo_compare_behind_by, comparison.behindBy, comparison.behindBy)
+                    } else {
+                        null
+                    }
+                val divergenceText = listOfNotNull(aheadText, behindText).joinToString(" · ")
                 Text(
                     text = divergenceText,
                     style = LitHubMetaTextStyle.tabularNumbers(),
@@ -559,13 +603,18 @@ private fun CompareSummaryBar(
 
             val commitCount = maxOf(comparison.totalCommits, comparison.commits.size)
             Text(
-                text = "$commitCount ${if (commitCount == 1) "commit" else "commits"}",
+                text = pluralStringResource(R.plurals.repo_compare_commit_count, commitCount, commitCount),
                 style = LitHubMetaTextStyle.tabularNumbers(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Text(
-                text = "${comparison.files.size} ${if (comparison.files.size == 1) "file" else "files"}",
+                text =
+                    pluralStringResource(
+                        R.plurals.repo_compare_file_count,
+                        comparison.files.size,
+                        comparison.files.size,
+                    ),
                 style = LitHubMetaTextStyle.tabularNumbers(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -604,7 +653,7 @@ private fun CompareSummaryBar(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Create pull request",
+                    text = stringResource(R.string.repo_compare_create_pr),
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
@@ -658,8 +707,16 @@ private fun CompareRefPickerSheet(
             LitHubSegmentedControl(
                 options =
                     listOf(
-                        if (branches.isNotEmpty()) "Branches (${branches.size})" else "Branches",
-                        if (tags.isNotEmpty()) "Tags (${tags.size})" else "Tags",
+                        if (branches.isNotEmpty()) {
+                            stringResource(R.string.repo_branches_tab_count, branches.size)
+                        } else {
+                            stringResource(R.string.repo_branches_tab)
+                        },
+                        if (tags.isNotEmpty()) {
+                            stringResource(R.string.repo_tags_tab_count, tags.size)
+                        } else {
+                            stringResource(R.string.repo_tags_tab)
+                        },
                     ),
                 selectedIndex = selectedTab,
                 onSelect = { selectedTab = it },
@@ -675,13 +732,22 @@ private fun CompareRefPickerSheet(
                 items.isEmpty() -> {
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         LitHubEmptyState(
-                            title = if (selectedTab == 0) "No branches found" else "No tags found",
+                            title =
+                                stringResource(
+                                    if (selectedTab == 0) {
+                                        R.string.repo_no_branches_title
+                                    } else {
+                                        R.string.repo_no_tags_title
+                                    },
+                                ),
                             subtitle =
-                                if (selectedTab == 0) {
-                                    "This repository has no visible branches."
-                                } else {
-                                    "No Git tags have been published yet."
-                                },
+                                stringResource(
+                                    if (selectedTab == 0) {
+                                        R.string.repo_no_branches_subtitle
+                                    } else {
+                                        R.string.repo_no_tags_subtitle
+                                    },
+                                ),
                             icon = if (selectedTab == 0) LitHubIcons.AccountTree else LitHubIcons.LocalOffer,
                         )
                     }
@@ -739,7 +805,7 @@ private fun CompareRefPickerSheet(
                                 )
                                 if (selectedTab == 0 && item.name == defaultBranch) {
                                     Text(
-                                        text = "default",
+                                        text = stringResource(R.string.repo_branch_default_badge),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -747,7 +813,8 @@ private fun CompareRefPickerSheet(
                                 if (item.name == selectedRef) {
                                     Icon(
                                         imageVector = LitHubIcons.Check,
-                                        contentDescription = "Selected",
+                                        contentDescription =
+                                            stringResource(DesignSystemR.string.designsystem_triage_selected_cd),
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(16.dp),
                                     )
