@@ -377,4 +377,44 @@ class BackAndObscuredLayerTest {
         composeRule.onNodeWithTag("today_tab_action").performClick()
         assertEquals(1, tabClicks)
     }
+
+    @Test
+    fun addAccountOverlay_escapeKeyDismissesOnlyWhenVisibleAndKeyDown() {
+        var dismissCalls = 0
+        val escapeDown = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ESCAPE))
+        val escapeUp = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_UP, AndroidKeyEvent.KEYCODE_ESCAPE))
+        val enterDown = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ENTER))
+
+        assertFalse(
+            handleAddAccountOverlayPreviewKeyEvent(
+                keyEvent = escapeDown,
+                showAddAccountOverlay = false,
+                onDismiss = { dismissCalls++ },
+            ),
+        )
+        assertFalse(
+            handleAddAccountOverlayPreviewKeyEvent(
+                keyEvent = escapeUp,
+                showAddAccountOverlay = true,
+                onDismiss = { dismissCalls++ },
+            ),
+        )
+        assertFalse(
+            handleAddAccountOverlayPreviewKeyEvent(
+                keyEvent = enterDown,
+                showAddAccountOverlay = true,
+                onDismiss = { dismissCalls++ },
+            ),
+        )
+        assertEquals(0, dismissCalls)
+
+        assertTrue(
+            handleAddAccountOverlayPreviewKeyEvent(
+                keyEvent = escapeDown,
+                showAddAccountOverlay = true,
+                onDismiss = { dismissCalls++ },
+            ),
+        )
+        assertEquals(1, dismissCalls)
+    }
 }

@@ -15,6 +15,25 @@ naming:
     constantPattern: '[A-Z][_A-Z0-9]*|[A-Z][A-Za-z0-9]*'
 
 style:
+  ForbiddenImport:
+    active: true
+    imports:
+      - value: 'androidx.compose.material3.OutlinedTextField'
+        reason: 'Use LitHubOutlinedTextField from :core:designsystem instead of raw Material3 OutlinedTextField.'
+      - value: 'androidx.compose.material3.DropdownMenu'
+        reason: 'Use LitHubDropdownMenu from :core:designsystem instead of raw Material3 DropdownMenu.'
+      - value: 'androidx.compose.material3.DropdownMenuItem'
+        reason: 'Use LitHubDropdownMenuItem from :core:designsystem instead of raw Material3 DropdownMenuItem.'
+      - value: 'androidx.activity.compose.BackHandler'
+        reason: 'Use LitHubPredictiveBackContainer or LitHubBackHandler from :core:designsystem instead of raw BackHandler.'
+      - value: 'androidx.compose.material3.TopAppBar'
+        reason: 'Use LitHubTopAppBar from :core:designsystem instead of raw Material3 TopAppBar.'
+      - value: 'androidx.compose.material3.ModalBottomSheet'
+        reason: 'Use LitHubModalBottomSheet from :core:designsystem instead of raw Material3 ModalBottomSheet.'
+    excludes:
+      - '**/core/designsystem/**'
+      - '**/src/test/**'
+      - '**/src/androidTest/**'
   ForbiddenMethodCall:
     active: true
     methods:
@@ -36,4 +55,11 @@ style:
 lithub-touch-target:
   active: true
   Sub48dpClickableControl:
+    active: true
+
+# Custom :core:designsystem UI primitive & LitHubTopAppBar inset guardrail (:detekt-rules).
+# Intentional parent-inset exceptions may be suppressed locally with @Suppress("LitHubDesignSystemGuardrail").
+lithub-design-system:
+  active: true
+  LitHubDesignSystemGuardrail:
     active: true

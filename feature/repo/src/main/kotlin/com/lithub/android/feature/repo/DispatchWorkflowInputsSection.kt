@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -34,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -418,8 +418,8 @@ private fun DispatchDropdownInputField(
                 onDismissRequest = { expanded = false },
             ) {
                 if (!input.required) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.repo_dispatch_input_clear_selection)) },
+                    LitHubDropdownMenuItem(
+                        text = stringResource(R.string.repo_dispatch_input_clear_selection),
                         onClick = {
                             expanded = false
                             onSelect("")
@@ -427,13 +427,9 @@ private fun DispatchDropdownInputField(
                     )
                 }
                 options.forEach { option ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = option,
-                                fontWeight = if (option == selectedValue) FontWeight.SemiBold else FontWeight.Normal,
-                            )
-                        },
+                    LitHubDropdownMenuItem(
+                        text = option,
+                        selected = option == selectedValue,
                         onClick = {
                             expanded = false
                             onSelect(option)
