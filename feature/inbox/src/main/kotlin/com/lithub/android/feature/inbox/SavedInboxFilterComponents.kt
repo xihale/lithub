@@ -27,7 +27,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +51,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
+import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPresetRowActions
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.model.NotificationReason
@@ -334,7 +334,7 @@ internal fun SaveInboxFilterDialog(
                         }
                     }
                 }
-                OutlinedTextField(
+                LitHubOutlinedTextField(
                     state = nameState,
                     inputTransformation =
                         InputTransformation.maxLengthReject(
@@ -503,7 +503,7 @@ internal fun SaveInboxFilterDialog(
                         }
                     }
                 }
-                OutlinedTextField(
+                LitHubOutlinedTextField(
                     state = searchQueryState,
                     label = { Text(stringResource(R.string.inbox_filter_search_label)) },
                     placeholder = { Text(stringResource(R.string.inbox_filter_search_placeholder)) },

@@ -214,6 +214,8 @@ fun UserProfileScreen(
                 },
                 topBar = {
                     ZenAutoHideHeader(state = chromeState) {
+                        // Applies defaultLitHubTopAppBarWindowInsets() via modifier for ZenAutoHideHeader layout.
+                        @Suppress("LitHubDesignSystemGuardrail")
                         LitHubTopAppBar(
                             modifier = Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets()),
                             windowInsets = WindowInsets(0, 0, 0, 0),

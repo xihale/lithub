@@ -81,6 +81,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -406,7 +407,8 @@ fun LitHubDropdownMenu(
 
 /**
  * Standard menu row for [LitHubDropdownMenu] with `bodyMedium` typography,
- * `20.dp` icon sizing, and optional coral destructive styling.
+ * `20.dp` icon sizing, optional [selected] emphasis, optional [secondary] muted label styling,
+ * and optional coral [destructive] styling.
  */
 @Composable
 fun LitHubDropdownMenuItem(
@@ -416,20 +418,33 @@ fun LitHubDropdownMenuItem(
     leadingIcon: ImageVector? = null,
     leadingIconTint: Color? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
+    selected: Boolean = false,
+    secondary: Boolean = false,
     destructive: Boolean = false,
     enabled: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
 ) {
     val extended = LitHubTheme.extendedColors
-    val textColor = if (destructive) extended.coral else MaterialTheme.colorScheme.onSurface
+    val textColor =
+        when {
+            destructive -> extended.coral
+            secondary -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> MaterialTheme.colorScheme.onSurface
+        }
     val iconColor = if (destructive) extended.coral else MaterialTheme.colorScheme.onSurfaceVariant
     val resolvedLeadingIconColor = leadingIconTint ?: iconColor
+    val textStyle =
+        if (selected) {
+            MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+        } else {
+            MaterialTheme.typography.bodyMedium
+        }
 
     DropdownMenuItem(
         text = {
             Text(
                 text = text,
-                style = MaterialTheme.typography.bodyMedium,
+                style = textStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

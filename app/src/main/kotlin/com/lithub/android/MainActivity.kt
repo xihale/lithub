@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
@@ -28,6 +27,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -93,7 +93,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -149,6 +151,7 @@ import com.lithub.android.core.database.RootThemeSnapshot
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubImageViewerDialog
 import com.lithub.android.core.designsystem.component.LitHubOfflineSyncBanner
+import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTransitionOrigin
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
@@ -858,15 +861,32 @@ private fun LitHubApp(
         }
 
     val showAddAccountOverlay = isAddingAccount && screenKey == "signed-in"
+    val dismissAddAccountOverlay = {
+        isAddingAccount = false
+        startingAccountKey = null
+    }
     val focusManager = LocalFocusManager.current
+    val addAccountOverlayFocusRequester = remember { FocusRequester() }
     LaunchedEffect(showAddAccountOverlay) {
         if (showAddAccountOverlay) {
             focusManager.clearFocus(force = true)
+            addAccountOverlayFocusRequester.requestFocus()
         }
     }
 
     val reducedMotion = LitHubTheme.reducedMotion
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .onPreviewKeyEvent { keyEvent ->
+                    handleAddAccountOverlayPreviewKeyEvent(
+                        keyEvent = keyEvent,
+                        showAddAccountOverlay = showAddAccountOverlay,
+                        onDismiss = dismissAddAccountOverlay,
+                    )
+                },
+    ) {
         AnimatedContent(
             targetState = screenKey,
             modifier =
@@ -944,31 +964,34 @@ private fun LitHubApp(
         }
 
         if (showAddAccountOverlay) {
-            BackHandler(enabled = true) {
-                isAddingAccount = false
-                startingAccountKey = null
-            }
-            Surface(
+            LitHubPredictiveBackContainer(
+                enabled = true,
+                onBack = dismissAddAccountOverlay,
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .zIndex(1f)
-                        .pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    awaitPointerEvent()
-                                }
-                            }
-                        },
-                color = MaterialTheme.colorScheme.background,
+                        .zIndex(1f),
             ) {
-                SignInScreen(
-                    isAddingAccount = true,
-                    onCancelAddAccount = {
-                        isAddingAccount = false
-                        startingAccountKey = null
-                    },
-                )
+                Surface(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .focusRequester(addAccountOverlayFocusRequester)
+                            .focusable()
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        awaitPointerEvent()
+                                    }
+                                }
+                            },
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    SignInScreen(
+                        isAddingAccount = true,
+                        onCancelAddAccount = dismissAddAccountOverlay,
+                    )
+                }
             }
         }
     }
@@ -2708,6 +2731,21 @@ internal data class ShellKeyShortcutCallbacks(
     val onSelectTab: (TopLevelTab) -> Unit,
     val onPopBack: () -> Unit,
 )
+
+internal fun handleAddAccountOverlayPreviewKeyEvent(
+    keyEvent: KeyEvent,
+    showAddAccountOverlay: Boolean,
+    onDismiss: () -> Unit,
+): Boolean {
+    val shouldDismiss =
+        showAddAccountOverlay &&
+            keyEvent.type == KeyEventType.KeyDown &&
+            keyEvent.key == Key.Escape
+    if (shouldDismiss) {
+        onDismiss()
+    }
+    return shouldDismiss
+}
 
 internal fun handleShellPreviewKeyEvent(
     keyEvent: KeyEvent,

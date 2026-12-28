@@ -20,9 +20,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -222,6 +224,67 @@ fun LitHubSegmentedControl(
 }
 
 /**
+ * Unified flat outlined text field backed by [TextFieldState] with `0.dp` corners, quiet recessed
+ * `codeWell` fill, and borders shown on focus, error, or [ThemeContrast.MEDIUM] / [ThemeContrast.HIGH].
+ */
+@Composable
+fun LitHubOutlinedTextField(
+    state: TextFieldState,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
+    label: (@Composable () -> Unit)? = null,
+    placeholder: (@Composable () -> Unit)? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    prefix: (@Composable () -> Unit)? = null,
+    suffix: (@Composable () -> Unit)? = null,
+    supportingText: (@Composable () -> Unit)? = null,
+    isError: Boolean = false,
+    inputTransformation: InputTransformation? = null,
+    outputTransformation: OutputTransformation? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
+    lineLimits: TextFieldLineLimits = TextFieldLineLimits.Default,
+    interactionSource: MutableInteractionSource? = null,
+    shape: Shape = LitHubControlShape,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extended = LitHubTheme.extendedColors
+    val contrast = LitHubTheme.themeContrast
+    val unfocusedBorder =
+        if (contrast == ThemeContrast.STANDARD) {
+            Color.Transparent
+        } else {
+            extended.cardBorder
+        }
+    OutlinedTextField(
+        state = state,
+        modifier = modifier,
+        enabled = enabled,
+        readOnly = readOnly,
+        textStyle = textStyle,
+        label = label?.let { labelContent -> { labelContent() } },
+        placeholder = placeholder,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        prefix = prefix,
+        suffix = suffix,
+        supportingText = supportingText,
+        isError = isError,
+        inputTransformation = inputTransformation,
+        outputTransformation = outputTransformation,
+        keyboardOptions = keyboardOptions,
+        onKeyboardAction = onKeyboardAction,
+        lineLimits = lineLimits,
+        interactionSource = interactionSource,
+        shape = shape,
+        colors = litHubOutlinedTextFieldColors(colorScheme, extended, unfocusedBorder),
+    )
+}
+
+/**
  * Unified flat outlined text field with `0.dp` corners, quiet recessed `codeWell` fill,
  * and borders shown on focus, error, or [ThemeContrast.MEDIUM] / [ThemeContrast.HIGH].
  */
@@ -250,15 +313,6 @@ fun LitHubOutlinedTextField(
     interactionSource: MutableInteractionSource? = null,
     shape: Shape = LitHubControlShape,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val extended = LitHubTheme.extendedColors
-    val contrast = LitHubTheme.themeContrast
-    val unfocusedBorder =
-        if (contrast == ThemeContrast.STANDARD) {
-            Color.Transparent
-        } else {
-            extended.cardBorder
-        }
     val textFieldState = rememberSyncedOutlinedTextFieldState(value = value, onValueChange = onValueChange)
     val lineLimits =
         if (singleLine) {
@@ -267,13 +321,13 @@ fun LitHubOutlinedTextField(
             TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines)
         }
     val onKeyboardAction = buildKeyboardActionHandler(keyboardOptions, keyboardActions)
-    OutlinedTextField(
+    LitHubOutlinedTextField(
         state = textFieldState,
         modifier = modifier,
         enabled = enabled,
         readOnly = readOnly,
         textStyle = textStyle,
-        label = label?.let { labelContent -> { labelContent() } },
+        label = label,
         placeholder = placeholder,
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
@@ -287,7 +341,6 @@ fun LitHubOutlinedTextField(
         lineLimits = lineLimits,
         interactionSource = interactionSource,
         shape = shape,
-        colors = litHubOutlinedTextFieldColors(colorScheme, extended, unfocusedBorder),
     )
 }
 
@@ -326,7 +379,7 @@ private fun litHubOutlinedTextFieldColors(
 private fun rememberSyncedOutlinedTextFieldState(
     value: String,
     onValueChange: (String) -> Unit,
-): androidx.compose.foundation.text.input.TextFieldState {
+): TextFieldState {
     val textFieldState = rememberTextFieldState(initialText = value)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentValue by rememberUpdatedState(value)

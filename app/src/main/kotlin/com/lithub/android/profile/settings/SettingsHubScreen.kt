@@ -77,6 +77,8 @@ fun SettingsHubScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
+            // Parent shell container already applies topSafeInsets.
+            @Suppress("LitHubDesignSystemGuardrail")
             LitHubTopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 navigationIcon = {

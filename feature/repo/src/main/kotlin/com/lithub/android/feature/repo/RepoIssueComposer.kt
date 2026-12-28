@@ -27,8 +27,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +59,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
+import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
@@ -1261,20 +1261,14 @@ private fun YamlFormDropdownField(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            DropdownMenu(
+            LitHubDropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                shape = LitHubControlShape,
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ) {
                 if (!element.multiple && !element.required) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "None",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
+                    LitHubDropdownMenuItem(
+                        text = "None",
+                        secondary = true,
                         onClick = {
                             onSelectionChange(emptyList())
                             expanded = false
@@ -1283,8 +1277,9 @@ private fun YamlFormDropdownField(
                 }
                 element.options.forEach { option ->
                     val isSelected = option in selectedOptions
-                    DropdownMenuItem(
-                        text = { Text(option) },
+                    LitHubDropdownMenuItem(
+                        text = option,
+                        selected = isSelected,
                         trailingIcon =
                             if (isSelected) {
                                 {

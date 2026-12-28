@@ -222,6 +222,8 @@ internal fun RepoCommitsScreen(
         topBar = {
             ZenAutoHideHeader(state = scrollChromeState) {
                 Box(modifier = Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())) {
+                    // Enclosing Box already applies defaultLitHubTopAppBarWindowInsets().
+                    @Suppress("LitHubDesignSystemGuardrail")
                     LitHubTopAppBar(
                         windowInsets = WindowInsets(0, 0, 0, 0),
                         navigationIcon = {
