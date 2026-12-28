@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="pr_back_cd">Back</string>
     <string name="pr_diff_review_title">Diff Review</string>
     <string name="pr_diff_review_comment_not_found">Couldn\'t find the referenced review comment in this diff.</string>
@@ -196,4 +196,95 @@
         <item quantity="one">%1$d/%2$d viewed</item>
         <item quantity="other">%1$d/%2$d viewed</item>
     </plurals>
+    <string name="pr_action_undo">Undo</string>
+    <string name="pr_action_discard">Discard</string>
+    <string name="pr_action_discard_review">Discard review</string>
+    <string name="pr_action_finish_review">Finish review</string>
+    <string name="pr_action_submit_comment">Submit comment</string>
+    <string name="pr_action_request_changes_sentence">Request changes</string>
+    <string name="pr_diff_mode_unified">Unified</string>
+    <string name="pr_diff_mode_split">Split</string>
+    <string name="pr_merge_method_merge_label">Create a merge commit</string>
+    <string name="pr_merge_method_merge_subtitle">All commits will be added to the base branch via a merge commit.</string>
+    <string name="pr_merge_method_squash_label">Squash and merge</string>
+    <string name="pr_merge_method_squash_subtitle">All commits will be combined into one commit in the base branch.</string>
+    <string name="pr_merge_method_rebase_label">Rebase and merge</string>
+    <string name="pr_merge_method_rebase_subtitle">All commits will be rebased and added to the base branch.</string>
+    <string name="pr_review_your_review">Your review</string>
+    <string name="pr_review_pending_active">Pending review active</string>
+    <plurals name="pr_review_pending_comments">
+        <item quantity="one">1 pending comment</item>
+        <item quantity="other">%1$d pending comments</item>
+    </plurals>
+    <string name="pr_review_submit_title">Submit review</string>
+    <string name="pr_review_summary_placeholder">Write a summary comment for the author…</string>
+    <string name="pr_review_validation_comment_required">Add a summary comment to submit a Comment review.</string>
+    <string name="pr_review_validation_changes_required">Add a summary explaining the requested changes.</string>
+    <string name="pr_review_validation_default_required">Add a summary comment to submit this review.</string>
+    <string name="pr_review_option_comment_subtitle">General feedback without explicit approval</string>
+    <string name="pr_review_option_approve_subtitle">Approve merging these changes</string>
+    <string name="pr_review_option_request_changes_subtitle">Feedback that must be addressed before merging</string>
+    <string name="pr_review_discard_dialog_title">Discard pending review?</string>
+    <string name="pr_review_discard_dialog_message_empty">This will permanently delete your pending review on GitHub.</string>
+    <plurals name="pr_review_discard_dialog_message_with_comments">
+        <item quantity="one">This will permanently delete your pending review and its 1 pending comment on GitHub.</item>
+        <item quantity="other">This will permanently delete your pending review and its %1$d pending comments on GitHub.</item>
+    </plurals>
+    <string name="pr_review_submitted_with_option">Review submitted (%1$s)</string>
+    <string name="pr_review_discarded">Pending review discarded</string>
+    <string name="pr_review_stale_submit">Your pending review was already submitted or discarded on GitHub. Your summary draft was kept so you can submit a new review.</string>
+    <string name="pr_review_stale_discard">Your pending review was already submitted or discarded on GitHub.</string>
+    <string name="pr_comment_updated">Comment updated</string>
+    <string name="pr_comment_deleted">Comment deleted</string>
+    <string name="pr_subscribed_notifications">Subscribed to GitHub notifications</string>
+    <string name="pr_unsubscribed_notifications">Unsubscribed from GitHub notifications</string>
+    <string name="pr_tracking_pr">Tracking PR #%1$d</string>
+    <string name="pr_stopped_tracking_pr">Stopped tracking PR #%1$d</string>
+    <string name="pr_tracking_issue">Tracking #%1$d</string>
+    <string name="pr_stopped_tracking_issue">Stopped tracking #%1$d</string>
+    <string name="pr_triage_labels_updated">Updated labels</string>
+    <string name="pr_triage_assignees_updated">Updated assignees</string>
+    <string name="pr_triage_milestone_updated">Updated milestone</string>
+    <string name="pr_triage_milestone_cleared">Cleared milestone</string>
+    <string name="pr_triage_reviewers_updated">Updated reviewers</string>
+    <string name="pr_logs_copy_failed">Failed to copy job logs</string>
+    <string name="pr_logs_copied_truncated">Copied job logs (truncated to 256 KB)</string>
+    <string name="pr_logs_copied">Copied job logs</string>
+    <string name="pr_rerun_failed_jobs_requested">Re-running failed jobs</string>
+    <string name="pr_rerun_requested">Re-run requested</string>
+    <string name="pr_conversation_locked">Locked conversation on PR #%1$d</string>
+    <string name="pr_conversation_unlocked">Unlocked conversation on PR #%1$d</string>
+    <string name="pr_marked_ready_for_review" tools:ignore="PluralsCandidate">Marked PR #%1$d ready for review</string>
+    <string name="pr_converted_to_draft">Converted PR #%1$d to draft</string>
+    <string name="pr_converted_back_to_draft" tools:ignore="PluralsCandidate">Converted PR #%1$d back to draft</string>
+    <string name="pr_comment_posted">Comment posted to #%1$d</string>
+    <string name="pr_comment_queued_timeout">Request timed out — comment queued for sync. Check the thread once online to avoid duplicates.</string>
+    <string name="pr_comment_queued_offline">Offline — comment queued and will post when online</string>
+    <string name="pr_merged_with_method">Merged #%1$d (%2$s)</string>
+    <string name="pr_branch_updated">Branch updated</string>
+    <string name="pr_branch_deleted_name">Deleted branch %1$s</string>
+    <string name="pr_branch_already_deleted">Branch %1$s was already deleted</string>
+    <string name="pr_updated">Updated PR #%1$d</string>
+    <string name="pr_closed_number">Closed PR #%1$d</string>
+    <string name="pr_reopened_number">Reopened PR #%1$d</string>
+    <string name="pr_issue_updated">Updated issue #%1$d</string>
+    <string name="pr_issue_closed_not_planned">Closed issue #%1$d as not planned</string>
+    <string name="pr_issue_closed_completed">Closed issue #%1$d as completed</string>
+    <string name="pr_issue_closed_duplicate">Closed issue #%1$d as duplicate</string>
+    <string name="pr_issue_closed_number">Closed issue #%1$d</string>
+    <string name="pr_issue_reopened_number">Reopened issue #%1$d</string>
+    <string name="pr_issue_conversation_locked">Locked conversation on #%1$d</string>
+    <string name="pr_issue_conversation_unlocked">Unlocked conversation on #%1$d</string>
+    <string name="pr_diff_commit_range_fallback">Could not load commit range diff; showing full PR changes</string>
+    <string name="pr_diff_thread_cannot_reply_yet">Thread cannot be replied to yet — refresh to sync review threads</string>
+    <string name="pr_diff_reply_posted">Reply posted</string>
+    <string name="pr_diff_invalid_repo_name">Invalid repository name: %1$s</string>
+    <string name="pr_diff_added_to_pending_review_line">Added to pending review on line %1$d</string>
+    <string name="pr_diff_added_to_pending_review_lines">Added to pending review on lines %1$d–%2$d</string>
+    <string name="pr_diff_comment_posted_line">Comment posted on line %1$d</string>
+    <string name="pr_diff_comment_posted_lines">Comment posted on lines %1$d–%2$d</string>
+    <string name="pr_diff_pending_review_stale_inline">Your pending review was already submitted or discarded on GitHub. Your comment draft was kept.</string>
+    <string name="pr_diff_thread_cannot_resolve_yet">Thread cannot be resolved yet — refresh to sync review threads</string>
+    <string name="pr_diff_conversation_resolved">Conversation resolved</string>
+    <string name="pr_diff_conversation_unresolved">Conversation unresolved</string>
 </resources>

@@ -2,6 +2,7 @@ package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommentReaction
@@ -224,7 +225,10 @@ class PrAndIssueTieredSafetyTest {
             assertFalse(vm.uiState.value.isClosePrDialogOpen)
             assertEquals(listOf(PrUpdateCall("acme/lithub", 42, "closed")), repo.updatePrCalls)
             assertEquals(PrState.CLOSED, vm.uiState.value.effectivePrState)
-            assertEquals("Closed PR #42", vm.uiState.value.snackbarMessage)
+            assertEquals(
+                UiText.StringResource(R.string.pr_closed_number, 42),
+                vm.uiState.value.snackbarMessage,
+            )
             assertNull(
                 vm.uiState.value.snackbar
                     ?.undoAction,
@@ -269,7 +273,7 @@ class PrAndIssueTieredSafetyTest {
 
             val snackbar = vm.uiState.value.snackbar
             assertNotNull(snackbar)
-            assertEquals("Undo", snackbar?.actionLabel)
+            assertEquals(UiText.StringResource(R.string.pr_action_undo), snackbar?.actionLabel)
             val undoAction = snackbar?.undoAction as? PrSnackbarUndoAction.RevertDraftState
             assertNotNull(undoAction)
             assertFalse(undoAction!!.targetIsDraft)
@@ -372,7 +376,7 @@ class PrAndIssueTieredSafetyTest {
                 assertFalse(vm.uiState.value.isOpen)
                 val snackbar = vm.uiState.value.snackbar
                 assertNotNull("Expected snackbar for reason=$reason", snackbar)
-                assertEquals("Undo", snackbar?.actionLabel)
+                assertEquals(UiText.StringResource(R.string.pr_action_undo), snackbar?.actionLabel)
                 val undoAction = snackbar?.undoAction as? IssueSnackbarUndoAction.ReopenIssue
                 assertNotNull("Expected ReopenIssue undo action for reason=$reason", undoAction)
                 val timelinesAfterClose = repo.timelineFetches.size
@@ -409,7 +413,10 @@ class PrAndIssueTieredSafetyTest {
 
             vm.toggleIssueState(null)
             assertTrue(vm.uiState.value.isOpen)
-            assertEquals("Reopened issue #7", vm.uiState.value.snackbarMessage)
+            assertEquals(
+                UiText.StringResource(R.string.pr_issue_reopened_number, 7),
+                vm.uiState.value.snackbarMessage,
+            )
             assertNull(
                 vm.uiState.value.snackbar
                     ?.actionLabel,

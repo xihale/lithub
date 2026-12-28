@@ -6,14 +6,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateDecay
-import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -160,12 +160,12 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.hypot
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.hypot
 
 private const val REVIEW_COMMENT_HIGHLIGHT_DURATION_MS = 2400L
 private const val DIFF_LINE_NUMBER_FONT_DELTA_SP = 1.5f
@@ -290,13 +290,14 @@ fun DiffReviewScreen(
     val refreshActionLabel = stringResource(R.string.pr_action_refresh)
     LaunchedEffect(uiState.snackbar, uiState.snackbarError) {
         val snackbar = uiState.snackbar
-        val message = uiState.snackbarError?.resolve(context) ?: snackbar?.message ?: return@LaunchedEffect
+        val message =
+            uiState.snackbarError?.resolve(context) ?: snackbar?.message?.resolve(context) ?: return@LaunchedEffect
         val action = if (uiState.snackbarError == null) snackbar?.undoAction else null
         val actionLabel =
             if (uiState.snackbarError == null) {
                 when (action) {
                     DiffSnackbarAction.RefreshDiff -> refreshActionLabel
-                    null -> snackbar?.actionLabel
+                    null -> snackbar?.actionLabel?.resolve(context)
                 }
             } else {
                 null
@@ -1210,7 +1211,7 @@ internal fun DiffStickyHeader(
                                     role = Role.Tab,
                                 ) {
                                     Text(
-                                        text = mode.label,
+                                        text = stringResource(mode.labelRes),
                                         style =
                                             MaterialTheme.typography.labelMedium.copy(
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,

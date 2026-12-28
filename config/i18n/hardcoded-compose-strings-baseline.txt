@@ -2,19 +2,8 @@
 # Format: relative/path/to/File.kt=count
 # New files and migrated files must NOT be added here (their allowed count is 0).
 # Pre-existing files must never exceed their recorded baseline count.
-app/src/main/kotlin/com/lithub/android/MainActivity.kt=2
-app/src/main/kotlin/com/lithub/android/auth/SignInScreen.kt=1
-app/src/main/kotlin/com/lithub/android/profile/ProfileScreen.kt=16
-app/src/main/kotlin/com/lithub/android/profile/settings/SettingsDetailScreens.kt=35
 app/src/main/kotlin/com/lithub/android/profile/settings/SettingsPreviews.kt=13
 app/src/main/kotlin/com/lithub/android/widget/WidgetPreviewCards.kt=3
-feature/pr/src/main/kotlin/com/lithub/android/feature/pr/IssueDetailViewModel.kt=1
-feature/pr/src/main/kotlin/com/lithub/android/feature/pr/PrCollabComponents.kt=1
-feature/pr/src/main/kotlin/com/lithub/android/feature/pr/PrDetailViewModel.kt=1
-feature/pr/src/main/kotlin/com/lithub/android/feature/pr/PrReviewComposerSheet.kt=9
 feature/search/src/main/kotlin/com/lithub/android/feature/search/SearchScreen.kt=3
 feature/search/src/main/kotlin/com/lithub/android/feature/search/SearchViewModel.kt=32
 feature/today/src/main/kotlin/com/lithub/android/feature/today/TodayScreen.kt=2
-feature/user/src/main/kotlin/com/lithub/android/feature/user/UserProfileExtrasComponents.kt=1
-feature/user/src/main/kotlin/com/lithub/android/feature/user/UserProfileScreen.kt=1
-feature/user/src/main/kotlin/com/lithub/android/feature/user/UserProfileSections.kt=12

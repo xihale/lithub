@@ -307,8 +307,8 @@ internal fun <T> DetailScreenChromeEffects(
     }
 
     LaunchedEffect(snackbar, snackbarError) {
-        val message = snackbarError?.resolve(context) ?: snackbar?.message ?: return@LaunchedEffect
-        val actionLabel = if (snackbarError == null) snackbar?.actionLabel else null
+        val message = snackbarError?.resolve(context) ?: snackbar?.message?.resolve(context) ?: return@LaunchedEffect
+        val actionLabel = if (snackbarError == null) snackbar?.actionLabel?.resolve(context) else null
         val undoAction = if (snackbarError == null) snackbar?.undoAction else null
         val result =
             chrome.snackbarHostState.showSnackbar(

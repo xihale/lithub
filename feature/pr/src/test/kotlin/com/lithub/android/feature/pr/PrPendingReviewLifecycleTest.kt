@@ -2,6 +2,7 @@ package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.DiffFile
@@ -446,11 +447,9 @@ class PrPendingReviewLifecycleTest {
             assertFalse(vm.uiState.value.isSubmittingReview)
             assertFalse(vm.uiState.value.hasPendingReview)
             assertEquals("Important summary that must not be lost", vm.reviewSummaryDraft.value)
-            assertTrue(
-                vm.uiState.value.snackbarMessage.orEmpty().contains(
-                    "already submitted or discarded",
-                    ignoreCase = true,
-                ),
+            assertEquals(
+                UiText.StringResource(R.string.pr_review_stale_submit),
+                vm.uiState.value.snackbarMessage,
             )
         } finally {
             collector.cancel()

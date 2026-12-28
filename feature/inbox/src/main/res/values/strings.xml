@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="inbox_title">Inbox</string>
     <string name="inbox_filter_all">All</string>
     <string name="inbox_filter_review">Review</string>
@@ -160,4 +160,46 @@
     <string name="inbox_notifications_banner_subtitle">Get alerts for mentions, PR reviews, and downloads</string>
     <string name="inbox_action_enable">Enable</string>
     <string name="inbox_action_not_now">Not now</string>
+    <string name="inbox_filter_validation_name_required">Enter a filter name</string>
+    <plurals name="inbox_filter_validation_name_too_long">
+        <item quantity="one">Filter name must be %1$d character or fewer</item>
+        <item quantity="other">Filter name must be %1$d characters or fewer</item>
+    </plurals>
+    <string name="inbox_filter_validation_criteria_required">Select at least one filter criterion before saving</string>
+    <string name="inbox_filter_saved_feedback">Saved filter \"%1$s\"</string>
+    <string name="inbox_filter_updated_feedback">Updated filter \"%1$s\"</string>
+    <string name="inbox_snackbar_marked_read_queued">Marked read locally · queued to sync when online</string>
+    <string name="inbox_snackbar_marked_unread_device">Marked as unread (this device)</string>
+    <string name="inbox_snackbar_all_marked_read">All notifications marked read</string>
+    <string name="inbox_snackbar_removed_from_saved_device">Removed from saved (this device)</string>
+    <string name="inbox_snackbar_saved_device">Saved on this device</string>
+    <string name="inbox_snackbar_moved_to_inbox_device">Moved to inbox (this device)</string>
+    <plurals name="inbox_snackbar_failed_to_update">
+        <item quantity="one">%1$d notification failed to update</item>
+        <item quantity="other">%1$d notifications failed to update</item>
+    </plurals>
+    <plurals name="inbox_snackbar_batch_marked_read">
+        <item quantity="one">Marked %1$d notification read</item>
+        <item quantity="other">Marked %1$d notifications read</item>
+    </plurals>
+    <string name="inbox_snackbar_batch_marked_read_partial" tools:ignore="PluralsCandidate">Marked %1$d read; %2$d failed</string>
+    <plurals name="inbox_snackbar_batch_marked_unread_device">
+        <item quantity="one">Marked %1$d notification unread (this device)</item>
+        <item quantity="other">Marked %1$d notifications unread (this device)</item>
+    </plurals>
+    <string name="inbox_snackbar_batch_marked_unread_partial" tools:ignore="PluralsCandidate">Marked %1$d unread; %2$d failed</string>
+    <plurals name="inbox_snackbar_batch_saved_device">
+        <item quantity="one">Saved %1$d notification on this device</item>
+        <item quantity="other">Saved %1$d notifications on this device</item>
+    </plurals>
+    <plurals name="inbox_snackbar_batch_removed_saves_device">
+        <item quantity="one">Removed %1$d local save</item>
+        <item quantity="other">Removed %1$d local saves</item>
+    </plurals>
+    <plurals name="inbox_snackbar_batch_queued_sync">
+        <item quantity="one">Queued %1$d notification to sync when online</item>
+        <item quantity="other">Queued %1$d notifications to sync when online</item>
+    </plurals>
+    <string name="inbox_snackbar_batch_marked_read_and_queued" tools:ignore="PluralsCandidate">Marked %1$d read · %2$d queued for sync</string>
+    <string name="inbox_snackbar_notification_pref_save_failed">Couldn\'t save notification preference</string>
 </resources>

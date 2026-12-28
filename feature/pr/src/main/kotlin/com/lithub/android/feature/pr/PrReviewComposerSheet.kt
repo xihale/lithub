@@ -44,6 +44,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -52,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.designsystem.component.rememberSyncedTextFieldState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -77,20 +80,22 @@ internal fun reviewSummaryValidationMessage(
     option: DiffReviewSubmitOption,
     summaryDraft: String,
     pendingCommentCount: Int,
-): String? {
+): UiText? {
     if (canSubmitPrReview(option, summaryDraft, pendingCommentCount)) return null
     return when (option) {
         DiffReviewSubmitOption.APPROVE -> null
-        DiffReviewSubmitOption.COMMENT -> "Add a summary comment to submit a Comment review."
-        DiffReviewSubmitOption.REQUEST_CHANGES -> "Add a summary explaining the requested changes."
+        DiffReviewSubmitOption.COMMENT ->
+            UiText.StringResource(R.string.pr_review_validation_comment_required)
+        DiffReviewSubmitOption.REQUEST_CHANGES ->
+            UiText.StringResource(R.string.pr_review_validation_changes_required)
     }
 }
 
-internal fun pendingReviewCommentCountLabel(count: Int): String =
-    when (count) {
-        0 -> "Pending review active"
-        1 -> "1 pending comment"
-        else -> "$count pending comments"
+internal fun pendingReviewCommentCountLabel(count: Int): UiText =
+    if (count == 0) {
+        UiText.StringResource(R.string.pr_review_pending_active)
+    } else {
+        UiText.PluralResource(R.plurals.pr_review_pending_comments, count, count)
     }
 
 @Composable
@@ -159,18 +164,18 @@ internal fun PendingReviewBanner(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = "Your review",
+                        text = stringResource(R.string.pr_review_your_review),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                     )
                     FlatStatusTag(
-                        label = "Pending",
+                        label = stringResource(R.string.pr_status_pending),
                         tone = LitHubStatusTone.WARNING,
                     )
                 }
                 Text(
-                    text = pendingReviewCommentCountLabel(pendingReview.commentCount),
+                    text = pendingReviewCommentCountLabel(pendingReview.commentCount).asString(),
                     style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -178,7 +183,7 @@ internal fun PendingReviewBanner(
                 )
             }
             Text(
-                text = "Finish review",
+                text = stringResource(R.string.pr_action_finish_review),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = extended.amber,
                 maxLines = 1,
@@ -267,7 +272,7 @@ internal fun UnifiedReviewComposerBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Submit review",
+                    text = stringResource(R.string.pr_review_submit_title),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -292,11 +297,11 @@ internal fun UnifiedReviewComposerBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     FlatStatusTag(
-                        label = "Pending",
+                        label = stringResource(R.string.pr_status_pending),
                         tone = LitHubStatusTone.WARNING,
                     )
                     Text(
-                        text = pendingReviewCommentCountLabel(effectivePendingCount),
+                        text = pendingReviewCommentCountLabel(effectivePendingCount).asString(),
                         style =
                             MaterialTheme.typography.labelMedium
                                 .copy(fontWeight = FontWeight.Medium)
@@ -322,7 +327,7 @@ internal fun UnifiedReviewComposerBottomSheet(
                 ) {
                     if (summaryDraft.isEmpty()) {
                         Text(
-                            text = "Write a summary comment for the author…",
+                            text = stringResource(R.string.pr_review_summary_placeholder),
                             style = MaterialTheme.typography.bodyMedium,
                             color = extended.textTertiary,
                         )
@@ -352,7 +357,7 @@ internal fun UnifiedReviewComposerBottomSheet(
                 }
                 if (validationHint != null) {
                     Text(
-                        text = validationHint,
+                        text = validationHint.asString(),
                         style = MaterialTheme.typography.bodySmall,
                         color = extended.textTertiary,
                     )
@@ -363,25 +368,25 @@ internal fun UnifiedReviewComposerBottomSheet(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 DiffReviewSubmitOption.entries.forEach { option ->
                     val selected = option == selectedOption
-                    val (icon, tint, subtitle) =
+                    val (icon, tint, subtitleRes) =
                         when (option) {
                             DiffReviewSubmitOption.COMMENT ->
                                 Triple(
                                     LitHubIcons.ChatBubbleOutline,
                                     MaterialTheme.colorScheme.primary,
-                                    "General feedback without explicit approval",
+                                    R.string.pr_review_option_comment_subtitle,
                                 )
                             DiffReviewSubmitOption.APPROVE ->
                                 Triple(
                                     LitHubIcons.CheckCircle,
                                     extended.emerald,
-                                    "Approve merging these changes",
+                                    R.string.pr_review_option_approve_subtitle,
                                 )
                             DiffReviewSubmitOption.REQUEST_CHANGES ->
                                 Triple(
                                     LitHubIcons.ErrorOutline,
                                     extended.amber,
-                                    "Feedback that must be addressed before merging",
+                                    R.string.pr_review_option_request_changes_subtitle,
                                 )
                         }
                     val rowBg by animateColorAsState(
@@ -415,7 +420,7 @@ internal fun UnifiedReviewComposerBottomSheet(
                             verticalArrangement = Arrangement.spacedBy(1.dp),
                         ) {
                             Text(
-                                text = option.label,
+                                text = stringResource(option.labelRes),
                                 style =
                                     MaterialTheme.typography.titleSmall.copy(
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
@@ -428,7 +433,7 @@ internal fun UnifiedReviewComposerBottomSheet(
                                     },
                             )
                             Text(
-                                text = subtitle,
+                                text = stringResource(subtitleRes),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = extended.textTertiary,
                                 maxLines = 1,
@@ -474,7 +479,7 @@ internal fun UnifiedReviewComposerBottomSheet(
                             Spacer(modifier = Modifier.width(6.dp))
                         }
                         Text(
-                            text = "Discard review",
+                            text = stringResource(R.string.pr_action_discard_review),
                             color = if (!isBusy) extended.coral else extended.textTertiary,
                             style = MaterialTheme.typography.labelLarge,
                         )
@@ -491,7 +496,7 @@ internal fun UnifiedReviewComposerBottomSheet(
                         enabled = !isBusy,
                     ) {
                         Text(
-                            text = "Cancel",
+                            text = stringResource(R.string.pr_action_cancel),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -519,11 +524,14 @@ internal fun UnifiedReviewComposerBottomSheet(
                         }
                         Text(
                             text =
-                                when (selectedOption) {
-                                    DiffReviewSubmitOption.APPROVE -> "Approve"
-                                    DiffReviewSubmitOption.REQUEST_CHANGES -> "Request changes"
-                                    DiffReviewSubmitOption.COMMENT -> "Submit comment"
-                                },
+                                stringResource(
+                                    when (selectedOption) {
+                                        DiffReviewSubmitOption.APPROVE -> R.string.pr_action_approve
+                                        DiffReviewSubmitOption.REQUEST_CHANGES ->
+                                            R.string.pr_action_request_changes_sentence
+                                        DiffReviewSubmitOption.COMMENT -> R.string.pr_action_submit_comment
+                                    },
+                                ),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         )
                     }
@@ -534,15 +542,18 @@ internal fun UnifiedReviewComposerBottomSheet(
 
     if (showDiscardConfirm && hasPendingReview) {
         LitHubDestructiveConfirmDialog(
-            title = "Discard pending review?",
+            title = stringResource(R.string.pr_review_discard_dialog_title),
             message =
                 if (effectivePendingCount > 0) {
-                    "This will permanently delete your pending review and its $effectivePendingCount pending " +
-                        "${if (effectivePendingCount == 1) "comment" else "comments"} on GitHub."
+                    pluralStringResource(
+                        R.plurals.pr_review_discard_dialog_message_with_comments,
+                        effectivePendingCount,
+                        effectivePendingCount,
+                    )
                 } else {
-                    "This will permanently delete your pending review on GitHub."
+                    stringResource(R.string.pr_review_discard_dialog_message_empty)
                 },
-            confirmLabel = "Discard",
+            confirmLabel = stringResource(R.string.pr_action_discard),
             isLoading = isBusy,
             onConfirm = {
                 showDiscardConfirm = false

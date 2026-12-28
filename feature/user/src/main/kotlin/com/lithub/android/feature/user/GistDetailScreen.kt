@@ -43,7 +43,10 @@ fun GistDetailScreen(
     }
 
     LaunchedEffect(uiState.snackbarMessage, uiState.snackbarError) {
-        val message = uiState.snackbarError?.resolve(context) ?: uiState.snackbarMessage ?: return@LaunchedEffect
+        val message =
+            uiState.snackbarError?.resolve(context)
+                ?: uiState.snackbarMessage?.resolve(context)
+                ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         viewModel.clearSnackbar()
     }

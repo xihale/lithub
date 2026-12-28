@@ -89,6 +89,7 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.parseGitHubHexColor
@@ -207,11 +208,11 @@ internal fun nextThreadSubscriptionState(current: ThreadSubscriptionState?): Thr
         ThreadSubscriptionState.SUBSCRIBED
     }
 
-internal fun threadSubscriptionSnackbarMessage(state: ThreadSubscriptionState): String =
+internal fun threadSubscriptionSnackbarMessage(state: ThreadSubscriptionState): UiText =
     if (state == ThreadSubscriptionState.SUBSCRIBED) {
-        "Subscribed to GitHub notifications"
+        UiText.StringResource(R.string.pr_subscribed_notifications)
     } else {
-        "Unsubscribed from GitHub notifications"
+        UiText.StringResource(R.string.pr_unsubscribed_notifications)
     }
 
 @Composable

@@ -1,6 +1,7 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.PendingPullRequestReview
 import kotlinx.coroutines.CompletableDeferred
@@ -130,19 +131,12 @@ class PrReviewSubmissionCoordinatorTest {
         val repo = FakeCoordinatorRepository()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val coordinator = PrReviewSubmissionCoordinator(repo, scope)
-        val validationErrors = mutableListOf<String>()
-        val submittedMessages = mutableListOf<Pair<DiffReviewSubmitOption, String>>()
+        val validationErrors = mutableListOf<UiText>()
+        val submittedMessages = mutableListOf<Pair<DiffReviewSubmitOption, UiText>>()
         try {
             coordinator.openReviewSheet(DiffReviewSubmitOption.COMMENT)
             coordinator.submitReview(
-                request =
-                    PrReviewSubmitRequest(
-                        repoFullName = "acme/lithub",
-                        prNumber = 10,
-                        pendingReview = null,
-                        pendingCommentCount = 0,
-                        isActivePullRequest = { true },
-                    ),
+                request = PrReviewSubmitRequest("acme/lithub", 10, null, 0) { true },
                 callbacks =
                     PrReviewSubmitCallbacks(
                         onValidationError = { validationErrors += it },
@@ -156,31 +150,27 @@ class PrReviewSubmissionCoordinatorTest {
 
             // Pending comments allow blank summary for REQUEST_CHANGES
             val pending = PendingPullRequestReview(reviewId = "PRR_1", commentCount = 2)
-            coordinator.setReviewOption(DiffReviewSubmitOption.REQUEST_CHANGES)
+            val opt = DiffReviewSubmitOption.REQUEST_CHANGES
+            coordinator.setReviewOption(opt)
             coordinator.submitReview(
-                request =
-                    PrReviewSubmitRequest(
-                        repoFullName = "acme/lithub",
-                        prNumber = 10,
-                        pendingReview = pending,
-                        pendingCommentCount = 2,
-                        isActivePullRequest = { true },
-                    ),
+                request = PrReviewSubmitRequest("acme/lithub", 10, pending, 2) { true },
                 callbacks =
                     PrReviewSubmitCallbacks(
                         onValidationError = { error("Unexpected validation error") },
-                        onSubmitted = { opt, msg -> submittedMessages += opt to msg },
+                        onSubmitted = { o, msg -> submittedMessages += o to msg },
                         onStalePendingReview = { error("Unexpected stale callback") },
                         onError = { error("Unexpected error callback") },
                     ),
             )
+            val expectedMsg =
+                UiText.StringResource(
+                    R.string.pr_review_submitted_with_option,
+                    UiText.StringResource(opt.labelRes),
+                )
             assertEquals(1, repo.pendingSubmits.size)
             assertEquals("REQUEST_CHANGES", repo.pendingSubmits.single().event)
             assertEquals("PRR_1", repo.pendingSubmits.single().reviewId)
-            assertEquals(
-                DiffReviewSubmitOption.REQUEST_CHANGES to "Review submitted (Request Changes)",
-                submittedMessages.single(),
-            )
+            assertEquals(opt to expectedMsg, submittedMessages.single())
             assertFalse(coordinator.state.value.isReviewSheetOpen)
         } finally {
             scope.cancel()
@@ -336,7 +326,7 @@ class PrReviewSubmissionCoordinatorTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val coordinator = PrReviewSubmissionCoordinator(repo, scope)
         val pending = PendingPullRequestReview(reviewId = "PRR_gone", commentCount = 1)
-        val staleMessages = mutableListOf<String>()
+        val staleMessages = mutableListOf<UiText>()
         val errors = mutableListOf<GitHubError>()
         try {
             coordinator.openReviewSheet(DiffReviewSubmitOption.COMMENT)

@@ -1,6 +1,7 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.ThreadSubscriptionState
 import com.lithub.android.core.model.ThreadSubscriptionStatus
@@ -57,7 +58,7 @@ class ThreadSubscriptionCoordinatorTest {
         repo.updateGate = updateGate
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val coordinator = ThreadSubscriptionCoordinator(repo, scope)
-        val messages = mutableListOf<String>()
+        val messages = mutableListOf<UiText>()
         val errors = mutableListOf<GitHubError>()
         try {
             coordinator.loadThreadSubscription(
@@ -121,7 +122,7 @@ class ThreadSubscriptionCoordinatorTest {
         val repo = FakeSubscriptionCoordinatorRepo()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val coordinator = ThreadSubscriptionCoordinator(repo, scope)
-        val events = mutableListOf<Pair<Boolean, String>>()
+        val events = mutableListOf<Pair<Boolean, UiText>>()
         try {
             repo.trackedResult = true
             coordinator.toggleTracked("acme", "lithub", 5, isPullRequest = false) { tracked, msg ->
@@ -133,7 +134,10 @@ class ThreadSubscriptionCoordinatorTest {
             }
 
             assertEquals(
-                listOf(true to "Tracking #5", false to "Stopped tracking PR #9"),
+                listOf(
+                    true to UiText.StringResource(R.string.pr_tracking_issue, 5),
+                    false to UiText.StringResource(R.string.pr_stopped_tracking_pr, 9),
+                ),
                 events,
             )
             assertEquals(2, repo.toggledKeys.size)

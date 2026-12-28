@@ -7,6 +7,7 @@ import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.ComposerAutocompleteController
 import com.lithub.android.core.data.ComposerAutocompleteUiState
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.designsystem.component.toggleMarkdownTaskCheckbox
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.ComposerTriggerKind
@@ -104,7 +105,7 @@ data class IssueDetailUiState(
     val snackbar: DetailSnackbarState<IssueSnackbarUndoAction>? = null,
     val snackbarError: GitHubError? = null,
 ) {
-    val snackbarMessage: String?
+    val snackbarMessage: UiText?
         get() = snackbar?.message
 
     val isOpen: Boolean
@@ -286,7 +287,7 @@ class IssueDetailViewModel internal constructor(
     private var isTogglingIssueTaskCheckbox = false
     private var stateMutationVersion: Long = 0L
 
-    private fun plainSnackbar(message: String): DetailSnackbarState<IssueSnackbarUndoAction> =
+    private fun plainSnackbar(message: UiText): DetailSnackbarState<IssueSnackbarUndoAction> =
         snackbarController.plain(message)
 
     init {
@@ -821,7 +822,7 @@ class IssueDetailViewModel internal constructor(
         val commentId: Long,
         val body: String,
         val snackbarError: GitHubError? = null,
-        val snackbarMessage: String? = null,
+        val snackbarMessage: UiText? = null,
     )
 
     private fun updateIssueCommentBodyIfMatching(
@@ -1133,7 +1134,10 @@ class IssueDetailViewModel internal constructor(
                         current.copy(
                             issue = updatedIssue,
                             isPostingComment = false,
-                            snackbar = plainSnackbar("Comment posted to #${current.issueNumber}"),
+                            snackbar =
+                                plainSnackbar(
+                                    UiText.StringResource(R.string.pr_comment_posted, current.issueNumber),
+                                ),
                         )
                     }
                     if (matched) {
@@ -1152,11 +1156,13 @@ class IssueDetailViewModel internal constructor(
     ) {
         if (error is OfflineActionQueuedException) {
             val queuedMessage =
-                if (error.isTimeout) {
-                    "Request timed out — comment queued for sync. Check the thread once online to avoid duplicates."
-                } else {
-                    "Offline — comment queued and will post when online"
-                }
+                UiText.StringResource(
+                    if (error.isTimeout) {
+                        R.string.pr_comment_queued_timeout
+                    } else {
+                        R.string.pr_comment_queued_offline
+                    },
+                )
             var matched = false
             _uiState.update { current ->
                 if (!current.matchesIssue(state)) {
@@ -1353,7 +1359,10 @@ class IssueDetailViewModel internal constructor(
                             isSavingEdit = false,
                             isEditSheetOpen = false,
                             showEditIssueDiscardDialog = false,
-                            snackbar = plainSnackbar("Updated issue #${current.issueNumber}"),
+                            snackbar =
+                                plainSnackbar(
+                                    UiText.StringResource(R.string.pr_issue_updated, current.issueNumber),
+                                ),
                         )
                     }
                     if (matched) {
@@ -1482,19 +1491,20 @@ class IssueDetailViewModel internal constructor(
                                 reactions = updated.reactions.ifEmpty { current.reactionCounts },
                                 viewerCanEdit = updated.viewerCanEdit || issue.viewerCanEdit,
                             )
-                        val message =
+                        val resId =
                             when {
                                 nextState == "closed" && effectiveReason == "not_planned" ->
-                                    "Closed issue #${current.issueNumber} as not planned"
+                                    R.string.pr_issue_closed_not_planned
                                 nextState == "closed" && effectiveReason == "completed" ->
-                                    "Closed issue #${current.issueNumber} as completed"
+                                    R.string.pr_issue_closed_completed
                                 nextState == "closed" && effectiveReason == "duplicate" ->
-                                    "Closed issue #${current.issueNumber} as duplicate"
+                                    R.string.pr_issue_closed_duplicate
                                 nextState == "closed" ->
-                                    "Closed issue #${current.issueNumber}"
+                                    R.string.pr_issue_closed_number
                                 else ->
-                                    "Reopened issue #${current.issueNumber}"
+                                    R.string.pr_issue_reopened_number
                             }
+                        val message = UiText.StringResource(resId, current.issueNumber)
                         val snackbar =
                             if (nextState == "closed") {
                                 snackbarController.withUndo(
@@ -1581,7 +1591,10 @@ class IssueDetailViewModel internal constructor(
                         current.copy(
                             issue = merged,
                             isUpdatingState = false,
-                            snackbar = plainSnackbar("Reopened issue #${current.issueNumber}"),
+                            snackbar =
+                                plainSnackbar(
+                                    UiText.StringResource(R.string.pr_issue_reopened_number, current.issueNumber),
+                                ),
                             snackbarError = null,
                         )
                     }
@@ -1635,7 +1648,13 @@ class IssueDetailViewModel internal constructor(
                             issue = current.issue?.copy(locked = true, activeLockReason = reason),
                             isUpdatingLock = false,
                             isLockDialogOpen = false,
-                            snackbar = plainSnackbar("Locked conversation on #${current.issueNumber}"),
+                            snackbar =
+                                plainSnackbar(
+                                    UiText.StringResource(
+                                        R.string.pr_issue_conversation_locked,
+                                        current.issueNumber,
+                                    ),
+                                ),
                         )
                     }
                     loadIssue(state.owner, state.repo, state.issueNumber, isRefresh = true)
@@ -1671,7 +1690,13 @@ class IssueDetailViewModel internal constructor(
                         current.copy(
                             issue = current.issue?.copy(locked = false, activeLockReason = null),
                             isUpdatingLock = false,
-                            snackbar = plainSnackbar("Unlocked conversation on #${current.issueNumber}"),
+                            snackbar =
+                                plainSnackbar(
+                                    UiText.StringResource(
+                                        R.string.pr_issue_conversation_unlocked,
+                                        current.issueNumber,
+                                    ),
+                                ),
                         )
                     }
                     loadIssue(state.owner, state.repo, state.issueNumber, isRefresh = true)

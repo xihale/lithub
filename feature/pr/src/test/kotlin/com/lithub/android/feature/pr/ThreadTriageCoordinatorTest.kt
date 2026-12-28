@@ -1,6 +1,7 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.OrgTeamSummary
@@ -242,7 +243,7 @@ class ThreadTriageCoordinatorTest {
 
     private fun defaultSaveCallbacks(
         onOptimisticLabels: (List<String>) -> Unit = {},
-        onLabelsSaved: (List<String>, String) -> Unit = { _, _ -> },
+        onLabelsSaved: (List<String>, UiText) -> Unit = { _, _ -> },
         onLabelsFailed: (List<String>, GitHubError) -> Unit = { _, _ -> },
         onSaveReviewers: (
             selectedUsers: Set<String>,

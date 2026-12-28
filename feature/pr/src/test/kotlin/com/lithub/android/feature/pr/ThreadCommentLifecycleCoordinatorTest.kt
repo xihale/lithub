@@ -1,6 +1,7 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.TimelineComment
 import kotlinx.coroutines.CompletableDeferred
@@ -49,7 +50,7 @@ class ThreadCommentLifecycleCoordinatorTest {
         val repo = FakeCommentRepo()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val coordinator = ThreadCommentLifecycleCoordinator(repo, scope)
-        val saved = mutableListOf<Triple<Long, String, String>>()
+        val saved = mutableListOf<Triple<Long, String, UiText>>()
         try {
             val otherAuthor = sampleComment(id = 10L, authorLogin = "bob", body = "hi")
             coordinator.openEditComment(otherAuthor, currentUserLogin = "octocat")
@@ -80,7 +81,10 @@ class ThreadCommentLifecycleCoordinatorTest {
             assertNull(coordinator.state.value.editingCommentId)
             assertFalse(coordinator.state.value.isSavingCommentEdit)
             assertEquals("", coordinator.editCommentDraft.value)
-            assertEquals(listOf(Triple(11L, "edited body", "Comment updated")), saved)
+            assertEquals(
+                listOf(Triple(11L, "edited body", UiText.StringResource(R.string.pr_comment_updated))),
+                saved,
+            )
         } finally {
             scope.cancel()
         }

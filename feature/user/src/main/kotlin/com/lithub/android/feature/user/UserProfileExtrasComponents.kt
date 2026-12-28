@@ -46,11 +46,13 @@ import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
+import com.lithub.android.core.designsystem.component.toUiText
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -73,7 +75,7 @@ import kotlinx.collections.immutable.ImmutableList
 internal fun GistEditorDialog(
     existingGist: GistSummary?,
     isSubmitting: Boolean,
-    errorMessage: GitHubError?,
+    errorMessage: UiText?,
     onSave: (
         description: String,
         originalFilename: String?,
@@ -151,7 +153,7 @@ internal fun GistEditorDialog(
                     value = filename,
                     onValueChange = { filename = it },
                     label = { Text(stringResource(R.string.user_field_filename)) },
-                    placeholder = { Text("snippet.kt") },
+                    placeholder = { Text(stringResource(R.string.user_gist_filename_placeholder)) },
                     singleLine = true,
                     enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth(),
@@ -183,11 +185,13 @@ internal fun GistEditorDialog(
                             )
                             Text(
                                 text =
-                                    if (isPublic) {
-                                        "Visible on your profile and search"
-                                    } else {
-                                        "Accessible only via direct URL"
-                                    },
+                                    stringResource(
+                                        if (isPublic) {
+                                            R.string.user_public_gist_subtitle
+                                        } else {
+                                            R.string.user_secret_gist_subtitle
+                                        },
+                                    ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -353,7 +357,7 @@ internal fun LazyListScope.orgTeamsTabItems(
     orgLogin: String,
     teams: ImmutableList<OrgTeamSummary>,
     isLoading: Boolean,
-    errorMessage: GitHubError?,
+    errorMessage: UiText?,
     isScopeMissing: Boolean,
     onRetry: () -> Unit,
 ) {
@@ -383,8 +387,7 @@ internal fun LazyListScope.orgTeamsTabItems(
                     title = stringResource(R.string.user_teams_restricted_title),
                     subtitle =
                         errorMessage?.asString()
-                            ?: "You need to be a member of this organization to view its teams. " +
-                            "If you are already a member, sign out and sign back in to refresh your organization permissions.",
+                            ?: stringResource(R.string.user_org_teams_member_required_error),
                     icon = LitHubIcons.Group,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
@@ -393,7 +396,7 @@ internal fun LazyListScope.orgTeamsTabItems(
         teamsSectionState == LitHubLoadableSectionState.ERROR_EMPTY -> {
             item(key = "org_teams_error", contentType = "error") {
                 LitHubErrorState(
-                    message = (errorMessage ?: GitHubError.Unknown).asString(),
+                    message = (errorMessage ?: GitHubError.Unknown.toUiText()).asString(),
                     onRetry = onRetry,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )

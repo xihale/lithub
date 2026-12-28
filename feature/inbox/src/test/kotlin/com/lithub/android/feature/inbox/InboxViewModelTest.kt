@@ -2,6 +2,7 @@ package com.lithub.android.feature.inbox
 
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.NotificationBatchResult
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.InboxFilterSelection
 import com.lithub.android.core.model.LoadState
@@ -342,11 +343,17 @@ class InboxViewModelTest {
             val vm = harness.viewModel
             vm.toggleSaved("1")
             assertEquals(listOf("1"), harness.repo.toggleSavedCalls)
-            assertEquals("Saved on this device", vm.uiState.value.snackbarMessage)
+            assertEquals(
+                UiText.StringResource(R.string.inbox_snackbar_saved_device),
+                vm.uiState.value.snackbarMessage,
+            )
             assertEquals(3, vm.uiState.value.savedCount)
 
             vm.toggleSaved("1")
-            assertEquals("Removed from saved (this device)", vm.uiState.value.snackbarMessage)
+            assertEquals(
+                UiText.StringResource(R.string.inbox_snackbar_removed_from_saved_device),
+                vm.uiState.value.snackbarMessage,
+            )
             assertEquals(2, vm.uiState.value.savedCount)
         } finally {
             harness.close()
@@ -371,14 +378,20 @@ class InboxViewModelTest {
             vm.batchMarkRead()
             assertEquals(listOf("1", "3"), harness.repo.markReadCalls)
             assertFalse(vm.uiState.value.isSelectionMode)
-            assertEquals("Marked 2 notifications read", vm.uiState.value.snackbarMessage)
+            assertEquals(
+                UiText.PluralResource(R.plurals.inbox_snackbar_batch_marked_read, 2),
+                vm.uiState.value.snackbarMessage,
+            )
 
             // Batch Save (item 1 unsaved, item 2 already saved -> saves only item 1)
             vm.enterSelectionMode("1")
             vm.toggleSelection("2")
             vm.batchToggleSaved()
             assertEquals(listOf("1"), harness.repo.toggleSavedCalls)
-            assertEquals("Saved 1 notification on this device", vm.uiState.value.snackbarMessage)
+            assertEquals(
+                UiText.PluralResource(R.plurals.inbox_snackbar_batch_saved_device, 1),
+                vm.uiState.value.snackbarMessage,
+            )
 
             // Batch Done -> stages pending batch, clears selection, supports undo, commits when committed
             vm.enterSelectionMode("1")
@@ -557,7 +570,10 @@ class InboxViewModelTest {
                     .allVisibleIds()
                     .isEmpty(),
             )
-            assertEquals("Moved to inbox (this device)", vm.uiState.value.snackbarMessage)
+            assertEquals(
+                UiText.StringResource(R.string.inbox_snackbar_moved_to_inbox_device),
+                vm.uiState.value.snackbarMessage,
+            )
 
             // Item 4 is now back in ALL inbox
             vm.selectFilter(InboxFilter.ALL)
@@ -584,12 +600,18 @@ class InboxViewModelTest {
             vm.batchMarkUnread()
             assertEquals(listOf("3"), harness.repo.markUnreadCalls)
             assertFalse(vm.uiState.value.isSelectionMode)
-            assertEquals("Marked 1 notification unread (this device)", vm.uiState.value.snackbarMessage)
+            assertEquals(
+                UiText.PluralResource(R.plurals.inbox_snackbar_batch_marked_unread_device, 1),
+                vm.uiState.value.snackbarMessage,
+            )
 
             // Single markUnread
             vm.markUnread("2")
             assertEquals(listOf("3", "2"), harness.repo.markUnreadCalls)
-            assertEquals("Marked as unread (this device)", vm.uiState.value.snackbarMessage)
+            assertEquals(
+                UiText.StringResource(R.string.inbox_snackbar_marked_unread_device),
+                vm.uiState.value.snackbarMessage,
+            )
         } finally {
             harness.close()
         }
@@ -875,7 +897,10 @@ class InboxViewModelTest {
             assertNull(vm.uiState.value.pendingBatch)
             assertEquals(listOf("2", "4"), vm.uiState.value.allVisibleIds())
             assertEquals(3, vm.uiState.value.doneCount)
-            assertEquals("2 notifications failed to update", vm.uiState.value.snackbarMessage)
+            assertEquals(
+                UiText.PluralResource(R.plurals.inbox_snackbar_failed_to_update, 2),
+                vm.uiState.value.snackbarMessage,
+            )
         } finally {
             harness.close()
         }
@@ -899,7 +924,10 @@ class InboxViewModelTest {
             vm.batchToggleSaved()
             assertEquals(1, emissions - beforeSaved)
             assertEquals(1, harness.repo.toggleSavedBatchCallCount)
-            assertEquals("Saved 2 notifications on this device", vm.uiState.value.snackbarMessage)
+            assertEquals(
+                UiText.PluralResource(R.plurals.inbox_snackbar_batch_saved_device, 2),
+                vm.uiState.value.snackbarMessage,
+            )
 
             // Select items 1 and 2 -> batchMarkUnread should emit once
             vm.enterSelectionMode("1")
@@ -908,7 +936,10 @@ class InboxViewModelTest {
             vm.batchMarkUnread()
             assertEquals(1, emissions - beforeUnread)
             assertEquals(1, harness.repo.markUnreadBatchCallCount)
-            assertEquals("Marked 2 notifications unread (this device)", vm.uiState.value.snackbarMessage)
+            assertEquals(
+                UiText.PluralResource(R.plurals.inbox_snackbar_batch_marked_unread_device, 2),
+                vm.uiState.value.snackbarMessage,
+            )
 
             emissionCollector.cancel()
         } finally {
@@ -1388,8 +1419,14 @@ class InboxViewModelTest {
             vm.dismissNotificationPrompt()
 
             assertFalse(vm.uiState.value.notificationPromptDismissed)
-            assertEquals("Couldn't save notification preference", vm.uiState.value.snackbarMessage)
-            assertEquals("Retry", vm.uiState.value.snackbarActionLabel)
+            assertEquals(
+                UiText.StringResource(R.string.inbox_snackbar_notification_pref_save_failed),
+                vm.uiState.value.snackbarMessage,
+            )
+            assertEquals(
+                UiText.StringResource(R.string.inbox_action_retry),
+                vm.uiState.value.snackbarActionLabel,
+            )
 
             // Retry succeeds once transient DataStore failure resolves
             vm.onSnackbarAction()
@@ -1768,8 +1805,10 @@ class InboxViewModelTest {
                     .isEmpty(),
             )
             assertNull(vm2.uiState.value.activePresetId)
-            assertNull(vm2.uiState.value.snackbarMessage)
-            assertEquals(R.string.inbox_filter_deleted_feedback, vm2.uiState.value.snackbarMessageRes)
+            assertEquals(
+                UiText.StringResource(R.string.inbox_filter_deleted_feedback),
+                vm2.uiState.value.snackbarMessage,
+            )
             assertEquals(InboxFilter.ALL, vm2.uiState.value.selectedFilter)
             assertNull(vm2.uiState.value.selectedRepo)
             assertNull(vm2.uiState.value.selectedReason)
@@ -1903,7 +1942,10 @@ class InboxViewModelTest {
                 reason = null,
                 searchQuery = "",
             )
-            assertEquals("Enter a filter name", vm.uiState.value.snackbarMessage)
+            assertEquals(
+                UiText.StringResource(R.string.inbox_filter_validation_name_required),
+                vm.uiState.value.snackbarMessage,
+            )
             assertStagesUnchanged()
 
             vm.clearSnackbar()

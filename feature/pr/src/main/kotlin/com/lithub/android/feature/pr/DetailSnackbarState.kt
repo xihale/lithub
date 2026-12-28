@@ -1,12 +1,13 @@
 package com.lithub.android.feature.pr
 
 import androidx.compose.runtime.Immutable
+import com.lithub.android.core.designsystem.component.UiText
 
 @Immutable
 data class DetailSnackbarState<out T>(
     val id: Long,
-    val message: String,
-    val actionLabel: String? = null,
+    val message: UiText,
+    val actionLabel: UiText? = null,
     val undoAction: T? = null,
 )
 
@@ -42,16 +43,16 @@ sealed interface DiffSnackbarAction {
 internal class DetailSnackbarController {
     private var counter: Long = 0L
 
-    fun <T> plain(message: String): DetailSnackbarState<T> =
+    fun <T> plain(message: UiText): DetailSnackbarState<T> =
         DetailSnackbarState(
             id = ++counter,
             message = message,
         )
 
     fun <T> withUndo(
-        message: String,
+        message: UiText,
         undoAction: T,
-        actionLabel: String = "Undo",
+        actionLabel: UiText = UiText.StringResource(R.string.pr_action_undo),
     ): DetailSnackbarState<T> =
         DetailSnackbarState(
             id = ++counter,
@@ -61,7 +62,7 @@ internal class DetailSnackbarController {
         )
 
     fun <T> withAction(
-        message: String,
+        message: UiText,
         action: T,
     ): DetailSnackbarState<T> =
         DetailSnackbarState(

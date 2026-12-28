@@ -402,4 +402,133 @@
     <string name="signin_save">保存</string>
     <string name="signin_github_token_label">GitHub 令牌</string>
     <string name="signin_action">登录</string>
+    <string name="signin_clipboard_device_code">GitHub 设备验证码</string>
+
+    <!-- Common -->
+    <string name="common_retry">重试</string>
+
+    <!-- Main Shell -->
+    <string name="main_no_external_browser">没有可用的外部浏览器打开此链接</string>
+    <string name="main_screenshot_captured">已截取屏幕截图</string>
+    <string name="main_action_copy_link">复制链接</string>
+    <string name="main_clipboard_github_link">GitHub 链接</string>
+    <string name="main_nav_new_notifications_cd">%1$s，有新通知</string>
+
+    <!-- Profile Screen -->
+    <string name="profile_clipboard_url">个人主页链接</string>
+    <string name="profile_error_load_title">无法加载个人主页</string>
+    <string name="profile_empty_title">未加载个人主页</string>
+    <string name="profile_empty_subtitle">请登录或重试以查看你的 GitHub 个人主页。</string>
+    <string name="profile_section_contributions">贡献</string>
+    <string name="profile_section_on_your_radar">关注动态</string>
+    <string name="profile_section_repositories">仓库</string>
+    <string name="profile_repos_empty_title">暂无仓库</string>
+    <string name="profile_repos_empty_subtitle">你最近访问和置顶的仓库将显示在这里。</string>
+    <string name="profile_action_switch">切换</string>
+    <string name="profile_repos_all_count">全部 %1$s</string>
+    <string name="profile_repos_see_all">查看全部</string>
+    <string name="profile_starred_repositories">已加星标的仓库</string>
+    <string name="profile_error_contributions_title">无法加载贡献记录</string>
+    <string name="profile_cached_contributions">正在显示缓存的贡献记录 · %1$s</string>
+    <string name="profile_error_activity_title">无法加载最近动态</string>
+    <string name="profile_cached_activity">正在显示缓存的动态 · %1$s</string>
+    <string name="profile_unread_notifications">未读通知</string>
+
+    <!-- Settings Detail Screens -->
+    <string name="settings_zen_preset_full">完全禅意</string>
+    <string name="settings_zen_preset_reader">阅读模式</string>
+    <string name="settings_zen_preset_standard">标准</string>
+    <string name="settings_zen_restore_default">恢复默认（完全禅意）</string>
+    <string name="settings_color_mode_label">色彩模式</string>
+    <string name="settings_pure_black_light_desc">开启深色模式时使用纯黑表面</string>
+    <string name="settings_pure_black_dark_desc">纯黑背景与分层深色表面</string>
+    <string name="settings_section_code_reading">代码与阅读</string>
+    <string name="settings_code_text_size">代码字体大小</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_contrast_level_label">对比度</string>
+    <string name="settings_contrast_standard">标准</string>
+    <string name="settings_contrast_medium">中等</string>
+    <string name="settings_contrast_high">高</string>
+    <string name="settings_clear_cache_dialog_message">这将清除已保存的网络响应、图片和离线仓库快照（%1$s）。你的登录账号和偏好设置将被保留。</string>
+    <string name="settings_clear_cache_confirm">清除</string>
+    <string name="settings_section_notifications">通知</string>
+    <string name="settings_notifications_desc">接收 @提及、PR 评审和下载提醒</string>
+    <string name="settings_permission_allowed">已允许</string>
+    <string name="settings_live_updates_title">实时更新</string>
+    <string name="settings_live_updates_desc">在状态栏持续显示同步和下载进度</string>
+    <string name="settings_live_updates_unsupported">当前系统不支持实时更新</string>
+    <string name="settings_sync_interval_cd">后台同步间隔</string>
+    <string name="settings_battery_title">不受限制的电池使用</string>
+    <string name="settings_battery_desc">将 LitHub 从电池优化中豁免，确保定时同步可靠运行</string>
+    <string name="settings_battery_unrestricted">无限制</string>
+    <string name="settings_battery_optimized">已优化</string>
+    <string name="settings_manual_sync_subtitle">%1$d 个仓库 · %2$d 个 PR · %3$d 条未读</string>
+    <string name="settings_offline_replaying">正在重放离线队列操作…</string>
+    <string name="settings_offline_none">暂无离线队列操作</string>
+    <plurals name="settings_offline_failed_attention">
+        <item quantity="other">%1$d 项失败（需要处理）</item>
+    </plurals>
+    <string name="settings_section_storage">存储</string>
+    <string name="settings_cache_details">缓存详情</string>
+    <string name="settings_active_memory_cache">活动内存缓存</string>
+    <plurals name="settings_memory_cache_items">
+        <item quantity="other">%1$d 项</item>
+    </plurals>
+    <string name="settings_day_mon">周一</string>
+    <string name="settings_day_tue">周二</string>
+    <string name="settings_day_wed">周三</string>
+    <string name="settings_day_thu">周四</string>
+    <string name="settings_day_fri">周五</string>
+    <string name="settings_day_sat">周六</string>
+    <string name="settings_day_sun">周日</string>
+    <string name="settings_days_weekdays">周一至周五</string>
+    <string name="settings_days_every_day">每天</string>
+    <string name="settings_alert_reason_review_requested">等待你评审的拉取请求</string>
+    <string name="settings_alert_reason_mention">Issue、PR 或评论中的直接 @提及</string>
+    <string name="settings_alert_reason_team_mention">你所在团队被提及</string>
+    <string name="settings_alert_reason_assign">分配给你的 Issue 或拉取请求</string>
+    <string name="settings_alert_reason_approval_requested">部署或工作流审批请求</string>
+    <string name="settings_alert_reason_security_alert">Dependabot 和仓库安全公告</string>
+    <string name="settings_alert_reason_comment">你参与的会话中的新评论</string>
+    <string name="settings_alert_reason_author">你创建的 Issue 或 PR 上的动态</string>
+    <string name="settings_alert_reason_ci_activity">工作流和 CI 状态更新</string>
+    <string name="settings_alert_reason_state_change">会话打开、关闭或合并状态变更</string>
+    <string name="settings_alert_reason_invitation">仓库和组织邀请</string>
+    <string name="settings_alert_reason_subscribed">关注的仓库和会话更新</string>
+    <string name="settings_alert_reason_manual">你手动订阅的会话</string>
+    <string name="settings_alert_reason_other">其他 GitHub 通知事件</string>
+    <string name="settings_connection_diagnostics">连接诊断</string>
+    <string name="settings_connection_diagnostics_desc">服务器延迟、节点优化和刷新计划</string>
+    <string name="settings_node_refresh_interval_cd">节点自动刷新间隔</string>
+    <string name="settings_dns_fastly_nodes">Fastly CDN 节点</string>
+    <string name="settings_dns_github_core_nodes">GitHub 核心节点</string>
+    <string name="settings_dns_resolved_nodes">已解析节点</string>
+    <string name="settings_dns_no_nodes_title">暂无节点列表</string>
+    <string name="settings_dns_no_nodes_desc">点击上方的“重新解析并优化”以获取加密 DNS 记录并测试 GitHub 与 Fastly 节点。</string>
+    <string name="settings_dns_footer_note">使用代理或 VPN 时，请将 GitHub 域名或本应用设为直连，以获得准确的 IP 优化结果。点击任意域名卡片可复制其 IP 列表。</string>
+    <string name="settings_dns_no_ip">未解析到 IP</string>
+    <string name="settings_dns_timeout">超时</string>
+    <string name="settings_dns_deprioritized">已降级：%1$s</string>
+    <string name="settings_biometric_unavailable_desc">请在系统设置中配置屏幕锁定或生物识别凭据以启用</string>
+    <string name="settings_biometric_timeout_cd">生物识别锁定超时</string>
+    <string name="settings_manage_signed_in_accounts">管理已登录账号</string>
+    <string name="settings_saved_replies_none">仅保存在本设备 · 暂无</string>
+    <string name="settings_saved_replies_with_count">仅保存在本设备 · %1$s</string>
+    <string name="settings_github_status">GitHub 状态</string>
+    <string name="settings_app_diagnostics">应用诊断</string>
+    <plurals name="settings_offline_failed_review">
+        <item quantity="other">%1$d 项失败的操作需要处理</item>
+    </plurals>
+    <string name="settings_offline_retry_all">全部重试</string>
+    <string name="settings_offline_discard_failed">丢弃失败项</string>
+    <string name="settings_offline_status_failed">失败</string>
+    <string name="settings_offline_status_pending">待同步</string>
+    <string name="settings_offline_retries">重试次数：%1$d/%2$d</string>
+    <string name="settings_offline_discard">丢弃</string>
+    <string name="settings_offline_unknown_target">未知目标</string>
+    <string name="settings_offline_action_star">加星标仓库</string>
+    <string name="settings_offline_action_unstar">取消星标仓库</string>
+    <string name="settings_offline_action_mark_read">标记通知为已读</string>
+    <string name="settings_offline_target_thread">会话 #%1$s</string>
+    <string name="settings_offline_action_issue_comment">发表 Issue 评论</string>
 </resources>

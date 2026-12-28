@@ -1,5 +1,6 @@
 package com.lithub.android.feature.pr
 
+import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
@@ -8,6 +9,7 @@ import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.ComposerAutocompleteController
 import com.lithub.android.core.data.ComposerAutocompleteUiState
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.designsystem.component.toggleMarkdownTaskCheckbox
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckRunAnnotation
@@ -76,12 +78,24 @@ enum class PrReviewAction(
 
 enum class PrMergeMethod(
     val apiValue: String,
-    val label: String,
-    val subtitle: String,
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val subtitleRes: Int,
 ) {
-    MERGE("merge", "Create a merge commit", "All commits will be added to the base branch via a merge commit."),
-    SQUASH("squash", "Squash and merge", "All commits will be combined into one commit in the base branch."),
-    REBASE("rebase", "Rebase and merge", "All commits will be rebased and added to the base branch."),
+    MERGE(
+        "merge",
+        R.string.pr_merge_method_merge_label,
+        R.string.pr_merge_method_merge_subtitle,
+    ),
+    SQUASH(
+        "squash",
+        R.string.pr_merge_method_squash_label,
+        R.string.pr_merge_method_squash_subtitle,
+    ),
+    REBASE(
+        "rebase",
+        R.string.pr_merge_method_rebase_label,
+        R.string.pr_merge_method_rebase_subtitle,
+    ),
 }
 
 @Immutable
@@ -207,7 +221,7 @@ data class PrDetailUiState(
     val canEditPr: Boolean
         get() = pr?.let { it.isViewerAuthor || it.viewerCanWrite || it.viewerCanClose } == true
 
-    val snackbarMessage: String?
+    val snackbarMessage: UiText?
         get() = snackbar?.message
 
     val canTriage: Boolean
@@ -574,7 +588,7 @@ class PrDetailViewModel
         private var pendingReviewJob: Job? = null
         private var stateMutationVersion: Long = 0L
 
-        private fun plainSnackbar(message: String): DetailSnackbarState<PrSnackbarUndoAction> =
+        private fun plainSnackbar(message: UiText): DetailSnackbarState<PrSnackbarUndoAction> =
             snackbarController.plain(message)
 
         private var pendingReviewObserveJob: Job? = null
@@ -1261,13 +1275,13 @@ class PrDetailViewModel
             copied: Boolean = true,
             truncated: Boolean = false,
         ) {
-            val message =
+            val resId =
                 when {
-                    !copied -> "Failed to copy job logs"
-                    truncated -> "Copied job logs (truncated to 256 KB)"
-                    else -> "Copied job logs"
+                    !copied -> R.string.pr_logs_copy_failed
+                    truncated -> R.string.pr_logs_copied_truncated
+                    else -> R.string.pr_logs_copied
                 }
-            localState.update { it.copy(snackbar = plainSnackbar(message)) }
+            localState.update { it.copy(snackbar = plainSnackbar(UiText.StringResource(resId))) }
         }
 
         fun rerunCheckWorkflow(
@@ -1303,7 +1317,13 @@ class PrDetailViewModel
                                     rerunningWorkflowRunId = null,
                                     snackbar =
                                         plainSnackbar(
-                                            if (failedJobsOnly) "Re-running failed jobs" else "Re-run requested",
+                                            UiText.StringResource(
+                                                if (failedJobsOnly) {
+                                                    R.string.pr_rerun_failed_jobs_requested
+                                                } else {
+                                                    R.string.pr_rerun_requested
+                                                },
+                                            ),
                                         ),
                                     snackbarError = null,
                                 )
@@ -1349,7 +1369,10 @@ class PrDetailViewModel
                                 isUpdatingLock = false,
                                 isLockDialogOpen = false,
                                 lockedOverride = true to reason,
-                                snackbar = plainSnackbar("Locked conversation on PR #${pr.number}"),
+                                snackbar =
+                                    plainSnackbar(
+                                        UiText.StringResource(R.string.pr_conversation_locked, pr.number),
+                                    ),
                             )
                         }
                         refreshTimelineTail(key.repoFullName, key.prNumber)
@@ -1451,7 +1474,10 @@ class PrDetailViewModel
                             it.copy(
                                 isUpdatingLock = false,
                                 lockedOverride = false to null,
-                                snackbar = plainSnackbar("Unlocked conversation on PR #${pr.number}"),
+                                snackbar =
+                                    plainSnackbar(
+                                        UiText.StringResource(R.string.pr_conversation_unlocked, pr.number),
+                                    ),
                             )
                         }
                         refreshTimelineTail(key.repoFullName, key.prNumber)
@@ -1773,12 +1799,8 @@ class PrDetailViewModel
                 if (prKey.value != key) return@launch
                 result
                     .onSuccess {
-                        val message =
-                            if (wasDraft) {
-                                "Marked PR #${pr.number} ready for review"
-                            } else {
-                                "Converted PR #${pr.number} to draft"
-                            }
+                        val messageRes =
+                            if (wasDraft) R.string.pr_marked_ready_for_review else R.string.pr_converted_to_draft
                         localState.update {
                             it.copy(
                                 isUpdatingDraft = false,
@@ -1786,7 +1808,7 @@ class PrDetailViewModel
                                 stateOverride = if (wasDraft) PrState.OPEN else PrState.DRAFT,
                                 snackbar =
                                     snackbarController.withUndo(
-                                        message = message,
+                                        message = UiText.StringResource(messageRes, pr.number),
                                         undoAction =
                                             PrSnackbarUndoAction.RevertDraftState(
                                                 repoFullName = key.repoFullName,
@@ -1849,11 +1871,14 @@ class PrDetailViewModel
                 result
                     .onSuccess {
                         val message =
-                            if (action.targetIsDraft) {
-                                "Converted PR #${pr.number} back to draft"
-                            } else {
-                                "Marked PR #${pr.number} ready for review"
-                            }
+                            UiText.StringResource(
+                                if (action.targetIsDraft) {
+                                    R.string.pr_converted_back_to_draft
+                                } else {
+                                    R.string.pr_marked_ready_for_review
+                                },
+                                pr.number,
+                            )
                         localState.update {
                             it.copy(
                                 isUpdatingDraft = false,
@@ -2055,7 +2080,11 @@ class PrDetailViewModel
                 val failure = addResult.exceptionOrNull() ?: removeResult.exceptionOrNull()
                 if (failure == null) {
                     params.completePicker()
-                    localState.update { it.copy(snackbar = plainSnackbar("Updated reviewers")) }
+                    localState.update {
+                        it.copy(
+                            snackbar = plainSnackbar(UiText.StringResource(R.string.pr_triage_reviewers_updated)),
+                        )
+                    }
                 } else {
                     params.setSaving(false)
                     localState.update {
@@ -2116,19 +2145,21 @@ class PrDetailViewModel
                             it.copy(
                                 isPostingComment = false,
                                 replyToAuthor = null,
-                                snackbar = plainSnackbar("Comment posted to #$number"),
+                                snackbar =
+                                    plainSnackbar(UiText.StringResource(R.string.pr_comment_posted, number)),
                             )
                         }
                         refreshTimelineTail(repoName, number)
                     }.onFailure { error ->
                         if (error is OfflineActionQueuedException) {
                             val queuedMessage =
-                                if (error.isTimeout) {
-                                    "Request timed out — comment queued for sync. " +
-                                        "Check the thread once online to avoid duplicates."
-                                } else {
-                                    "Offline — comment queued and will post when online"
-                                }
+                                UiText.StringResource(
+                                    if (error.isTimeout) {
+                                        R.string.pr_comment_queued_timeout
+                                    } else {
+                                        R.string.pr_comment_queued_offline
+                                    },
+                                )
                             if (prKey.value == key) {
                                 _commentDraft.value = ""
                             }
@@ -2277,17 +2308,9 @@ class PrDetailViewModel
             val number = pr.number
             val method = localState.value.selectedMergeMethod
             val commitTitle =
-                if (method == PrMergeMethod.REBASE) {
-                    null
-                } else {
-                    _mergeCommitTitle.value.trim().takeIf { it.isNotEmpty() }
-                }
+                _mergeCommitTitle.value.trim().takeIf { method != PrMergeMethod.REBASE && it.isNotEmpty() }
             val commitMessage =
-                if (method == PrMergeMethod.REBASE) {
-                    null
-                } else {
-                    _mergeCommitMessage.value.trim().takeIf { it.isNotEmpty() }
-                }
+                _mergeCommitMessage.value.trim().takeIf { method != PrMergeMethod.REBASE && it.isNotEmpty() }
 
             scope.launch {
                 localState.update { it.copy(isMerging = true) }
@@ -2307,7 +2330,14 @@ class PrDetailViewModel
                                 isClosePrDialogOpen = false,
                                 stateOverride = PrState.MERGED,
                                 reviewDecision = PrReviewAction.SQUASH_AND_MERGE,
-                                snackbar = plainSnackbar("Merged #$number (${method.label})"),
+                                snackbar =
+                                    plainSnackbar(
+                                        UiText.StringResource(
+                                            R.string.pr_merged_with_method,
+                                            number,
+                                            UiText.StringResource(method.labelRes),
+                                        ),
+                                    ),
                                 snackbarError = null,
                             )
                         }
@@ -2345,7 +2375,7 @@ class PrDetailViewModel
                         localState.update {
                             it.copy(
                                 isUpdatingBranch = false,
-                                snackbar = plainSnackbar("Branch updated"),
+                                snackbar = plainSnackbar(UiText.StringResource(R.string.pr_branch_updated)),
                                 snackbarError = null,
                             )
                         }
@@ -2399,7 +2429,10 @@ class PrDetailViewModel
                                 isDeletingHeadBranch = false,
                                 isDeleteBranchDialogOpen = false,
                                 isHeadBranchDeleted = true,
-                                snackbar = plainSnackbar("Deleted branch $branchName"),
+                                snackbar =
+                                    plainSnackbar(
+                                        UiText.StringResource(R.string.pr_branch_deleted_name, branchName),
+                                    ),
                             )
                         }
                     }.onFailure { error ->
@@ -2410,7 +2443,10 @@ class PrDetailViewModel
                                     isDeletingHeadBranch = false,
                                     isDeleteBranchDialogOpen = false,
                                     isHeadBranchDeleted = true,
-                                    snackbar = plainSnackbar("Branch $branchName was already deleted"),
+                                    snackbar =
+                                        plainSnackbar(
+                                            UiText.StringResource(R.string.pr_branch_already_deleted, branchName),
+                                        ),
                                 )
                             }
                         } else {
@@ -2576,7 +2612,7 @@ class PrDetailViewModel
                                 isEditPrSheetOpen = false,
                                 showEditPrDiscardDialog = false,
                                 isSavingPrEdit = false,
-                                snackbar = plainSnackbar("Updated PR #$number"),
+                                snackbar = plainSnackbar(UiText.StringResource(R.string.pr_updated, number)),
                             )
                         }
                         refreshTimelineTail(repoName, number)
@@ -2640,11 +2676,14 @@ class PrDetailViewModel
                     ).onSuccess {
                         if (prKey.value != key) return@onSuccess
                         val message =
-                            if (nextApiState == "closed") {
-                                "Closed PR #$number"
-                            } else {
-                                "Reopened PR #$number"
-                            }
+                            UiText.StringResource(
+                                if (nextApiState == "closed") {
+                                    R.string.pr_closed_number
+                                } else {
+                                    R.string.pr_reopened_number
+                                },
+                                number,
+                            )
                         localState.update {
                             it.copy(
                                 isUpdatingState = false,

@@ -2124,12 +2124,12 @@ private fun PrMergeBottomSheet(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = method.label,
+                                    text = stringResource(method.labelRes),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = method.subtitle,
+                                    text = stringResource(method.subtitleRes),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -2183,7 +2183,7 @@ private fun PrMergeBottomSheet(
                         color = MaterialTheme.colorScheme.onTertiary,
                     )
                 } else {
-                    Text(selectedMethod.label)
+                    Text(stringResource(selectedMethod.labelRes))
                 }
             }
         },

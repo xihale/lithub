@@ -152,4 +152,39 @@
     <string name="inbox_notifications_banner_subtitle">接收提及、PR 审核和下载提醒</string>
     <string name="inbox_action_enable">开启</string>
     <string name="inbox_action_not_now">暂不</string>
+    <string name="inbox_filter_validation_name_required">请输入筛选名称</string>
+    <plurals name="inbox_filter_validation_name_too_long">
+        <item quantity="other">筛选名称不能超过 %1$d 个字符</item>
+    </plurals>
+    <string name="inbox_filter_validation_criteria_required">保存前请至少选择一个筛选条件</string>
+    <string name="inbox_filter_saved_feedback">已保存筛选「%1$s」</string>
+    <string name="inbox_filter_updated_feedback">已更新筛选「%1$s」</string>
+    <string name="inbox_snackbar_marked_read_queued">已在本地标为已读 · 联网后自动同步</string>
+    <string name="inbox_snackbar_marked_unread_device">已标为未读（仅限此设备）</string>
+    <string name="inbox_snackbar_all_marked_read">已将全部通知标为已读</string>
+    <string name="inbox_snackbar_removed_from_saved_device">已取消保存（仅限此设备）</string>
+    <string name="inbox_snackbar_saved_device">已保存到此设备</string>
+    <string name="inbox_snackbar_moved_to_inbox_device">已移回收件箱（仅限此设备）</string>
+    <plurals name="inbox_snackbar_failed_to_update">
+        <item quantity="other">%1$d 条通知更新失败</item>
+    </plurals>
+    <plurals name="inbox_snackbar_batch_marked_read">
+        <item quantity="other">已将 %1$d 条通知标为已读</item>
+    </plurals>
+    <string name="inbox_snackbar_batch_marked_read_partial">已标为已读 %1$d 条，%2$d 条失败</string>
+    <plurals name="inbox_snackbar_batch_marked_unread_device">
+        <item quantity="other">已将 %1$d 条通知标为未读（仅限此设备）</item>
+    </plurals>
+    <string name="inbox_snackbar_batch_marked_unread_partial">已标为未读 %1$d 条，%2$d 条失败</string>
+    <plurals name="inbox_snackbar_batch_saved_device">
+        <item quantity="other">已在此设备保存 %1$d 条通知</item>
+    </plurals>
+    <plurals name="inbox_snackbar_batch_removed_saves_device">
+        <item quantity="other">已移除 %1$d 条本地保存</item>
+    </plurals>
+    <plurals name="inbox_snackbar_batch_queued_sync">
+        <item quantity="other">已将 %1$d 条通知加入队列，联网后同步</item>
+    </plurals>
+    <string name="inbox_snackbar_batch_marked_read_and_queued">已标为已读 %1$d 条 · %2$d 条等待同步</string>
+    <string name="inbox_snackbar_notification_pref_save_failed">无法保存通知偏好设置</string>
 </resources>

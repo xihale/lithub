@@ -221,6 +221,7 @@ fun ProfileScreen(
                                 stringResource(
                                     DesignSystemR.string.designsystem_clipboard_copy_failed,
                                 )
+                            val profileUrlLabel = stringResource(R.string.profile_clipboard_url)
                             var overflowExpanded by remember(login) { mutableStateOf(false) }
                             IconButton(
                                 onClick = {
@@ -265,7 +266,7 @@ fun ProfileScreen(
                                                 context = context,
                                                 request =
                                                     ClipboardCopyRequest(
-                                                        label = "Profile URL",
+                                                        label = profileUrlLabel,
                                                         text = profileUrl,
                                                     ),
                                                 messages =
@@ -349,7 +350,7 @@ fun ProfileScreen(
                         !hasProfile && combinedProfileError != null -> {
                             item(key = "profile-error", contentType = "error") {
                                 LitHubErrorState(
-                                    title = "Couldn't load profile",
+                                    title = stringResource(R.string.profile_error_load_title),
                                     message = combinedProfileError,
                                     onRetry = viewModel::retryProfile,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
@@ -360,10 +361,10 @@ fun ProfileScreen(
                         !hasProfile -> {
                             item(key = "profile-empty", contentType = "empty") {
                                 LitHubEmptyState(
-                                    title = "No profile loaded",
-                                    subtitle = "Sign in or retry to view your GitHub profile.",
+                                    title = stringResource(R.string.profile_empty_title),
+                                    subtitle = stringResource(R.string.profile_empty_subtitle),
                                     icon = LitHubIcons.Person,
-                                    actionLabel = "Retry",
+                                    actionLabel = stringResource(R.string.common_retry),
                                     onAction = viewModel::retryProfile,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
                                 )
@@ -445,7 +446,7 @@ fun ProfileScreen(
                                 uiState.profileDetailLoadState is LoadState.Error && detail == null -> {
                                     item(key = "profile-detail-error", contentType = "error") {
                                         LitHubErrorState(
-                                            title = "Couldn't load profile",
+                                            title = stringResource(R.string.profile_error_load_title),
                                             message = profileDetailError.orEmpty(),
                                             onRetry = viewModel::retryProfile,
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
@@ -461,7 +462,9 @@ fun ProfileScreen(
                                     if (showContributionsSection) {
                                         item(key = "activity-section", contentType = "activity") {
                                             Spacer(modifier = Modifier.height(18.dp))
-                                            LitHubSectionHeader(title = "Contributions")
+                                            LitHubSectionHeader(
+                                                title = stringResource(R.string.profile_section_contributions),
+                                            )
                                             ProfileActivityBand(
                                                 calendarState = calendarState,
                                                 recentEventsState = eventsState,
@@ -477,7 +480,9 @@ fun ProfileScreen(
                                     ) {
                                         item(key = "radar-section", contentType = "radar") {
                                             Spacer(modifier = Modifier.height(18.dp))
-                                            LitHubSectionHeader(title = "On Your Radar")
+                                            LitHubSectionHeader(
+                                                title = stringResource(R.string.profile_section_on_your_radar),
+                                            )
                                             ProfileWorkRadarBand(
                                                 unreadNotificationCount = uiState.unreadNotificationCount,
                                                 activePullRequests = uiState.activePullRequests,
@@ -490,7 +495,7 @@ fun ProfileScreen(
                                     item(key = "recent-repos-section", contentType = "repos") {
                                         Spacer(modifier = Modifier.height(18.dp))
                                         LitHubSectionHeader(
-                                            title = "Repositories",
+                                            title = stringResource(R.string.profile_section_repositories),
                                             trailing = {
                                                 ProfileRepositoriesSeeAllAction(
                                                     publicRepos = publicRepos,
@@ -530,8 +535,8 @@ fun ProfileScreen(
                                             !uiState.isLoadingActivity
                                         ) {
                                             LitHubEmptyState(
-                                                title = "No repositories yet",
-                                                subtitle = "Your recent and pinned repositories will appear here.",
+                                                title = stringResource(R.string.profile_repos_empty_title),
+                                                subtitle = stringResource(R.string.profile_repos_empty_subtitle),
                                                 icon = LitHubIcons.Folder,
                                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                             )
@@ -602,7 +607,7 @@ internal fun AccountSwitcherTrigger(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = if (accountCount > 1) "$accountCount" else "Switch",
+                text = if (accountCount > 1) "$accountCount" else stringResource(R.string.profile_action_switch),
                 style =
                     MaterialTheme.typography.labelMedium.tabularNumbers().copy(
                         fontWeight = FontWeight.Medium,
@@ -612,7 +617,7 @@ internal fun AccountSwitcherTrigger(
             )
             Icon(
                 imageVector = LitHubIcons.KeyboardArrowDown,
-                contentDescription = "Switch account",
+                contentDescription = stringResource(R.string.settings_switch_account_cd),
                 tint = extended.textTertiary,
                 modifier = Modifier.size(16.dp),
             )
@@ -645,9 +650,9 @@ internal fun ProfileRepositoriesSeeAllAction(
         Text(
             text =
                 if (publicRepos > 0) {
-                    "All ${formatCompactCount(publicRepos)}"
+                    stringResource(R.string.profile_repos_all_count, formatCompactCount(publicRepos))
                 } else {
-                    "See all"
+                    stringResource(R.string.profile_repos_see_all)
                 },
             style =
                 MaterialTheme.typography.labelMedium.copy(
@@ -679,7 +684,7 @@ internal fun StarredReposRow(onClick: () -> Unit) {
         )
         Spacer(modifier = Modifier.width(12.dp))
         Text(
-            text = "Starred repositories",
+            text = stringResource(R.string.profile_starred_repositories),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
@@ -764,7 +769,7 @@ private fun ProfileActivityBand(
             LoadState.Loading -> ProfileHeatmapSkeleton()
             is LoadState.Error -> {
                 LitHubSectionErrorRow(
-                    title = "Could not load contributions",
+                    title = stringResource(R.string.profile_error_contributions_title),
                     message = calendarState.githubErrorOrNull?.asString() ?: calendarState.message,
                     onRetry = onRetryCalendar,
                 )
@@ -774,7 +779,7 @@ private fun ProfileActivityBand(
                     calendarState.githubErrorOrNull?.asString()
                         ?: calendarState.errorMessage
                 LitHubInlineStatusPill(
-                    message = "Showing cached contributions · $errorText",
+                    message = stringResource(R.string.profile_cached_contributions, errorText),
                     onRetry = onRetryCalendar,
                 )
                 LitHubContributionHeatmap(
@@ -797,7 +802,7 @@ private fun ProfileActivityBand(
             LoadState.Loading -> ProfileEventsSkeleton()
             is LoadState.Error -> {
                 LitHubSectionErrorRow(
-                    title = "Could not load recent activity",
+                    title = stringResource(R.string.profile_error_activity_title),
                     message = recentEventsState.githubErrorOrNull?.asString() ?: recentEventsState.message,
                     onRetry = onRetryEvents,
                 )
@@ -807,7 +812,7 @@ private fun ProfileActivityBand(
                     recentEventsState.githubErrorOrNull?.asString()
                         ?: recentEventsState.errorMessage
                 LitHubInlineStatusPill(
-                    message = "Showing cached activity · $errorText",
+                    message = stringResource(R.string.profile_cached_activity, errorText),
                     onRetry = onRetryEvents,
                 )
                 val previewEvents = remember(recentEventsState.data) { recentEventsState.data.take(3) }
@@ -934,7 +939,7 @@ private fun ProfileWorkRadarBand(
                 )
                 Spacer(modifier = Modifier.width(14.dp))
                 Text(
-                    text = "Unread notifications",
+                    text = stringResource(R.string.profile_unread_notifications),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,

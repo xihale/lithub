@@ -116,6 +116,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -159,6 +160,7 @@ import com.lithub.android.core.designsystem.component.LocalLitHubTransitionOrigi
 import com.lithub.android.core.designsystem.component.LocalSvgAdaptationMode
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.SvgAdaptationMode
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.designsystem.component.copyTextToClipboard
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.extractMediaTitleFromUrl
@@ -271,8 +273,8 @@ class MainActivity : AppCompatActivity() {
     private val pendingDeepLinkRouteState = MutableStateFlow<LitHubRoute?>(null)
     internal val pendingDeepLinkRoute: StateFlow<LitHubRoute?> = pendingDeepLinkRouteState.asStateFlow()
 
-    private val pendingSnackbarMessageState = MutableStateFlow<String?>(null)
-    private val pendingSnackbarMessage: StateFlow<String?> = pendingSnackbarMessageState.asStateFlow()
+    private val pendingSnackbarMessageState = MutableStateFlow<UiText?>(null)
+    private val pendingSnackbarMessage: StateFlow<UiText?> = pendingSnackbarMessageState.asStateFlow()
 
     private val screenshotEventsState = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val screenshotEvents: SharedFlow<Unit> = screenshotEventsState.asSharedFlow()
@@ -575,12 +577,13 @@ class MainActivity : AppCompatActivity() {
                             AppLockState.Unlocked -> {
                                 appLockSaveableStateHolder.SaveableStateProvider("unlocked-app") {
                                     val rootSnackbarHostState = remember { SnackbarHostState() }
-                                    LaunchedEffect(pendingSnackbarMessage) {
+                                    val snackbarContext = LocalContext.current
+                                    LaunchedEffect(pendingSnackbarMessage, snackbarContext) {
                                         pendingSnackbarMessage.collect { message ->
                                             if (message == null) return@collect
                                             pendingSnackbarMessageState.value = null
                                             rootSnackbarHostState.showSnackbar(
-                                                message = message,
+                                                message = message.resolve(snackbarContext),
                                                 duration = SnackbarDuration.Short,
                                             )
                                         }
@@ -747,13 +750,11 @@ class MainActivity : AppCompatActivity() {
                     useCustomTabs = useCustomTabs,
                 )
             if (!opened) {
-                pendingSnackbarMessageState.value = NO_EXTERNAL_BROWSER_MESSAGE
+                pendingSnackbarMessageState.value = UiText.StringResource(R.string.main_no_external_browser)
             }
         }
     }
 }
-
-private const val NO_EXTERNAL_BROWSER_MESSAGE = "No external browser available to open this link"
 
 internal enum class TopLevelTab(
     @param:androidx.annotation.StringRes val labelRes: Int,
@@ -1529,18 +1530,20 @@ private fun LitHubAppShell(
         remember {
             { request -> activeImagePreview = request }
         }
+    val noExternalBrowserMessage = stringResource(R.string.main_no_external_browser)
     val openExternalUrl: (String) -> Unit =
         remember(
             context,
             openLinksInCustomTabs,
             shellCoroutineScope,
             shellSnackbarHostState,
+            noExternalBrowserMessage,
         ) {
             { url: String ->
                 if (!ExternalBrowserLauncher.openUrl(context, url, useCustomTabs = openLinksInCustomTabs)) {
                     shellCoroutineScope.launch {
                         shellSnackbarHostState.showSnackbar(
-                            message = NO_EXTERNAL_BROWSER_MESSAGE,
+                            message = noExternalBrowserMessage,
                             duration = SnackbarDuration.Short,
                         )
                     }
@@ -1556,6 +1559,7 @@ private fun LitHubAppShell(
             shellCoroutineScope,
             shellSnackbarHostState,
             webBaseUrl,
+            noExternalBrowserMessage,
         ) {
             { rawUrl: String ->
                 val trimmed = rawUrl.trim()
@@ -1601,7 +1605,7 @@ private fun LitHubAppShell(
                         if (!opened) {
                             shellCoroutineScope.launch {
                                 shellSnackbarHostState.showSnackbar(
-                                    message = NO_EXTERNAL_BROWSER_MESSAGE,
+                                    message = noExternalBrowserMessage,
                                     duration = SnackbarDuration.Short,
                                 )
                             }
@@ -1644,18 +1648,27 @@ private fun LitHubAppShell(
             )
         }
 
-    LaunchedEffect(screenshotEvents, webBaseUrl) {
+    val screenshotCapturedMessage = stringResource(R.string.main_screenshot_captured)
+    val copyLinkActionLabel = stringResource(R.string.main_action_copy_link)
+    val githubLinkClipboardLabel = stringResource(R.string.main_clipboard_github_link)
+    LaunchedEffect(
+        screenshotEvents,
+        webBaseUrl,
+        screenshotCapturedMessage,
+        copyLinkActionLabel,
+        githubLinkClipboardLabel,
+    ) {
         screenshotEvents.collect {
             val shareUrl = shareableGitHubUrlFor(detailBackStack.lastOrNull(), webBaseUrl) ?: return@collect
             val result =
                 shellSnackbarHostState.showSnackbar(
-                    message = "Screenshot captured",
-                    actionLabel = "Copy link",
+                    message = screenshotCapturedMessage,
+                    actionLabel = copyLinkActionLabel,
                     withDismissAction = true,
                     duration = SnackbarDuration.Short,
                 )
             if (result == SnackbarResult.ActionPerformed) {
-                if (copyTextToClipboard(context, "GitHub link", shareUrl).copied && hapticFeedbackEnabled) {
+                if (copyTextToClipboard(context, githubLinkClipboardLabel, shareUrl).copied && hapticFeedbackEnabled) {
                     haptics.confirm()
                 }
             }
@@ -3010,12 +3023,10 @@ private fun navTabContentDescription(
     unreadCount: Int,
     hideSocialMetrics: Boolean,
 ): String {
-    val label =
-        androidx.compose.ui.res
-            .stringResource(tab.labelRes)
+    val label = stringResource(tab.labelRes)
     return when {
         tab == TopLevelTab.INBOX && unreadCount > 0 && hideSocialMetrics ->
-            "$label, new notifications"
+            stringResource(R.string.main_nav_new_notifications_cd, label)
         tab == TopLevelTab.INBOX && unreadCount > 0 ->
             "$label, $unreadCount"
         else -> label
