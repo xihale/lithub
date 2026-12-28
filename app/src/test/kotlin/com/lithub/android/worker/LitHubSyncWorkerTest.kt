@@ -56,6 +56,7 @@ class LitHubSyncWorkerTest {
         private var workingHoursValue: WorkingHoursConfig = WorkingHoursConfig.Default,
         private var alertReasonsValue: Set<NotificationReason> = WorkingHoursConfig.DEFAULT_ALERT_REASONS,
     ) : UserPreferencesStore {
+        var lastSecurityNotifiedMsValue: Long = 0L
         override val themeMode: Flow<ThemeMode> = MutableStateFlow(ThemeMode.SYSTEM)
         override val oauthClientIdFlow: Flow<String?> = MutableStateFlow(null)
         override val cachedUserFlow: Flow<GitHubUser?> = MutableStateFlow(null)
@@ -96,6 +97,12 @@ class LitHubSyncWorkerTest {
 
         override suspend fun setLastNotifiedTimestampMs(timestampMs: Long) {
             lastNotifiedMsValue = timestampMs
+        }
+
+        override suspend fun getLastSecurityNotifiedTimestampMs(): Long = lastSecurityNotifiedMsValue
+
+        override suspend fun setLastSecurityNotifiedTimestampMs(timestampMs: Long) {
+            lastSecurityNotifiedMsValue = timestampMs
         }
 
         override suspend fun getWorkingHoursConfig(): WorkingHoursConfig = workingHoursValue
@@ -571,5 +578,112 @@ class LitHubSyncWorkerTest {
 
             assertEquals(1, postedBatches.size)
             assertEquals(listOf("review", "comment"), postedBatches.single().map { it.id })
+        }
+
+    @Test
+    fun `off-hours security alert posts once, allows later update, and is omitted from morning digest`() =
+        runBlocking {
+            val initialWatermark = utcMs(2026, 6, 7, 10, 0)
+            val prefs =
+                FakeUserPreferencesStore(
+                    lastNotifiedMsValue = initialWatermark,
+                    workingHoursValue =
+                        WorkingHoursConfig(
+                            enabled = true,
+                            activeDays = setOf(DayOfWeek.MONDAY),
+                            startMinuteOfDay = 9 * 60,
+                            endMinuteOfDay = 18 * 60,
+                            deferredDigestEnabled = true,
+                            securityAlertsBypassWorkingHours = true,
+                        ),
+                )
+            val mention = notification("mention-1", NotificationReason.MENTION, utcMs(2026, 6, 7, 12, 0))
+            val sec1 = notification("sec-1", NotificationReason.SECURITY_ALERT, utcMs(2026, 6, 7, 12, 5))
+            val repo = FakeSyncRepository(notifications = listOf(mention, sec1))
+            val postedBatches = mutableListOf<List<NotificationItem>>()
+
+            suspend fun runSync(nowMs: Long) =
+                LitHubSyncWorker.executeSync(
+                    repository = repo,
+                    preferences = prefs,
+                    tokenRefresher = FakeTokenRefresher(),
+                    nowMs = nowMs,
+                    zoneId = ZoneOffset.UTC,
+                    onPostNotifications = { postedBatches.add(it) },
+                    onUpdateWidgets = {},
+                )
+
+            // Cycle 1 (off-hours): security alert posts once, security watermark advances, general watermark held
+            val firstOffHours = utcMs(2026, 6, 7, 13, 0)
+            runSync(firstOffHours)
+            assertEquals(listOf(listOf("sec-1")), postedBatches.map { b -> b.map { it.id } })
+            assertEquals(initialWatermark, prefs.getLastNotifiedTimestampMs())
+            assertEquals(firstOffHours, prefs.getLastSecurityNotifiedTimestampMs())
+
+            // Cycle 2 (off-hours): same unread security alert does not repeat
+            runSync(utcMs(2026, 6, 7, 13, 30))
+            assertEquals(1, postedBatches.size)
+            assertEquals(initialWatermark, prefs.getLastNotifiedTimestampMs())
+            assertEquals(firstOffHours, prefs.getLastSecurityNotifiedTimestampMs())
+
+            // Cycle 3 (off-hours): updated security alert timestamp posts once and advances security watermark
+            val updatedSec1 = sec1.copy(updatedAtEpochMs = utcMs(2026, 6, 7, 13, 45))
+            val thirdOffHours = utcMs(2026, 6, 7, 14, 0)
+            repo.notifications = listOf(mention, updatedSec1)
+            runSync(thirdOffHours)
+            assertEquals(listOf(listOf("sec-1"), listOf("sec-1")), postedBatches.map { b -> b.map { it.id } })
+            assertEquals(initialWatermark, prefs.getLastNotifiedTimestampMs())
+            assertEquals(thirdOffHours, prefs.getLastSecurityNotifiedTimestampMs())
+
+            // Cycle 4 (Monday working hours): deferred non-security alerts post, already-notified sec-1 is omitted
+            val assign = notification("assign-1", NotificationReason.ASSIGN, utcMs(2026, 6, 8, 8, 30))
+            val mondayMorning = utcMs(2026, 6, 8, 9, 5)
+            repo.notifications = listOf(mention, updatedSec1, assign)
+            runSync(mondayMorning)
+            assertEquals(listOf("mention-1", "assign-1"), postedBatches.last().map { it.id })
+            assertEquals(mondayMorning, prefs.getLastNotifiedTimestampMs())
+            assertEquals(mondayMorning, prefs.getLastSecurityNotifiedTimestampMs())
+        }
+
+    @Test
+    fun `off-hours sync advances both watermarks when deferred digest is disabled`() =
+        runBlocking {
+            val fridayWatermark = utcMs(2026, 6, 5, 17, 30)
+            val prefs =
+                FakeUserPreferencesStore(
+                    lastNotifiedMsValue = fridayWatermark,
+                    workingHoursValue =
+                        WorkingHoursConfig(
+                            enabled = true,
+                            activeDays = WorkingHoursConfig.DEFAULT_ACTIVE_DAYS,
+                            startMinuteOfDay = 9 * 60,
+                            endMinuteOfDay = 18 * 60,
+                            deferredDigestEnabled = false,
+                            securityAlertsBypassWorkingHours = true,
+                        ),
+                ).apply {
+                    lastSecurityNotifiedMsValue = fridayWatermark
+                }
+            val repo =
+                FakeSyncRepository(
+                    notifications =
+                        listOf(
+                            notification("mention-1", NotificationReason.MENTION, utcMs(2026, 6, 7, 13, 0)),
+                        ),
+                )
+            val sundaySync = utcMs(2026, 6, 7, 14, 0)
+
+            LitHubSyncWorker.executeSync(
+                repository = repo,
+                preferences = prefs,
+                tokenRefresher = FakeTokenRefresher(),
+                nowMs = sundaySync,
+                zoneId = ZoneOffset.UTC,
+                onPostNotifications = {},
+                onUpdateWidgets = {},
+            )
+
+            assertEquals(sundaySync, prefs.getLastNotifiedTimestampMs())
+            assertEquals(sundaySync, prefs.getLastSecurityNotifiedTimestampMs())
         }
 }
