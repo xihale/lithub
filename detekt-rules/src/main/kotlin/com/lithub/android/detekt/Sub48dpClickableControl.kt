@@ -11,14 +11,19 @@ import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtFile
+import org.jetbrains.kotlin.psi.KtValueArgument
+import org.jetbrains.kotlin.psi.KtValueArgumentList
 
 /**
  * Enforces DESIGN.md §4.2: interactive Compose controls must expose at least a 48dp touch target.
  *
  * Flags:
  * 1. Raw `Modifier.clickable` / `combinedClickable` / `toggleable` chains that also set a
- *    sub-48dp fixed or minimum height/size without `Modifier.litHubMinTouchTarget()`.
- * 2. Clickable `Surface(onClick = ...)` calls whose `modifier` sets a sub-48dp fixed/min height/size
+ *    sub-48dp fixed or minimum height/size (including `heightIn` / `requiredHeightIn`) without
+ *    `Modifier.litHubMinTouchTarget()`.
+ * 2. Un-sized compact clickable `Row` / `Box` modifier chains that lack `litHubMinTouchTarget()`,
+ *    `fillMaxWidth()`, `fillMaxSize()`, or an explicit >= 48dp height/size modifier.
+ * 3. Clickable `Surface(onClick = ...)` calls whose `modifier` sets a sub-48dp fixed/min height/size
  *    without `Modifier.litHubMinTouchTarget()`.
  *
  * Intentional exceptions can be suppressed with `@Suppress("Sub48dpClickableControl")`.
@@ -70,13 +75,29 @@ class Sub48dpClickableControl(
         val chainedCalls = collectChainedCalls(rootChain)
         if (chainedCalls.any { it.calleeExpression?.text == TOUCH_TARGET_MODIFIER }) return
 
-        val sub48Match = findSub48dpSizeCall(chainedCalls) ?: return
+        val sub48Match = findSub48dpSizeCall(chainedCalls)
+        if (sub48Match != null) {
+            report(
+                CodeSmell(
+                    issue = issue,
+                    entity = Entity.from(clickableCall),
+                    message =
+                        "Raw clickable modifier chain specifies sub-48dp size ($sub48Match). " +
+                            "Wrap the visual control with LitHubTouchTarget or apply Modifier.litHubMinTouchTarget() " +
+                            "(or suppress with @Suppress(\"Sub48dpClickableControl\")).",
+                ),
+            )
+            return
+        }
+
+        val enclosingContainer = findCompactClickableContainerName(rootChain) ?: return
+        if (hasExemptSizeModifier(chainedCalls)) return
         report(
             CodeSmell(
                 issue = issue,
                 entity = Entity.from(clickableCall),
                 message =
-                    "Raw clickable modifier chain specifies sub-48dp size ($sub48Match). " +
+                    "Compact clickable $enclosingContainer has no explicit 48dp minimum height or full-width sizing. " +
                         "Wrap the visual control with LitHubTouchTarget or apply Modifier.litHubMinTouchTarget() " +
                         "(or suppress with @Suppress(\"Sub48dpClickableControl\")).",
             ),
@@ -147,6 +168,12 @@ class Sub48dpClickableControl(
                         return ".$name(${formatDp(value)}.dp)"
                     }
                 }
+                "heightIn", "requiredHeightIn" -> {
+                    val minHeight = extractMinDpLiteral(call)
+                    if (minHeight != null && minHeight < MIN_TOUCH_TARGET_DP) {
+                        return ".$name(min = ${formatDp(minHeight)}.dp)"
+                    }
+                }
                 "defaultMinSize", "sizeIn" -> {
                     val minHeight = extractNamedDpLiteral(call, "minHeight")
                     if (minHeight != null && minHeight < MIN_TOUCH_TARGET_DP) {
@@ -156,6 +183,53 @@ class Sub48dpClickableControl(
             }
         }
         return null
+    }
+
+    private fun findCompactClickableContainerName(rootChain: KtDotQualifiedExpression): String? {
+        val valueArg = rootChain.parent as? KtValueArgument
+        val argList = valueArg?.parent as? KtValueArgumentList
+        val enclosingCall = argList?.parent as? KtCallExpression
+        return enclosingCall?.calleeExpression?.text?.takeIf { it in COMPACT_CONTAINER_NAMES }
+    }
+
+    private fun hasExemptSizeModifier(calls: List<KtCallExpression>): Boolean =
+        calls.any { call ->
+            val name = call.calleeExpression?.text
+            when (name) {
+                in EXEMPT_LAYOUT_MODIFIER_NAMES -> true
+                "height", "requiredHeight", "size", "requiredSize" -> {
+                    val value = extractFirstDpLiteral(call)
+                    (value != null && value >= MIN_TOUCH_TARGET_DP) || hasTouchTargetConstantArg(call)
+                }
+                "heightIn", "requiredHeightIn" -> {
+                    val minHeight = extractMinDpLiteral(call)
+                    (minHeight != null && minHeight >= MIN_TOUCH_TARGET_DP) || hasTouchTargetConstantArg(call, "min")
+                }
+                "defaultMinSize", "sizeIn" -> {
+                    val minHeight = extractNamedDpLiteral(call, "minHeight")
+                    (minHeight != null && minHeight >= MIN_TOUCH_TARGET_DP) ||
+                        hasTouchTargetConstantArg(call, "minHeight")
+                }
+                else -> false
+            }
+        }
+
+    private fun hasTouchTargetConstantArg(
+        call: KtCallExpression,
+        namedParam: String? = null,
+    ): Boolean =
+        call.valueArguments.any { arg ->
+            val argName = arg.getArgumentName()?.asName?.asString()
+            val nameMatches = namedParam == null || argName == namedParam || argName == null
+            nameMatches && arg.getArgumentExpression()?.text?.trim() == TOUCH_TARGET_SIZE_CONSTANT
+        }
+
+    private fun extractMinDpLiteral(call: KtCallExpression): Double? {
+        val args = call.valueArguments
+        val minArg =
+            args.firstOrNull { it.getArgumentName()?.asName?.asString() == "min" }
+                ?: args.firstOrNull()?.takeIf { it.getArgumentName() == null }
+        return parseDpLiteral(minArg?.getArgumentExpression()?.text)
     }
 
     private fun extractFirstDpLiteral(call: KtCallExpression): Double? {
@@ -189,11 +263,15 @@ class Sub48dpClickableControl(
     private companion object {
         const val MIN_TOUCH_TARGET_DP = 48.0
         const val TOUCH_TARGET_MODIFIER = "litHubMinTouchTarget"
+        const val TOUCH_TARGET_SIZE_CONSTANT = "LitHubMinTouchTargetSize"
         const val COMPOSE_CLICKABLE_IMPORT = "androidx.compose.foundation.clickable"
         const val COMPOSE_COMBINED_CLICKABLE_IMPORT = "androidx.compose.foundation.combinedClickable"
         const val COMPOSE_TOGGLEABLE_IMPORT = "androidx.compose.foundation.selection.toggleable"
         const val COMPOSE_SURFACE_IMPORT = "androidx.compose.material3.Surface"
         val CLICKABLE_MODIFIER_NAMES = setOf("clickable", "combinedClickable", "toggleable")
+        val COMPACT_CONTAINER_NAMES = setOf("Row", "Box")
+        val EXEMPT_LAYOUT_MODIFIER_NAMES =
+            setOf("fillMaxWidth", "fillMaxSize", "minimumInteractiveComponentSize")
         val DP_LITERAL_REGEX = Regex("""(\d+(?:\.\d+)?)\.dp""")
     }
 }

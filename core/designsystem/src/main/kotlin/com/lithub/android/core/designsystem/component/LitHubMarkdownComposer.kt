@@ -595,17 +595,15 @@ fun LitHubMarkdownComposer(
             if (fillAvailableHeight) {
                 Modifier
                     .weight(1f)
-                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             } else {
-                Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = minEditorHeight)
+                Modifier.defaultMinSize(minHeight = minEditorHeight)
             }
 
         Box(
             modifier =
                 editorBoxModifier
+                    .fillMaxWidth()
                     .clickable(enabled = enabled && !isPreview) {
                         runCatching { focusRequester.requestFocus() }.fold(onSuccess = {}, onFailure = {})
                     }.padding(horizontal = horizontalContentPadding, vertical = 12.dp),

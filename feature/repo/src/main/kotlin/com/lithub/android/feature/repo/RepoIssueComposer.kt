@@ -68,6 +68,7 @@ import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubMarkdownFormattingToolbar
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubTriagePickerContent
 import com.lithub.android.core.designsystem.component.LitHubTriagePickerSheet
 import com.lithub.android.core.designsystem.component.applyMarkdownFormat
@@ -1466,7 +1467,7 @@ private fun IssueComposerTriageBar(
 }
 
 @Composable
-private fun TriageActionChip(
+internal fun TriageActionChip(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     active: Boolean,
@@ -1482,28 +1483,32 @@ private fun TriageActionChip(
             MaterialTheme.colorScheme.onSurfaceVariant
         }
 
-    Row(
-        modifier =
-            Modifier
-                .clip(LitHubControlShape)
-                .background(containerColor)
-                .clickable(enabled = enabled, onClick = onClick)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    LitHubTouchTarget(
+        onClick = onClick,
+        enabled = enabled,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = contentColor,
-            modifier = Modifier.size(14.dp),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+            modifier =
+                Modifier
+                    .clip(LitHubControlShape)
+                    .background(containerColor)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

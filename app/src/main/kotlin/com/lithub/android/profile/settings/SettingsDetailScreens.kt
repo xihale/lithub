@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -59,6 +60,7 @@ import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
+import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -1211,7 +1213,7 @@ fun SyncAndStorageSettingsScreen(
 }
 
 @Composable
-private fun WorkingHoursDayChip(
+internal fun WorkingHoursDayChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -1237,29 +1239,38 @@ private fun WorkingHoursDayChip(
             extended.cardBorder
         }
 
-    Surface(
+    Box(
         modifier =
             modifier
-                .heightIn(min = 38.dp)
+                .litHubMinTouchTarget(minWidth = 0.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() }),
-        shape = RoundedCornerShape(8.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+        Surface(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 38.dp),
+            shape = RoundedCornerShape(8.dp),
+            color = containerColor,
+            border = BorderStroke(1.dp, borderColor),
         ) {
-            Text(
-                text = label,
-                style =
-                    LitHubMetaTextStyle.copy(
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = label,
+                    style =
+                        LitHubMetaTextStyle.copy(
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                )
+            }
         }
     }
 }

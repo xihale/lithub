@@ -5,7 +5,9 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,5 +66,77 @@ class RepoCodeTouchTargetTest {
         repoNode.performClick()
 
         assertEquals(listOf("", "feature", "feature/repo"), selectedPaths)
+    }
+
+    @Test
+    fun triageActionChip_isAtLeast48dpAndInvokesClick() {
+        var clicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                TriageActionChip(
+                    icon = LitHubIcons.LocalOffer,
+                    label = "Labels",
+                    active = false,
+                    enabled = true,
+                    onClick = { clicks++ },
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithText("Labels")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(1, clicks)
+    }
+
+    @Test
+    fun actionsFilterClearButton_isAtLeast48dpAndInvokesClick() {
+        var clearClicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                RepoActionsScreen(
+                    repoFullName = "xihale/lithub",
+                    defaultBranch = "main",
+                    activeBranch = "main",
+                    canManageActions = false,
+                    state =
+                        RepoActionsSheetState(
+                            hasLoaded = true,
+                            statusFilter = "failure",
+                        ),
+                    onRetry = {},
+                    onRefresh = {},
+                    onClearFilters = { clearClicks++ },
+                    onOpenRun = {},
+                    onOpenJobLogs = {},
+                    onRetryJobs = {},
+                    onRetryJobLogs = {},
+                    onCopyLogs = {},
+                    onOpenUrl = {},
+                    onCancelRun = {},
+                    onRerunAll = {},
+                    onRerunFailedJobs = {},
+                    onOpenDispatchSheet = {},
+                    onDismissDispatchSheet = {},
+                    onRetryWorkflows = {},
+                    onDispatchWorkflow = { _, _, _ -> },
+                    onNavigateUp = {},
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithText("Clear")
+            .performScrollTo()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(1, clearClicks)
     }
 }

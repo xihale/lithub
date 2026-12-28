@@ -141,6 +141,7 @@ import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.RelativeTimeStyle
@@ -1492,30 +1493,33 @@ private fun InboxFilterSegmentedBar(
             }
             if (showFilterToggle) {
                 val active = isFilterExpanded || hasActiveSecondaryFilters
-                Box(
-                    modifier =
-                        Modifier
-                            .padding(end = 10.dp)
-                            .clip(RoundedCornerShape(0.dp))
-                            .background(
-                                if (active) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                                } else {
-                                    Color.Transparent
-                                },
-                            ).clickable(onClick = onToggleFilter)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
+                LitHubTouchTarget(
+                    onClick = onToggleFilter,
+                    modifier = Modifier.padding(end = 10.dp),
+                    shape = RoundedCornerShape(0.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.inbox_filter_label),
-                        style =
-                            MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
-                        color = if (active) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
+                    Box(
+                        modifier =
+                            Modifier
+                                .background(
+                                    if (active) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                ).padding(horizontal = 10.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.inbox_filter_label),
+                            style =
+                                MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                            color = if (active) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

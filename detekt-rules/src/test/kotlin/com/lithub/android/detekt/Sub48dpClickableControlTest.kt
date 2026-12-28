@@ -158,4 +158,139 @@ class Sub48dpClickableControlTest {
         val findings = rule.lint(code)
         assertTrue(findings.isEmpty())
     }
+
+    @Test
+    fun flagsSub48dpHeightInNamedAndPositional() {
+        val code =
+            """
+            import androidx.compose.foundation.clickable
+            import androidx.compose.foundation.layout.Row
+            import androidx.compose.foundation.layout.heightIn
+            import androidx.compose.foundation.selection.toggleable
+            import androidx.compose.material3.Surface
+            import androidx.compose.ui.Modifier
+            import androidx.compose.ui.unit.dp
+
+            fun CompactControls(onClick: () -> Unit) {
+                Surface(
+                    modifier = Modifier
+                        .heightIn(min = 38.dp)
+                        .toggleable(value = true, onValueChange = { onClick() }),
+                ) {}
+                Row(
+                    modifier = Modifier
+                        .heightIn(40.dp)
+                        .clickable(onClick = onClick),
+                ) {}
+            }
+            """.trimIndent()
+
+        val findings = rule.lint(code)
+        assertEquals(2, findings.size)
+        assertTrue(findings[0].message.contains(".heightIn(min = 38.dp)"))
+        assertTrue(findings[1].message.contains(".heightIn(min = 40.dp)"))
+    }
+
+    @Test
+    fun flagsSub48dpRequiredHeightInNamedAndPositional() {
+        val code =
+            """
+            import androidx.compose.foundation.clickable
+            import androidx.compose.foundation.layout.Row
+            import androidx.compose.foundation.layout.requiredHeightIn
+            import androidx.compose.ui.Modifier
+            import androidx.compose.ui.unit.dp
+
+            fun CompactRequiredHeightIn(onClick: () -> Unit) {
+                Row(
+                    modifier = Modifier
+                        .requiredHeightIn(min = 40.dp)
+                        .clickable(onClick = onClick),
+                ) {}
+                Row(
+                    modifier = Modifier
+                        .requiredHeightIn(36.dp)
+                        .clickable(onClick = onClick),
+                ) {}
+            }
+            """.trimIndent()
+
+        val findings = rule.lint(code)
+        assertEquals(2, findings.size)
+        assertTrue(findings[0].message.contains(".requiredHeightIn(min = 40.dp)"))
+        assertTrue(findings[1].message.contains(".requiredHeightIn(min = 36.dp)"))
+    }
+
+    @Test
+    fun flagsUnsizedCompactClickableRowAndBox() {
+        val code =
+            """
+            import androidx.compose.foundation.clickable
+            import androidx.compose.foundation.layout.Box
+            import androidx.compose.foundation.layout.Row
+            import androidx.compose.foundation.layout.padding
+            import androidx.compose.ui.Modifier
+            import androidx.compose.ui.unit.dp
+
+            fun CompactChips(onClick: () -> Unit) {
+                Row(
+                    modifier = Modifier
+                        .clickable(onClick = onClick)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {}
+                Box(
+                    modifier = Modifier
+                        .clickable(onClick = onClick)
+                        .padding(4.dp),
+                ) {}
+            }
+            """.trimIndent()
+
+        val findings = rule.lint(code)
+        assertEquals(2, findings.size)
+        assertTrue(findings[0].message.contains("Compact clickable Row"))
+        assertTrue(findings[1].message.contains("Compact clickable Box"))
+    }
+
+    @Test
+    fun allowsSufficientHeightInAndFullSizeClickableContainers() {
+        val code =
+            """
+            import androidx.compose.foundation.clickable
+            import androidx.compose.foundation.layout.Box
+            import androidx.compose.foundation.layout.Row
+            import androidx.compose.foundation.layout.fillMaxSize
+            import androidx.compose.foundation.layout.heightIn
+            import androidx.compose.foundation.layout.requiredHeightIn
+            import androidx.compose.foundation.layout.sizeIn
+            import androidx.compose.ui.Modifier
+            import androidx.compose.ui.unit.dp
+
+            fun CompliantControls(onClick: () -> Unit) {
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable(onClick = onClick),
+                ) {}
+                Row(
+                    modifier = Modifier
+                        .requiredHeightIn(min = 52.dp)
+                        .clickable(onClick = onClick),
+                ) {}
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(onClick = onClick),
+                ) {}
+                Box(
+                    modifier = Modifier
+                        .sizeIn(minWidth = LitHubMinTouchTargetSize, minHeight = LitHubMinTouchTargetSize)
+                        .clickable(onClick = onClick),
+                ) {}
+            }
+            """.trimIndent()
+
+        val findings = rule.lint(code)
+        assertTrue(findings.isEmpty())
+    }
 }

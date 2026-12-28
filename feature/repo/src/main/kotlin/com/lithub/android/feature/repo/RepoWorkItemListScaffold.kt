@@ -80,6 +80,7 @@ import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
@@ -468,26 +469,27 @@ private fun RepoListFilterBar(
             }
 
             if (hasActiveFilters) {
-                Row(
-                    modifier =
-                        Modifier
-                            .clickable(onClick = onClearFilters)
-                            .padding(horizontal = 8.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                LitHubTouchTarget(
+                    onClick = onClearFilters,
                 ) {
-                    Icon(
-                        imageVector = LitHubIcons.Close,
-                        contentDescription = null,
-                        tint = extended.coral,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = "Clear",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                        color = extended.coral,
-                        maxLines = 1,
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Icon(
+                            imageVector = LitHubIcons.Close,
+                            contentDescription = null,
+                            tint = extended.coral,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = "Clear",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                            color = extended.coral,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -548,38 +550,41 @@ private fun RepoFilterChip(
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         }
-    Row(
-        modifier =
-            Modifier
-                .background(
-                    if (active) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                    } else {
-                        Color.Transparent
-                    },
-                ).clickable(onClick = onClick)
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    LitHubTouchTarget(
+        onClick = onClick,
     ) {
-        if (leadingIcon != null) {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(14.dp),
+        Row(
+            modifier =
+                Modifier
+                    .background(
+                        if (active) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                        } else {
+                            Color.Transparent
+                        },
+                    ).padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+            Text(
+                text = text,
+                style =
+                    MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(
-            text = text,
-            style =
-                MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                ),
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 

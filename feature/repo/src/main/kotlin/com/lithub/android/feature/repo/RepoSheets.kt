@@ -110,6 +110,7 @@ import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
+import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
@@ -1940,29 +1941,32 @@ private fun CreatePullRequestSheetContent(
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     }
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .clip(LitHubControlShape)
-                                            .background(containerColor)
-                                            .clickable(enabled = !isSubmitting) {
-                                                requestPrTemplate(template)
-                                            }.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                LitHubTouchTarget(
+                                    onClick = { requestPrTemplate(template) },
+                                    enabled = !isSubmitting,
                                 ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.Description,
-                                        contentDescription = null,
-                                        tint = contentColor,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Text(
-                                        text = template.name,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = contentColor,
-                                        maxLines = 1,
-                                    )
+                                    Row(
+                                        modifier =
+                                            Modifier
+                                                .clip(LitHubControlShape)
+                                                .background(containerColor)
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = LitHubIcons.Description,
+                                            contentDescription = null,
+                                            tint = contentColor,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            text = template.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = contentColor,
+                                            maxLines = 1,
+                                        )
+                                    }
                                 }
                             }
                         }
