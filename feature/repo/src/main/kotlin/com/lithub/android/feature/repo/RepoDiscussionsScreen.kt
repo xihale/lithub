@@ -1299,7 +1299,7 @@ private fun DiscussionsSheetHeader(
 }
 
 @Composable
-private fun DiscussionsListBody(
+internal fun DiscussionsListBody(
     uiState: RepoDiscussionsUiState,
     onSelectCategory: (String?) -> Unit,
     onOpenDiscussion: (Int) -> Unit,
@@ -1356,12 +1356,21 @@ private fun DiscussionsListBody(
                         },
                     icon = LitHubIcons.ChatBubbleOutline,
                     actionLabel =
-                        if (uiState.categories.isNotEmpty()) {
-                            stringResource(R.string.repo_discussions_new)
-                        } else {
-                            null
+                        when {
+                            uiState.selectedCategoryId != null ->
+                                stringResource(DesignSystemR.string.designsystem_filter_reset)
+                            uiState.categories.isNotEmpty() ->
+                                stringResource(R.string.repo_discussions_new)
+                            else -> null
                         },
-                    onAction = if (uiState.categories.isNotEmpty()) onNewDiscussion else null,
+                    onAction =
+                        when {
+                            uiState.selectedCategoryId != null -> {
+                                { onSelectCategory(null) }
+                            }
+                            uiState.categories.isNotEmpty() -> onNewDiscussion
+                            else -> null
+                        },
                 )
 
             LitHubLoadableSectionState.CONTENT,

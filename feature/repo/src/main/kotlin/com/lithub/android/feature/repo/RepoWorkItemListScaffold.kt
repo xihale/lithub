@@ -29,10 +29,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,11 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,8 +59,8 @@ import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
-import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
@@ -74,17 +69,15 @@ import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
+import com.lithub.android.core.designsystem.component.LitHubSearchField
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
-import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
-import com.lithub.android.core.designsystem.component.rememberSyncedTextFieldState
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
-import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.RepoLabel
 import kotlinx.collections.immutable.ImmutableList
@@ -319,7 +312,7 @@ internal fun <T> RepoWorkItemListScaffold(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RepoListFilterBar(
+internal fun RepoListFilterBar(
     searchQuery: String,
     searchPlaceholder: String,
     labelFilter: String?,
@@ -336,7 +329,7 @@ private fun RepoListFilterBar(
     onClearFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val extended = LitHubTheme.extendedColors
+    val keyboardController = LocalSoftwareKeyboardController.current
     var showLabelSheet by remember { mutableStateOf(false) }
     var showAuthorDialog by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -344,62 +337,17 @@ private fun RepoListFilterBar(
     Column(
         modifier = modifier.fillMaxWidth(),
     ) {
-        // Full-width flat search row directly on canvas (zero box margins, zero background fill)
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = LitHubIcons.Search,
-                contentDescription = null,
-                tint = extended.textTertiary,
-                modifier = Modifier.size(16.dp),
-            )
-            Box(modifier = Modifier.weight(1f)) {
-                if (searchQuery.isEmpty()) {
-                    Text(
-                        text = searchPlaceholder,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = extended.textTertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                val searchFieldState =
-                    rememberSyncedTextFieldState(
-                        value = searchQuery,
-                        onValueChange = onSearchQueryChange,
-                    )
-                BasicTextField(
-                    state = searchFieldState,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle =
-                        MaterialTheme.typography.bodyMedium.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    onKeyboardAction = { onSearchSubmit() },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (searchQuery.isNotEmpty()) {
-                LitHubIconButton(
-                    onClick = { onSearchQueryChange("") },
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.Close,
-                        contentDescription = stringResource(R.string.repo_clear_search_cd),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
+        LitHubSearchField(
+            value = searchQuery,
+            onValueChange = onSearchQueryChange,
+            placeholder = searchPlaceholder,
+            onSearch = {
+                keyboardController?.hide()
+                onSearchSubmit()
+            },
+            clearContentDescription = stringResource(R.string.repo_clear_search_cd),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
 
         LitHubHairlineDivider()
 
@@ -410,28 +358,58 @@ private fun RepoListFilterBar(
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RepoFilterChip(
-                text = labelFilter ?: stringResource(R.string.repo_work_items_filter_label),
-                active = !labelFilter.isNullOrBlank(),
+            LitHubFilterChip(
+                selected = !labelFilter.isNullOrBlank(),
                 onClick = { showLabelSheet = true },
+                label = {
+                    Text(
+                        text = labelFilter ?: stringResource(R.string.repo_work_items_filter_label),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
             )
 
-            RepoFilterChip(
-                text = authorFilter?.let { "@$it" } ?: stringResource(R.string.repo_work_items_filter_author),
-                active = !authorFilter.isNullOrBlank(),
-                leadingIcon = LitHubIcons.Person,
+            LitHubFilterChip(
+                selected = !authorFilter.isNullOrBlank(),
                 onClick = { showAuthorDialog = true },
+                leadingIcon = {
+                    Icon(
+                        imageVector = LitHubIcons.Person,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+                label = {
+                    Text(
+                        text = authorFilter?.let { "@$it" } ?: stringResource(R.string.repo_work_items_filter_author),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
             )
 
             Box {
-                RepoFilterChip(
-                    text = stringResource(sortOption.labelRes),
-                    active = sortOption != RepoIssueSort.UPDATED,
-                    leadingIcon = LitHubIcons.Sort,
+                LitHubFilterChip(
+                    selected = sortOption != RepoIssueSort.UPDATED,
                     onClick = { showSortMenu = true },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LitHubIcons.Sort,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = stringResource(sortOption.labelRes),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                 )
                 LitHubDropdownMenu(
                     expanded = showSortMenu,
@@ -463,28 +441,18 @@ private fun RepoListFilterBar(
             }
 
             if (hasActiveFilters) {
-                LitHubTouchTarget(
+                LitHubFilterChip(
+                    selected = false,
                     onClick = onClearFilters,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
+                    label = { Text(stringResource(R.string.repo_action_clear)) },
+                    leadingIcon = {
                         Icon(
                             imageVector = LitHubIcons.Close,
                             contentDescription = null,
-                            tint = extended.coral,
-                            modifier = Modifier.size(13.dp),
+                            modifier = Modifier.size(16.dp),
                         )
-                        Text(
-                            text = stringResource(R.string.repo_action_clear),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                            color = extended.coral,
-                            maxLines = 1,
-                        )
-                    }
-                }
+                    },
+                )
             }
         }
 
@@ -528,57 +496,6 @@ private fun RepoListFilterBar(
             },
             onDismiss = { showAuthorDialog = false },
         )
-    }
-}
-
-@Composable
-private fun RepoFilterChip(
-    text: String,
-    active: Boolean,
-    onClick: () -> Unit,
-    leadingIcon: ImageVector? = null,
-) {
-    val contentColor =
-        if (active) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        }
-    LitHubTouchTarget(
-        onClick = onClick,
-    ) {
-        Row(
-            modifier =
-                Modifier
-                    .background(
-                        if (active) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                        } else {
-                            Color.Transparent
-                        },
-                    ).padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-            Text(
-                text = text,
-                style =
-                    MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
 

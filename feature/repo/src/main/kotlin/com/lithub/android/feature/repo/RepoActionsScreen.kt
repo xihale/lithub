@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -28,10 +27,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -61,7 +58,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -92,10 +88,10 @@ import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
+import com.lithub.android.core.designsystem.component.LitHubSearchField
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
-import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -684,42 +680,32 @@ internal fun RepoActionsScreen(
                                                 .fillMaxWidth()
                                                 .padding(16.dp),
                                     ) {
-                                        Column(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                                        ) {
-                                            LitHubEmptyState(
-                                                title =
-                                                    stringResource(
-                                                        if (state.hasActiveFilters) {
-                                                            R.string.repo_actions_no_matching_runs_title
-                                                        } else {
-                                                            R.string.repo_actions_no_runs_title
-                                                        },
-                                                    ),
-                                                subtitle =
-                                                    stringResource(
-                                                        if (state.hasActiveFilters) {
-                                                            R.string.repo_actions_no_matching_runs_subtitle
-                                                        } else {
-                                                            R.string.repo_actions_no_runs_subtitle
-                                                        },
-                                                    ),
-                                                icon = LitHubIcons.PlayCircle,
-                                            )
-                                            if (state.hasActiveFilters) {
-                                                FilledTonalButton(
-                                                    onClick = onClearFilters,
-                                                    shape = LitHubControlShape,
-                                                ) {
-                                                    Text(
-                                                        text = stringResource(R.string.repo_actions_clear_filters),
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                    )
-                                                }
-                                            }
-                                        }
+                                        LitHubEmptyState(
+                                            title =
+                                                stringResource(
+                                                    if (state.hasActiveFilters) {
+                                                        R.string.repo_actions_no_matching_runs_title
+                                                    } else {
+                                                        R.string.repo_actions_no_runs_title
+                                                    },
+                                                ),
+                                            subtitle =
+                                                stringResource(
+                                                    if (state.hasActiveFilters) {
+                                                        R.string.repo_actions_no_matching_runs_subtitle
+                                                    } else {
+                                                        R.string.repo_actions_no_runs_subtitle
+                                                    },
+                                                ),
+                                            icon = LitHubIcons.PlayCircle,
+                                            actionLabel =
+                                                if (state.hasActiveFilters) {
+                                                    stringResource(R.string.repo_actions_clear_filters)
+                                                } else {
+                                                    null
+                                                },
+                                            onAction = if (state.hasActiveFilters) onClearFilters else null,
+                                        )
                                     }
                                 LitHubLoadableSectionState.CONTENT,
                                 LitHubLoadableSectionState.CONTENT_WITH_ERROR,
@@ -1816,27 +1802,18 @@ private fun WorkflowRunsFilterBar(
         )
 
         if (state.hasActiveFilters) {
-            LitHubTouchTarget(
+            LitHubFilterChip(
+                selected = false,
                 onClick = onClearFilters,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
+                label = { Text(stringResource(R.string.repo_action_clear)) },
+                leadingIcon = {
                     Icon(
                         imageVector = LitHubIcons.Close,
-                        contentDescription = stringResource(R.string.repo_actions_clear_filters),
-                        tint = extended.coral,
-                        modifier = Modifier.size(14.dp),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
                     )
-                    Text(
-                        text = stringResource(R.string.repo_action_clear),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                        color = extended.coral,
-                    )
-                }
-            }
+                },
+            )
         }
     }
 
@@ -2170,62 +2147,28 @@ private fun WorkflowJobLogsViewer(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .height(38.dp)
-                        .clip(LitHubControlShape)
-                        .background(extended.codeWell)
-                        .border(0.5.dp, extended.hairline, LitHubControlShape)
-                        .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = LitHubIcons.Search,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (searchFieldState.text.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.repo_actions_search_logs_placeholder),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = extended.textTertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+            LitHubSearchField(
+                state = searchFieldState,
+                placeholder = stringResource(R.string.repo_actions_search_logs_placeholder),
+                compact = true,
+                clearContentDescription = stringResource(R.string.repo_actions_clear_search_cd),
+                onSearch = {
+                    val pendingText = searchFieldState.text.toString()
+                    if (pendingText != searchQuery) {
+                        searchQuery = pendingText
+                    } else if (searchMatches.isNotEmpty()) {
+                        val next = (activeMatchIndex + 1) % searchMatches.size
+                        activeMatchIndex = next
+                        activeErrorIndex = -1
+                        jumpToOriginalLine(searchMatches[next])
                     }
-                    BasicTextField(
-                        state = searchFieldState,
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        textStyle =
-                            MaterialTheme.typography.bodySmall.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        onKeyboardAction = {
-                            val pendingText = searchFieldState.text.toString()
-                            if (pendingText != searchQuery) {
-                                searchQuery = pendingText
-                            } else if (searchMatches.isNotEmpty()) {
-                                val next = (activeMatchIndex + 1) % searchMatches.size
-                                activeMatchIndex = next
-                                activeErrorIndex = -1
-                                jumpToOriginalLine(searchMatches[next])
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (searchFieldState.text.isNotEmpty()) {
-                    if (searchQuery.isNotEmpty()) {
+                },
+                onClear = {
+                    searchFieldState.edit { replace(0, length, "") }
+                    searchQuery = ""
+                },
+                trailingContent = {
+                    if (searchFieldState.text.isNotEmpty() && searchQuery.isNotEmpty()) {
                         Text(
                             text =
                                 if (searchMatches.isEmpty()) {
@@ -2241,23 +2184,12 @@ private fun WorkflowJobLogsViewer(
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
                             maxLines = 1,
+                            modifier = Modifier.padding(end = 6.dp),
                         )
                     }
-                    LitHubIconButton(
-                        onClick = {
-                            searchFieldState.edit { replace(0, length, "") }
-                            searchQuery = ""
-                        },
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.Close,
-                            contentDescription = stringResource(R.string.repo_actions_clear_search_cd),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(15.dp),
-                        )
-                    }
-                }
-            }
+                },
+                modifier = Modifier.weight(1f),
+            )
 
             LitHubIconButton(
                 onClick = {

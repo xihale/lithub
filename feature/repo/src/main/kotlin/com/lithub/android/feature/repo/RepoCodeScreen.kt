@@ -31,8 +31,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,7 +63,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,12 +79,13 @@ import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
-import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
+import com.lithub.android.core.designsystem.component.LitHubSearchField
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
@@ -1600,7 +1599,7 @@ private fun CodeFileViewer(
 private const val CODE_FINDER_FILTER_DEBOUNCE_MS = 120L
 
 @Composable
-private fun CodeFinderSheet(
+internal fun CodeFinderSheet(
     owner: String,
     repoName: String,
     branch: String,
@@ -1688,77 +1687,42 @@ private fun CodeFinderSheet(
             }
 
             if (state.finderMode == CodeFinderMode.FILES) {
-                LitHubOutlinedTextField(
+                LitHubSearchField(
                     value = state.fileQuery,
                     onValueChange = onFileQueryChange,
-                    singleLine = true,
-                    placeholder = { Text(stringResource(R.string.repo_code_filter_paths_placeholder)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LitHubIcons.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    trailingIcon = {
-                        if (state.fileQuery.isNotEmpty()) {
-                            IconButton(onClick = { onFileQueryChange("") }) {
-                                Icon(
-                                    imageVector = LitHubIcons.Close,
-                                    contentDescription = stringResource(R.string.repo_code_clear_query_cd),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    placeholder = stringResource(R.string.repo_code_filter_paths_placeholder),
+                    clearContentDescription = stringResource(R.string.repo_code_clear_query_cd),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             } else {
-                LitHubOutlinedTextField(
+                LitHubSearchField(
                     value = state.codeQuery,
                     onValueChange = onCodeQueryChange,
-                    singleLine = true,
-                    placeholder = { Text(stringResource(R.string.repo_code_search_placeholder, owner, repoName)) },
+                    placeholder = stringResource(R.string.repo_code_search_placeholder, owner, repoName),
+                    onSearch = onSubmitCodeSearch,
+                    clearContentDescription = stringResource(R.string.repo_code_clear_query_cd),
                     leadingIcon = {
                         Icon(
                             imageVector = LitHubIcons.Code,
                             contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
                     },
-                    trailingIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (state.codeQuery.isNotEmpty()) {
-                                IconButton(onClick = { onCodeQueryChange("") }) {
-                                    Icon(
-                                        imageVector = LitHubIcons.Close,
-                                        contentDescription = stringResource(R.string.repo_code_clear_query_cd),
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = onSubmitCodeSearch,
-                                enabled = state.codeQuery.isNotBlank() && !state.isSearchingCode,
-                            ) {
-                                Icon(
-                                    imageVector = LitHubIcons.Search,
-                                    contentDescription = stringResource(R.string.repo_code_search_code),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
+                    trailingContent = {
+                        LitHubIconButton(
+                            onClick = onSubmitCodeSearch,
+                            enabled = state.codeQuery.isNotBlank() && !state.isSearchingCode,
+                        ) {
+                            Icon(
+                                imageVector = LitHubIcons.Search,
+                                contentDescription = stringResource(R.string.repo_code_search_code),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSubmitCodeSearch() }),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
 
@@ -1781,6 +1745,8 @@ private fun CodeFinderSheet(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
+                                    .weight(1f)
+                                    .verticalScroll(rememberScrollState())
                                     .padding(16.dp),
                         ) {
                             LitHubEmptyState(
@@ -1797,6 +1763,18 @@ private fun CodeFinderSheet(
                                         stringResource(R.string.repo_code_no_matching_files_subtitle, state.fileQuery)
                                     },
                                 icon = LitHubIcons.Search,
+                                actionLabel =
+                                    if (state.fileQuery.isNotBlank()) {
+                                        stringResource(R.string.repo_clear_search_cd)
+                                    } else {
+                                        null
+                                    },
+                                onAction =
+                                    if (state.fileQuery.isNotBlank()) {
+                                        { onFileQueryChange("") }
+                                    } else {
+                                        null
+                                    },
                             )
                         }
                     else -> {

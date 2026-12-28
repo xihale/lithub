@@ -1,5 +1,6 @@
 package com.lithub.android.core.designsystem.component
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -8,16 +9,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -35,21 +41,29 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
@@ -392,6 +406,189 @@ fun LitHubOutlinedTextField(
         shape = shape,
     )
 }
+
+/**
+ * Unified recessed search field backed by [TextFieldState] with `0.dp` corners
+ * ([LitHubControlShape]), `codeWell` fill, focus-aware and contrast-aware borders per
+ * `DESIGN.md`, default [ImeAction.Search] handling, and a built-in 48dp clear button.
+ */
+@Composable
+fun LitHubSearchField(
+    state: TextFieldState,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    onSearch: (() -> Unit)? = null,
+    onClear: (() -> Unit)? = null,
+    clearContentDescription: String = stringResource(R.string.designsystem_search_clear_cd),
+    textStyle: TextStyle? = null,
+    compact: Boolean = false,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
+    outputTransformation: OutputTransformation? = null,
+    focusRequester: FocusRequester? = null,
+    onFocusChanged: ((Boolean) -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+) {
+    val extended = LitHubTheme.extendedColors
+    val contrast = LitHubTheme.themeContrast
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var isFocused by remember { mutableStateOf(false) }
+    val resolvedTextStyle =
+        textStyle ?: if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium
+    val borderStroke =
+        litHubSearchFieldBorder(
+            isFocused = isFocused,
+            contrast = contrast,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedContrastBorderColor = extended.cardBorder,
+        )
+    val startPadding = if (compact) 10.dp else 12.dp
+    val endPadding = if (state.text.isNotEmpty() || trailingContent != null) 4.dp else startPadding
+    val verticalTextPadding = if (compact) 8.dp else 10.dp
+
+    Surface(
+        modifier = modifier.fillMaxWidth().heightIn(min = if (compact) 40.dp else 48.dp),
+        shape = LitHubControlShape,
+        color = extended.codeWell,
+        border = borderStroke,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = startPadding, end = endPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (leadingIcon != null) {
+                leadingIcon()
+            } else {
+                Icon(
+                    imageVector = LitHubIcons.Search,
+                    contentDescription = null,
+                    tint = if (isFocused) MaterialTheme.colorScheme.primary else extended.textTertiary,
+                    modifier = Modifier.size(if (compact) 16.dp else 18.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(if (compact) 6.dp else 8.dp))
+            BasicTextField(
+                state = state,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                textStyle = resolvedTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
+                outputTransformation = outputTransformation,
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = keyboardOptions,
+                onKeyboardAction =
+                    KeyboardActionHandler {
+                        if (onSearch != null) {
+                            onSearch()
+                        } else {
+                            keyboardController?.hide()
+                        }
+                    },
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                        .onFocusChanged { focusState ->
+                            isFocused = focusState.isFocused
+                            onFocusChanged?.invoke(focusState.isFocused)
+                        },
+                decorator = { innerTextField ->
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = verticalTextPadding),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (state.text.isEmpty()) {
+                            Text(
+                                text = placeholder,
+                                style = resolvedTextStyle,
+                                color = extended.textTertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
+            )
+            if (state.text.isNotEmpty()) {
+                LitHubIconButton(
+                    onClick = {
+                        if (onClear != null) {
+                            onClear()
+                        } else {
+                            state.edit { replace(0, length, "") }
+                        }
+                    },
+                ) {
+                    Icon(
+                        imageVector = LitHubIcons.Close,
+                        contentDescription = clearContentDescription,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(if (compact) 16.dp else 18.dp),
+                    )
+                }
+            }
+            trailingContent?.invoke(this)
+        }
+    }
+}
+
+/**
+ * Hoisted [String] overload of [LitHubSearchField] backed by [rememberSyncedTextFieldState].
+ */
+@Composable
+fun LitHubSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    onSearch: (() -> Unit)? = null,
+    onClear: (() -> Unit)? = null,
+    clearContentDescription: String = stringResource(R.string.designsystem_search_clear_cd),
+    textStyle: TextStyle? = null,
+    compact: Boolean = false,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
+    outputTransformation: OutputTransformation? = null,
+    focusRequester: FocusRequester? = null,
+    onFocusChanged: ((Boolean) -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+) {
+    val textFieldState = rememberSyncedTextFieldState(value = value, onValueChange = onValueChange)
+    LitHubSearchField(
+        state = textFieldState,
+        placeholder = placeholder,
+        modifier = modifier,
+        onSearch = onSearch,
+        onClear =
+            onClear ?: {
+                textFieldState.edit { replace(0, length, "") }
+                onValueChange("")
+            },
+        clearContentDescription = clearContentDescription,
+        textStyle = textStyle,
+        compact = compact,
+        leadingIcon = leadingIcon,
+        trailingContent = trailingContent,
+        outputTransformation = outputTransformation,
+        focusRequester = focusRequester,
+        onFocusChanged = onFocusChanged,
+        keyboardOptions = keyboardOptions,
+    )
+}
+
+private fun litHubSearchFieldBorder(
+    isFocused: Boolean,
+    contrast: ThemeContrast,
+    focusedBorderColor: Color,
+    unfocusedContrastBorderColor: Color,
+): BorderStroke? =
+    when {
+        isFocused -> BorderStroke(1.dp, focusedBorderColor)
+        contrast == ThemeContrast.HIGH -> BorderStroke(1.dp, unfocusedContrastBorderColor)
+        contrast == ThemeContrast.MEDIUM -> BorderStroke(0.5.dp, unfocusedContrastBorderColor)
+        else -> null
+    }
 
 @Composable
 private fun litHubOutlinedTextFieldColors(
