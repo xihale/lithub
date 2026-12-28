@@ -82,6 +82,7 @@ class LitHubSyncWorker
                         .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                         .setPriority(NotificationCompat.PRIORITY_HIGH)
                         .setAutoCancel(true)
+                        .setOnlyAlertOnce(true)
                         .setGroup(GROUP_KEY_INBOX_ALERTS)
                         .setContentIntent(contentIntent)
                         .build()
@@ -115,6 +116,7 @@ class LitHubSyncWorker
                         .setStyle(inboxStyle)
                         .setPriority(NotificationCompat.PRIORITY_HIGH)
                         .setAutoCancel(true)
+                        .setOnlyAlertOnce(true)
                         .setGroup(GROUP_KEY_INBOX_ALERTS)
                         .setGroupSummary(true)
                         .setContentIntent(summaryIntent)
@@ -233,6 +235,7 @@ class LitHubSyncWorker
                 }
 
                 val lastNotifiedMs = preferences.getLastNotifiedTimestampMs()
+                val lastSecurityNotifiedMs = preferences.getLastSecurityNotifiedTimestampMs()
                 val intervalMinutes = preferences.getBackgroundSyncIntervalMinutes()
                 val cutoffMs =
                     if (lastNotifiedMs > 0L) {
@@ -240,6 +243,7 @@ class LitHubSyncWorker
                     } else {
                         (nowMs - TimeUnit.MINUTES.toMillis(intervalMinutes.toLong())).coerceAtLeast(0L)
                     }
+                val securityCutoffMs = maxOf(cutoffMs, lastSecurityNotifiedMs)
 
                 val workingHours = preferences.getWorkingHoursConfig()
                 val enabledReasons = preferences.getAlertReasons()
@@ -251,10 +255,16 @@ class LitHubSyncWorker
                         val itemTimestampMs =
                             item.updatedAtEpochMs
                                 ?: estimateNotificationTimestampMs(item.updatedAtRelative, nowMs)
+                        val effectiveCutoffMs =
+                            if (item.reason == NotificationReason.SECURITY_ALERT) {
+                                securityCutoffMs
+                            } else {
+                                cutoffMs
+                            }
                         item.isUnread &&
                             !item.isDone &&
                             item.reason in enabledReasons &&
-                            itemTimestampMs > cutoffMs
+                            itemTimestampMs > effectiveCutoffMs
                     }
 
                 if (isWithinWorkingHours) {
@@ -262,11 +272,15 @@ class LitHubSyncWorker
                         onPostNotifications(matchingItems)
                     }
                     preferences.setLastNotifiedTimestampMs(nowMs)
+                    preferences.setLastSecurityNotifiedTimestampMs(nowMs)
                 } else {
+                    var securityWatermarkUpdated = false
                     if (workingHours.securityAlertsBypassWorkingHours) {
                         val securityItems = matchingItems.filter { it.reason == NotificationReason.SECURITY_ALERT }
                         if (securityItems.isNotEmpty()) {
                             onPostNotifications(securityItems)
+                            preferences.setLastSecurityNotifiedTimestampMs(nowMs)
+                            securityWatermarkUpdated = true
                         }
                     }
                     if (workingHours.deferredDigestEnabled) {
@@ -278,6 +292,9 @@ class LitHubSyncWorker
                         }
                     } else {
                         preferences.setLastNotifiedTimestampMs(nowMs)
+                        if (!securityWatermarkUpdated) {
+                            preferences.setLastSecurityNotifiedTimestampMs(nowMs)
+                        }
                     }
                 }
 
