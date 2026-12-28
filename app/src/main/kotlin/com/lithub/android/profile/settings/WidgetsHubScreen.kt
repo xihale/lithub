@@ -34,6 +34,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,7 +79,11 @@ import com.lithub.android.widget.SummaryWidgetPreviewCard
 import com.lithub.android.widget.TrackedItemsPreviewCard
 import com.lithub.android.widget.TrackedItemsWidgetReceiver
 import com.lithub.android.widget.WidgetRefreshResult
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Rounded 2x2 widget grid icon matching LitHub's icon stroke/corner conventions.
@@ -200,25 +205,38 @@ private val PreviewTrackedKinds =
         TrackedItemKind.ISSUE to R.string.widget_tracked_kind_issue,
     )
 
-internal fun queryActiveWidgetCounts(context: Context): Map<String, Int> {
-    val manager =
-        runCatching { AppWidgetManager.getInstance(context.applicationContext) }.getOrNull()
-            ?: return emptyMap()
-    return WidgetCatalogItem.entries.associate { item ->
-        val count =
-            runCatching {
-                manager.getAppWidgetIds(ComponentName(context.applicationContext, item.receiverClass)).size
-            }.getOrDefault(0)
-        item.name to count
+internal suspend fun queryActiveWidgetCounts(
+    context: Context,
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+): Map<String, Int> =
+    withContext(dispatcher) {
+        val appContext = context.applicationContext
+        val manager =
+            runCatching { AppWidgetManager.getInstance(appContext) }.getOrNull()
+                ?: return@withContext emptyMap()
+        WidgetCatalogItem.entries.associate { item ->
+            val count =
+                runCatching {
+                    manager.getAppWidgetIds(ComponentName(appContext, item.receiverClass)).size
+                }.getOrDefault(0)
+            item.name to count
+        }
     }
-}
 
-internal fun queryTotalActiveWidgets(context: Context): Int = queryActiveWidgetCounts(context).values.sum()
+internal suspend fun queryTotalActiveWidgets(
+    context: Context,
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+): Int = queryActiveWidgetCounts(context, dispatcher).values.sum()
 
-private fun isPinAppWidgetSupported(context: Context): Boolean =
-    runCatching {
-        AppWidgetManager.getInstance(context.applicationContext).isRequestPinAppWidgetSupported
-    }.getOrDefault(false)
+internal suspend fun isPinAppWidgetSupported(
+    context: Context,
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+): Boolean =
+    withContext(dispatcher) {
+        runCatching {
+            AppWidgetManager.getInstance(context.applicationContext).isRequestPinAppWidgetSupported
+        }.getOrDefault(false)
+    }
 
 private fun requestPinLitHubWidget(
     context: Context,
@@ -263,13 +281,14 @@ fun WidgetsHubScreen(
 
     val systemDark = isSystemInDarkTheme()
     var previewDark by remember(systemDark) { mutableStateOf(systemDark) }
-    var widgetCounts by remember { mutableStateOf(queryActiveWidgetCounts(context)) }
+    var widgetCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var isRefreshing by remember { mutableStateOf(false) }
 
     var previewFilter by remember { mutableStateOf(TrackedFilter.MAINTAINED) }
     var previewKind by remember { mutableStateOf(TrackedItemKind.ALL) }
 
-    val isPinSupported = remember(context) { isPinAppWidgetSupported(context) }
+    var isPinSupported by remember(context) { mutableStateOf(false) }
+    val countsRefreshJob = remember { mutableStateOf<Job?>(null) }
     val totalActive = widgetCounts.values.sum()
 
     val refreshedMessage = stringResource(R.string.settings_widgets_refreshed)
@@ -278,8 +297,16 @@ fun WidgetsHubScreen(
     val lightLabel = stringResource(R.string.widget_config_preview_light)
     val darkLabel = stringResource(R.string.widget_config_preview_dark)
 
+    LaunchedEffect(context) {
+        isPinSupported = isPinAppWidgetSupported(context)
+    }
+
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        widgetCounts = queryActiveWidgetCounts(context)
+        countsRefreshJob.value?.cancel()
+        countsRefreshJob.value =
+            scope.launch {
+                widgetCounts = queryActiveWidgetCounts(context)
+            }
     }
 
     Scaffold(
