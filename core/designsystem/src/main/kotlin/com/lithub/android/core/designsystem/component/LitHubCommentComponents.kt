@@ -1,6 +1,5 @@
 package com.lithub.android.core.designsystem.component
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
@@ -62,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.R
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedVisibility
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.ThemeContrast
@@ -363,7 +363,7 @@ fun LitHubCommentComposerBar(
             )
         }
         val showSuggestions = activeTrigger != null && (suggestions.isNotEmpty() || isLoadingSuggestions)
-        AnimatedVisibility(visible = showSuggestions) {
+        LitHubAnimatedVisibility(visible = showSuggestions) {
             activeTrigger?.let { trigger ->
                 LitHubComposerSuggestionPopup(
                     triggerKind = trigger.kind,

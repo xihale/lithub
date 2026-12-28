@@ -1,6 +1,5 @@
 package com.lithub.android.core.designsystem.component
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -64,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.R
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedVisibility
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -670,7 +670,7 @@ fun LitHubMarkdownComposer(
         }
 
         val showSuggestions = activeTrigger != null && (suggestions.isNotEmpty() || isLoadingSuggestions)
-        AnimatedVisibility(visible = showSuggestions) {
+        LitHubAnimatedVisibility(visible = showSuggestions) {
             activeTrigger?.let { trigger ->
                 LitHubComposerSuggestionPopup(
                     triggerKind = trigger.kind,

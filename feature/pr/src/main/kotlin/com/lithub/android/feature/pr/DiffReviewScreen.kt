@@ -143,6 +143,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.LocalReducedMotion
+import com.lithub.android.core.designsystem.theme.scrollToItemRespectingMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
@@ -549,6 +550,7 @@ fun DiffReviewScreen(
                             sharedHorizontalScroll.scrollTo(0)
                             scrollChromeState.show()
                         }
+                        val currentReducedMotion by rememberUpdatedState(LitHubTheme.reducedMotion)
                         LaunchedEffect(targetKey, pendingTargetScrollIndex) {
                             val targetId = uiState.targetReviewCommentId ?: return@LaunchedEffect
                             val targetIndex = pendingTargetScrollIndex ?: return@LaunchedEffect
@@ -558,7 +560,7 @@ fun DiffReviewScreen(
                             scrollChromeState.show()
                             val totalItems = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
                             val clampedIndex = targetIndex.coerceIn(0, totalItems - 1)
-                            listState.animateScrollToItem(clampedIndex)
+                            listState.scrollToItemRespectingMotion(clampedIndex, currentReducedMotion)
                             highlightedReviewCommentId = targetId
                             viewModel.markTargetReviewCommentFocused(targetId)
                         }
