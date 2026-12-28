@@ -2163,4 +2163,193 @@ class LitHubMarkdownParserTest {
         assertTrue(content.markdown.contains("[acme/other#7](https://git.corp.example/acme/other/issues/7)"))
         assertTrue(content.markdown.contains("[guide](https://git.corp.example/acme/service/blob/main/docs/guide.md)"))
     }
+
+    @Test
+    fun `autolinkGitHubIssueReferences preserves nested links and broken outer links containing valid inner links`() {
+        val repo = "xihale" to "lithub"
+        val issueUrl = "https://github.com/xihale/lithub/issues"
+
+        // Broken outer bracket containing a valid inner link: inner link stays protected, outer refs autolink.
+        assertEquals(
+            "[outer [#10]($issueUrl/10) [inner #11](https://example.com/#12) and [#13]($issueUrl/13)",
+            autolinkGitHubIssueReferences(
+                input = "[outer #10 [inner #11](https://example.com/#12) and #13",
+                repoContext = repo,
+            ),
+        )
+
+        // Nested valid link: entire outer link stays protected, trailing ref autolinks.
+        assertEquals(
+            "[outer #10 [inner #11](https://example.com/#12)](https://example.com/#14) and [#15]($issueUrl/15)",
+            autolinkGitHubIssueReferences(
+                input = "[outer #10 [inner #11](https://example.com/#12)](https://example.com/#14) and #15",
+                repoContext = repo,
+            ),
+        )
+
+        // Nested badge image link: [![alt](img)](url) stays protected.
+        assertEquals(
+            "[![badge #1](https://img.example.com/#2)](https://example.com/#3) fixes [#4]($issueUrl/4)",
+            autolinkGitHubIssueReferences(
+                input = "[![badge #1](https://img.example.com/#2)](https://example.com/#3) fixes #4",
+                repoContext = repo,
+            ),
+        )
+
+        // Unclosed outer paren containing a valid inner link: [a]([b](c)
+        assertEquals(
+            "[a [#1]($issueUrl/1)]([b #2](https://example.com/#3) and [#4]($issueUrl/4)",
+            autolinkGitHubIssueReferences(
+                input = "[a #1]([b #2](https://example.com/#3) and #4",
+                repoContext = repo,
+            ),
+        )
+
+        // Unclosed image prefix containing a valid inner link: ![unclosed [alt](img)
+        assertEquals(
+            "![unclosed [#5]($issueUrl/5) [alt #6](https://example.com/#7) and [#8]($issueUrl/8)",
+            autolinkGitHubIssueReferences(
+                input = "![unclosed #5 [alt #6](https://example.com/#7) and #8",
+                repoContext = repo,
+            ),
+        )
+    }
+
+    @Test
+    fun `autolinkGitHubIssueReferences preserves escaped delimiters, angle tags, and bare URL boundaries`() {
+        val repo = "xihale" to "lithub"
+        val issueUrl = "https://github.com/xihale/lithub/issues"
+
+        // Escaped brackets and parens inside links remain protected.
+        assertEquals(
+            """[foo \] #20](https://example.com/#21) [bar \[ #22](https://example.com/a\)#23) [#24]($issueUrl/24)""",
+            autolinkGitHubIssueReferences(
+                input = """[foo \] #20](https://example.com/#21) [bar \[ #22](https://example.com/a\)#23) #24""",
+                repoContext = repo,
+            ),
+        )
+
+        // Escaped backslash before closing bracket still closes the link.
+        assertEquals(
+            """[foo #25 \\](https://example.com/#26) [#27]($issueUrl/27)""",
+            autolinkGitHubIssueReferences(
+                input = """[foo #25 \\](https://example.com/#26) #27""",
+                repoContext = repo,
+            ),
+        )
+
+        // Angle-bracket HTML tags stay protected while unclosed '<' does not swallow refs on same or next line.
+        assertEquals(
+            """<a href="#123"> [#45]($issueUrl/45)""",
+            autolinkGitHubIssueReferences(
+                input = """<a href="#123"> #45""",
+                repoContext = repo,
+            ),
+        )
+        assertEquals(
+            "a < b [#12]($issueUrl/12)\nc > d [#34]($issueUrl/34)",
+            autolinkGitHubIssueReferences(
+                input = "a < b #12\nc > d #34",
+                repoContext = repo,
+            ),
+        )
+
+        // Bare HTTP/HTTPS URLs stop at whitespace, ')', '>', and ']'.
+        assertEquals(
+            "(https://example.com/p#1) [http://example.com/q#2] [#3]($issueUrl/3)",
+            autolinkGitHubIssueReferences(
+                input = "(https://example.com/p#1) [http://example.com/q#2] #3",
+                repoContext = repo,
+            ),
+        )
+    }
+
+    @Test
+    fun `autolinkGitHubIssueReferences returns early on headings and non-issue hash or gh prefixes`() {
+        val repo = "xihale" to "lithub"
+        val headingOnly =
+            buildString {
+                appendLine("# Overview")
+                appendLine("## Section with #0, #fff, gh-0, and gh-pages")
+                appendLine("[".repeat(10_000))
+                repeat(2_000) { appendLine("value < threshold") }
+            }
+        val startNs = System.nanoTime()
+        val result = autolinkGitHubIssueReferences(headingOnly, repo)
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+        assertEquals(headingOnly, result)
+        assertTrue("Heading-only input should return the exact same String instance", result === headingOnly)
+        assertTrue("Heading-only early exit took ${elapsedMs}ms (expected < 50ms)", elapsedMs < 50L)
+    }
+
+    @Test
+    fun `autolinkGitHubIssueReferences scales linearly on adversarial unclosed brackets and angle brackets`() {
+        val repo = "xihale" to "lithub"
+        // Warm up JIT before timing.
+        autolinkGitHubIssueReferences("Warmup #1 [a](b) <c>", repo)
+
+        val unclosedAngles2k = "<\n".repeat(1_024) + "#1"
+        val unclosedAngles10k = "<\n".repeat(10_000) + "#1"
+        val unclosedAnglesSameLine10k = "<".repeat(10_000) + " #1"
+        val unclosedBrackets2k = "[".repeat(2_048) + " #1"
+        val unclosedBrackets10k = "[".repeat(10_000) + " #1"
+        val unclosedLinkParens10k = "[a](".repeat(2_500) + " #1"
+
+        val angles2kStartNs = System.nanoTime()
+        val angles2kOut = autolinkGitHubIssueReferences(unclosedAngles2k, repo)
+        val angles2kMs = (System.nanoTime() - angles2kStartNs) / 1_000_000L
+
+        val angles10kStartNs = System.nanoTime()
+        val angles10kOut = autolinkGitHubIssueReferences(unclosedAngles10k, repo)
+        val angles10kMs = (System.nanoTime() - angles10kStartNs) / 1_000_000L
+
+        val anglesSameLine10kStartNs = System.nanoTime()
+        val anglesSameLine10kOut = autolinkGitHubIssueReferences(unclosedAnglesSameLine10k, repo)
+        val anglesSameLine10kMs = (System.nanoTime() - anglesSameLine10kStartNs) / 1_000_000L
+
+        val brackets2kStartNs = System.nanoTime()
+        val brackets2kOut = autolinkGitHubIssueReferences(unclosedBrackets2k, repo)
+        val brackets2kMs = (System.nanoTime() - brackets2kStartNs) / 1_000_000L
+
+        val brackets10kStartNs = System.nanoTime()
+        val brackets10kOut = autolinkGitHubIssueReferences(unclosedBrackets10k, repo)
+        val brackets10kMs = (System.nanoTime() - brackets10kStartNs) / 1_000_000L
+
+        val parens10kStartNs = System.nanoTime()
+        val parens10kOut = autolinkGitHubIssueReferences(unclosedLinkParens10k, repo)
+        val parens10kMs = (System.nanoTime() - parens10kStartNs) / 1_000_000L
+
+        val expectedTail = "[#1](https://github.com/xihale/lithub/issues/1)"
+        assertTrue(angles2kOut.endsWith(expectedTail))
+        assertTrue(angles10kOut.endsWith(expectedTail))
+        assertTrue(anglesSameLine10kOut.endsWith(expectedTail))
+        assertTrue(brackets2kOut.endsWith(expectedTail))
+        assertTrue(brackets10kOut.endsWith(expectedTail))
+        assertTrue(parens10kOut.endsWith(expectedTail))
+
+        assertTrue(
+            "2k unclosed '<' took ${angles2kMs}ms (expected < 100ms)",
+            angles2kMs < 100L,
+        )
+        assertTrue(
+            "10k unclosed '<' across lines took ${angles10kMs}ms (expected < 250ms)",
+            angles10kMs < 250L,
+        )
+        assertTrue(
+            "10k unclosed '<' on one line took ${anglesSameLine10kMs}ms (expected < 250ms)",
+            anglesSameLine10kMs < 250L,
+        )
+        assertTrue(
+            "2k unclosed '[' took ${brackets2kMs}ms (expected < 100ms)",
+            brackets2kMs < 100L,
+        )
+        assertTrue(
+            "10k unclosed '[' took ${brackets10kMs}ms (expected < 250ms)",
+            brackets10kMs < 250L,
+        )
+        assertTrue(
+            "10k unclosed '[a](' took ${parens10kMs}ms (expected < 250ms)",
+            parens10kMs < 250L,
+        )
+    }
 }
