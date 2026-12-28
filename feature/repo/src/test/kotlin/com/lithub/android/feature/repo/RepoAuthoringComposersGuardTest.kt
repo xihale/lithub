@@ -21,6 +21,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.DiscussionCategory
 import com.lithub.android.core.model.PullRequestTemplate
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -195,11 +196,15 @@ class RepoAuthoringComposersGuardTest {
             FileEditSheetState(
                 isOpen = true,
                 mode = FileEditMode.EDIT,
-                path = "README.md",
-                initialContent = "old",
-                content = "new",
             ),
         )
+        val pathFlow = MutableStateFlow("README.md")
+        val contentFlow = MutableStateFlow("new")
+        val commitMessageFlow = MutableStateFlow("")
+        val newBranchNameFlow = MutableStateFlow("")
+        val prTitleFlow = MutableStateFlow("")
+        val prBodyFlow = MutableStateFlow("")
+        val hasUnsavedChangesFlow = MutableStateFlow(true)
 
         composeRule.setContent {
             LitHubTheme {
@@ -207,6 +212,13 @@ class RepoAuthoringComposersGuardTest {
                 RepoCodeEditSheet(
                     baseBranch = "main",
                     state = sheetState,
+                    pathFlow = pathFlow,
+                    contentFlow = contentFlow,
+                    commitMessageFlow = commitMessageFlow,
+                    newBranchNameFlow = newBranchNameFlow,
+                    prTitleFlow = prTitleFlow,
+                    prBodyFlow = prBodyFlow,
+                    hasUnsavedChangesFlow = hasUnsavedChangesFlow,
                     onPathChange = {},
                     onContentChange = {},
                     onCommitMessageChange = {},

@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
@@ -45,6 +46,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
 private const val CODE_FINDER_FILTER_DEBOUNCE_MS = 120L
@@ -56,6 +58,8 @@ internal fun CodeFinderSheet(
     repoName: String,
     branch: String,
     state: RepoCodePowerUiState,
+    fileQueryFlow: StateFlow<String>,
+    codeQueryFlow: StateFlow<String>,
     onSelectMode: (CodeFinderMode) -> Unit,
     onFileQueryChange: (String) -> Unit,
     onCodeQueryChange: (String) -> Unit,
@@ -64,9 +68,11 @@ internal fun CodeFinderSheet(
     onOpenFilePath: (String, Int?) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val fileQuery by fileQueryFlow.collectAsStateWithLifecycle()
+    val codeQuery by codeQueryFlow.collectAsStateWithLifecycle()
     val filteredPaths by rememberFilteredCodePaths(
         indexedFilePaths = state.indexedFilePaths,
-        fileQuery = state.fileQuery,
+        fileQuery = fileQuery,
     )
 
     LitHubFullScreenSheetScaffold(
@@ -91,6 +97,8 @@ internal fun CodeFinderSheet(
                 owner = owner,
                 repoName = repoName,
                 state = state,
+                fileQuery = fileQuery,
+                codeQuery = codeQuery,
                 onFileQueryChange = onFileQueryChange,
                 onCodeQueryChange = onCodeQueryChange,
                 onSubmitCodeSearch = onSubmitCodeSearch,
@@ -100,6 +108,7 @@ internal fun CodeFinderSheet(
                 CodeFinderFilesContent(
                     branch = branch,
                     state = state,
+                    fileQuery = fileQuery,
                     filteredPaths = filteredPaths,
                     onFileQueryChange = onFileQueryChange,
                     onRetryTree = onRetryTree,
@@ -110,6 +119,7 @@ internal fun CodeFinderSheet(
                     owner = owner,
                     repoName = repoName,
                     state = state,
+                    codeQuery = codeQuery,
                     onSubmitCodeSearch = onSubmitCodeSearch,
                     onOpenFilePath = onOpenFilePath,
                 )
@@ -190,13 +200,15 @@ private fun CodeFinderSearchInput(
     owner: String,
     repoName: String,
     state: RepoCodePowerUiState,
+    fileQuery: String,
+    codeQuery: String,
     onFileQueryChange: (String) -> Unit,
     onCodeQueryChange: (String) -> Unit,
     onSubmitCodeSearch: () -> Unit,
 ) {
     if (state.finderMode == CodeFinderMode.FILES) {
         LitHubSearchField(
-            value = state.fileQuery,
+            value = fileQuery,
             onValueChange = onFileQueryChange,
             placeholder = stringResource(R.string.repo_code_filter_paths_placeholder),
             clearContentDescription = stringResource(R.string.repo_code_clear_query_cd),
@@ -204,7 +216,7 @@ private fun CodeFinderSearchInput(
         )
     } else {
         LitHubSearchField(
-            value = state.codeQuery,
+            value = codeQuery,
             onValueChange = onCodeQueryChange,
             placeholder = stringResource(R.string.repo_code_search_placeholder, owner, repoName),
             onSearch = onSubmitCodeSearch,
@@ -220,7 +232,7 @@ private fun CodeFinderSearchInput(
             trailingContent = {
                 LitHubIconButton(
                     onClick = onSubmitCodeSearch,
-                    enabled = state.codeQuery.isNotBlank() && !state.isSearchingCode,
+                    enabled = codeQuery.isNotBlank() && !state.isSearchingCode,
                 ) {
                     Icon(
                         imageVector = LitHubIcons.Search,
@@ -239,6 +251,7 @@ private fun CodeFinderSearchInput(
 private fun ColumnScope.CodeFinderFilesContent(
     branch: String,
     state: RepoCodePowerUiState,
+    fileQuery: String,
     filteredPaths: List<String>,
     onFileQueryChange: (String) -> Unit,
     onRetryTree: () -> Unit,
@@ -259,7 +272,7 @@ private fun ColumnScope.CodeFinderFilesContent(
                         .verticalScroll(rememberScrollState())
                         .padding(16.dp),
             ) {
-                val hasQuery = state.fileQuery.isNotBlank()
+                val hasQuery = fileQuery.isNotBlank()
                 LitHubEmptyState(
                     title =
                         stringResource(
@@ -267,7 +280,7 @@ private fun ColumnScope.CodeFinderFilesContent(
                         ),
                     subtitle =
                         if (hasQuery) {
-                            stringResource(R.string.repo_code_no_matching_files_subtitle, state.fileQuery)
+                            stringResource(R.string.repo_code_no_matching_files_subtitle, fileQuery)
                         } else {
                             stringResource(R.string.repo_code_no_files_in_tree_subtitle, branch)
                         },
@@ -350,6 +363,7 @@ private fun ColumnScope.CodeFinderCodeSearchContent(
     owner: String,
     repoName: String,
     state: RepoCodePowerUiState,
+    codeQuery: String,
     onSubmitCodeSearch: () -> Unit,
     onOpenFilePath: (String, Int?) -> Unit,
 ) {
@@ -374,7 +388,7 @@ private fun ColumnScope.CodeFinderCodeSearchContent(
                     subtitle =
                         stringResource(
                             R.string.repo_code_no_matches_subtitle,
-                            state.codeQuery,
+                            codeQuery,
                             owner,
                             repoName,
                         ),
