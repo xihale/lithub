@@ -106,7 +106,6 @@ import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSp
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.copyTextToClipboard
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
@@ -2072,6 +2071,14 @@ internal fun GistDetailScreen(
     val haptics = rememberLitHubHaptics()
     val coroutineScope = rememberCoroutineScope()
     val effectiveSnackbarHostState = snackbarHostState ?: remember { SnackbarHostState() }
+    val clipboardFeedbackHost =
+        remember(coroutineScope, effectiveSnackbarHostState, haptics) {
+            ClipboardFeedbackHost(
+                coroutineScope = coroutineScope,
+                snackbarHostState = effectiveSnackbarHostState,
+                haptics = haptics,
+            )
+        }
     val extended = LitHubTheme.extendedColors
     val primaryFile = gist.files.firstOrNull()
     val primaryTitle = primaryFile?.filename?.ifBlank { null } ?: "Gist"
@@ -2169,15 +2176,26 @@ internal fun GistDetailScreen(
                         ) {
                             IconButton(
                                 onClick = {
+                                    val copiedMessage = String.format(copiedValueFormat, primaryTitle)
                                     val copyResult =
-                                        copyTextToClipboard(
-                                            context,
-                                            primaryTitle,
-                                            primaryFile.content.orEmpty(),
+                                        copyTextWithFeedback(
+                                            context = context,
+                                            request =
+                                                ClipboardCopyRequest(
+                                                    label = primaryTitle,
+                                                    text = primaryFile.content.orEmpty(),
+                                                    sensitive = true,
+                                                ),
+                                            messages =
+                                                ClipboardFeedbackMessages(
+                                                    copied = copiedMessage,
+                                                    failed = copyFailedMessage,
+                                                    truncated = "$copiedMessage (truncated to 256 KB)",
+                                                ),
+                                            feedbackHost = clipboardFeedbackHost,
                                         )
                                     if (copyResult.copied) {
                                         singleFileCopied = true
-                                        haptics.confirm()
                                     }
                                 },
                             ) {
@@ -2403,6 +2421,7 @@ internal fun GistDetailScreen(
                                         showHeader = !isSingleFile,
                                         wrapLinesOverride = if (isSingleFile) singleFileWrap else null,
                                         selectedLineRange = fileSelectedRange,
+                                        clipboardFeedbackHost = clipboardFeedbackHost,
                                         onSelectLine = { clickedIdx, normalizedLines ->
                                             val current = pendingQuote?.takeIf { it.fileIndex == fileIndex }
                                             val isSameSingleLine =
@@ -2663,9 +2682,12 @@ private fun GistInlineCodeBlock(
     showHeader: Boolean,
     wrapLinesOverride: Boolean?,
     selectedLineRange: IntRange?,
+    clipboardFeedbackHost: ClipboardFeedbackHost,
     onSelectLine: (Int, List<String>) -> Unit,
 ) {
     val context = LocalContext.current
+    val copiedValueFormat = stringResource(DesignSystemR.string.designsystem_clipboard_copied_value)
+    val copyFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_failed)
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
 
@@ -2748,11 +2770,24 @@ private fun GistInlineCodeBlock(
                     ) {
                         LitHubIconButton(
                             onClick = {
+                                val fileLabel = file.filename.ifBlank { "Gist file" }
+                                val copiedMessage = String.format(copiedValueFormat, fileLabel)
                                 val copyResult =
-                                    copyTextToClipboard(
-                                        context,
-                                        file.filename.ifBlank { "Gist file" },
-                                        content,
+                                    copyTextWithFeedback(
+                                        context = context,
+                                        request =
+                                            ClipboardCopyRequest(
+                                                label = fileLabel,
+                                                text = content,
+                                                sensitive = true,
+                                            ),
+                                        messages =
+                                            ClipboardFeedbackMessages(
+                                                copied = copiedMessage,
+                                                failed = copyFailedMessage,
+                                                truncated = "$copiedMessage (truncated to 256 KB)",
+                                            ),
+                                        feedbackHost = clipboardFeedbackHost,
                                     )
                                 if (copyResult.copied) {
                                     copied = true

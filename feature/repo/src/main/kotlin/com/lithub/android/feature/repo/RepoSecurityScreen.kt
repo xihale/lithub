@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +50,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackHost
+import com.lithub.android.core.designsystem.component.LitHubDetailExternalActions
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
@@ -55,6 +59,7 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
@@ -251,7 +256,11 @@ fun RepoSecuritySheet(
         }
     val webBaseUrl = LocalGitHubWebBaseUrl.current
     val dependabotWebUrl =
-        "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$owner/$repo/security/dependabot"
+        if (owner.isNotBlank() && repo.isNotBlank()) {
+            "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$owner/$repo/security/dependabot"
+        } else {
+            ""
+        }
 
     LaunchedEffect(owner, repo) {
         viewModel.bind(owner, repo)
@@ -268,10 +277,23 @@ fun RepoSecuritySheet(
             uiState.alerts.groupingBy { normalizeSeverityKey(it.severity) }.eachCount()
         }
     val haptics = rememberLitHubHaptics()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val clipboardFeedbackHost =
+        remember(coroutineScope, snackbarHostState, haptics) {
+            ClipboardFeedbackHost(
+                coroutineScope = coroutineScope,
+                snackbarHostState = snackbarHostState,
+                haptics = haptics,
+            )
+        }
 
     RepoSubpageScaffold(
         isRefreshing = uiState.isRefreshing,
         onRefresh = viewModel::refresh,
+        snackbarHost = {
+            LitHubSnackbarHost(hostState = snackbarHostState)
+        },
         contentModifier =
             Modifier
                 .navigationBarsPadding()
@@ -312,14 +334,13 @@ fun RepoSecuritySheet(
                         }
                     },
                     actions = {
-                        IconButton(onClick = { openExternalUrl(dependabotWebUrl) }) {
-                            Icon(
-                                imageVector = LitHubIcons.OpenInNew,
-                                contentDescription = "Open Dependabot alerts in GitHub",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        LitHubDetailExternalActions(
+                            url = dependabotWebUrl,
+                            copyLabel = "Dependabot alerts URL",
+                            shareSubject = "$owner/$repo Dependabot alerts",
+                            feedbackHost = clipboardFeedbackHost,
+                            onOpenInBrowser = openExternalUrl,
+                        )
                     },
                 )
             }

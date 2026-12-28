@@ -64,12 +64,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
+import com.lithub.android.core.designsystem.component.ClipboardCopyRequest
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackHost
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackMessages
+import com.lithub.android.core.designsystem.component.LitHubDetailExternalActions
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
@@ -92,7 +94,7 @@ import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.ZoomableImageCanvas
 import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
+import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.isMarkdownFilePath
@@ -100,6 +102,7 @@ import com.lithub.android.core.designsystem.component.isSvgFilePath
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
@@ -126,7 +129,6 @@ import com.lithub.android.core.model.RepoContentItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -177,7 +179,6 @@ internal fun CodeBrowserScreen(
     val defaultWordWrap = LocalCodeWordWrapDefault.current
     var wrapLinesOverride by rememberSaveable(selectedFile?.path) { mutableStateOf<Boolean?>(null) }
     val wrapLines = wrapLinesOverride ?: defaultWordWrap
-    var showOverflowMenu by remember(selectedFile?.path) { mutableStateOf(false) }
     var isExplicitImmersive by rememberSaveable(selectedFile?.path) { mutableStateOf(false) }
     val scrollChromeState =
         rememberZenScrollChromeState(
@@ -197,7 +198,16 @@ internal fun CodeBrowserScreen(
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val powerState by powerViewModel.uiState.collectAsStateWithLifecycle()
+    val haptics = rememberLitHubHaptics()
     val snackbarHostState = remember { SnackbarHostState() }
+    val clipboardFeedbackHost =
+        remember(coroutineScope, snackbarHostState, haptics) {
+            ClipboardFeedbackHost(
+                coroutineScope = coroutineScope,
+                snackbarHostState = snackbarHostState,
+                haptics = haptics,
+            )
+        }
 
     LaunchedEffect(powerState.actionMessage, powerState.actionError) {
         val message = powerState.actionMessage ?: powerState.actionError?.resolve(context) ?: return@LaunchedEffect
@@ -530,24 +540,32 @@ internal fun CodeBrowserScreen(
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                Box {
-                                    IconButton(onClick = { showOverflowMenu = true }) {
-                                        Icon(
-                                            imageVector = LitHubIcons.MoreVert,
-                                            contentDescription = "More actions",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                val webBaseUrl = LocalGitHubWebBaseUrl.current
+                                val blobUrl =
+                                    if (owner.isNotBlank() && repoName.isNotBlank()) {
+                                        GitHubUrlBuilder.blobUrl(
+                                            owner = owner,
+                                            repo = repoName,
+                                            ref = branch,
+                                            path = selectedFile.path,
+                                            webBaseUrl = webBaseUrl,
                                         )
+                                    } else {
+                                        ""
                                     }
-                                    LitHubDropdownMenu(
-                                        expanded = showOverflowMenu,
-                                        onDismissRequest = { showOverflowMenu = false },
-                                        offset = DpOffset((-12).dp, 4.dp),
-                                    ) {
+                                LitHubDetailExternalActions(
+                                    url = blobUrl,
+                                    copyLabel = "File URL",
+                                    shareSubject = "$owner/$repoName/${selectedFile.path}",
+                                    feedbackHost = clipboardFeedbackHost,
+                                    onOpenInBrowser = onOpenInBrowser,
+                                    showShareButton = false,
+                                    leadingMenuItems = { dismiss ->
                                         LitHubDropdownMenuItem(
                                             text = "Jump to file / Search",
                                             leadingIcon = LitHubIcons.Search,
                                             onClick = {
-                                                showOverflowMenu = false
+                                                dismiss()
                                                 powerViewModel.openFinder(
                                                     owner = owner,
                                                     repo = repoName,
@@ -559,43 +577,31 @@ internal fun CodeBrowserScreen(
                                             text = "Copy file",
                                             leadingIcon = LitHubIcons.ContentCopy,
                                             onClick = {
-                                                showOverflowMenu = false
+                                                dismiss()
                                                 onCopyFile(selectedFile.lines.joinToString("\n"))
                                             },
                                         )
-                                        val webBaseUrl = LocalGitHubWebBaseUrl.current
-                                        LitHubDropdownMenuItem(
-                                            text = "Open in browser",
-                                            leadingIcon = LitHubIcons.OpenInNew,
-                                            onClick = {
-                                                showOverflowMenu = false
-                                                val url =
-                                                    GitHubUrlBuilder.blobUrl(
-                                                        owner = owner,
-                                                        repo = repoName,
-                                                        ref = branch,
-                                                        path = selectedFile.path,
-                                                        webBaseUrl = webBaseUrl,
-                                                    )
-                                                onOpenInBrowser(url)
-                                            },
-                                        )
+                                    },
+                                    trailingMenuItems =
                                         if (canEditCode) {
-                                            LitHubDropdownMenuItem(
-                                                text = "Delete file",
-                                                leadingIcon = LitHubIcons.DeleteOutline,
-                                                destructive = true,
-                                                onClick = {
-                                                    showOverflowMenu = false
-                                                    powerViewModel.openDeleteFileSheet(
-                                                        path = selectedFile.path,
-                                                        knownSha = knownSha,
-                                                    )
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
+                                            { dismiss ->
+                                                LitHubDropdownMenuItem(
+                                                    text = "Delete file",
+                                                    leadingIcon = LitHubIcons.DeleteOutline,
+                                                    destructive = true,
+                                                    onClick = {
+                                                        dismiss()
+                                                        powerViewModel.openDeleteFileSheet(
+                                                            path = selectedFile.path,
+                                                            knownSha = knownSha,
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                )
                             } else {
                                 IconButton(
                                     onClick = {
@@ -625,6 +631,32 @@ internal fun CodeBrowserScreen(
                                         )
                                     }
                                 }
+                                val webBaseUrl = LocalGitHubWebBaseUrl.current
+                                val treeUrl =
+                                    if (owner.isNotBlank() && repoName.isNotBlank()) {
+                                        GitHubUrlBuilder.treeUrl(
+                                            owner = owner,
+                                            repo = repoName,
+                                            ref = branch,
+                                            path = browserState.currentPath,
+                                            webBaseUrl = webBaseUrl,
+                                        )
+                                    } else {
+                                        ""
+                                    }
+                                val directorySubject =
+                                    if (browserState.currentPath.isNotBlank()) {
+                                        "$owner/$repoName/${browserState.currentPath}"
+                                    } else {
+                                        "$owner/$repoName"
+                                    }
+                                LitHubDetailExternalActions(
+                                    url = treeUrl,
+                                    copyLabel = "Directory URL",
+                                    shareSubject = directorySubject,
+                                    feedbackHost = clipboardFeedbackHost,
+                                    onOpenInBrowser = onOpenInBrowser,
+                                )
                             }
                         },
                     )
@@ -700,29 +732,40 @@ internal fun CodeBrowserScreen(
                             targetEndLine = browserState.targetEndLine,
                             targetLineRequestId = browserState.targetLineRequestId,
                             onCopyLink = { permalink, rangeLabel ->
-                                val result = copySensitiveTextToClipboard(context, "code_permalink", permalink)
-                                coroutineScope.launch {
-                                    val message =
-                                        if (result.copied) {
-                                            "Copied link ($rangeLabel)"
-                                        } else {
-                                            "Failed to copy link"
-                                        }
-                                    snackbarHostState.showSnackbar(message)
-                                }
+                                copyTextWithFeedback(
+                                    context = context,
+                                    request =
+                                        ClipboardCopyRequest(
+                                            label = "code_permalink",
+                                            text = permalink,
+                                            sensitive = true,
+                                        ),
+                                    messages =
+                                        ClipboardFeedbackMessages(
+                                            copied = "Copied link ($rangeLabel)",
+                                            failed = "Failed to copy link",
+                                        ),
+                                    feedbackHost = clipboardFeedbackHost,
+                                )
                             },
                             onCopyLines = { content, lineCount ->
-                                val result = copySensitiveTextToClipboard(context, "code_lines", content)
-                                coroutineScope.launch {
-                                    val unit = if (lineCount == 1) "line" else "lines"
-                                    val message =
-                                        when {
-                                            !result.copied -> "Failed to copy selected lines"
-                                            result.truncated -> "Copied $lineCount $unit (truncated to 256 KB)"
-                                            else -> "Copied $lineCount $unit"
-                                        }
-                                    snackbarHostState.showSnackbar(message)
-                                }
+                                val unit = if (lineCount == 1) "line" else "lines"
+                                copyTextWithFeedback(
+                                    context = context,
+                                    request =
+                                        ClipboardCopyRequest(
+                                            label = "code_lines",
+                                            text = content,
+                                            sensitive = true,
+                                        ),
+                                    messages =
+                                        ClipboardFeedbackMessages(
+                                            copied = "Copied $lineCount $unit",
+                                            failed = "Failed to copy selected lines",
+                                            truncated = "Copied $lineCount $unit (truncated to 256 KB)",
+                                        ),
+                                    feedbackHost = clipboardFeedbackHost,
+                                )
                             },
                             onOpenUrl = onOpenUrl,
                             onUserClick = onUserClick,

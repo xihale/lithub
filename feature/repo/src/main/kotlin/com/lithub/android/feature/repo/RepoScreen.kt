@@ -91,8 +91,6 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
-import com.lithub.android.core.designsystem.component.copyTextToClipboard
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
@@ -2175,6 +2173,7 @@ private fun RepoCodeSubpageHost(
     coroutineScope: CoroutineScope,
 ) {
     val context = LocalContext.current
+    val haptics = rememberLitHubHaptics()
     val codeBrowserState by viewModel.codeBrowserState.collectAsStateWithLifecycle()
     val directCodeViewer = initialDestination as? RepoInitialDestination.CodeViewer
     val directCodeBrowser = initialDestination as? RepoInitialDestination.CodeBrowser
@@ -2234,16 +2233,22 @@ private fun RepoCodeSubpageHost(
                 )
             },
             onCopyFile = { content ->
-                val result = copySensitiveTextToClipboard(context, "file", content)
-                coroutineScope.launch {
-                    val message =
-                        when {
-                            !result.copied -> "Failed to copy file contents"
-                            result.truncated -> "Copied file contents (truncated to 256 KB)"
-                            else -> "Copied file contents"
-                        }
-                    snackbarHostState.showSnackbar(message)
-                }
+                copyTextWithFeedback(
+                    context = context,
+                    request = ClipboardCopyRequest(label = "file", text = content, sensitive = true),
+                    messages =
+                        ClipboardFeedbackMessages(
+                            copied = "Copied file contents",
+                            failed = "Failed to copy file contents",
+                            truncated = "Copied file contents (truncated to 256 KB)",
+                        ),
+                    feedbackHost =
+                        ClipboardFeedbackHost(
+                            coroutineScope = coroutineScope,
+                            snackbarHostState = snackbarHostState,
+                            haptics = haptics,
+                        ),
+                )
             },
             onOpenUrl = openUrl,
             onUserClick = onUserClick,
@@ -2456,6 +2461,17 @@ private fun RepoCommitsSubpageHost(
     coroutineScope: CoroutineScope,
 ) {
     val context = LocalContext.current
+    val haptics = rememberLitHubHaptics()
+    val copiedValueFormat = stringResource(DesignSystemR.string.designsystem_clipboard_copied_value)
+    val copyFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_failed)
+    val clipboardFeedbackHost =
+        remember(coroutineScope, snackbarHostState, haptics) {
+            ClipboardFeedbackHost(
+                coroutineScope = coroutineScope,
+                snackbarHostState = snackbarHostState,
+                haptics = haptics,
+            )
+        }
     val commitsState by viewModel.commitsState.collectAsStateWithLifecycle()
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -2489,11 +2505,28 @@ private fun RepoCommitsSubpageHost(
                         }
                     },
                     onCopySha = { sha ->
-                        if (copyTextToClipboard(context, "Commit SHA", sha).copied) {
-                            coroutineScope.launch {
-                                snackbarHostState.showSnackbar("Copied commit ${sha.take(7)}")
-                            }
-                        }
+                        copyTextWithFeedback(
+                            context = context,
+                            request = ClipboardCopyRequest(label = "Commit SHA", text = sha),
+                            messages =
+                                ClipboardFeedbackMessages(
+                                    copied = "Copied commit ${sha.take(7)}",
+                                    failed = copyFailedMessage,
+                                ),
+                            feedbackHost = clipboardFeedbackHost,
+                        )
+                    },
+                    onCopyCommitUrl = { url ->
+                        copyTextWithFeedback(
+                            context = context,
+                            request = ClipboardCopyRequest(label = "Commit URL", text = url),
+                            messages =
+                                ClipboardFeedbackMessages(
+                                    copied = String.format(copiedValueFormat, url),
+                                    failed = copyFailedMessage,
+                                ),
+                            feedbackHost = clipboardFeedbackHost,
+                        )
                     },
                     onOpenCommitInBrowser = openExternalUrl,
                     onOpenUrl = openUrl,
@@ -2608,6 +2641,7 @@ private fun RepoActionsSubpageHost(
     coroutineScope: CoroutineScope,
 ) {
     val context = LocalContext.current
+    val haptics = rememberLitHubHaptics()
     val webBaseUrl = LocalGitHubWebBaseUrl.current
     val actionsState by viewModel.actionsState.collectAsStateWithLifecycle()
     Surface(
@@ -2636,17 +2670,24 @@ private fun RepoActionsSubpageHost(
                     onRetryJobs = viewModel::retryJobs,
                     onRetryJobLogs = viewModel::retryJobLogs,
                     onCopyLogs = { logs ->
-                        val result = copySensitiveTextToClipboard(context, "logs", logs)
-                        coroutineScope.launch {
-                            val message =
-                                when {
-                                    !result.copied -> "Failed to copy job logs"
-                                    result.truncated -> "Copied job logs (truncated to 256 KB)"
-                                    else -> "Copied job logs"
-                                }
-                            snackbarHostState.showSnackbar(message)
-                        }
+                        copyTextWithFeedback(
+                            context = context,
+                            request = ClipboardCopyRequest(label = "logs", text = logs, sensitive = true),
+                            messages =
+                                ClipboardFeedbackMessages(
+                                    copied = "Copied job logs",
+                                    failed = "Failed to copy job logs",
+                                    truncated = "Copied job logs (truncated to 256 KB)",
+                                ),
+                            feedbackHost =
+                                ClipboardFeedbackHost(
+                                    coroutineScope = coroutineScope,
+                                    snackbarHostState = snackbarHostState,
+                                    haptics = haptics,
+                                ),
+                        )
                     },
+                    snackbarHostState = snackbarHostState,
                     onOpenUrl = openExternalUrl,
                     onCancelRun = { run ->
                         viewModel.cancelWorkflowRun(run) { result ->

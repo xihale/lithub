@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -70,8 +72,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackHost
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
+import com.lithub.android.core.designsystem.component.LitHubDetailExternalActions
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
@@ -88,9 +92,11 @@ import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -177,9 +183,21 @@ internal fun RepoActionsScreen(
     onViewWorkflowYaml: (String) -> Unit = {},
     onDownloadArtifact: (WorkflowArtifact) -> Unit = {},
     directRunId: Long? = null,
+    snackbarHostState: SnackbarHostState? = null,
     onNavigateUp: () -> Unit,
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val effectiveSnackbarHostState = snackbarHostState ?: remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val haptics = rememberLitHubHaptics()
+    val clipboardFeedbackHost =
+        remember(coroutineScope, effectiveSnackbarHostState, haptics) {
+            ClipboardFeedbackHost(
+                coroutineScope = coroutineScope,
+                snackbarHostState = effectiveSnackbarHostState,
+                haptics = haptics,
+            )
+        }
     var wrapLogs by rememberSaveable { mutableStateOf(false) }
     var selectedActionsTab by rememberSaveable { mutableStateOf(0) } // 0 = Runs, 1 = Workflows
     var runPendingCancel by remember { mutableStateOf<WorkflowRunItem?>(null) }
@@ -191,6 +209,11 @@ internal fun RepoActionsScreen(
         RepoSubpageScaffold(
             isRefreshing = state.isRefreshing,
             onRefresh = { onRefresh(selectedActionsTab) },
+            snackbarHost = {
+                if (snackbarHostState == null) {
+                    LitHubSnackbarHost(hostState = effectiveSnackbarHostState)
+                }
+            },
             topBar = {
                 when {
                     selectedJob != null -> {
@@ -261,17 +284,13 @@ internal fun RepoActionsScreen(
                                         )
                                     }
                                 }
-                                if (browserUrl.isNotBlank()) {
-                                    IconButton(
-                                        onClick = { onOpenUrl(browserUrl) },
-                                    ) {
-                                        Icon(
-                                            imageVector = LitHubIcons.OpenInNew,
-                                            contentDescription = "Open in browser",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
+                                LitHubDetailExternalActions(
+                                    url = browserUrl,
+                                    copyLabel = "Workflow job URL",
+                                    shareSubject = "$repoFullName · ${selectedJob.name}",
+                                    feedbackHost = clipboardFeedbackHost,
+                                    onOpenInBrowser = onOpenUrl,
+                                )
                             },
                         )
                     }
@@ -349,15 +368,13 @@ internal fun RepoActionsScreen(
                                         onRerunFailedJobs = { onRerunFailedJobs(selectedRun) },
                                     )
                                 }
-                                if (selectedRun.htmlUrl.isNotBlank()) {
-                                    IconButton(onClick = { onOpenUrl(selectedRun.htmlUrl) }) {
-                                        Icon(
-                                            imageVector = LitHubIcons.OpenInNew,
-                                            contentDescription = "Open in browser",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
+                                LitHubDetailExternalActions(
+                                    url = selectedRun.htmlUrl,
+                                    copyLabel = "Workflow run URL",
+                                    shareSubject = "$repoFullName · $runTitle",
+                                    feedbackHost = clipboardFeedbackHost,
+                                    onOpenInBrowser = onOpenUrl,
+                                )
                             },
                         )
                     }
