@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
@@ -70,7 +69,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -822,6 +820,19 @@ internal fun BranchTagSwitcherSheet(
     var showCreateBranchForm by remember { mutableStateOf(false) }
     var newBranchName by remember { mutableStateOf("") }
     var branchToDelete by remember { mutableStateOf<String?>(null) }
+    var wasDeletingPendingBranch by remember { mutableStateOf(false) }
+
+    LaunchedEffect(branchToDelete, state.deletingBranchName) {
+        val pending = branchToDelete
+        when {
+            pending == null -> wasDeletingPendingBranch = false
+            state.deletingBranchName == pending -> wasDeletingPendingBranch = true
+            wasDeletingPendingBranch && state.deletingBranchName == null -> {
+                branchToDelete = null
+                wasDeletingPendingBranch = false
+            }
+        }
+    }
 
     LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1040,28 +1051,17 @@ internal fun BranchTagSwitcherSheet(
 
     val pendingDeleteBranch = branchToDelete
     if (pendingDeleteBranch != null) {
-        LitHubAlertDialog(
-            onDismissRequest = { branchToDelete = null },
-            title = { Text(stringResource(R.string.repo_branch_delete_title)) },
-            text = { Text(stringResource(R.string.repo_branch_delete_message, pendingDeleteBranch)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val target = pendingDeleteBranch
-                        branchToDelete = null
-                        onDeleteBranch(target)
-                    },
-                    colors =
-                        ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                ) {
-                    Text(stringResource(R.string.repo_action_delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { branchToDelete = null }) {
-                    Text(stringResource(R.string.repo_action_cancel))
+        val isDeletingBranch = state.deletingBranchName == pendingDeleteBranch
+        LitHubDestructiveConfirmDialog(
+            title = stringResource(R.string.repo_branch_delete_title),
+            message = stringResource(R.string.repo_branch_delete_message, pendingDeleteBranch),
+            confirmLabel = stringResource(R.string.repo_action_delete),
+            dismissLabel = stringResource(R.string.repo_action_cancel),
+            isLoading = isDeletingBranch,
+            onConfirm = { onDeleteBranch(pendingDeleteBranch) },
+            onDismiss = {
+                if (!isDeletingBranch) {
+                    branchToDelete = null
                 }
             },
         )
@@ -1274,80 +1274,32 @@ internal fun RepoIssuesScreen(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .weight(1f)
-                        .padding(horizontal = 32.dp)
-                        .padding(bottom = 48.dp),
-                contentAlignment = Alignment.Center,
+                        .padding(16.dp),
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.IssueOpened,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                        modifier = Modifier.size(30.dp),
+                if (state.hasActiveFilters) {
+                    LitHubEmptyState(
+                        title = stringResource(R.string.repo_issues_empty_matching),
+                        subtitle = stringResource(R.string.repo_filters_adjust_subtitle),
+                        icon = LitHubIcons.IssueOpened,
+                        actionLabel = stringResource(R.string.repo_actions_clear_filters),
+                        onAction = onClearFilters,
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text =
+                } else {
+                    LitHubEmptyState(
+                        title =
                             stringResource(
-                                when {
-                                    state.hasActiveFilters -> R.string.repo_issues_empty_matching
-                                    state.filterState == "open" -> R.string.repo_issues_empty_open
-                                    state.filterState == "closed" -> R.string.repo_issues_empty_closed
+                                when (state.filterState) {
+                                    "open" -> R.string.repo_issues_empty_open
+                                    "closed" -> R.string.repo_issues_empty_closed
                                     else -> R.string.repo_issues_empty_all
                                 },
                             ),
-                        style =
-                            MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
+                        subtitle = stringResource(R.string.repo_issues_empty_subtitle, "$owner/$repoName"),
+                        icon = LitHubIcons.IssueOpened,
+                        actionLabel =
+                            if (state.filterState == "open") stringResource(R.string.repo_issues_new_issue) else null,
+                        onAction = if (state.filterState == "open") onOpenComposer else null,
                     )
-                    Text(
-                        text =
-                            if (state.hasActiveFilters) {
-                                stringResource(R.string.repo_filters_adjust_subtitle)
-                            } else {
-                                stringResource(R.string.repo_issues_empty_subtitle, "$owner/$repoName")
-                            },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                    if (state.hasActiveFilters) {
-                        TextButton(onClick = onClearFilters) {
-                            Text(
-                                text = stringResource(R.string.repo_actions_clear_filters),
-                                style =
-                                    MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    } else if (state.filterState == "open") {
-                        TextButton(onClick = onOpenComposer) {
-                            Icon(
-                                imageVector = LitHubIcons.Add,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.repo_issues_new_issue),
-                                style =
-                                    MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
                 }
             }
         },
@@ -1833,28 +1785,17 @@ private fun CreatePullRequestSheetContent(
     }
 
     if (pendingTemplateToApply != null) {
-        LitHubAlertDialog(
-            onDismissRequest = { pendingTemplateToApply = null },
-            title = { Text(stringResource(R.string.repo_pr_composer_replace_title)) },
-            text = {
-                Text(stringResource(R.string.repo_pr_composer_replace_message))
+        LitHubDestructiveConfirmDialog(
+            title = stringResource(R.string.repo_pr_composer_replace_title),
+            message = stringResource(R.string.repo_pr_composer_replace_message),
+            confirmLabel = stringResource(R.string.repo_pr_composer_replace_confirm),
+            dismissLabel = stringResource(R.string.repo_action_cancel),
+            onConfirm = {
+                val next = pendingTemplateToApply
+                pendingTemplateToApply = null
+                if (next != null) applyPrTemplate(next)
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val next = pendingTemplateToApply
-                        pendingTemplateToApply = null
-                        if (next != null) applyPrTemplate(next)
-                    },
-                ) {
-                    Text(stringResource(R.string.repo_pr_composer_replace_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingTemplateToApply = null }) {
-                    Text(stringResource(R.string.repo_action_cancel))
-                }
-            },
+            onDismiss = { pendingTemplateToApply = null },
         )
     }
 

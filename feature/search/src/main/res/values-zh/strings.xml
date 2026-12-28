@@ -71,4 +71,6 @@
     <string name="search_saved_delete_dialog_message">要删除「%1$s」吗？如果已固定到「今日」快捷方式，也会一并移除。</string>
     <string name="search_saved_error_empty_name">请输入名称后再保存。</string>
     <string name="search_saved_error_generic">无法保存搜索。</string>
+    <string name="search_clear_history_dialog_title">清除搜索历史？</string>
+    <string name="search_clear_history_dialog_message">这将清除此设备上的所有最近搜索记录，已保存的搜索不受影响。</string>
 </resources>

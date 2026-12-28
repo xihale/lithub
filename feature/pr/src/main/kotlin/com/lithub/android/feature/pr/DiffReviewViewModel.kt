@@ -102,7 +102,7 @@ data class DiffReviewUiState(
     val pendingReview: PendingPullRequestReview? = null,
     val isSubmittingReview: Boolean = false,
     val isDiscardingReview: Boolean = false,
-    val snackbarMessage: String? = null,
+    val snackbar: DetailSnackbarState<DiffSnackbarAction>? = null,
     val errorMessage: String? = null,
     val snackbarError: GitHubError? = null,
     val isLoading: Boolean = true,
@@ -119,6 +119,9 @@ data class DiffReviewUiState(
 ) {
     val isSubmittingDraft: Boolean
         get() = isSubmittingInlineComment || isSubmittingReply || isSubmittingReview || isDiscardingReview
+
+    val snackbarMessage: String?
+        get() = snackbar?.message
 
     val currentFile: DiffFile?
         get() = files.getOrNull(selectedFileIndex)
@@ -240,7 +243,7 @@ private data class DiffLocalState(
     val syncingViewedPaths: Set<String> = emptySet(),
     val headCommitSha: String? = null,
     val isSubmittingInlineComment: Boolean = false,
-    val snackbarMessage: String? = null,
+    val snackbar: DetailSnackbarState<DiffSnackbarAction>? = null,
     val errorMessage: String? = null,
     val loadError: GitHubError? = null,
     val snackbarError: GitHubError? = null,
@@ -298,7 +301,17 @@ class DiffReviewViewModel
 
         private val diffKey = MutableStateFlow<DiffKey?>(null)
         private val localState = MutableStateFlow(DiffLocalState())
+        private val snackbarController = DetailSnackbarController()
         private val mergeComputationCountBacking = AtomicInteger(0)
+
+        private fun plainSnackbar(message: String): DetailSnackbarState<DiffSnackbarAction> =
+            snackbarController.plain(message)
+
+        private fun refreshSnackbar(message: String): DetailSnackbarState<DiffSnackbarAction> =
+            snackbarController.withAction(
+                message = message,
+                action = DiffSnackbarAction.RefreshDiff,
+            )
 
         @VisibleForTesting
         internal val mergeComputationCount: Int
@@ -547,7 +560,7 @@ class DiffReviewViewModel
                     pendingReview = local.pendingReview,
                     isSubmittingReview = reviewState.isSubmittingReview,
                     isDiscardingReview = reviewState.isDiscardingReview,
-                    snackbarMessage = local.snackbarMessage,
+                    snackbar = local.snackbar,
                     errorMessage = resolvedErrorMessage,
                     snackbarError = local.snackbarError,
                     isLoading = isLoading,
@@ -604,7 +617,7 @@ class DiffReviewViewModel
                         loadedFilesKey = if (hasCachedFiles) next else null,
                         loadedFiles = seededFiles,
                         addedInlineComments = emptyMap(),
-                        snackbarMessage = null,
+                        snackbar = null,
                         snackbarError = null,
                         filesPage = 1,
                         hasMoreFiles = false,
@@ -778,7 +791,10 @@ class DiffReviewViewModel
                                 localState.update {
                                     it.copy(
                                         isRangeFallback = true,
-                                        snackbarMessage = "Could not load commit range diff; showing full PR changes",
+                                        snackbar =
+                                            plainSnackbar(
+                                                "Could not load commit range diff; showing full PR changes",
+                                            ),
                                     )
                                 }
                                 loadFullPrFiles(expectedKey, repoFullName, prNumber)
@@ -1103,7 +1119,7 @@ class DiffReviewViewModel
                                 isLoadingMoreFiles = false,
                                 loadMoreFilesError = classified,
                                 snackbarError = classified,
-                                snackbarMessage = null,
+                                snackbar = null,
                             )
                         }
                         resolveTargetReviewComment(paginationFailed = true)
@@ -1250,7 +1266,7 @@ class DiffReviewViewModel
                                     viewedOverrides = state.viewedOverrides - filePath,
                                     syncingViewedPaths = state.syncingViewedPaths - filePath,
                                     snackbarError = GitHubErrorFormatter.classify(error),
-                                    snackbarMessage = null,
+                                    snackbar = null,
                                 )
                             }
                         }
@@ -1440,7 +1456,13 @@ class DiffReviewViewModel
         fun openThreadReply(threadId: String) {
             if (threadId.isBlank() || threadId.startsWith("legacy-")) {
                 localState.update {
-                    it.copy(snackbarMessage = "Thread cannot be replied to yet — refresh to sync review threads")
+                    it.copy(
+                        snackbar =
+                            refreshSnackbar(
+                                "Thread cannot be replied to yet — refresh to sync review threads",
+                            ),
+                        snackbarError = null,
+                    )
                 }
                 return
             }
@@ -1514,7 +1536,7 @@ class DiffReviewViewModel
                                 activeReplyThreadId = null,
                                 isSubmittingReply = false,
                                 pendingDiscardAction = null,
-                                snackbarMessage = "Reply posted",
+                                snackbar = plainSnackbar("Reply posted"),
                             )
                         }
                     }.onFailure { error ->
@@ -1522,7 +1544,7 @@ class DiffReviewViewModel
                             it.copy(
                                 isSubmittingReply = false,
                                 snackbarError = GitHubErrorFormatter.classify(error),
-                                snackbarMessage = null,
+                                snackbar = null,
                             )
                         }
                     }
@@ -1560,7 +1582,7 @@ class DiffReviewViewModel
             val parts = key.repoFullName.split("/")
             if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) {
                 localState.update {
-                    it.copy(snackbarMessage = "Invalid repository name: ${key.repoFullName}")
+                    it.copy(snackbar = plainSnackbar("Invalid repository name: ${key.repoFullName}"))
                 }
                 return
             }
@@ -1586,7 +1608,7 @@ class DiffReviewViewModel
                             it.copy(
                                 isSubmittingInlineComment = false,
                                 snackbarError = GitHubErrorFormatter.classify(error),
-                                snackbarMessage = null,
+                                snackbar = null,
                             )
                         }
                         return@launch
@@ -1638,12 +1660,14 @@ class DiffReviewViewModel
                                 activeComposerLine = null,
                                 composerStartLine = null,
                                 pendingDiscardAction = null,
-                                snackbarMessage =
-                                    if (addToReview) {
-                                        "Added to pending review on $lineLabel"
-                                    } else {
-                                        "Comment posted on $lineLabel"
-                                    },
+                                snackbar =
+                                    plainSnackbar(
+                                        if (addToReview) {
+                                            "Added to pending review on $lineLabel"
+                                        } else {
+                                            "Comment posted on $lineLabel"
+                                        },
+                                    ),
                             )
                         }
                         rememberDiffSnapshot(key)
@@ -1658,9 +1682,11 @@ class DiffReviewViewModel
                                     it.copy(
                                         isSubmittingInlineComment = false,
                                         pendingReview = null,
-                                        snackbarMessage =
-                                            "Your pending review was already submitted or discarded " +
-                                                "on GitHub. Your comment draft was kept.",
+                                        snackbar =
+                                            plainSnackbar(
+                                                "Your pending review was already submitted or discarded " +
+                                                    "on GitHub. Your comment draft was kept.",
+                                            ),
                                     )
                                 }
                                 refreshReviewThreads(key)
@@ -1671,7 +1697,7 @@ class DiffReviewViewModel
                             it.copy(
                                 isSubmittingInlineComment = false,
                                 snackbarError = GitHubErrorFormatter.classify(error),
-                                snackbarMessage = null,
+                                snackbar = null,
                             )
                         }
                     }
@@ -1681,7 +1707,13 @@ class DiffReviewViewModel
         fun toggleResolveThread(threadId: String) {
             if (threadId.isBlank() || threadId.startsWith("legacy-")) {
                 localState.update {
-                    it.copy(snackbarMessage = "Thread cannot be resolved yet — refresh to sync review threads")
+                    it.copy(
+                        snackbar =
+                            refreshSnackbar(
+                                "Thread cannot be resolved yet — refresh to sync review threads",
+                            ),
+                        snackbarError = null,
+                    )
                 }
                 return
             }
@@ -1721,12 +1753,14 @@ class DiffReviewViewModel
                             state.copy(
                                 reviewThreads = updatedThreads,
                                 resolvingThreadIds = state.resolvingThreadIds - threadId,
-                                snackbarMessage =
-                                    if (nextResolved) {
-                                        "Conversation resolved"
-                                    } else {
-                                        "Conversation unresolved"
-                                    },
+                                snackbar =
+                                    plainSnackbar(
+                                        if (nextResolved) {
+                                            "Conversation resolved"
+                                        } else {
+                                            "Conversation unresolved"
+                                        },
+                                    ),
                             )
                         }
                     }.onFailure { error ->
@@ -1736,7 +1770,7 @@ class DiffReviewViewModel
                                     state.threadResolvedOverrides + (threadId to previousResolved),
                                 resolvingThreadIds = state.resolvingThreadIds - threadId,
                                 snackbarError = GitHubErrorFormatter.classify(error),
-                                snackbarMessage = null,
+                                snackbar = null,
                             )
                         }
                     }
@@ -1810,7 +1844,7 @@ class DiffReviewViewModel
                 callbacks =
                     PrReviewSubmitCallbacks(
                         onValidationError = { message ->
-                            localState.update { it.copy(snackbarMessage = message) }
+                            localState.update { it.copy(snackbar = plainSnackbar(message)) }
                         },
                         onSubmitted = { _, message ->
                             localState.update { state ->
@@ -1828,7 +1862,7 @@ class DiffReviewViewModel
                                 state.copy(
                                     pendingReview = null,
                                     reviewThreads = settledThreads,
-                                    snackbarMessage = message,
+                                    snackbar = plainSnackbar(message),
                                 )
                             }
                             rememberDiffSnapshot(key)
@@ -1839,14 +1873,14 @@ class DiffReviewViewModel
                                 state.copy(
                                     pendingReview = null,
                                     reviewThreads = state.reviewThreads.filterNot { it.isPending },
-                                    snackbarMessage = message,
+                                    snackbar = plainSnackbar(message),
                                 )
                             }
                             rememberDiffSnapshot(key)
                             refreshReviewThreads(key)
                         },
                         onError = { error ->
-                            localState.update { it.copy(snackbarError = error, snackbarMessage = null) }
+                            localState.update { it.copy(snackbarError = error, snackbar = null) }
                         },
                     ),
             )
@@ -1871,7 +1905,7 @@ class DiffReviewViewModel
                                 state.copy(
                                     pendingReview = null,
                                     reviewThreads = state.reviewThreads.filterNot { it.isPending },
-                                    snackbarMessage = message,
+                                    snackbar = plainSnackbar(message),
                                 )
                             }
                             rememberDiffSnapshot(key)
@@ -1882,14 +1916,14 @@ class DiffReviewViewModel
                                 state.copy(
                                     pendingReview = null,
                                     reviewThreads = state.reviewThreads.filterNot { it.isPending },
-                                    snackbarMessage = message,
+                                    snackbar = plainSnackbar(message),
                                 )
                             }
                             rememberDiffSnapshot(key)
                             refreshReviewThreads(key)
                         },
                         onError = { error ->
-                            localState.update { it.copy(snackbarError = error, snackbarMessage = null) }
+                            localState.update { it.copy(snackbarError = error, snackbar = null) }
                         },
                     ),
             )
@@ -1911,8 +1945,19 @@ class DiffReviewViewModel
                 }
         }
 
-        fun clearSnackbar() {
-            localState.update { it.copy(snackbarMessage = null, snackbarError = null) }
+        fun clearSnackbar(expectedId: Long? = null) {
+            localState.update {
+                it.copy(
+                    snackbar = it.snackbar.clearIfMatching(expectedId),
+                    snackbarError = null,
+                )
+            }
+        }
+
+        fun performSnackbarAction(action: DiffSnackbarAction) {
+            when (action) {
+                DiffSnackbarAction.RefreshDiff -> retry()
+            }
         }
 
         companion object {

@@ -65,6 +65,26 @@ class GitHubDeepLinkParserTest {
             GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234#issuecomment-999"),
         )
         assertEquals(
+            LitHubRoute.PrDetail(repoFullName = "google/guava", number = 1234, targetCommentId = 888L),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234#pullrequestreview-888"),
+        )
+        assertEquals(
+            LitHubRoute.PrDetail(repoFullName = "google/guava", number = 1234, targetCommentId = 889L),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234#PULLREQUESTREVIEW-889"),
+        )
+        assertEquals(
+            LitHubRoute.DiffReview(
+                repoFullName = "google/guava",
+                number = 1234,
+                targetReviewCommentId = null,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/files#pullrequestreview-888"),
+        )
+        assertEquals(
+            IssueDetailRoute(owner = "JetBrains", repo = "kotlin", number = 42, targetCommentId = null),
+            GitHubDeepLinkParser.parse("https://github.com/JetBrains/kotlin/issues/42#pullrequestreview-888"),
+        )
+        assertEquals(
             LitHubRoute.DiffReview(
                 repoFullName = "google/guava",
                 number = 1234,
@@ -157,6 +177,11 @@ class GitHubDeepLinkParserTest {
                 "discussion_r",
                 "discussion_r0",
                 "discussion_r-42",
+                "pullrequestreview-abc",
+                "pullrequestreview-",
+                "pullrequestreview-0",
+                "pullrequestreview--5",
+                "pullrequestreview-999999999999999999999999",
                 "top",
                 "partial-timeline",
             )
@@ -362,8 +387,44 @@ class GitHubDeepLinkParserTest {
         assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/not-a-run"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/job/not-a-job"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/job/0"))
-        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/1"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/workflows/ci.yml/badge.svg"))
+    }
+
+    @Test
+    fun `parses actions workflow run attempt and attempt job routes`() {
+        assertEquals(
+            LitHubRoute.WorkflowRunDetail(
+                owner = "owner",
+                repo = "repo",
+                runId = 9876543210L,
+                jobId = null,
+                attemptNumber = 1,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/1"),
+        )
+        assertEquals(
+            LitHubRoute.WorkflowRunDetail(
+                owner = "owner",
+                repo = "repo",
+                runId = 9876543210L,
+                jobId = 123L,
+                attemptNumber = 2,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/2/job/123"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/0/attempts/1"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/0"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/-1"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/abc"))
+        assertNull(
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/1/job/0"),
+        )
+        assertNull(
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/1/job/bad"),
+        )
+        assertNull(
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/actions/runs/9876543210/attempts/1/extra"),
+        )
     }
 
     @Test
@@ -1106,8 +1167,59 @@ class GitHubDeepLinkParserTest {
                 initialTab = UserProfileTab.OVERVIEW.ordinal,
                 initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
             ),
-            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=unknown"),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=overview"),
         )
+        assertEquals(
+            UserProfileRoute(
+                username = "octocat",
+                initialTab = UserProfileTab.OVERVIEW.ordinal,
+                initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab="),
+        )
+        assertEquals(
+            UserProfileRoute(
+                username = "octocat",
+                initialTab = UserProfileTab.OVERVIEW.ordinal,
+                initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=%20"),
+        )
+    }
+
+    @Test
+    fun `parses uppercase user profile tab query parameters and rejects unsupported tabs`() {
+        assertEquals(
+            UserProfileRoute(
+                username = "octocat",
+                initialTab = UserProfileTab.REPOSITORIES.ordinal,
+                initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=REPOSITORIES"),
+        )
+        assertEquals(
+            UserProfileRoute(
+                username = "octocat",
+                initialTab = UserProfileTab.STARRED.ordinal,
+                initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=STARS"),
+        )
+        assertEquals(
+            UserProfileRoute(
+                username = "octocat",
+                initialTab = UserProfileTab.OVERVIEW.ordinal,
+                initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=OVERVIEW"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/octocat?tab=unknown"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/octocat?tab=projects"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/octocat?tab=packages"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/octocat?tab=achievements"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/octocat?tab=sponsoring"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/octocat?tab=lists"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/octocat?tab=gists"))
     }
 
     @Test
@@ -1231,7 +1343,14 @@ class GitHubDeepLinkParserTest {
             LitHubRoute.RepoSecurity(owner = "owner", repo = "repo"),
             GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/dependabot"),
         )
-        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/dependabot/42"))
+        assertEquals(
+            LitHubRoute.RepoSecurity(owner = "owner", repo = "repo", alertNumber = 42),
+            GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/dependabot/42"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/dependabot/0"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/dependabot/-5"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/dependabot/abc"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/dependabot/42/extra"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/owner/repo/security/advisories"))
 
         assertEquals(

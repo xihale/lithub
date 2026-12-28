@@ -1475,6 +1475,15 @@ interface GitHubApiService {
         @Query("per_page") perPage: Int = 50,
     ): GitHubWorkflowJobsResponseDto
 
+    @GET("repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs")
+    suspend fun getWorkflowRunAttemptJobs(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("run_id") runId: Long,
+        @Path("attempt_number") attemptNumber: Int,
+        @Query("per_page") perPage: Int = 50,
+    ): GitHubWorkflowJobsResponseDto
+
     @Streaming
     @GET("repos/{owner}/{repo}/actions/jobs/{jobId}/logs")
     suspend fun getWorkflowJobLogs(

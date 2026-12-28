@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
@@ -234,7 +235,22 @@ class SearchTouchTargetTest {
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
+        composeRule.waitForIdle()
 
+        // Clearing search history requires explicit confirmation
+        assertEquals(0, clearClicks)
+        composeRule.onNodeWithText("Clear search history?").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Clear search history?").assertDoesNotExist()
+        assertEquals(0, clearClicks)
+
+        // Confirming invokes onClearHistory and dismisses the dialog
+        composeRule.onNodeWithText("Clear all").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("Clear all")[1].performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Clear search history?").assertDoesNotExist()
         assertEquals(1, clearClicks)
     }
 
@@ -390,5 +406,49 @@ class SearchTouchTargetTest {
         composeRule.onAllNodesWithText("Delete")[1].performClick()
         composeRule.waitForIdle()
         assertEquals(1, deleteCount)
+    }
+
+    @Test
+    fun searchInputBar_submitsSavesAndClearsWith48dpButtons() {
+        var submitCount = 0
+        var saveCount = 0
+        var clearCount = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                SearchInputBar(
+                    query = "language:kotlin",
+                    parsedQuery = SearchQueryParser.parse("language:kotlin"),
+                    isFocused = true,
+                    placeholder = "Search GitHub",
+                    onQueryChange = {},
+                    onFocusChanged = {},
+                    onSearchSubmit = { submitCount++ },
+                    onClear = { clearCount++ },
+                    onSaveSearch = { saveCount++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("language:kotlin").performImeAction()
+        composeRule.waitForIdle()
+        assertEquals(1, submitCount)
+
+        composeRule
+            .onNodeWithContentDescription("Save search")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule
+            .onNodeWithContentDescription("Clear search")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, saveCount)
+        assertEquals(1, clearCount)
     }
 }

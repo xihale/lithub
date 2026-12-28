@@ -108,6 +108,7 @@ fun ProfileScreen(
     onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
     onOpenPrComment: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenPrReviewComment: ((repoFullName: String, number: Int, targetReviewCommentId: Long) -> Unit)? = null,
     onOpenIssue: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
     onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
@@ -130,6 +131,7 @@ fun ProfileScreen(
             onOpenRepo,
             onOpenPr,
             onOpenPrComment,
+            onOpenPrReviewComment,
             onOpenIssue,
             onOpenRelease,
             onOpenCommit,
@@ -146,6 +148,7 @@ fun ProfileScreen(
                             onOpenPr(repoFullName, number)
                         }
                     },
+                    onOpenPrReviewComment = onOpenPrReviewComment,
                     onOpenIssue = onOpenIssue,
                     onOpenRelease = onOpenRelease,
                     onOpenCommit = onOpenCommit,

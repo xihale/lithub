@@ -11,6 +11,7 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -130,12 +131,22 @@ class RepoCodeTouchTargetTest {
             }
         }
 
-        composeRule
-            .onNodeWithText("Clear")
-            .performScrollTo()
-            .assertWidthIsAtLeast(48.dp)
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
+        val clearNode =
+            composeRule
+                .onNodeWithText("Clear")
+                .performScrollTo()
+        val clearTouchBounds = clearNode.fetchSemanticsNode().touchBoundsInRoot
+        with(composeRule.density) {
+            assertTrue(
+                "Expected Clear chip touch width >= 48.dp, was ${clearTouchBounds.width.toDp()}",
+                clearTouchBounds.width.toDp() >= 48.dp,
+            )
+            assertTrue(
+                "Expected Clear chip touch height >= 48.dp, was ${clearTouchBounds.height.toDp()}",
+                clearTouchBounds.height.toDp() >= 48.dp,
+            )
+        }
+        clearNode.performClick()
 
         assertEquals(1, clearClicks)
     }

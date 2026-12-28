@@ -146,6 +146,12 @@
     <string name="today_shortcuts_empty">No pinned shortcuts yet. Save any search and toggle \"Pin to Today\" to add one.</string>
     <string name="today_shortcuts_none_pinned_prompt">No shortcuts pinned yet. Tap Manage to pin a saved search.</string>
     <string name="today_more_saved_searches">SAVED SEARCHES</string>
+    <string name="today_pinned_clear_all_dialog_title">Clear all pinned repositories?</string>
+    <string name="today_pinned_clear_all_dialog_message">This removes all pinned repositories from Today and returns to your recent repositories.</string>
+    <string name="today_mutes_clear_all_dialog_title">Clear all mutes?</string>
+    <string name="today_mutes_clear_all_dialog_message">This removes all muted organizations, repositories, and users from your Following feed.</string>
+    <string name="today_watched_reset_dialog_title">Reset watched repositories?</string>
+    <string name="today_watched_reset_dialog_message">This clears your custom watched repository list and switches back to tracking your top 8 maintained repositories automatically.</string>
     <plurals name="today_shortcut_count_cd">
         <item quantity="one">%1$d result</item>
         <item quantity="other">%1$d results</item>

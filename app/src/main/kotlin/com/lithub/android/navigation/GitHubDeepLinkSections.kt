@@ -15,7 +15,15 @@ private const val ACTIONS_TARGET_SEGMENT_COUNT = 5
 private const val ACTIONS_JOB_SEGMENT_COUNT = 7
 private const val ACTIONS_JOB_KEYWORD_INDEX = 5
 private const val ACTIONS_JOB_ID_INDEX = 6
+private const val ACTIONS_ATTEMPT_SEGMENT_COUNT = 7
+private const val ACTIONS_ATTEMPT_KEYWORD_INDEX = 5
+private const val ACTIONS_ATTEMPT_NUMBER_INDEX = 6
+private const val ACTIONS_ATTEMPT_JOB_SEGMENT_COUNT = 9
+private const val ACTIONS_ATTEMPT_JOB_KEYWORD_INDEX = 7
+private const val ACTIONS_ATTEMPT_JOB_ID_INDEX = 8
 private const val NETWORK_MEMBERS_SEGMENT_COUNT = 4
+private const val SECURITY_DEPENDABOT_SEGMENT_COUNT = 4
+private const val SECURITY_DEPENDABOT_ALERT_SEGMENT_COUNT = 5
 
 internal fun parseSearchPath(
     segments: List<String>,
@@ -115,22 +123,87 @@ internal fun parseActionsPath(
                 LitHubRoute.RepoActions(owner = owner, repo = repo, workflowFile = it)
             }
         }
-        segments.size == ACTIONS_TARGET_SEGMENT_COUNT &&
-            segments[SECTION_SUBSEGMENT_INDEX].equals("runs", ignoreCase = true) -> {
-            val runId = segments[SECTION_DETAIL_SEGMENT_INDEX].toLongOrNull()?.takeIf { it > 0L }
-            runId?.let { LitHubRoute.WorkflowRunDetail(owner = owner, repo = repo, runId = it) }
-        }
+        segments.size >= ACTIONS_TARGET_SEGMENT_COUNT &&
+            segments[SECTION_SUBSEGMENT_INDEX].equals("runs", ignoreCase = true) ->
+            parseActionsRunPath(owner = owner, repo = repo, segments = segments)
+        else -> null
+    }
+
+private fun parseActionsRunPath(
+    owner: String,
+    repo: String,
+    segments: List<String>,
+): LitHubRoute? {
+    val runId = segments[SECTION_DETAIL_SEGMENT_INDEX].toLongOrNull()?.takeIf { it > 0L } ?: return null
+    return when {
+        segments.size == ACTIONS_TARGET_SEGMENT_COUNT ->
+            LitHubRoute.WorkflowRunDetail(owner = owner, repo = repo, runId = runId)
         segments.size == ACTIONS_JOB_SEGMENT_COUNT &&
-            segments[SECTION_SUBSEGMENT_INDEX].equals("runs", ignoreCase = true) &&
-            segments[ACTIONS_JOB_KEYWORD_INDEX].equals("job", ignoreCase = true) -> {
-            val runId = segments[SECTION_DETAIL_SEGMENT_INDEX].toLongOrNull()?.takeIf { it > 0L }
-            val jobId = segments[ACTIONS_JOB_ID_INDEX].toLongOrNull()?.takeIf { it > 0L }
-            if (runId != null && jobId != null) {
-                LitHubRoute.WorkflowRunDetail(owner = owner, repo = repo, runId = runId, jobId = jobId)
-            } else {
-                null
-            }
-        }
+            segments[ACTIONS_JOB_KEYWORD_INDEX].equals("job", ignoreCase = true) ->
+            segments[ACTIONS_JOB_ID_INDEX]
+                .toLongOrNull()
+                ?.takeIf { it > 0L }
+                ?.let { jobId ->
+                    LitHubRoute.WorkflowRunDetail(owner = owner, repo = repo, runId = runId, jobId = jobId)
+                }
+        segments.size >= ACTIONS_ATTEMPT_SEGMENT_COUNT &&
+            segments[ACTIONS_ATTEMPT_KEYWORD_INDEX].equals("attempts", ignoreCase = true) ->
+            parseActionsAttemptPath(owner = owner, repo = repo, runId = runId, segments = segments)
+        else -> null
+    }
+}
+
+private fun parseActionsAttemptPath(
+    owner: String,
+    repo: String,
+    runId: Long,
+    segments: List<String>,
+): LitHubRoute? {
+    val attemptNumber = segments[ACTIONS_ATTEMPT_NUMBER_INDEX].toIntOrNull()?.takeIf { it > 0 } ?: return null
+    return when {
+        segments.size == ACTIONS_ATTEMPT_SEGMENT_COUNT ->
+            LitHubRoute.WorkflowRunDetail(
+                owner = owner,
+                repo = repo,
+                runId = runId,
+                attemptNumber = attemptNumber,
+            )
+        segments.size == ACTIONS_ATTEMPT_JOB_SEGMENT_COUNT &&
+            segments[ACTIONS_ATTEMPT_JOB_KEYWORD_INDEX].equals("job", ignoreCase = true) ->
+            segments[ACTIONS_ATTEMPT_JOB_ID_INDEX]
+                .toLongOrNull()
+                ?.takeIf { it > 0L }
+                ?.let { jobId ->
+                    LitHubRoute.WorkflowRunDetail(
+                        owner = owner,
+                        repo = repo,
+                        runId = runId,
+                        jobId = jobId,
+                        attemptNumber = attemptNumber,
+                    )
+                }
+        else -> null
+    }
+}
+
+internal fun parseSecurityPath(
+    owner: String,
+    repo: String,
+    segments: List<String>,
+): LitHubRoute? =
+    when {
+        segments.size == SECTION_ROOT_SEGMENT_COUNT -> LitHubRoute.RepoSecurity(owner = owner, repo = repo)
+        segments.size == SECURITY_DEPENDABOT_SEGMENT_COUNT &&
+            segments[SECTION_SUBSEGMENT_INDEX].equals("dependabot", ignoreCase = true) ->
+            LitHubRoute.RepoSecurity(owner = owner, repo = repo)
+        segments.size == SECURITY_DEPENDABOT_ALERT_SEGMENT_COUNT &&
+            segments[SECTION_SUBSEGMENT_INDEX].equals("dependabot", ignoreCase = true) ->
+            segments[SECTION_DETAIL_SEGMENT_INDEX]
+                .toIntOrNull()
+                ?.takeIf { it > 0 }
+                ?.let { alertNumber ->
+                    LitHubRoute.RepoSecurity(owner = owner, repo = repo, alertNumber = alertNumber)
+                }
         else -> null
     }
 

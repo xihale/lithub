@@ -1,10 +1,12 @@
 package com.lithub.android.core.data
 
 import com.lithub.android.core.database.ActivityEventEntity
+import com.lithub.android.core.database.FollowingEventEntity
 import com.lithub.android.core.database.NotificationEntity
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.EventTarget
+import com.lithub.android.core.model.NotificationCommentKind
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.network.GitHubCommitAuthorDto
@@ -969,7 +971,14 @@ class GitHubMappersTest {
                     ),
                 createdAt = "2026-01-01T00:00:00Z",
             ).toActivityEvent()
-        assertEquals(EventTarget.PullRequest(number = 18, commentId = 180L), prIssueCommentEvent.target)
+        assertEquals(
+            EventTarget.PullRequest(
+                number = 18,
+                commentId = 180L,
+                commentKind = NotificationCommentKind.ISSUE_COMMENT,
+            ),
+            prIssueCommentEvent.target,
+        )
         assertEquals("#18", prIssueCommentEvent.targetRef)
     }
 
@@ -1015,7 +1024,14 @@ class GitHubMappersTest {
                         comment = GitHubEventCommentRefDto(id = 999L),
                     ),
             ).toActivityEvent()
-        assertEquals(EventTarget.PullRequest(number = 23, commentId = 999L), prReviewCommentEvent.target)
+        assertEquals(
+            EventTarget.PullRequest(
+                number = 23,
+                commentId = 999L,
+                commentKind = NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT,
+            ),
+            prReviewCommentEvent.target,
+        )
 
         val pushWithHeadDto =
             sampleEventDto(
@@ -1164,8 +1180,14 @@ class GitHubMappersTest {
                 """.trimIndent(),
             )
 
-        assertEquals(EventTarget.PullRequest(number = 77, commentId = 7701L), prCommentDto.toActivityEvent().target)
-        assertEquals(EventTarget.PullRequest(number = 77, commentId = 7701L), prCommentDto.toGitHubEventItem().target)
+        val expectedPrCommentTarget =
+            EventTarget.PullRequest(
+                number = 77,
+                commentId = 7701L,
+                commentKind = NotificationCommentKind.ISSUE_COMMENT,
+            )
+        assertEquals(expectedPrCommentTarget, prCommentDto.toActivityEvent().target)
+        assertEquals(expectedPrCommentTarget, prCommentDto.toGitHubEventItem().target)
         assertEquals("#77", prCommentDto.toActivityEvent().targetRef)
         assertEquals(EventTarget.Issue(number = 78, commentId = 7801L), issueCommentDto.toActivityEvent().target)
         assertEquals(EventTarget.Issue(number = 78, commentId = 7801L), issueCommentDto.toGitHubEventItem().target)
@@ -1199,7 +1221,17 @@ class GitHubMappersTest {
     fun `ActivityEvent entity round-trips every EventTarget variant`() {
         val allTargets =
             listOf(
-                EventTarget.PullRequest(number = 42, commentId = 100L),
+                EventTarget.PullRequest(
+                    number = 42,
+                    commentId = 100L,
+                    commentKind = NotificationCommentKind.ISSUE_COMMENT,
+                ),
+                EventTarget.PullRequest(
+                    number = 42,
+                    commentId = 101L,
+                    commentKind = NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT,
+                ),
+                EventTarget.PullRequest(number = 42, commentId = 102L),
                 EventTarget.PullRequest(number = 43),
                 EventTarget.Issue(number = 15, commentId = 200L),
                 EventTarget.Release(releaseId = 99L, tagName = "v1.2.3"),
@@ -1250,6 +1282,45 @@ class GitHubMappersTest {
         assertEquals(
             EventTarget.Repository,
             legacyPrEntity.copy(id = "evt-unknown", targetKind = "FUTURE_KIND").toModel().target,
+        )
+    }
+
+    @Test
+    fun `cached PullRequest targetJson without commentKind decodes cleanly`() {
+        val legacyJson =
+            """{"type":"com.lithub.android.core.model.EventTarget.PullRequest","number":42,"commentId":555}"""
+        val activityEntity =
+            ActivityEventEntity(
+                id = "evt-legacy-json",
+                actorLogin = "octocat",
+                actionSummary = "commented on pull request",
+                repoFullName = "octocat/hello-world",
+                targetRef = "#42",
+                timestampRelative = "5m ago",
+                orderIndex = 0,
+                targetKind = "PULL_REQUEST",
+                targetJson = legacyJson,
+            )
+        val followingEntity =
+            FollowingEventEntity(
+                id = "follow-legacy-json",
+                type = "PullRequestReviewCommentEvent",
+                actorLogin = "octocat",
+                actorAvatarUrl = "",
+                repoFullName = "octocat/hello-world",
+                summary = "commented on PR #42",
+                createdAt = "2026-01-01T00:00:00Z",
+                orderIndex = 0,
+                targetJson = legacyJson,
+            )
+
+        assertEquals(
+            EventTarget.PullRequest(number = 42, commentId = 555L, commentKind = null),
+            activityEntity.toModel().target,
+        )
+        assertEquals(
+            EventTarget.PullRequest(number = 42, commentId = 555L, commentKind = null),
+            followingEntity.toModel().target,
         )
     }
 
