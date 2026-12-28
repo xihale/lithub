@@ -94,6 +94,7 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
@@ -677,28 +678,14 @@ fun PrDetailScreen(
                                     ),
                                 verticalArrangement = Arrangement.spacedBy(0.dp),
                             ) {
-                                if (uiState.errorMessage != null) {
+                                val refreshError = uiState.errorMessage
+                                if (refreshError != null) {
                                     item(key = "pr-error-banner", contentType = "error-banner") {
-                                        Row(
-                                            modifier =
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .background(
-                                                        LitHubTheme.extendedColors.coralContainer.copy(alpha = 0.5f),
-                                                    ).padding(horizontal = 16.dp, vertical = 10.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                text = uiState.errorMessage?.asString().orEmpty(),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = LitHubTheme.extendedColors.coral,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            TextButton(onClick = viewModel::refresh) {
-                                                Text(stringResource(R.string.pr_action_retry))
-                                            }
-                                        }
+                                        LitHubInlineStatusPill(
+                                            message = refreshError.asString(),
+                                            onRetry = viewModel::refresh,
+                                            retryLabel = stringResource(R.string.pr_action_retry),
+                                        )
                                     }
                                 }
 

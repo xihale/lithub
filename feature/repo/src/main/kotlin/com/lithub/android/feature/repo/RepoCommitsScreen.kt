@@ -73,6 +73,7 @@ import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
@@ -552,6 +553,13 @@ internal fun RepoCommitsScreen(
                             )
                         }
                     else -> {
+                        if (state.errorMessage != null) {
+                            LitHubInlineStatusPill(
+                                message = state.errorMessage.asString(),
+                                onRetry = onRetryCommits,
+                                retryLabel = stringResource(R.string.repo_action_retry),
+                            )
+                        }
                         val paginationState =
                             LitHubPaginationState(
                                 hasMore = state.hasMore,

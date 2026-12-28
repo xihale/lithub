@@ -25,7 +25,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,8 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.R
+import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
-import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.GitHubError
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -79,7 +78,12 @@ fun LitHubTriagePickerSheet(
 
             when {
                 isLoading -> TriagePickerLoadingState()
-                errorMessage != null -> TriagePickerErrorState(errorMessage = errorMessage, onRetry = onRetry)
+                errorMessage != null ->
+                    LitHubErrorState(
+                        error = errorMessage,
+                        retryLabel = stringResource(R.string.designsystem_triage_action_retry),
+                        onRetry = onRetry,
+                    )
                 else -> TriagePickerList(content = content)
             }
 
@@ -145,29 +149,6 @@ private fun TriagePickerLoadingState() {
 }
 
 @Composable
-private fun TriagePickerErrorState(
-    errorMessage: GitHubError,
-    onRetry: () -> Unit,
-) {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = errorMessage.asString(),
-            style = MaterialTheme.typography.bodyMedium,
-            color = LitHubTheme.extendedColors.coral,
-        )
-        TextButton(onClick = onRetry) {
-            Text(stringResource(R.string.designsystem_triage_action_retry))
-        }
-    }
-}
-
-@Composable
 private fun TriagePickerList(content: LitHubTriagePickerContent) {
     LazyColumn(
         modifier =
@@ -186,7 +167,10 @@ private fun TriagePickerList(content: LitHubTriagePickerContent) {
 private fun LazyListScope.triageLabelItems(content: LitHubTriagePickerContent.Labels) {
     if (content.availableLabels.isEmpty()) {
         item(key = "empty-labels", contentType = "triage_empty") {
-            TriageEmptyRow(stringResource(R.string.designsystem_triage_empty_labels))
+            LitHubEmptyState(
+                title = stringResource(R.string.designsystem_triage_empty_labels),
+                icon = LitHubIcons.LocalOffer,
+            )
         }
     } else {
         items(
@@ -210,7 +194,10 @@ private fun LazyListScope.triageUserItems(content: LitHubTriagePickerContent.Use
     }
     if (content.availableUsers.isEmpty()) {
         item(key = "empty-users", contentType = "triage_empty") {
-            TriageEmptyRow(stringResource(R.string.designsystem_triage_empty_users))
+            LitHubEmptyState(
+                title = stringResource(R.string.designsystem_triage_empty_users),
+                icon = LitHubIcons.Person,
+            )
         }
     } else {
         items(
@@ -230,7 +217,10 @@ private fun LazyListScope.triageUserItems(content: LitHubTriagePickerContent.Use
 private fun LazyListScope.triageReviewerItems(content: LitHubTriagePickerContent.Users) {
     if (content.availableTeams.isEmpty() && content.availableUsers.isEmpty()) {
         item(key = "empty-reviewers", contentType = "triage_empty") {
-            TriageEmptyRow(stringResource(R.string.designsystem_triage_empty_reviewers))
+            LitHubEmptyState(
+                title = stringResource(R.string.designsystem_triage_empty_reviewers),
+                icon = LitHubIcons.Group,
+            )
         }
         return
     }
@@ -282,7 +272,10 @@ private fun LazyListScope.triageMilestoneItems(content: LitHubTriagePickerConten
     }
     if (content.availableMilestones.isEmpty()) {
         item(key = "empty-milestones", contentType = "triage_empty") {
-            TriageEmptyRow(stringResource(R.string.designsystem_triage_empty_milestones))
+            LitHubEmptyState(
+                title = stringResource(R.string.designsystem_triage_empty_milestones),
+                icon = LitHubIcons.Inbox,
+            )
         }
     } else {
         items(

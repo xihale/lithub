@@ -359,6 +359,7 @@ class LitHubTriagePickerSheetTest {
             }
         }
 
+        composeRule.onNodeWithText("Something went wrong").assertIsDisplayed()
         composeRule.onNodeWithText("No internet connection.").assertIsDisplayed()
         composeRule.onNodeWithText("Retry").assertIsDisplayed().performClick()
         composeRule.waitForIdle()

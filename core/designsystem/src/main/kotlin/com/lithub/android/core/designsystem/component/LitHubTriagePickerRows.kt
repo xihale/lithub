@@ -254,16 +254,3 @@ private fun TriageSelectedCheckIcon() {
         modifier = Modifier.size(18.dp),
     )
 }
-
-@Composable
-internal fun TriageEmptyRow(message: String) {
-    Text(
-        text = message,
-        style = MaterialTheme.typography.bodyMedium,
-        color = LitHubTheme.extendedColors.textTertiary,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 20.dp),
-    )
-}

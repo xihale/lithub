@@ -851,18 +851,8 @@ class IssueDetailViewModel internal constructor(
                             state.copy(
                                 isLoading = false,
                                 isRefreshing = false,
-                                errorMessage =
-                                    if (state.issue == null) {
-                                        GitHubErrorFormatter.classify(error)
-                                    } else {
-                                        null
-                                    },
-                                snackbarError =
-                                    if (state.issue != null) {
-                                        GitHubErrorFormatter.classify(error)
-                                    } else {
-                                        null
-                                    },
+                                errorMessage = GitHubErrorFormatter.classify(error),
+                                snackbarError = null,
                                 snackbar = null,
                             )
                         }
