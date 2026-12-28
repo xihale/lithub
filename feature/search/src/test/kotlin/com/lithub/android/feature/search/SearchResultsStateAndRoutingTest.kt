@@ -147,9 +147,6 @@ class SearchResultsStateAndRoutingTest {
                     onUserClick = {},
                     onIssueClick = {},
                     onOpenPr = { _, _ -> },
-                    onOpenCodeFile = { owner, repo, path, lineNumber ->
-                        openedCodeFiles += OpenedCodeFile(owner, repo, path, lineNumber)
-                    },
                     onOpenCommit = {},
                     onOpenCodeMatch = { match ->
                         val parts = match.repoFullName.split("/")

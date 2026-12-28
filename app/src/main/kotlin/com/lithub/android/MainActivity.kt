@@ -1640,15 +1640,6 @@ private fun LitHubAppShell(
                 }
             }
         }
-    val onOpenCode =
-        remember(detailBackStack, selectTab) {
-            { _: String, _: String ->
-                while (detailBackStack.size > 1) {
-                    detailBackStack.removeAt(detailBackStack.lastIndex)
-                }
-                selectTab(TopLevelTab.EXPLORE)
-            }
-        }
     val baseLabelSmall = MaterialTheme.typography.labelSmall
     val navLabelStyle =
         remember(baseLabelSmall) {
@@ -1982,7 +1973,6 @@ private fun LitHubAppShell(
                     remember(
                         popBack,
                         onOpenPr,
-                        onOpenCode,
                         onOpenCodeBrowser,
                         onOpenTopic,
                         onOpenUser,
@@ -1994,7 +1984,6 @@ private fun LitHubAppShell(
                             content =
                                 RepoContentCallbacks(
                                     onOpenPr = onOpenPr,
-                                    onOpenCode = onOpenCode,
                                     onOpenCodeBrowser = onOpenCodeBrowser,
                                     onIssueClick = onOpenIssue,
                                     onOpenRepo = onOpenRepo,
@@ -2450,7 +2439,6 @@ internal val EXPANDED_WIDTH_BREAKPOINT = 840.dp
 
 private class RepoContentCallbacks(
     val onOpenPr: (repoFullName: String, number: Int) -> Unit,
-    val onOpenCode: (repoFullName: String, path: String) -> Unit,
     val onOpenCodeBrowser: (owner: String, repo: String, ref: String) -> Unit,
     val onIssueClick: (owner: String, repo: String, number: Int) -> Unit,
     val onOpenRepo: (owner: String, name: String) -> Unit,
@@ -2484,7 +2472,6 @@ private fun RepoRouteDetailHost(
             initialDestination = initialDestination,
             onBack = callbacks.navigation.onBack,
             onOpenPr = callbacks.content.onOpenPr,
-            onOpenCode = callbacks.content.onOpenCode,
             onOpenCodeBrowser = callbacks.content.onOpenCodeBrowser,
             onOpenTopic = callbacks.navigation.onOpenTopic,
             onUserClick = callbacks.navigation.onUserClick,

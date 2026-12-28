@@ -270,7 +270,6 @@ internal fun buildSuggestionMarkdownBlock(lines: List<String>): String {
 @Composable
 internal fun CollapsibleLitHubMarkdown(
     markdown: String,
-    stateKey: String,
     modifier: Modifier = Modifier,
     baseRawImageUrl: String? = null,
     baseWebUrl: String? = null,

@@ -874,7 +874,7 @@ private fun WorkflowRunDetailContent(
                 jobs.map { it.id }.toSet()
             } else {
                 jobs
-                    .filter { isWorkflowFailure(it.status, it.conclusion) }
+                    .filter { isWorkflowFailure(it.conclusion) }
                     .map { it.id }
                     .toSet()
             },
@@ -2529,10 +2529,7 @@ internal fun applySearchHighlights(
     }
 }
 
-private fun isWorkflowFailure(
-    status: String,
-    conclusion: String?,
-): Boolean =
+private fun isWorkflowFailure(conclusion: String?): Boolean =
     conclusion.equals("failure", ignoreCase = true) ||
         conclusion.equals("timed_out", ignoreCase = true) ||
         conclusion.equals("action_required", ignoreCase = true)
@@ -2607,7 +2604,7 @@ private fun workflowJobStatusVisual(
                 LitHubIcons.CheckCircle,
                 extended.emerald,
             )
-        isWorkflowFailure(status, conclusion) ->
+        isWorkflowFailure(conclusion) ->
             Triple(
                 stringResource(R.string.repo_actions_status_failed),
                 LitHubIcons.ErrorOutline,

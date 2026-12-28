@@ -155,7 +155,6 @@ fun TodayScreen(
     onOpenCodeBrowser: ((owner: String, repo: String, ref: String) -> Unit)? = null,
     onOpenSearch: () -> Unit = {},
     onOpenSavedSearch: (SavedSearch) -> Unit = {},
-    onToggleTheme: (() -> Unit)? = null,
     onUserClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: TodayViewModel = hiltViewModel(),

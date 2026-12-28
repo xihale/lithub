@@ -163,7 +163,6 @@ fun SearchScreen(
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
     onOpenCodeViewer: ((owner: String, repo: String, ref: String, path: String, startLine: Int?) -> Unit)? = null,
-    onOpenCodeFile: ((owner: String, repo: String, path: String, lineNumber: Int?) -> Unit)? = null,
     initialQuery: String? = null,
     initialScope: SearchScope? = null,
     initialIssuePrStateFilter: IssuePrStateFilter? = null,
@@ -181,7 +180,6 @@ fun SearchScreen(
         onIssueClick = onIssueClick,
         onOpenCommit = onOpenCommit,
         onOpenCodeViewer = onOpenCodeViewer,
-        onOpenCodeFile = onOpenCodeFile,
         initialQuery = initialQuery,
         initialScope = initialScope,
         initialIssuePrStateFilter = initialIssuePrStateFilter,
@@ -202,7 +200,6 @@ fun SearchCodeScreen(
     onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
     onOpenCodeViewer: ((owner: String, repo: String, ref: String, path: String, startLine: Int?) -> Unit)? = null,
-    onOpenCodeFile: ((owner: String, repo: String, path: String, lineNumber: Int?) -> Unit)? = null,
     initialQuery: String? = null,
     initialScope: SearchScope? = null,
     initialIssuePrStateFilter: IssuePrStateFilter? = null,
@@ -303,7 +300,6 @@ fun SearchCodeScreen(
     val currentOnUserClick by rememberUpdatedState(onUserClick)
     val currentOnIssueClick by rememberUpdatedState(onIssueClick)
     val currentOnOpenPr by rememberUpdatedState(onOpenPr)
-    val currentOnOpenCodeFile by rememberUpdatedState(onOpenCodeFile)
     val currentOnOpenCommit by rememberUpdatedState(onOpenCommit)
     val currentOnOpenCodeViewer by rememberUpdatedState(onOpenCodeViewer)
 
@@ -381,20 +377,6 @@ fun SearchCodeScreen(
                 dismissKeyboard()
                 viewModel.recordCurrentSearchHistory()
                 currentOnOpenPr(repoFullName, number)
-            }
-        }
-
-    val onOpenResultCodeFile: (String, String, String, Int?) -> Unit =
-        remember(dismissKeyboard, viewModel) {
-            { owner, repo, path, lineNumber ->
-                dismissKeyboard()
-                viewModel.recordCurrentSearchHistory()
-                val openCodeFile = currentOnOpenCodeFile
-                if (openCodeFile != null) {
-                    openCodeFile(owner, repo, path, lineNumber)
-                } else {
-                    currentOnOpenRepo(owner, repo)
-                }
             }
         }
 
@@ -786,7 +768,6 @@ fun SearchCodeScreen(
                             onUserClick = onResultUserClick,
                             onIssueClick = onResultIssueClick,
                             onOpenPr = onOpenResultPr,
-                            onOpenCodeFile = onOpenResultCodeFile,
                             onOpenCommit = onOpenResultCommit,
                             onOpenCodeMatch = onOpenResultCodeMatch,
                             modifier = Modifier.fillMaxSize(),
@@ -2915,9 +2896,6 @@ internal fun ActiveSearchResultsPane(
     onUserClick: (String) -> Unit,
     onIssueClick: (IssueSearchItem) -> Unit,
     onOpenPr: (repoFullName: String, number: Int) -> Unit,
-    onOpenCodeFile: (owner: String, repo: String, path: String, lineNumber: Int?) -> Unit = { owner, repo, _, _ ->
-        onOpenRepo(owner, repo)
-    },
     onOpenCommit: (CommitSearchResult) -> Unit,
     onOpenCodeMatch: (CodeSearchMatch) -> Unit,
     modifier: Modifier = Modifier,

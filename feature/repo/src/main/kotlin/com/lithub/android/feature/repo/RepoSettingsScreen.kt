@@ -731,9 +731,7 @@ fun RepoSettingsScreen(
                             title = stringResource(R.string.repo_settings_section_danger_zone),
                             color = extended.coral,
                         )
-                        RepoSettingsGroupCard(
-                            borderColor = extended.coral.copy(alpha = 0.45f),
-                        ) {
+                        RepoSettingsGroupCard {
                             RepoSettingsDangerRow(
                                 icon = if (settings.isPrivate) LitHubIcons.VisibilityOff else LitHubIcons.Visibility,
                                 title = stringResource(R.string.repo_settings_change_visibility),
@@ -1119,10 +1117,7 @@ private fun RepoSettingsSectionLabel(
 }
 
 @Composable
-private fun RepoSettingsGroupCard(
-    borderColor: Color? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
+private fun RepoSettingsGroupCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         content = content,

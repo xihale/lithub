@@ -291,10 +291,6 @@ class PrPendingReviewLifecycleTest {
         override suspend fun signOut() = Unit
     }
 
-    private fun sampleDiffFile(): DiffFile = defaultSampleDiffFile()
-
-    private fun samplePrDetail(): PullRequestDetail = defaultSamplePrDetail()
-
     @Test
     fun canSubmitPrReview_enforcesNonEmptySummaryOnlyWhenZeroPendingCommentsForCommentOrRequestChanges() {
         assertTrue(canSubmitPrReview(DiffReviewSubmitOption.APPROVE, "", 0))

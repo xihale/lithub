@@ -121,7 +121,6 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
-import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CodeSearchMatch
@@ -844,7 +843,6 @@ internal fun CodeBrowserScreen(
             }
         }
 
-        val reducedMotion = LocalReducedMotion.current
         AnimatedVisibility(
             visible = explicitImmersiveActive,
             enter = LitHubMotion.fadeEnter(),
@@ -1477,7 +1475,6 @@ private fun CodeFileViewer(
             }
         }
 
-        val lineRangeReducedMotion = LocalReducedMotion.current
         AnimatedVisibility(
             visible = selectedLineRange != null,
             enter = LitHubMotion.expandEnter(),

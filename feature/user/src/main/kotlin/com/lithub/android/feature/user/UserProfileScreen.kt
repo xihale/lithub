@@ -205,7 +205,6 @@ fun UserProfileScreen(
         }
     }
 
-    val fastEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val profile = uiState.profile
     val activeLogin = profile?.login?.takeIf { it.isNotBlank() } ?: username.trim()
     val displayTitle =
