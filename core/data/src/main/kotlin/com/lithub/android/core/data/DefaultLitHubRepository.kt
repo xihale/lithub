@@ -6922,11 +6922,7 @@ class DefaultLitHubRepository private constructor(
                 status = OfflinePendingAction.STATUS_PENDING,
                 retryCount = 0,
             )
-            try {
-                replayPendingActions()
-            } finally {
-                offlineSyncTrigger?.triggerImmediateSync()
-            }
+            replayPendingActionsWithSyncFallback(dao)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
@@ -6955,17 +6951,41 @@ class DefaultLitHubRepository private constructor(
                         retryCount = 0,
                     )
                 }
-            try {
-                replayPendingActions()
-            } finally {
-                offlineSyncTrigger?.triggerImmediateSync()
-            }
+            replayPendingActionsWithSyncFallback(dao)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
             Result.failure(error)
         }
     }
+
+    private suspend fun replayPendingActionsWithSyncFallback(dao: OfflinePendingActionDao): Result<Int> {
+        var shouldTriggerFallback = true
+        return try {
+            val result = replayPendingActions()
+            if (result.isSuccess) {
+                shouldTriggerFallback = hasPendingActionsForActiveAccount(dao)
+            }
+            result
+        } finally {
+            if (shouldTriggerFallback) {
+                offlineSyncTrigger?.triggerImmediateSync()
+            }
+        }
+    }
+
+    private suspend fun hasPendingActionsForActiveAccount(dao: OfflinePendingActionDao): Boolean =
+        runCatching {
+            val activeLogin = resolveActiveOfflineAccountLoginOrNull()
+            queryOfflineActionsForAccount(
+                dao = dao,
+                activeLogin = activeLogin,
+                status = OfflinePendingAction.STATUS_PENDING,
+            ).isNotEmpty()
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            true
+        }
 
     override suspend fun discardPendingAction(actionId: Long): Result<Unit> =
         runCatchingLogged("Failed to discard offline action id=%d", actionId) {
