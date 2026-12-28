@@ -1302,6 +1302,21 @@ class GitHubDeepLinkParserTest {
     }
 
     @Test
+    fun `parses file and folder commit deep links preserving raw refAndPath tail`() {
+        val fileRoute =
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/commits/main/README.md")
+                as LitHubRoute.RepoCommits
+        assertEquals("square", fileRoute.owner)
+        assertEquals("okhttp", fileRoute.repo)
+        assertEquals("main/README.md", fileRoute.refAndPath)
+
+        val folderRoute =
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/commits/feature/auth/src/App.kt")
+                as LitHubRoute.RepoCommits
+        assertEquals("feature/auth/src/App.kt", folderRoute.refAndPath)
+    }
+
+    @Test
     fun `parses latest release route`() {
         assertEquals(
             LitHubRoute.RepoReleases(owner = "owner", repo = "repo", selectLatest = true),

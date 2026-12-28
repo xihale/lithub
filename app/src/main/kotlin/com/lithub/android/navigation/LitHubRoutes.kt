@@ -118,6 +118,7 @@ sealed interface LitHubRoute : NavKey {
         val owner: String,
         val repo: String,
         val branch: String? = null,
+        val refAndPath: String? = branch,
     ) : LitHubRoute
 
     @Serializable

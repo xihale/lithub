@@ -186,6 +186,7 @@ sealed interface RepoInitialDestination {
 
     data class Commits(
         val branch: String? = null,
+        val refAndPath: String? = branch,
     ) : RepoInitialDestination
 
     data class Compare(
@@ -387,6 +388,10 @@ fun RepoOverviewScreen(
             { url -> externalUrlOpener?.invoke(url) ?: openUrl(url) }
         }
     CodeBrowserFallbackUrlEffect(
+        viewModel = viewModel,
+        openExternalUrl = openExternalUrl,
+    )
+    CommitsFallbackUrlEffect(
         viewModel = viewModel,
         openExternalUrl = openExternalUrl,
     )
@@ -1762,6 +1767,27 @@ private fun CodeBrowserFallbackUrlEffect(
 }
 
 @Composable
+private fun CommitsFallbackUrlEffect(
+    viewModel: RepoViewModel,
+    openExternalUrl: (String) -> Unit,
+) {
+    val fallbackUrlFlow =
+        remember(viewModel) {
+            viewModel.commitsState
+                .map { it.fallbackExternalUrl }
+                .distinctUntilChanged()
+        }
+    val fallbackExternalUrl by fallbackUrlFlow.collectAsStateWithLifecycle(initialValue = null)
+    LaunchedEffect(fallbackExternalUrl) {
+        val url = fallbackExternalUrl
+        if (!url.isNullOrBlank()) {
+            viewModel.consumeCommitsFallbackUrl()
+            openExternalUrl(url)
+        }
+    }
+}
+
+@Composable
 private fun RepoSubpageHost(
     viewModel: RepoViewModel,
     repo: RepoSummary?,
@@ -2538,7 +2564,8 @@ private fun RepoCommitsSubpageHost(
                     state = commitsState,
                     owner = resolvedOwner,
                     repoName = resolvedName,
-                    onRetryCommits = { viewModel.loadCommits() },
+                    repoViewModel = viewModel,
+                    onRetryCommits = viewModel::retryCommits,
                     onRefresh = viewModel::refreshCommits,
                     onLoadMore = viewModel::loadMoreCommits,
                     onSelectCommit = { sha -> viewModel.openCommitDetail(sha) },
