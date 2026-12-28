@@ -12,8 +12,6 @@ import com.lithub.android.core.model.InlineReviewComment
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrReviewThreadComment
-import com.lithub.android.core.model.PrState
-import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.PullRequestReviewThread
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
@@ -67,47 +65,6 @@ enum class DiffReviewSubmitOption(
     REQUEST_CHANGES("Request Changes"),
 }
 
-enum class SuggestionCommitIneligibleReason {
-    OUTDATED,
-    PENDING,
-    LEFT_SIDE,
-    HISTORICAL_DIFF,
-    PR_CLOSED,
-    PR_MERGED,
-    PR_LOCKED,
-    READ_ONLY,
-}
-
-sealed interface SuggestionCommitEligibility {
-    data object Eligible : SuggestionCommitEligibility
-
-    data class Ineligible(
-        val reason: SuggestionCommitIneligibleReason,
-    ) : SuggestionCommitEligibility
-}
-
-@Immutable
-data class SuggestionCommitRequest(
-    val suggestionKey: String,
-    val threadId: String,
-    val filePath: String,
-    val startLine: Int?,
-    val endLine: Int,
-    val suggestedLines: ImmutableList<String>,
-    val suggestionAuthorLogin: String,
-)
-
-@Immutable
-data class SuggestionCommitSheetState(
-    val request: SuggestionCommitRequest,
-    val targetRepoFullName: String,
-    val targetBranch: String,
-    val coAuthorTrailer: String?,
-    val isSubmitting: Boolean = false,
-    val errorMessage: String? = null,
-    val isConflictError: Boolean = false,
-)
-
 internal const val MAX_TARGET_COMMENT_AUTO_PAGINATION_PAGES = 5
 
 internal fun PullRequestReviewThread.matchesReviewCommentId(targetCommentId: Long): Boolean =
@@ -116,44 +73,6 @@ internal fun PullRequestReviewThread.matchesReviewCommentId(targetCommentId: Lon
             targetCommentId in commentDatabaseIds ||
                 comments.any { it.databaseId == targetCommentId }
         )
-
-internal fun suggestionCardKey(
-    threadId: String,
-    commentId: String,
-    suggestionIndex: Int,
-): String = "$threadId:$commentId:$suggestionIndex"
-
-internal fun evaluateSuggestionCommitEligibility(
-    prDetail: PullRequestDetail?,
-    thread: PullRequestReviewThread,
-    comment: PrReviewThreadComment,
-    isHistoricalOrFallbackDiff: Boolean,
-): SuggestionCommitEligibility {
-    val line = thread.line
-    val startLine = thread.startLine
-    return when {
-        thread.isOutdated -> SuggestionCommitEligibility.Ineligible(SuggestionCommitIneligibleReason.OUTDATED)
-        thread.isPending || comment.isPending ->
-            SuggestionCommitEligibility.Ineligible(SuggestionCommitIneligibleReason.PENDING)
-        !thread.diffSide.equals("RIGHT", ignoreCase = true) ->
-            SuggestionCommitEligibility.Ineligible(SuggestionCommitIneligibleReason.LEFT_SIDE)
-        thread.path.isBlank() || line == null || line <= 0 ->
-            SuggestionCommitEligibility.Ineligible(SuggestionCommitIneligibleReason.READ_ONLY)
-        startLine != null && (startLine <= 0 || startLine > line) ->
-            SuggestionCommitEligibility.Ineligible(SuggestionCommitIneligibleReason.READ_ONLY)
-        isHistoricalOrFallbackDiff ->
-            SuggestionCommitEligibility.Ineligible(SuggestionCommitIneligibleReason.HISTORICAL_DIFF)
-        prDetail == null -> SuggestionCommitEligibility.Ineligible(SuggestionCommitIneligibleReason.READ_ONLY)
-        prDetail.state == PrState.MERGED ->
-            SuggestionCommitEligibility.Ineligible(SuggestionCommitIneligibleReason.PR_MERGED)
-        prDetail.state == PrState.CLOSED ->
-            SuggestionCommitEligibility.Ineligible(SuggestionCommitIneligibleReason.PR_CLOSED)
-        prDetail.locked -> SuggestionCommitEligibility.Ineligible(SuggestionCommitIneligibleReason.PR_LOCKED)
-        !prDetail.viewerCanWrite || prDetail.sourceBranch.isBlank() ->
-            SuggestionCommitEligibility.Ineligible(SuggestionCommitIneligibleReason.READ_ONLY)
-        else -> SuggestionCommitEligibility.Eligible
-    }
-}
 
 @Immutable
 data class DiffReviewUiState(
@@ -192,18 +111,12 @@ data class DiffReviewUiState(
     val isLoadingMoreFiles: Boolean = false,
     val loadMoreFilesError: GitHubError? = null,
     val showDiscardDialog: Boolean = false,
-    val prDetail: PullRequestDetail? = null,
-    val committedSuggestionKeys: ImmutableSet<String> = persistentSetOf(),
-    val suggestionCommitSheet: SuggestionCommitSheetState? = null,
     val targetReviewCommentId: Long? = null,
     val resolvedTargetThreadId: String? = null,
     val resolvedTargetFilePath: String? = null,
     val hasFocusedTargetReviewComment: Boolean = false,
     val targetReviewCommentNotFound: Boolean = false,
 ) {
-    val isHistoricalDiffView: Boolean
-        get() = isRangeFallback || (!baseSha.isNullOrBlank() && !headSha.isNullOrBlank())
-
     val isSubmittingDraft: Boolean
         get() = isSubmittingInlineComment || isSubmittingReply || isSubmittingReview || isDiscardingReview
 
@@ -285,7 +198,6 @@ private data class DiffSnapshot(
     val threads: List<PullRequestReviewThread> = emptyList(),
     val headCommitSha: String? = null,
     val pendingReview: PendingPullRequestReview? = null,
-    val prDetail: PullRequestDetail? = null,
 )
 
 private data class DiffMergeInputs(
@@ -341,9 +253,6 @@ private data class DiffLocalState(
     val loadMoreFilesError: GitHubError? = null,
     val isRangeFallback: Boolean = false,
     val pendingDiscardAction: PendingDiffDiscardAction? = null,
-    val prDetail: PullRequestDetail? = null,
-    val committedSuggestionKeys: Set<String> = emptySet(),
-    val suggestionCommitSheet: SuggestionCommitSheetState? = null,
     val targetReviewCommentId: Long? = null,
     val resolvedTargetThreadId: String? = null,
     val resolvedTargetFilePath: String? = null,
@@ -405,10 +314,6 @@ class DiffReviewViewModel
                 scope = scope,
             )
         val reviewSummaryDraft: StateFlow<String> = reviewCoordinator.reviewSummaryDraft
-        private val _suggestionCommitTitle = MutableStateFlow("")
-        val suggestionCommitTitle: StateFlow<String> = _suggestionCommitTitle.asStateFlow()
-        private val _suggestionCommitDescription = MutableStateFlow("")
-        val suggestionCommitDescription: StateFlow<String> = _suggestionCommitDescription.asStateFlow()
 
         private fun hasDirtyComposerDraft(): Boolean =
             isComposerDraftDirty(_composerDraft.value, composerInitialDraft.value)
@@ -440,7 +345,6 @@ class DiffReviewViewModel
         private var threadsMetadataJob: Job? = null
         private var pendingReviewJob: Job? = null
         private var pendingReviewObserveJob: Job? = null
-        private var prDetailJob: Job? = null
         private val diffSnapshots = mutableMapOf<DiffKey, DiffSnapshot>()
 
         private val observedFiles =
@@ -653,9 +557,6 @@ class DiffReviewViewModel
                     isLoadingMoreFiles = local.isLoadingMoreFiles,
                     loadMoreFilesError = local.loadMoreFilesError,
                     showDiscardDialog = local.pendingDiscardAction != null,
-                    prDetail = local.prDetail,
-                    committedSuggestionKeys = local.committedSuggestionKeys.toImmutableSet(),
-                    suggestionCommitSheet = local.suggestionCommitSheet,
                     targetReviewCommentId = local.targetReviewCommentId,
                     resolvedTargetThreadId = local.resolvedTargetThreadId,
                     resolvedTargetFilePath = local.resolvedTargetFilePath,
@@ -687,7 +588,6 @@ class DiffReviewViewModel
                 threadsMetadataJob?.cancel()
                 pendingReviewJob?.cancel()
                 pendingReviewObserveJob?.cancel()
-                prDetailJob?.cancel()
                 val snapshot = diffSnapshots[next]
                 val seededFiles = snapshot?.files.orEmpty()
                 val seededThreads = snapshot?.threads.orEmpty()
@@ -697,8 +597,6 @@ class DiffReviewViewModel
                 composerInitialDraft.value = ""
                 _replyDraft.value = ""
                 reviewCoordinator.reset()
-                _suggestionCommitTitle.value = ""
-                _suggestionCommitDescription.value = ""
                 localState.update {
                     it.copy(
                         selectedFileIndex = 0,
@@ -729,9 +627,6 @@ class DiffReviewViewModel
                         activeReplyThreadId = null,
                         isSubmittingReply = false,
                         pendingDiscardAction = null,
-                        prDetail = snapshot?.prDetail,
-                        committedSuggestionKeys = emptySet(),
-                        suggestionCommitSheet = null,
                         targetReviewCommentId = normalizedTargetId,
                         resolvedTargetThreadId = null,
                         resolvedTargetFilePath = null,
@@ -819,7 +714,6 @@ class DiffReviewViewModel
                     threads = state.reviewThreads,
                     headCommitSha = state.headCommitSha,
                     pendingReview = state.pendingReview,
-                    prDetail = state.prDetail,
                 )
         }
 
@@ -882,22 +776,6 @@ class DiffReviewViewModel
                                 rememberDiffSnapshot(expectedKey)
                             }
                         }
-                }
-            prDetailJob?.cancel()
-            prDetailJob =
-                scope.launch {
-                    val detail =
-                        try {
-                            repository.getPullRequestDetail(repoFullName, prNumber)
-                        } catch (ce: CancellationException) {
-                            throw ce
-                        } catch (_: Throwable) {
-                            null
-                        }
-                    if (detail != null && diffKey.value == expectedKey) {
-                        localState.update { it.copy(prDetail = detail) }
-                        rememberDiffSnapshot(expectedKey)
-                    }
                 }
             val parts = repoFullName.split("/")
             threadsMetadataJob?.cancel()
@@ -2021,288 +1899,7 @@ class DiffReviewViewModel
             localState.update { it.copy(snackbarMessage = null, snackbarError = null) }
         }
 
-        fun openCommitSuggestion(
-            thread: PullRequestReviewThread,
-            comment: PrReviewThreadComment,
-            suggestionIndex: Int,
-            suggestedLines: List<String>,
-        ) {
-            val key = diffKey.value
-            val local = localState.value
-            val prDetail = local.prDetail
-            val endLine = thread.line
-            val targetBranch = prDetail?.sourceBranch?.trim().orEmpty()
-            val suggestionKey = suggestionCardKey(thread.threadId, comment.id, suggestionIndex)
-            val isEligible =
-                key != null &&
-                    prDetail != null &&
-                    endLine != null &&
-                    targetBranch.isNotBlank() &&
-                    suggestionKey !in local.committedSuggestionKeys &&
-                    evaluateSuggestionCommitEligibility(
-                        prDetail = prDetail,
-                        thread = thread,
-                        comment = comment,
-                        isHistoricalOrFallbackDiff = local.isRangeFallback || key.isCommitRange,
-                    ) is SuggestionCommitEligibility.Eligible
-            if (!isEligible) return
-
-            val resolvedKey = checkNotNull(key)
-            val resolvedDetail = checkNotNull(prDetail)
-            val resolvedEndLine = checkNotNull(endLine)
-            val targetRepoFullName =
-                resolvedDetail.headRepoFullName?.takeIf { it.contains("/") }
-                    ?: resolvedKey.repoFullName
-
-            _suggestionCommitTitle.value = SuggestionApplier.defaultCommitTitle(thread.path)
-            _suggestionCommitDescription.value = ""
-            localState.update {
-                it.copy(
-                    suggestionCommitSheet =
-                        SuggestionCommitSheetState(
-                            request =
-                                SuggestionCommitRequest(
-                                    suggestionKey = suggestionKey,
-                                    threadId = thread.threadId,
-                                    filePath = thread.path,
-                                    startLine = thread.startLine,
-                                    endLine = resolvedEndLine,
-                                    suggestedLines = suggestedLines.toImmutableList(),
-                                    suggestionAuthorLogin = comment.authorLogin,
-                                ),
-                            targetRepoFullName = targetRepoFullName,
-                            targetBranch = targetBranch,
-                            coAuthorTrailer = SuggestionApplier.buildCoAuthorTrailer(comment.authorLogin),
-                        ),
-                )
-            }
-        }
-
-        fun dismissCommitSuggestionSheet() {
-            val sheet = localState.value.suggestionCommitSheet ?: return
-            if (sheet.isSubmitting) return
-            _suggestionCommitTitle.value = ""
-            _suggestionCommitDescription.value = ""
-            localState.update { it.copy(suggestionCommitSheet = null) }
-        }
-
-        fun updateSuggestionCommitTitle(title: String) {
-            if (localState.value.suggestionCommitSheet?.isSubmitting == true) return
-            _suggestionCommitTitle.value = title
-        }
-
-        fun updateSuggestionCommitDescription(description: String) {
-            if (localState.value.suggestionCommitSheet?.isSubmitting == true) return
-            _suggestionCommitDescription.value = description
-        }
-
-        fun refreshDiffFromSuggestionConflict() {
-            val key = diffKey.value ?: return
-            if (localState.value.suggestionCommitSheet?.isSubmitting == true) return
-            _suggestionCommitTitle.value = ""
-            _suggestionCommitDescription.value = ""
-            localState.update { it.copy(suggestionCommitSheet = null) }
-            loadDiffMetadata(key.repoFullName, key.prNumber, key.baseSha, key.headSha)
-        }
-
-        fun submitCommitSuggestion() {
-            val key = diffKey.value
-            val sheet = localState.value.suggestionCommitSheet
-            if (key == null || sheet == null || sheet.isSubmitting) return
-
-            val title = _suggestionCommitTitle.value.trim()
-            val repoParts = sheet.targetRepoFullName.split("/")
-            val validationError =
-                when {
-                    title.isEmpty() -> "Commit title cannot be empty."
-                    repoParts.size != 2 || repoParts[0].isBlank() || repoParts[1].isBlank() ->
-                        "Invalid target repository: ${sheet.targetRepoFullName}"
-                    else -> null
-                }
-            if (validationError != null) {
-                updateSuggestionSheetError(message = validationError, isConflict = false)
-                return
-            }
-
-            val targetOwner = repoParts[0].trim()
-            val targetRepo = repoParts[1].trim()
-            val description = _suggestionCommitDescription.value
-
-            localState.update { state ->
-                state.copy(
-                    suggestionCommitSheet =
-                        state.suggestionCommitSheet?.copy(
-                            isSubmitting = true,
-                            errorMessage = null,
-                            isConflictError = false,
-                        ),
-                )
-            }
-
-            scope.launch {
-                executeSuggestionCommit(
-                    key = key,
-                    sheet = sheet,
-                    targetOwner = targetOwner,
-                    targetRepo = targetRepo,
-                    title = title,
-                    description = description,
-                )
-            }
-        }
-
-        private suspend fun executeSuggestionCommit(
-            key: DiffKey,
-            sheet: SuggestionCommitSheetState,
-            targetOwner: String,
-            targetRepo: String,
-            title: String,
-            description: String,
-        ) {
-            val request = sheet.request
-            val rawFileResult =
-                repository.getRawRepoFileContent(
-                    owner = targetOwner,
-                    repo = targetRepo,
-                    path = request.filePath,
-                    ref = sheet.targetBranch,
-                )
-            if (diffKey.value != key) return
-
-            val rawFile = rawFileResult.getOrNull()
-            if (rawFile == null) {
-                val (message, isConflict) =
-                    formatSuggestionCommitError(
-                        error = rawFileResult.exceptionOrNull(),
-                        targetRepoFullName = sheet.targetRepoFullName,
-                        targetBranch = sheet.targetBranch,
-                    )
-                updateSuggestionSheetError(message = message, isConflict = isConflict)
-                return
-            }
-
-            when (
-                val applyResult =
-                    SuggestionApplier.apply(
-                        originalContent = rawFile.contentUtf8,
-                        startLine = request.startLine,
-                        endLine = request.endLine,
-                        suggestedLines = request.suggestedLines,
-                    )
-            ) {
-                is SuggestionApplyResult.OutOfBounds -> {
-                    val rangeLabel =
-                        if (applyResult.startLine != applyResult.endLine) {
-                            "L${applyResult.startLine}–L${applyResult.endLine}"
-                        } else {
-                            "L${applyResult.endLine}"
-                        }
-                    val message =
-                        "Target lines ($rangeLabel) no longer match ${request.filePath} on " +
-                            "${sheet.targetBranch} (${applyResult.totalLines} lines). Refresh the diff and try again."
-                    updateSuggestionSheetError(message = message, isConflict = true)
-                }
-
-                is SuggestionApplyResult.Applied -> {
-                    val commitMessage =
-                        SuggestionApplier.formatCommitMessage(
-                            title = title,
-                            description = description,
-                            suggestionAuthorLogin = request.suggestionAuthorLogin,
-                        )
-                    val upsertResult =
-                        repository.upsertRepoFile(
-                            owner = targetOwner,
-                            repo = targetRepo,
-                            path = request.filePath,
-                            contentUtf8 = applyResult.updatedContent,
-                            commitMessage = commitMessage,
-                            branch = sheet.targetBranch,
-                            sha = rawFile.sha,
-                        )
-                    if (diffKey.value != key) return
-
-                    upsertResult
-                        .onSuccess {
-                            _suggestionCommitTitle.value = ""
-                            _suggestionCommitDescription.value = ""
-                            localState.update { state ->
-                                state.copy(
-                                    committedSuggestionKeys = state.committedSuggestionKeys + request.suggestionKey,
-                                    suggestionCommitSheet = null,
-                                    snackbarMessage = "Suggestion committed to ${sheet.targetBranch}",
-                                    snackbarError = null,
-                                )
-                            }
-                            rememberDiffSnapshot(key)
-                            loadDiffMetadata(key.repoFullName, key.prNumber, key.baseSha, key.headSha)
-                        }.onFailure { error ->
-                            val (message, isConflict) =
-                                formatSuggestionCommitError(
-                                    error = error,
-                                    targetRepoFullName = sheet.targetRepoFullName,
-                                    targetBranch = sheet.targetBranch,
-                                )
-                            updateSuggestionSheetError(message = message, isConflict = isConflict)
-                        }
-                }
-            }
-        }
-
-        private fun updateSuggestionSheetError(
-            message: String,
-            isConflict: Boolean,
-        ) {
-            localState.update { state ->
-                state.copy(
-                    suggestionCommitSheet =
-                        state.suggestionCommitSheet?.copy(
-                            isSubmitting = false,
-                            errorMessage = message,
-                            isConflictError = isConflict,
-                        ),
-                )
-            }
-        }
-
-        private fun formatSuggestionCommitError(
-            error: Throwable?,
-            targetRepoFullName: String,
-            targetBranch: String,
-        ): Pair<String, Boolean> {
-            val statusCode = error?.let { extractHttpStatusCode(it) }
-            val classified = GitHubErrorFormatter.classify(error)
-            return when {
-                statusCode == HTTP_CONFLICT ->
-                    "This file changed on $targetBranch since the diff was loaded. Refresh the diff and try again." to
-                        true
-                statusCode == HTTP_FORBIDDEN && classified != GitHubError.RateLimited ->
-                    "You don't have permission to push commits to $targetRepoFullName ($targetBranch)." to false
-                classified == GitHubError.Forbidden ->
-                    "You don't have permission to push commits to $targetRepoFullName ($targetBranch)." to false
-                statusCode == HTTP_NOT_FOUND || classified == GitHubError.NotFound ->
-                    "Could not find this file on $targetRepoFullName ($targetBranch). " +
-                        "Refresh the diff and try again." to true
-                else -> GitHubErrorFormatter.format(error) to false
-            }
-        }
-
-        private fun extractHttpStatusCode(error: Throwable): Int? {
-            GitHubErrorFormatter.httpStatusCode(error)?.let { return it }
-            val message = error.message.orEmpty()
-            return HttpStatusRegex
-                .find(message)
-                ?.groupValues
-                ?.getOrNull(1)
-                ?.toIntOrNull()
-        }
-
         companion object {
-            private const val HTTP_FORBIDDEN = 403
-            private const val HTTP_NOT_FOUND = 404
-            private const val HTTP_CONFLICT = 409
-            private val HttpStatusRegex = Regex("""(?i)\bHTTP\s+(\d{3})\b""")
-
             internal fun createForTest(
                 repository: LitHubRepository,
                 scope: CoroutineScope,

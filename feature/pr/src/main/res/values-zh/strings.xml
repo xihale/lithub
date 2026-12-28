@@ -143,8 +143,6 @@
     <string name="pr_diff_empty_added_body">无法显示此新增文件的差异行。</string>
     <string name="pr_diff_empty_unavailable_title">无法显示差异</string>
     <string name="pr_diff_empty_unavailable_body">由于文件为二进制、体积过大或被截断，GitHub 未返回此文件的补丁内容。</string>
-    <string name="pr_commit_suggestion">提交建议</string>
-    <string name="pr_suggestion_committed">已提交</string>
     <string name="pr_branch_out_of_date_title">分支已落后</string>
     <string name="pr_branch_out_of_date_body">使用 %2$s 的最新更改更新 %1$s。</string>
     <string name="pr_action_update_branch">更新分支</string>
