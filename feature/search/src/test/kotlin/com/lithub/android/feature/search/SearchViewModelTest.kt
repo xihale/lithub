@@ -1455,7 +1455,11 @@ private class FakeSearchRepository : LitHubRepository {
 
     override suspend fun getReceivedEvents(username: String?): Result<List<GitHubEventItem>> = TODO()
 
-    override suspend fun getUserGists(username: String): Result<List<GistSummary>> = TODO()
+    override suspend fun getUserGists(
+        username: String,
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<GistSummary>> = TODO()
 
     override suspend fun getGistDetail(gistId: String): Result<GistSummary> = TODO()
 

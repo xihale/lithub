@@ -257,10 +257,20 @@ private class GistRefreshFakeRepository(
             Result.success(gistDetail)
         }
 
-    override suspend fun getGistComments(gistId: String): Result<List<GistCommentItem>> =
+    override suspend fun getGistComments(
+        gistId: String,
+        page: Int,
+        perPage: Int,
+    ): Result<com.lithub.android.core.model.PagedResult<GistCommentItem>> =
         if (failNextGistRefresh) {
             Result.failure(IOException("offline"))
         } else {
-            Result.success(gistComments)
+            Result.success(
+                com.lithub.android.core.model.PagedResult(
+                    items = gistComments,
+                    page = page,
+                    hasNextPage = false,
+                ),
+            )
         }
 }

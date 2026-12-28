@@ -417,10 +417,11 @@ class Phase3WaveAContractTest {
             assertEquals("DIC_1", categories[0].id)
             assertTrue(categories[0].isAnswerable)
 
-            val discussions = repo.getRepoDiscussions("octo", "repo", categoryId = "DIC_1", pageSize = 20).getOrThrow()
-            assertEquals(1, discussions.size)
-            assertEquals(42, discussions[0].number)
-            assertTrue(discussions[0].isAnswered)
+            val discussionsPage =
+                repo.getRepoDiscussions("octo", "repo", categoryId = "DIC_1", pageSize = 20).getOrThrow()
+            assertEquals(1, discussionsPage.items.size)
+            assertEquals(42, discussionsPage.items[0].number)
+            assertTrue(discussionsPage.items[0].isAnswered)
 
             val detail = repo.getDiscussionDetail("octo", "repo", 42).getOrThrow()
             assertEquals("Body text", detail.body)
@@ -607,11 +608,13 @@ class Phase3WaveAContractTest {
                         }
                         "deleteGist" -> Response.success(Unit)
                         "getGistComments" ->
-                            listOf(
-                                GitHubGistCommentDto(
-                                    id = 55L,
-                                    user = GitHubOwnerDto(login = "carol"),
-                                    body = "Handy snippet",
+                            Response.success(
+                                listOf(
+                                    GitHubGistCommentDto(
+                                        id = 55L,
+                                        user = GitHubOwnerDto(login = "carol"),
+                                        body = "Handy snippet",
+                                    ),
                                 ),
                             )
                         "createGistComment" -> {
@@ -663,7 +666,13 @@ class Phase3WaveAContractTest {
             assertTrue(serializedUpdate.contains("\"old.kt\":null"))
 
             assertTrue(repo.deleteGist("gist_1").isSuccess)
-            assertEquals(1, repo.getGistComments("gist_1").getOrThrow().size)
+            assertEquals(
+                1,
+                repo
+                    .getGistComments("gist_1")
+                    .getOrThrow()
+                    .items.size,
+            )
             assertEquals("Thanks", repo.addGistComment("gist_1", "Thanks").getOrThrow().body)
         }
 
@@ -812,33 +821,35 @@ class Phase3WaveAContractTest {
                                     ),
                             )
                         "getDependabotAlerts" ->
-                            listOf(
-                                GitHubDependabotAlertDto(
-                                    number = 7,
-                                    state = "open",
-                                    dependency =
-                                        GitHubDependabotDependencyDto(
-                                            pkg =
-                                                GitHubDependabotPackageDto(
-                                                    ecosystem = "maven",
-                                                    name = "com.squareup.okhttp3:okhttp",
-                                                ),
-                                        ),
-                                    securityAdvisory =
-                                        GitHubDependabotAdvisoryDto(
-                                            summary = "Header parsing issue",
-                                            severity = "high",
-                                        ),
-                                    securityVulnerability =
-                                        GitHubDependabotVulnerabilityDto(
-                                            severity = "high",
-                                            vulnerableVersionRange = "< 4.12.0",
-                                            firstPatchedVersion =
-                                                GitHubDependabotFirstPatchedVersionDto(
-                                                    identifier = "4.12.0",
-                                                ),
-                                        ),
-                                    htmlUrl = "https://github.com/octo/repo/security/dependabot/7",
+                            Response.success(
+                                listOf(
+                                    GitHubDependabotAlertDto(
+                                        number = 7,
+                                        state = "open",
+                                        dependency =
+                                            GitHubDependabotDependencyDto(
+                                                pkg =
+                                                    GitHubDependabotPackageDto(
+                                                        ecosystem = "maven",
+                                                        name = "com.squareup.okhttp3:okhttp",
+                                                    ),
+                                            ),
+                                        securityAdvisory =
+                                            GitHubDependabotAdvisoryDto(
+                                                summary = "Header parsing issue",
+                                                severity = "high",
+                                            ),
+                                        securityVulnerability =
+                                            GitHubDependabotVulnerabilityDto(
+                                                severity = "high",
+                                                vulnerableVersionRange = "< 4.12.0",
+                                                firstPatchedVersion =
+                                                    GitHubDependabotFirstPatchedVersionDto(
+                                                        identifier = "4.12.0",
+                                                    ),
+                                            ),
+                                        htmlUrl = "https://github.com/octo/repo/security/dependabot/7",
+                                    ),
                                 ),
                             )
                         else -> error("Unexpected method $methodName")
@@ -909,10 +920,10 @@ class Phase3WaveAContractTest {
             val resolvedUrl = repo.resolveArtifactDownloadUrl("octo", "repo", 9001L).getOrThrow()
             assertEquals(redirectLocation, resolvedUrl)
 
-            val alerts = repo.getDependabotAlerts("octo", "repo").getOrThrow()
-            assertEquals(1, alerts.size)
-            assertEquals("high", alerts[0].severity)
-            assertEquals("com.squareup.okhttp3:okhttp", alerts[0].packageName)
-            assertEquals("4.12.0", alerts[0].patchedVersion)
+            val alertsPage = repo.getDependabotAlerts("octo", "repo").getOrThrow()
+            assertEquals(1, alertsPage.items.size)
+            assertEquals("high", alertsPage.items[0].severity)
+            assertEquals("com.squareup.okhttp3:okhttp", alertsPage.items[0].packageName)
+            assertEquals("4.12.0", alertsPage.items[0].patchedVersion)
         }
 }

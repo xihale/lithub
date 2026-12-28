@@ -626,13 +626,22 @@ class UserProfileViewModelTest {
             return Result.success(Unit)
         }
 
-        override suspend fun getUserGists(username: String): Result<List<GistSummary>> = Result.success(gists)
+        override suspend fun getUserGists(
+            username: String,
+            page: Int,
+            perPage: Int,
+        ): Result<PagedResult<GistSummary>> =
+            Result.success(PagedResult(items = gists, page = page, hasNextPage = false))
 
         override suspend fun getGistDetail(gistId: String): Result<GistSummary> =
             gistDetail?.let { Result.success(it) } ?: Result.failure(IOException("Missing gist"))
 
-        override suspend fun getGistComments(gistId: String): Result<List<GistCommentItem>> =
-            Result.success(emptyList())
+        override suspend fun getGistComments(
+            gistId: String,
+            page: Int,
+            perPage: Int,
+        ): Result<PagedResult<GistCommentItem>> =
+            Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
 
         override suspend fun addGistComment(
             gistId: String,

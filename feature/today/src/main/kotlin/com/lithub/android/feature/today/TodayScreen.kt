@@ -1299,7 +1299,7 @@ internal fun FollowingActivitySubpage(
             isLoading = state.isLoading || state.isRefreshing,
             isLoadingMore = state.isLoadingMore,
             loadMoreError = state.loadMoreError,
-            hasLoadedAdditionalPage = state.events.isNotEmpty() && state.currentPage > 0,
+            hasLoadedAdditionalPage = state.currentPage > 1,
         )
     LitHubPaginationEffect(
         listState = listState,

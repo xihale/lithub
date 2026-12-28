@@ -193,6 +193,14 @@ class TodayTouchTargetTest {
             feedState = feedState.copy(hasNextPage = false, isLoadingMore = false, loadMoreError = null)
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("You're all caught up").assertDoesNotExist()
+        composeRule.onNodeWithText("Retry").assertDoesNotExist()
+        composeRule.onNodeWithText("Loading more…").assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            feedState = feedState.copy(currentPage = 2, hasNextPage = false)
+        }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("You're all caught up").assertIsDisplayed()
         composeRule.onNodeWithText("Retry").assertDoesNotExist()
         composeRule.onNodeWithText("Loading more…").assertDoesNotExist()

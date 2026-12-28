@@ -1360,13 +1360,15 @@ interface GitHubApiService {
     @GET("gists")
     suspend fun getAuthenticatedUserGists(
         @Query("per_page") perPage: Int = 30,
-    ): List<GitHubGistDto>
+        @Query("page") page: Int = 1,
+    ): Response<List<GitHubGistDto>>
 
     @GET("users/{username}/gists")
     suspend fun getUserGists(
         @Path("username") username: String,
         @Query("per_page") perPage: Int = 30,
-    ): List<GitHubGistDto>
+        @Query("page") page: Int = 1,
+    ): Response<List<GitHubGistDto>>
 
     @GET("gists/{gist_id}")
     suspend fun getGist(
@@ -1899,7 +1901,8 @@ interface GitHubApiService {
     suspend fun getGistComments(
         @Path("gist_id") gistId: String,
         @Query("per_page") perPage: Int = 100,
-    ): List<GitHubGistCommentDto>
+        @Query("page") page: Int = 1,
+    ): Response<List<GitHubGistCommentDto>>
 
     @POST("gists/{gist_id}/comments")
     suspend fun createGistComment(
@@ -1984,5 +1987,6 @@ interface GitHubApiService {
         @Path("repo") repo: String,
         @Query("state") state: String? = null,
         @Query("per_page") perPage: Int = 50,
-    ): List<GitHubDependabotAlertDto>
+        @Query("after") after: String? = null,
+    ): Response<List<GitHubDependabotAlertDto>>
 }

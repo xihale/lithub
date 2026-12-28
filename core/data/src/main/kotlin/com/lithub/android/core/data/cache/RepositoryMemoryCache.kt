@@ -3,6 +3,7 @@ package com.lithub.android.core.data.cache
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CommitDetail
 import com.lithub.android.core.model.ContributionCalendar
+import com.lithub.android.core.model.CursorPagedResult
 import com.lithub.android.core.model.DiscussionCategory
 import com.lithub.android.core.model.DiscussionDetail
 import com.lithub.android.core.model.DiscussionSummary
@@ -12,6 +13,7 @@ import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.OrgTeamSummary
+import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PullRequestTemplate
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
@@ -116,7 +118,8 @@ class RepositoryMemoryCache internal constructor(
     val userProfiles = TtlLruCache<String, UserProfileDetail>(maxSize = 50, ttlMs = 3 * MINUTE_MS, clock = clock)
     val userEvents = TtlLruCache<String, List<GitHubEventItem>>(maxSize = 30, ttlMs = MINUTE_MS, clock = clock)
     val receivedEvents = TtlLruCache<String, List<GitHubEventItem>>(maxSize = 10, ttlMs = MINUTE_MS, clock = clock)
-    val userGists = TtlLruCache<String, List<GistSummary>>(maxSize = 30, ttlMs = 3 * MINUTE_MS, clock = clock)
+    val userGists =
+        TtlLruCache<String, PagedResult<GistSummary>>(maxSize = 30, ttlMs = 3 * MINUTE_MS, clock = clock)
     val gistDetails = TtlLruCache<String, GistSummary>(maxSize = 30, ttlMs = 5 * MINUTE_MS, clock = clock)
     val contributionCalendars =
         TtlLruCache<String, ContributionCalendar>(maxSize = 30, ttlMs = 10 * MINUTE_MS, clock = clock)
@@ -128,7 +131,7 @@ class RepositoryMemoryCache internal constructor(
     val repoDiscussionCategories =
         TtlLruCache<String, List<DiscussionCategory>>(maxSize = 40, ttlMs = 6 * HOUR_MS, clock = clock)
     val repoDiscussions =
-        TtlLruCache<String, List<DiscussionSummary>>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
+        TtlLruCache<String, CursorPagedResult<DiscussionSummary>>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
     val discussionDetails = TtlLruCache<String, DiscussionDetail>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
     val repoLabels = TtlLruCache<String, List<RepoLabel>>(maxSize = 40, ttlMs = 30 * MINUTE_MS, clock = clock)
     val repoAssignees = TtlLruCache<String, List<SimpleUser>>(maxSize = 40, ttlMs = 30 * MINUTE_MS, clock = clock)

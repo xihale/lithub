@@ -288,7 +288,15 @@ private class FakeGistDetailRepository(
 
     override suspend fun getGistDetail(gistId: String): Result<GistSummary> = gistDetailResult
 
-    override suspend fun getGistComments(gistId: String): Result<List<GistCommentItem>> = commentsResult
+    override suspend fun getGistComments(
+        gistId: String,
+        page: Int,
+        perPage: Int,
+    ): Result<com.lithub.android.core.model.PagedResult<GistCommentItem>> =
+        commentsResult.map {
+            com.lithub.android.core.model
+                .PagedResult(items = it, page = page, hasNextPage = false)
+        }
 
     override suspend fun addGistComment(
         gistId: String,

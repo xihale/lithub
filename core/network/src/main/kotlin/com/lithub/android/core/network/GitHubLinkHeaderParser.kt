@@ -1,5 +1,9 @@
 package com.lithub.android.core.network
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+
 /**
  * Parses GitHub RFC 5988 `Link` pagination headers.
  *
@@ -36,6 +40,35 @@ object GitHubLinkHeaderParser {
             ?.groupValues
             ?.getOrNull(1)
             ?.toIntOrNull()
+    }
+
+    /**
+     * Extracts a cursor query parameter (such as `after`) from the link relation URL (defaults to `rel="next"`).
+     */
+    fun parseCursorParam(
+        linkHeader: String?,
+        rel: String = "next",
+        paramName: String = "after",
+    ): String? {
+        val targetUrl = parseRelUrl(linkHeader, rel) ?: return null
+        val parsed = targetUrl.toHttpUrlOrNull()?.queryParameter(paramName)?.takeIf { it.isNotBlank() }
+        return parsed ?: parseCursorParamFallback(targetUrl, paramName)
+    }
+
+    private fun parseCursorParamFallback(
+        targetUrl: String,
+        paramName: String,
+    ): String? {
+        val escapedName = Regex.escape(paramName)
+        val raw =
+            Regex("""[?&]$escapedName=([^&#]+)""")
+                .find(targetUrl)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?: return null
+        return runCatching { URLDecoder.decode(raw, StandardCharsets.UTF_8.name()) }
+            .getOrDefault(raw)
+            .takeIf { it.isNotBlank() }
     }
 
     /**
