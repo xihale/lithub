@@ -147,6 +147,7 @@ fun TodayScreen(
     onOpenRepo: (owner: String, name: String) -> Unit = { _, _ -> },
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
     onOpenPrComment: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenPrReviewComment: ((repoFullName: String, number: Int, targetReviewCommentId: Long) -> Unit)? = null,
     onOpenIssue: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onOpenIssueComment: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
     onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
@@ -175,6 +176,7 @@ fun TodayScreen(
             onOpenRepo,
             onOpenPr,
             onOpenPrComment,
+            onOpenPrReviewComment,
             onOpenIssue,
             onOpenIssueComment,
             onOpenRelease,
@@ -192,6 +194,7 @@ fun TodayScreen(
                             onOpenPr(repoFullName, number)
                         }
                     },
+                    onOpenPrReviewComment = onOpenPrReviewComment,
                     onOpenIssue = { owner, repo, number, commentId ->
                         if (onOpenIssueComment != null) {
                             onOpenIssueComment(owner, repo, number, commentId)
@@ -211,6 +214,7 @@ fun TodayScreen(
             onOpenRepo,
             onOpenPr,
             onOpenPrComment,
+            onOpenPrReviewComment,
             onOpenIssue,
             onOpenIssueComment,
             onOpenRelease,
@@ -225,6 +229,7 @@ fun TodayScreen(
                     onOpenIssue = onOpenIssue,
                     onOpenRepo = onOpenRepo,
                     onOpenPrComment = onOpenPrComment,
+                    onOpenPrReviewComment = onOpenPrReviewComment,
                     onOpenIssueComment = onOpenIssueComment,
                     onOpenRelease = onOpenRelease,
                     onOpenCommit = onOpenCommit,
@@ -2073,6 +2078,7 @@ internal fun dispatchActivityEventClick(
     onOpenIssue: (owner: String, repo: String, number: Int) -> Unit,
     onOpenRepo: (owner: String, name: String) -> Unit,
     onOpenPrComment: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenPrReviewComment: ((repoFullName: String, number: Int, targetReviewCommentId: Long) -> Unit)? = null,
     onOpenIssueComment: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
     onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
@@ -2088,6 +2094,7 @@ internal fun dispatchActivityEventClick(
                 onOpenPr(repoFullName, number)
             }
         },
+        onOpenPrReviewComment = onOpenPrReviewComment,
         onOpenIssue = { owner, repo, number, commentId ->
             if (onOpenIssueComment != null) {
                 onOpenIssueComment(owner, repo, number, commentId)

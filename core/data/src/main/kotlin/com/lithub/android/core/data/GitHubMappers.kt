@@ -33,6 +33,7 @@ import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
+import com.lithub.android.core.model.NotificationCommentKind
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.OrgTeamSummary
@@ -982,7 +983,11 @@ private fun GitHubEventPayloadDto?.resolveIssueCommentTarget(): EventTarget {
     val commentId = this.comment?.id?.takeIf { it > 0L }
     val isPrIssueComment = this.issue?.pullRequest?.let { it !is JsonNull } == true
     return if (isPrIssueComment) {
-        EventTarget.PullRequest(number = issueNumber, commentId = commentId)
+        EventTarget.PullRequest(
+            number = issueNumber,
+            commentId = commentId,
+            commentKind = commentId?.let { NotificationCommentKind.ISSUE_COMMENT },
+        )
     } else {
         EventTarget.Issue(number = issueNumber, commentId = commentId)
     }
@@ -1018,7 +1023,8 @@ private fun GitHubEventPayloadDto?.resolveCreateTarget(): EventTarget {
 private fun GitHubEventPayloadDto?.resolvePullRequestTarget(includeCommentId: Boolean): EventTarget {
     val prNumber = this?.pullRequest?.number?.takeIf { it > 0 } ?: return EventTarget.Repository
     val commentId = if (includeCommentId) this.comment?.id?.takeIf { it > 0L } else null
-    return EventTarget.PullRequest(number = prNumber, commentId = commentId)
+    val commentKind = commentId?.let { NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT }
+    return EventTarget.PullRequest(number = prNumber, commentId = commentId, commentKind = commentKind)
 }
 
 private fun GitHubEventPayloadDto?.resolveIssueTarget(): EventTarget {

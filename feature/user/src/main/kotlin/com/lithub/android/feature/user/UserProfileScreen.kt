@@ -77,6 +77,7 @@ fun UserProfileScreen(
     onRepoClick: (owner: String, repo: String) -> Unit,
     onUserClick: (username: String) -> Unit,
     onOpenPr: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenPrReviewComment: ((repoFullName: String, number: Int, targetReviewCommentId: Long) -> Unit)? = null,
     onOpenIssue: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
     onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
@@ -114,6 +115,7 @@ fun UserProfileScreen(
         remember(
             onRepoClick,
             onOpenPr,
+            onOpenPrReviewComment,
             onOpenIssue,
             onOpenRelease,
             onOpenCommit,
@@ -124,6 +126,7 @@ fun UserProfileScreen(
                 event.dispatchTarget(
                     onOpenRepo = onRepoClick,
                     onOpenPr = onOpenPr,
+                    onOpenPrReviewComment = onOpenPrReviewComment,
                     onOpenIssue = onOpenIssue,
                     onOpenRelease = onOpenRelease,
                     onOpenCommit = onOpenCommit,

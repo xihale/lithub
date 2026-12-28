@@ -235,6 +235,73 @@ class DetailTimelineHelpersTest {
     }
 
     @Test
+    fun calculateTargetCommentOffsetFromEnd_matchesReviewedEventsAndRejectsInvalidIds() {
+        val comments = listOf(comment(id = "node-1", databaseId = 101L))
+        val events =
+            listOf(
+                event("node-1", "commented"),
+                event("ev-label", "labeled"),
+                event("555001", "reviewed"),
+                event("reviewed-fallback", "reviewed"),
+                event("0", "reviewed"),
+                event("555002", "REVIEWED"),
+            )
+        val partition =
+            partitionDetailTimeline(
+                timelineEvents = events,
+                comments = comments,
+                collapseLowSignal = true,
+                dedupeClosedAfterMerged = true,
+            )
+        // primaryEvents = [node-1 (0), 555001 (1), reviewed-fallback (2), 0 (3), 555002 (4)] (size 5)
+        // lowSignalEvents = [ev-label] (size 1) -> collapsed trailing = 1, expanded trailing = 2
+
+        assertEquals(
+            5,
+            calculateTargetCommentOffsetFromEnd(
+                targetCommentId = 555001L,
+                partition = partition,
+                comments = comments,
+                useTimelineBranch = true,
+                timelineEventsExpanded = false,
+            ),
+        )
+        assertEquals(
+            6,
+            calculateTargetCommentOffsetFromEnd(
+                targetCommentId = 555001L,
+                partition = partition,
+                comments = comments,
+                useTimelineBranch = true,
+                timelineEventsExpanded = true,
+            ),
+        )
+        assertEquals(
+            2,
+            calculateTargetCommentOffsetFromEnd(
+                targetCommentId = 555002L,
+                partition = partition,
+                comments = comments,
+                useTimelineBranch = true,
+                timelineEventsExpanded = false,
+            ),
+        )
+        assertNull(
+            calculateTargetCommentOffsetFromEnd(
+                targetCommentId = 0L,
+                partition = partition,
+                comments = comments,
+                useTimelineBranch = true,
+                timelineEventsExpanded = false,
+            ),
+        )
+        assertTrue(event("555001", "reviewed").matchesReviewedTarget(555001L))
+        assertTrue(!event("555001", "commented").matchesReviewedTarget(555001L))
+        assertTrue(!event("reviewed-fallback", "reviewed").matchesReviewedTarget(555001L))
+        assertTrue(!event("0", "reviewed").matchesReviewedTarget(0L))
+    }
+
+    @Test
     fun calculateTargetCommentOffsetFromEnd_useTimelineBranchDivergence_preserved() {
         // Timeline contains only an unsupported event:
         // raw timelineEvents.isNotEmpty() == true (PR branch), while displayEvents.isNotEmpty() == false (Issue

@@ -350,6 +350,7 @@ private fun LazyListScope.detailPrimaryTimelineEventItems(
                 onOpenUrl = timelineCallbacks.onOpenUrl,
                 isPullRequest = options.isPullRequest,
                 fallbackCloseReason = if (event.id == latestClosedEventId) options.fallbackCloseReason else null,
+                isHighlighted = event.matchesReviewedTarget(display.highlightedCommentId),
                 modifier = Modifier.animateItem(),
             )
         }

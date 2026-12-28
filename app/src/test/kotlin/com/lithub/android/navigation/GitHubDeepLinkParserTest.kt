@@ -65,6 +65,26 @@ class GitHubDeepLinkParserTest {
             GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234#issuecomment-999"),
         )
         assertEquals(
+            LitHubRoute.PrDetail(repoFullName = "google/guava", number = 1234, targetCommentId = 888L),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234#pullrequestreview-888"),
+        )
+        assertEquals(
+            LitHubRoute.PrDetail(repoFullName = "google/guava", number = 1234, targetCommentId = 889L),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234#PULLREQUESTREVIEW-889"),
+        )
+        assertEquals(
+            LitHubRoute.DiffReview(
+                repoFullName = "google/guava",
+                number = 1234,
+                targetReviewCommentId = null,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/files#pullrequestreview-888"),
+        )
+        assertEquals(
+            IssueDetailRoute(owner = "JetBrains", repo = "kotlin", number = 42, targetCommentId = null),
+            GitHubDeepLinkParser.parse("https://github.com/JetBrains/kotlin/issues/42#pullrequestreview-888"),
+        )
+        assertEquals(
             LitHubRoute.DiffReview(
                 repoFullName = "google/guava",
                 number = 1234,
@@ -157,6 +177,11 @@ class GitHubDeepLinkParserTest {
                 "discussion_r",
                 "discussion_r0",
                 "discussion_r-42",
+                "pullrequestreview-abc",
+                "pullrequestreview-",
+                "pullrequestreview-0",
+                "pullrequestreview--5",
+                "pullrequestreview-999999999999999999999999",
                 "top",
                 "partial-timeline",
             )

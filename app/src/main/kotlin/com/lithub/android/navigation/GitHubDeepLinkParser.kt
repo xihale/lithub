@@ -244,6 +244,7 @@ object GitHubDeepLinkParser {
                     commentAnchor
                         ?.takeIf { it.kind == NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT }
                         ?.id
+                val targetCommentId = commentAnchor?.id ?: parsePullRequestReviewId(uri.fragment)
                 when {
                     segments.size == 4 ->
                         if (reviewCommentId != null) {
@@ -256,7 +257,7 @@ object GitHubDeepLinkParser {
                             LitHubRoute.PrDetail(
                                 repoFullName = repoFullName,
                                 number = number,
-                                targetCommentId = commentAnchor?.id,
+                                targetCommentId = targetCommentId,
                             )
                         }
                     segments.size == 5 && segments[4].equals("commits", ignoreCase = true) ->
@@ -472,6 +473,19 @@ object GitHubDeepLinkParser {
         }
     }
 
+    private fun parsePositiveAnchorId(rawId: String?): Long? =
+        rawId
+            ?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+            ?.toLongOrNull()
+            ?.takeIf { it > 0L }
+
+    private fun parsePullRequestReviewId(rawFragment: String?): Long? =
+        rawFragment
+            ?.trim()
+            ?.takeIf { it.startsWith("pullrequestreview-", ignoreCase = true) }
+            ?.substring("pullrequestreview-".length)
+            ?.let(::parsePositiveAnchorId)
+
     private fun parseCommentAnchor(rawFragment: String?): NotificationCommentAnchor? {
         val fragment = rawFragment?.trim()?.takeIf { it.isNotEmpty() }
         val kindAndIdPart =
@@ -483,12 +497,7 @@ object GitHubDeepLinkParser {
                     NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT to fragment.substring("discussion_r".length)
                 else -> null
             }
-        val id =
-            kindAndIdPart
-                ?.second
-                ?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
-                ?.toLongOrNull()
-                ?.takeIf { it > 0L }
+        val id = parsePositiveAnchorId(kindAndIdPart?.second)
         return if (kindAndIdPart != null && id != null) {
             NotificationCommentAnchor(id = id, kind = kindAndIdPart.first)
         } else {

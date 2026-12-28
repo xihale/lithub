@@ -1,5 +1,8 @@
 package com.lithub.android.core.model
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 enum class NotificationCommentKind {
     ISSUE_COMMENT,
     PULL_REQUEST_REVIEW_COMMENT,
