@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -33,11 +32,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.OutputTransformation
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -71,7 +66,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -83,15 +77,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
@@ -114,6 +107,7 @@ import com.lithub.android.core.designsystem.component.LitHubPresetRowActions
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
+import com.lithub.android.core.designsystem.component.LitHubSearchField
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
@@ -127,13 +121,11 @@ import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
-import com.lithub.android.core.designsystem.component.rememberSyncedTextFieldState
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.component.searchScopeIcon
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
-import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -1035,7 +1027,7 @@ private fun rememberQualifierHighlightTransformation(
     }
 
 @Composable
-private fun SearchInputBar(
+internal fun SearchInputBar(
     query: String,
     parsedQuery: ParsedSearchQuery,
     isFocused: Boolean,
@@ -1050,27 +1042,12 @@ private fun SearchInputBar(
 ) {
     val extended = LitHubTheme.extendedColors
     val motionScheme = MaterialTheme.motionScheme
-    val textFieldState =
-        rememberSyncedTextFieldState(
-            value = query,
-            onValueChange = onQueryChange,
-        )
     val outputTransformation =
         rememberQualifierHighlightTransformation(
             parsedQuery = parsedQuery,
             qualifierColor = MaterialTheme.colorScheme.primary,
             qualifierBackground = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
         )
-    val borderColor by animateColorAsState(
-        targetValue =
-            if (isFocused) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                extended.cardBorder
-            },
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "searchInputBorder",
-    )
     val leadingIconTint by animateColorAsState(
         targetValue =
             if (isFocused) {
@@ -1081,99 +1058,55 @@ private fun SearchInputBar(
         animationSpec = motionScheme.fastEffectsSpec(),
         label = "searchInputIconTint",
     )
-    Surface(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-        shape = LitHubControlShape,
-        color = extended.surfaceInset,
-        border = if (isFocused) BorderStroke(1.dp, borderColor) else null,
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp,
-    ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 14.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    LitHubSearchField(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = placeholder,
+        onSearch = onSearchSubmit,
+        onClear = onClear,
+        clearContentDescription = stringResource(R.string.search_clear_cd),
+        textStyle = MaterialTheme.typography.bodyLarge,
+        leadingIcon = {
             Icon(
                 imageVector = LitHubIcons.Search,
                 contentDescription = stringResource(R.string.search_cd),
                 modifier = Modifier.size(19.dp),
                 tint = leadingIconTint,
             )
-            Spacer(modifier = Modifier.width(10.dp))
-            Box(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .padding(vertical = 12.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (query.isEmpty()) {
-                    Text(
-                        text = placeholder,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = extended.textTertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+        },
+        trailingContent =
+            onSaveSearch?.let { saveAction ->
+                {
+                    SearchSaveActionButton(
+                        visible = query.isNotBlank(),
+                        onSaveSearch = saveAction,
                     )
                 }
-                BasicTextField(
-                    state = textFieldState,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle =
-                        MaterialTheme.typography.bodyLarge.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
-                    outputTransformation = outputTransformation,
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    onKeyboardAction = KeyboardActionHandler { onSearchSubmit() },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                            .onFocusChanged { onFocusChanged(it.isFocused) },
-                )
-            }
-            if (onSaveSearch != null) {
-                AnimatedVisibility(
-                    visible = query.isNotBlank(),
-                    enter = LitHubMotion.scaleFadeEnter(),
-                    exit = LitHubMotion.scaleFadeExit(),
-                ) {
-                    LitHubIconButton(
-                        onClick = onSaveSearch,
-                    ) {
-                        Icon(
-                            imageVector = LitHubIcons.StarOutline,
-                            contentDescription = stringResource(R.string.search_save_cd),
-                            modifier = Modifier.size(19.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
-            AnimatedVisibility(
-                visible = query.isNotEmpty(),
-                enter = LitHubMotion.scaleFadeEnter(),
-                exit = LitHubMotion.scaleFadeExit(),
-            ) {
-                LitHubIconButton(
-                    onClick = onClear,
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.Close,
-                        contentDescription = stringResource(R.string.search_clear_cd),
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            },
+        outputTransformation = outputTransformation,
+        focusRequester = focusRequester,
+        onFocusChanged = onFocusChanged,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun SearchSaveActionButton(
+    visible: Boolean,
+    onSaveSearch: () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = LitHubMotion.scaleFadeEnter(),
+        exit = LitHubMotion.scaleFadeExit(),
+    ) {
+        LitHubIconButton(onClick = onSaveSearch) {
+            Icon(
+                imageVector = LitHubIcons.StarOutline,
+                contentDescription = stringResource(R.string.search_save_cd),
+                modifier = Modifier.size(19.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }
@@ -1717,6 +1650,7 @@ internal fun SearchFocusPane(
 ) {
     val extended = LitHubTheme.extendedColors
     var pendingDeleteSavedSearchId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showClearHistoryDialog by rememberSaveable { mutableStateOf(false) }
     val visibleHistory = remember(searchHistory) { searchHistory.take(MAX_VISIBLE_SEARCH_HISTORY) }
     val shortOperators =
         remember {
@@ -1771,7 +1705,7 @@ internal fun SearchFocusPane(
                     modifier = Modifier.padding(top = if (savedSearches.isNotEmpty()) 6.dp else 0.dp),
                     trailing = {
                         LitHubTouchTarget(
-                            onClick = onClearHistory,
+                            onClick = { showClearHistoryDialog = true },
                             role = Role.Button,
                         ) {
                             Text(
@@ -2026,6 +1960,20 @@ internal fun SearchFocusPane(
             },
         )
     }
+
+    if (showClearHistoryDialog) {
+        LitHubDestructiveConfirmDialog(
+            title = stringResource(R.string.search_clear_history_dialog_title),
+            message = stringResource(R.string.search_clear_history_dialog_message),
+            confirmLabel = stringResource(R.string.search_clear_all),
+            dismissLabel = stringResource(R.string.search_action_cancel),
+            onConfirm = {
+                showClearHistoryDialog = false
+                onClearHistory()
+            },
+            onDismiss = { showClearHistoryDialog = false },
+        )
+    }
 }
 
 @Composable
@@ -2235,72 +2183,13 @@ internal fun ExploreTopicPickerSheet(
         ) {
             Spacer(modifier = Modifier.height(12.dp))
 
-            Surface(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .heightIn(min = 48.dp),
-                shape = RoundedCornerShape(0.dp),
-                color = extended.surfaceInset,
-            ) {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = 12.dp,
-                                end = if (searchQuery.isNotEmpty()) 0.dp else 12.dp,
-                            ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp),
-                        tint = extended.textTertiary,
-                    )
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (searchQuery.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.search_topics_placeholder),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = extended.textTertiary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        val topicSearchState =
-                            rememberSyncedTextFieldState(
-                                value = searchQuery,
-                                onValueChange = onSearchQueryChange,
-                            )
-                        BasicTextField(
-                            state = topicSearchState,
-                            lineLimits = TextFieldLineLimits.SingleLine,
-                            textStyle =
-                                MaterialTheme.typography.bodyMedium.copy(
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    if (searchQuery.isNotEmpty()) {
-                        LitHubIconActionButton(
-                            imageVector = LitHubIcons.Close,
-                            contentDescription = stringResource(R.string.search_clear_topic_cd),
-                            onClick = { onSearchQueryChange("") },
-                            iconSize = 18.dp,
-                            tint = extended.textTertiary,
-                        )
-                    }
-                }
-            }
+            LitHubSearchField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                placeholder = stringResource(R.string.search_topics_placeholder),
+                clearContentDescription = stringResource(R.string.search_clear_topic_cd),
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -3624,7 +3513,7 @@ private fun CodeMatchResultCard(
             ) {
                 Text(
                     text = match.matchedLine,
-                    style = LitHubCodeTextStyle,
+                    style = LitHubTheme.codeTextStyle,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
@@ -3869,23 +3758,13 @@ private fun ConfirmDeleteSavedSearchDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    LitHubAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.search_saved_delete_dialog_title)) },
-        text = { Text(stringResource(R.string.search_saved_delete_dialog_message, name)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(
-                    text = stringResource(R.string.search_action_delete),
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.search_action_cancel))
-            }
-        },
+    LitHubDestructiveConfirmDialog(
+        title = stringResource(R.string.search_saved_delete_dialog_title),
+        message = stringResource(R.string.search_saved_delete_dialog_message, name),
+        confirmLabel = stringResource(R.string.search_action_delete),
+        dismissLabel = stringResource(R.string.search_action_cancel),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
     )
 }
 

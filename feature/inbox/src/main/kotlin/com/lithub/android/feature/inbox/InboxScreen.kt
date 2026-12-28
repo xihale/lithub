@@ -56,10 +56,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.KeyboardActionHandler
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -103,12 +99,9 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -122,6 +115,7 @@ import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
+import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
@@ -136,6 +130,7 @@ import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubScreenHeader
+import com.lithub.android.core.designsystem.component.LitHubSearchField
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
@@ -150,7 +145,6 @@ import com.lithub.android.core.designsystem.component.litHubOverlayContainerColo
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
-import com.lithub.android.core.designsystem.component.rememberSyncedTextFieldState
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -1613,15 +1607,13 @@ private fun InboxSecondaryFilterRow(
 }
 
 @Composable
-private fun InboxSearchBar(
+internal fun InboxSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val extended = LitHubTheme.extendedColors
     val focusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
 
     LaunchedEffect(Unit) {
         if (query.isEmpty()) {
@@ -1629,77 +1621,15 @@ private fun InboxSearchBar(
         }
     }
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = LitHubControlShape,
-        color = extended.codeWell,
-        border = BorderStroke(0.5.dp, extended.hairline),
-    ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = LitHubIcons.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Box(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .padding(vertical = 10.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (query.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.inbox_search_placeholder),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = extended.textTertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                val textFieldState =
-                    rememberSyncedTextFieldState(
-                        value = query,
-                        onValueChange = onQueryChange,
-                    )
-                BasicTextField(
-                    state = textFieldState,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle =
-                        MaterialTheme.typography.bodyMedium.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    onKeyboardAction = KeyboardActionHandler { keyboardController?.hide() },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester),
-                )
-            }
-            if (query.isNotEmpty()) {
-                LitHubIconButton(
-                    onClick = onClear,
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.Close,
-                        contentDescription = stringResource(R.string.inbox_clear_search_cd),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
-    }
+    LitHubSearchField(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = stringResource(R.string.inbox_search_placeholder),
+        onClear = onClear,
+        clearContentDescription = stringResource(R.string.inbox_clear_search_cd),
+        focusRequester = focusRequester,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -2491,7 +2421,7 @@ private fun BatchActionItem(
 }
 
 @Composable
-private fun InboxAllClearState(
+internal fun InboxAllClearState(
     selectedFilter: InboxFilter,
     searchQuery: String,
     hasSecondaryFilters: Boolean,
@@ -2503,111 +2433,45 @@ private fun InboxAllClearState(
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val extended = LitHubTheme.extendedColors
     val trimmedQuery = searchQuery.trim()
     val hasSearch = trimmedQuery.isNotEmpty()
     val (headline, subtitle) =
-        when {
-            hasSearch ->
-                stringResource(R.string.inbox_empty_matching_title) to
-                    stringResource(R.string.inbox_empty_search_subtitle, trimmedQuery)
-            hasSecondaryFilters ->
-                stringResource(R.string.inbox_empty_matching_title) to
-                    stringResource(R.string.inbox_empty_matching_subtitle)
-            selectedFilter == InboxFilter.ALL ->
-                stringResource(R.string.inbox_empty_all_clear_title) to
-                    stringResource(R.string.inbox_empty_all_subtitle)
-            selectedFilter == InboxFilter.UNREAD ->
-                stringResource(R.string.inbox_subtitle_all_caught_up) to
-                    stringResource(R.string.inbox_empty_unread_subtitle)
-            selectedFilter == InboxFilter.REVIEW ->
-                stringResource(R.string.inbox_empty_all_clear_title) to
-                    stringResource(R.string.inbox_empty_review_subtitle)
-            selectedFilter == InboxFilter.MENTIONS ->
-                stringResource(R.string.inbox_empty_all_clear_title) to
-                    stringResource(R.string.inbox_empty_mentions_subtitle)
-            selectedFilter == InboxFilter.ASSIGNED ->
-                stringResource(R.string.inbox_empty_all_clear_title) to
-                    stringResource(R.string.inbox_empty_assigned_subtitle)
-            selectedFilter == InboxFilter.SAVED ->
-                stringResource(R.string.inbox_empty_saved_title) to
-                    stringResource(R.string.inbox_empty_saved_subtitle)
-            else ->
-                stringResource(R.string.inbox_empty_done_title) to
-                    stringResource(R.string.inbox_empty_done_subtitle)
-        }
+        inboxAllClearCopy(
+            selectedFilter = selectedFilter,
+            trimmedQuery = trimmedQuery,
+            hasSecondaryFilters = hasSecondaryFilters,
+        )
+    val actionLabel =
+        inboxAllClearActionLabel(
+            hasSearch = hasSearch,
+            hasSecondaryFilters = hasSecondaryFilters,
+            hasActiveFilters = hasActiveFilters,
+            hasOtherNotifications = hasOtherNotifications,
+        )
+    val showLoadOlder =
+        hasMorePages &&
+            !isLoadingMore &&
+            hasOtherNotifications &&
+            (hasActiveFilters || selectedFilter != InboxFilter.ALL)
 
     Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 56.dp),
+        modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(
-            imageVector =
+        LitHubEmptyState(
+            title = headline,
+            subtitle = subtitle,
+            icon =
                 when {
                     hasSearch -> LitHubIcons.Search
                     selectedFilter == InboxFilter.SAVED -> InboxBookmarkOutlineIcon
                     else -> LitHubIcons.DoneAll
                 },
-            contentDescription = null,
-            tint =
-                when {
-                    hasSearch -> MaterialTheme.colorScheme.onSurfaceVariant
-                    selectedFilter == InboxFilter.SAVED -> extended.amber.copy(alpha = 0.85f)
-                    else -> extended.emerald.copy(alpha = 0.85f)
-                },
-            modifier = Modifier.size(28.dp),
+            actionLabel = actionLabel,
+            onAction = if (actionLabel != null) onClearAllFilters else null,
         )
 
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Text(
-            text = headline,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
-
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-
-        if (hasSearch || hasSecondaryFilters) {
-            Spacer(modifier = Modifier.height(6.dp))
-            TextButton(onClick = onClearAllFilters) {
-                Text(
-                    text =
-                        if (hasSearch) {
-                            stringResource(R.string.inbox_action_clear_search_and_filters)
-                        } else {
-                            stringResource(R.string.inbox_action_clear_filters)
-                        },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        } else if (hasActiveFilters && hasOtherNotifications) {
-            Spacer(modifier = Modifier.height(6.dp))
-            TextButton(onClick = onClearAllFilters) {
-                Text(
-                    text = stringResource(R.string.inbox_action_show_all),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
-
-        if (hasMorePages &&
-            !isLoadingMore &&
-            hasOtherNotifications &&
-            (hasActiveFilters || selectedFilter != InboxFilter.ALL)
-        ) {
+        if (showLoadOlder) {
             TextButton(onClick = onLoadMore) {
                 Text(
                     text = stringResource(R.string.inbox_action_load_older),
@@ -2618,6 +2482,56 @@ private fun InboxAllClearState(
         }
     }
 }
+
+@Composable
+private fun inboxAllClearCopy(
+    selectedFilter: InboxFilter,
+    trimmedQuery: String,
+    hasSecondaryFilters: Boolean,
+): Pair<String, String> =
+    when {
+        trimmedQuery.isNotEmpty() ->
+            stringResource(R.string.inbox_empty_matching_title) to
+                stringResource(R.string.inbox_empty_search_subtitle, trimmedQuery)
+        hasSecondaryFilters ->
+            stringResource(R.string.inbox_empty_matching_title) to
+                stringResource(R.string.inbox_empty_matching_subtitle)
+        selectedFilter == InboxFilter.ALL ->
+            stringResource(R.string.inbox_empty_all_clear_title) to
+                stringResource(R.string.inbox_empty_all_subtitle)
+        selectedFilter == InboxFilter.UNREAD ->
+            stringResource(R.string.inbox_subtitle_all_caught_up) to
+                stringResource(R.string.inbox_empty_unread_subtitle)
+        selectedFilter == InboxFilter.REVIEW ->
+            stringResource(R.string.inbox_empty_all_clear_title) to
+                stringResource(R.string.inbox_empty_review_subtitle)
+        selectedFilter == InboxFilter.MENTIONS ->
+            stringResource(R.string.inbox_empty_all_clear_title) to
+                stringResource(R.string.inbox_empty_mentions_subtitle)
+        selectedFilter == InboxFilter.ASSIGNED ->
+            stringResource(R.string.inbox_empty_all_clear_title) to
+                stringResource(R.string.inbox_empty_assigned_subtitle)
+        selectedFilter == InboxFilter.SAVED ->
+            stringResource(R.string.inbox_empty_saved_title) to
+                stringResource(R.string.inbox_empty_saved_subtitle)
+        else ->
+            stringResource(R.string.inbox_empty_done_title) to
+                stringResource(R.string.inbox_empty_done_subtitle)
+    }
+
+@Composable
+private fun inboxAllClearActionLabel(
+    hasSearch: Boolean,
+    hasSecondaryFilters: Boolean,
+    hasActiveFilters: Boolean,
+    hasOtherNotifications: Boolean,
+): String? =
+    when {
+        hasSearch -> stringResource(R.string.inbox_action_clear_search_and_filters)
+        hasSecondaryFilters -> stringResource(R.string.inbox_action_clear_filters)
+        hasActiveFilters && hasOtherNotifications -> stringResource(R.string.inbox_action_show_all)
+        else -> null
+    }
 
 @Composable
 internal fun InboxFilter.localizedLabel(): String =

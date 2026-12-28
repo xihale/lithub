@@ -2,13 +2,11 @@ package com.lithub.android.feature.repo
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -16,14 +14,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
@@ -50,24 +43,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.ClipboardFeedbackHost
-import com.lithub.android.core.designsystem.component.LitHubDetailExternalActions
-import com.lithub.android.core.designsystem.component.LitHubEmptyState
-import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubFilterChip
-import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
-import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
-import com.lithub.android.core.designsystem.component.LitHubListSkeleton
-import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
-import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
-import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
-import com.lithub.android.core.designsystem.component.LitHubTopAppBar
-import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
-import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -340,6 +319,7 @@ fun RepoSecuritySheet(
     owner: String,
     repo: String,
     onDismiss: () -> Unit,
+    targetAlertNumber: Int? = null,
 ) {
     val viewModel: RepoSecurityViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -347,256 +327,69 @@ fun RepoSecuritySheet(
     val externalUrlOpener = LocalExternalUrlOpener.current
     val openExternalUrl: (String) -> Unit =
         remember(externalUrlOpener, uriHandler) {
-            { url ->
-                if (externalUrlOpener != null) {
-                    externalUrlOpener(url)
-                } else {
-                    runCatching { uriHandler.openUri(url) }.getOrElse {}
-                }
-            }
+            { url -> externalUrlOpener?.invoke(url) ?: runCatching { uriHandler.openUri(url) }.getOrElse {} }
         }
-    val webBaseUrl = LocalGitHubWebBaseUrl.current
-    val dependabotWebUrl =
-        if (owner.isNotBlank() && repo.isNotBlank()) {
-            "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$owner/$repo/security/dependabot"
+    val focusedAlertNumber = targetAlertNumber?.takeIf { it > 0 }
+    val dependabotWebUrl = buildDependabotWebUrl(LocalGitHubWebBaseUrl.current, owner, repo)
+    val targetAlertWebUrl =
+        if (focusedAlertNumber != null && dependabotWebUrl.isNotBlank()) {
+            "$dependabotWebUrl/$focusedAlertNumber"
         } else {
-            ""
+            dependabotWebUrl
         }
-
-    LaunchedEffect(owner, repo) {
+    LaunchedEffect(owner, repo, focusedAlertNumber) {
         viewModel.bind(owner, repo)
+        if (focusedAlertNumber != null) viewModel.selectSeverity(null)
     }
-
-    val filteredAlerts =
-        remember(uiState.alerts, uiState.selectedSeverity) {
-            val filter = uiState.selectedSeverity ?: return@remember uiState.alerts
-            uiState.alerts.filter { normalizeSeverityKey(it.severity) == filter }
-        }
-
-    val severityCounts =
-        remember(uiState.alerts) {
-            uiState.alerts.groupingBy { normalizeSeverityKey(it.severity) }.eachCount()
-        }
     val haptics = rememberLitHubHaptics()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val clipboardFeedbackHost =
         remember(coroutineScope, snackbarHostState, haptics) {
-            ClipboardFeedbackHost(
-                coroutineScope = coroutineScope,
-                snackbarHostState = snackbarHostState,
-                haptics = haptics,
-            )
+            ClipboardFeedbackHost(coroutineScope, snackbarHostState, haptics)
         }
-
     RepoSubpageScaffold(
         isRefreshing = uiState.isRefreshing,
         onRefresh = viewModel::refresh,
-        snackbarHost = {
-            LitHubSnackbarHost(hostState = snackbarHostState)
-        },
-        contentModifier =
-            Modifier
-                .navigationBarsPadding()
-                .imePadding(),
+        snackbarHost = { LitHubSnackbarHost(hostState = snackbarHostState) },
+        contentModifier = Modifier.navigationBarsPadding().imePadding(),
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubTopAppBar(
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                imageVector = LitHubIcons.ArrowBack,
-                                contentDescription = stringResource(R.string.repo_back_cd),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    },
-                    title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = stringResource(R.string.repo_security_title),
-                                style =
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = stringResource(R.string.repo_security_subtitle, owner, repo),
-                                style = LitHubMetaTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                    actions = {
-                        LitHubDetailExternalActions(
-                            url = dependabotWebUrl,
-                            copyLabel = "Dependabot alerts URL",
-                            shareSubject = "$owner/$repo Dependabot alerts",
-                            feedbackHost = clipboardFeedbackHost,
-                            onOpenInBrowser = openExternalUrl,
-                        )
-                    },
-                )
-            }
+            RepoSecurityTopBar(owner, repo, targetAlertWebUrl, clipboardFeedbackHost, onDismiss, openExternalUrl)
         },
     ) { _ ->
-        Column(modifier = Modifier.fillMaxSize()) {
-            if (uiState.alerts.isNotEmpty()) {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SecuritySeverityFilterChip(
-                        label = stringResource(R.string.repo_security_filter_all, uiState.alerts.size),
-                        selected = uiState.selectedSeverity == null,
-                        onClick = {
-                            haptics.segmentTick()
-                            viewModel.selectSeverity(null)
-                        },
-                    )
-                    listOf("critical", "high", "medium", "low").forEach { key ->
-                        val count = severityCounts[key] ?: 0
-                        if (count > 0) {
-                            SecuritySeverityFilterChip(
-                                label =
-                                    stringResource(
-                                        R.string.repo_security_filter_severity,
-                                        localizedSeverityLabel(key),
-                                        count,
-                                    ),
-                                selected = uiState.selectedSeverity == key,
-                                onClick = {
-                                    haptics.segmentTick()
-                                    viewModel.selectSeverity(key)
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            val securityErrorText = uiState.errorMessage?.asString()
-            val securitySectionState =
-                resolveLoadableSectionState(
-                    isLoading = uiState.isLoading,
-                    isEmpty = uiState.alerts.isEmpty(),
-                    errorMessage = securityErrorText,
-                )
-
-            if (securitySectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
-                LitHubInlineStatusPill(
-                    message = securityErrorText.orEmpty(),
-                    onRetry = viewModel::refresh,
-                    retryLabel = stringResource(R.string.repo_action_retry),
-                )
-            }
-
-            when {
-                securitySectionState == LitHubLoadableSectionState.LOADING -> {
-                    LitHubListSkeleton(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp),
-                    )
-                }
-
-                uiState.isPermissionOrDisabledError && uiState.alerts.isEmpty() -> {
-                    DependabotPermissionState(
-                        message = (uiState.errorMessage ?: GitHubError.Forbidden).asString(),
-                        onOpenGitHub = { openExternalUrl(dependabotWebUrl) },
-                        onRetry = viewModel::refresh,
-                    )
-                }
-
-                securitySectionState == LitHubLoadableSectionState.ERROR_EMPTY -> {
-                    LitHubErrorState(
-                        title = stringResource(R.string.repo_security_load_failed),
-                        error = uiState.errorMessage ?: GitHubError.Unknown,
-                        onRetry = viewModel::refresh,
-                    )
-                }
-
-                securitySectionState == LitHubLoadableSectionState.EMPTY -> {
-                    LitHubEmptyState(
-                        title = stringResource(R.string.repo_security_empty_title),
-                        subtitle = stringResource(R.string.repo_security_empty_subtitle),
-                        icon = LitHubIcons.CheckCircleOutline,
-                        actionLabel = stringResource(R.string.repo_view_on_github),
-                        onAction = { openExternalUrl(dependabotWebUrl) },
-                    )
-                }
-
-                filteredAlerts.isEmpty() -> {
-                    LitHubEmptyState(
-                        title = stringResource(R.string.repo_security_no_matching_title),
-                        subtitle = stringResource(R.string.repo_security_no_matching_subtitle),
-                        icon = LitHubIcons.CheckCircleOutline,
-                        actionLabel = stringResource(R.string.repo_security_show_all_alerts),
-                        onAction = { viewModel.selectSeverity(null) },
-                    )
-                }
-
-                else -> {
-                    val listState = rememberLazyListState()
-                    val paginationState =
-                        LitHubPaginationState(
-                            hasMore = uiState.hasMore,
-                            isLoading = uiState.isLoading || uiState.isRefreshing,
-                            isLoadingMore = uiState.isLoadingMore,
-                            loadMoreError = uiState.loadMoreError,
-                            hasLoadedAdditionalPage = uiState.hasLoadedAdditionalPage,
-                        )
-                    LitHubPaginationEffect(
-                        listState = listState,
-                        itemCount = filteredAlerts.size,
-                        state = paginationState,
-                        onLoadMore = viewModel::loadMore,
-                    )
-                    LazyColumn(
-                        state = listState,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-                    ) {
-                        items(
-                            items = filteredAlerts,
-                            key = { "${it.number}-${it.packageName}" },
-                            contentType = { "security_alert" },
-                        ) { alert ->
-                            SecurityAlertRow(
-                                alert = alert,
-                                fallbackUrl = "$dependabotWebUrl/${alert.number}",
-                                onOpenInGitHub = openExternalUrl,
-                            )
-                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                        }
-                        litHubPaginationFooter(
-                            state = paginationState,
-                            onRetry = viewModel::loadMore,
-                            key = "security_alerts_load_more",
-                            contentType = "load_more",
-                        )
-                    }
-                }
-            }
-        }
+        RepoSecuritySheetBody(
+            uiState = uiState,
+            focusedAlertNumber = focusedAlertNumber,
+            dependabotWebUrl = dependabotWebUrl,
+            targetAlertWebUrl = targetAlertWebUrl,
+            onSelectSeverity = {
+                haptics.segmentTick()
+                viewModel.selectSeverity(it)
+            },
+            onRefresh = viewModel::refresh,
+            onLoadMore = viewModel::loadMore,
+            onOpenExternalUrl = openExternalUrl,
+            severityLabel = { localizedSeverityLabel(it) },
+            permissionState = { message, onOpenGitHub, onRetry ->
+                DependabotPermissionState(message, onOpenGitHub, onRetry)
+            },
+            alertRow = { alert -> SecurityAlertRow(alert, "$dependabotWebUrl/${alert.number}", openExternalUrl) },
+        )
     }
 }
 
-private fun normalizeSeverityKey(severity: String): String =
+private fun buildDependabotWebUrl(
+    webBaseUrl: String,
+    owner: String,
+    repo: String,
+): String =
+    if (owner.isNotBlank() && repo.isNotBlank()) {
+        "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$owner/$repo/security/dependabot"
+    } else {
+        ""
+    }
+
+internal fun normalizeSeverityKey(severity: String): String =
     when (severity.trim().lowercase()) {
         "critical" -> "critical"
         "high" -> "high"
@@ -604,26 +397,6 @@ private fun normalizeSeverityKey(severity: String): String =
         "low" -> "low"
         else -> severity.trim().lowercase()
     }
-
-@Composable
-private fun SecuritySeverityFilterChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    LitHubFilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-    )
-}
 
 @Composable
 private fun DependabotPermissionState(

@@ -33,6 +33,12 @@ sealed interface IssueSnackbarUndoAction {
     ) : IssueSnackbarUndoAction
 }
 
+@Immutable
+sealed interface DiffSnackbarAction {
+    @Immutable
+    data object RefreshDiff : DiffSnackbarAction
+}
+
 internal class DetailSnackbarController {
     private var counter: Long = 0L
 
@@ -52,6 +58,16 @@ internal class DetailSnackbarController {
             message = message,
             actionLabel = actionLabel,
             undoAction = undoAction,
+        )
+
+    fun <T> withAction(
+        message: String,
+        action: T,
+    ): DetailSnackbarState<T> =
+        DetailSnackbarState(
+            id = ++counter,
+            message = message,
+            undoAction = action,
         )
 }
 

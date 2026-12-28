@@ -65,6 +65,7 @@
     <string name="pr_triage_reviewer">Reviewer</string>
     <string name="pr_triage_reviewers">Reviewers</string>
     <string name="pr_action_retry">Retry</string>
+    <string name="pr_action_refresh">Refresh</string>
     <string name="pr_edit_comment_title">Edit comment</string>
     <string name="pr_field_comment_md">Comment (Markdown)</string>
     <string name="pr_delete_comment_title">Delete comment?</string>

@@ -1,5 +1,8 @@
 package com.lithub.android.core.model
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 enum class NotificationCommentKind {
     ISSUE_COMMENT,
     PULL_REQUEST_REVIEW_COMMENT,
@@ -138,6 +141,10 @@ fun resolveNotificationDestination(
         "repositoryvulnerabilityalert",
         "repositorydependabotalertsthread",
         -> NotificationDestination.ExternalUrl(url = "$base/$owner/$repo/security/dependabot")
+        "repositoryadvisory" ->
+            NotificationDestination.ExternalUrl(
+                url = "$base/$owner/$repo/security/advisories",
+            )
         "repositoryinvitation" ->
             NotificationDestination.ExternalUrl(
                 url = "$base/$owner/$repo/invitations",

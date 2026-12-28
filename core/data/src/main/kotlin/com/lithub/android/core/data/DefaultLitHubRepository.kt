@@ -3132,6 +3132,28 @@ class DefaultLitHubRepository private constructor(
                 .map { it.toWorkflowJobItem() }
         }
 
+    override suspend fun getWorkflowRunAttemptJobs(
+        owner: String,
+        name: String,
+        runId: Long,
+        attemptNumber: Int,
+    ): Result<List<WorkflowJobItem>> =
+        runCatchingLogged(
+            "Failed to fetch workflow run jobs for run %d attempt %d",
+            runId,
+            attemptNumber,
+        ) {
+            apiService
+                .getWorkflowRunAttemptJobs(
+                    owner = owner,
+                    repo = name,
+                    runId = runId,
+                    attemptNumber = attemptNumber,
+                    perPage = 50,
+                ).jobs
+                .map { it.toWorkflowJobItem() }
+        }
+
     override suspend fun getWorkflowJobLogs(
         owner: String,
         name: String,
@@ -7000,61 +7022,152 @@ class DefaultLitHubRepository private constructor(
                     }.toMap()
             }
 
-            val semaphore = Semaphore(SAVED_SEARCH_COUNT_MAX_CONCURRENCY)
-            val rateLimited = AtomicBoolean(false)
             val refreshed = ConcurrentHashMap<Long, Int>()
             pinned.forEach { entry ->
                 entry.lastMatchCount?.let { refreshed[entry.id] = it }
             }
 
-            coroutineScope {
-                stale
-                    .map { entry ->
-                        async {
-                            if (rateLimited.get()) return@async
-                            semaphore.withPermit {
-                                if (rateLimited.get()) return@withPermit
-                                try {
-                                    val totalCount = fetchSavedSearchMatchCount(entry)
-                                    if (totalCount != null) {
-                                        val updatedAt = clock()
-                                        withContext(Dispatchers.IO) {
-                                            dao.updateMatchCount(
-                                                id = entry.id,
-                                                lastMatchCount = totalCount,
-                                                lastCountUpdatedAtMs = updatedAt,
-                                            )
-                                        }
-                                        refreshed[entry.id] = totalCount
-                                    }
-                                } catch (error: CancellationException) {
-                                    throw error
-                                } catch (error: HttpException) {
-                                    val code = error.code()
-                                    if (code == HTTP_TOO_MANY_REQUESTS ||
-                                        (code == HTTP_FORBIDDEN && isRateLimitError(error))
-                                    ) {
-                                        rateLimited.set(true)
-                                    }
-                                    Timber.w(
-                                        error,
-                                        "Saved search count refresh HTTP %d for id=%d",
-                                        code,
-                                        entry.id,
-                                    )
-                                } catch (error: Exception) {
-                                    Timber.w(
-                                        error,
-                                        "Saved search count refresh failed for id=%d",
-                                        entry.id,
-                                    )
-                                }
-                            }
-                        }
-                    }.awaitAll()
+            val nonBlankStale = stale.filter { it.query.isNotBlank() }
+            if (nonBlankStale.isEmpty()) {
+                return@runCatchingLogged refreshed.toMap()
+            }
+
+            val (graphQlEntries, restOnlyEntries) = nonBlankStale.partition { isGraphQlCountEligible(it.scope) }
+            val pendingCounts = ConcurrentHashMap<Long, Int>()
+            val restFallbackEntries =
+                fetchSavedSearchCountsViaGraphQl(
+                    entries = graphQlEntries,
+                    pendingCounts = pendingCounts,
+                    refreshed = refreshed,
+                )
+
+            val restTargets = restOnlyEntries + restFallbackEntries
+            if (restTargets.isNotEmpty()) {
+                fetchSavedSearchCountsViaRest(
+                    entries = restTargets,
+                    pendingCounts = pendingCounts,
+                    refreshed = refreshed,
+                )
+            }
+
+            if (pendingCounts.isNotEmpty()) {
+                val updatedAt = clock()
+                withContext(Dispatchers.IO) {
+                    dao.updateMatchCounts(
+                        countsById = pendingCounts.toMap(),
+                        lastCountUpdatedAtMs = updatedAt,
+                    )
+                }
             }
             refreshed.toMap()
         }
+
+    private suspend fun fetchSavedSearchCountsViaGraphQl(
+        entries: List<SavedSearch>,
+        pendingCounts: ConcurrentHashMap<Long, Int>,
+        refreshed: ConcurrentHashMap<Long, Int>,
+    ): List<SavedSearch> {
+        if (entries.isEmpty()) return emptyList()
+        val fallbackEntries = mutableListOf<SavedSearch>()
+        entries.chunked(SAVED_SEARCH_GRAPHQL_BATCH_SIZE).forEach { chunk ->
+            val request = buildSavedSearchCountsGraphQlRequest(chunk)
+            val response =
+                try {
+                    apiService.executeGraphQl(request)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Timber.w(
+                        error,
+                        "Failed to batch-fetch %d saved search counts via GraphQL; falling back to REST",
+                        chunk.size,
+                    )
+                    fallbackEntries.addAll(chunk)
+                    return@forEach
+                }
+
+            val data = response["data"] as? JsonObject
+            if (data == null) {
+                Timber.w(
+                    "GraphQL batch fetch for %d saved search counts returned no data (%s); falling back to REST",
+                    chunk.size,
+                    response.extractGraphQlErrorMessage() ?: "missing data",
+                )
+                fallbackEntries.addAll(chunk)
+                return@forEach
+            }
+
+            val errors = response["errors"] as? JsonArray
+            if (!errors.isNullOrEmpty()) {
+                Timber.w(
+                    "GraphQL batch fetch for %d saved search counts returned %d partial error(s): %s",
+                    chunk.size,
+                    errors.size,
+                    response.extractGraphQlErrorMessage(),
+                )
+            }
+
+            val parsedCounts = parseSavedSearchCountsGraphQlData(data, chunk)
+            chunk.forEach { entry ->
+                val count = parsedCounts[entry.id]
+                if (count != null) {
+                    pendingCounts[entry.id] = count
+                    refreshed[entry.id] = count
+                } else {
+                    fallbackEntries.add(entry)
+                }
+            }
+        }
+        return fallbackEntries
+    }
+
+    private suspend fun fetchSavedSearchCountsViaRest(
+        entries: List<SavedSearch>,
+        pendingCounts: ConcurrentHashMap<Long, Int>,
+        refreshed: ConcurrentHashMap<Long, Int>,
+    ) {
+        val semaphore = Semaphore(SAVED_SEARCH_COUNT_MAX_CONCURRENCY)
+        val rateLimited = AtomicBoolean(false)
+        coroutineScope {
+            entries
+                .map { entry ->
+                    async {
+                        if (rateLimited.get()) return@async
+                        semaphore.withPermit {
+                            if (rateLimited.get()) return@withPermit
+                            try {
+                                val totalCount = fetchSavedSearchMatchCount(entry)
+                                if (totalCount != null) {
+                                    pendingCounts[entry.id] = totalCount
+                                    refreshed[entry.id] = totalCount
+                                }
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: HttpException) {
+                                val code = error.code()
+                                if (code == HTTP_TOO_MANY_REQUESTS ||
+                                    (code == HTTP_FORBIDDEN && isRateLimitError(error))
+                                ) {
+                                    rateLimited.set(true)
+                                }
+                                Timber.w(
+                                    error,
+                                    "Saved search count refresh HTTP %d for id=%d",
+                                    code,
+                                    entry.id,
+                                )
+                            } catch (error: Exception) {
+                                Timber.w(
+                                    error,
+                                    "Saved search count refresh failed for id=%d",
+                                    entry.id,
+                                )
+                            }
+                        }
+                    }
+                }.awaitAll()
+        }
+    }
 
     private suspend fun fetchSavedSearchMatchCount(savedSearch: SavedSearch): Int? {
         val trimmed = savedSearch.query.trim()
@@ -7115,43 +7228,12 @@ class DefaultLitHubRepository private constructor(
         baseQuery: String,
         scope: SearchScope,
         stateFilter: IssuePrStateFilter?,
-    ): String {
-        val withState =
-            buildString {
-                append(baseQuery)
-                val stateQualifier = stateFilter?.qualifier
-                if (stateQualifier != null &&
-                    !baseQuery.contains("is:open", ignoreCase = true) &&
-                    !baseQuery.contains("is:closed", ignoreCase = true) &&
-                    !baseQuery.contains("state:", ignoreCase = true)
-                ) {
-                    append(' ')
-                    append(stateQualifier)
-                }
-            }
-        return when (scope) {
-            SearchScope.ISSUES ->
-                if (
-                    withState.contains("is:issue", ignoreCase = true) ||
-                    withState.contains("is:pr", ignoreCase = true) ||
-                    withState.contains("type:", ignoreCase = true)
-                ) {
-                    withState
-                } else {
-                    "$withState is:issue"
-                }
-            SearchScope.PULL_REQUESTS ->
-                if (
-                    withState.contains("is:pr", ignoreCase = true) ||
-                    withState.contains("type:pr", ignoreCase = true)
-                ) {
-                    withState
-                } else {
-                    "$withState is:pr"
-                }
-            else -> withState
-        }
-    }
+    ): String =
+        qualifySavedIssuePrQuery(
+            baseQuery = baseQuery,
+            scope = scope,
+            stateFilter = stateFilter,
+        )
 
     private fun SavedSearchEntity.toDomainModel(): SavedSearch =
         SavedSearch(
@@ -9029,6 +9111,110 @@ private const val OFFLINE_ACTION_BATCH_CHUNK_SIZE = 500
 internal const val MAX_CONCURRENT_OFFLINE_ACTION_REPLAYS = 4
 internal const val MAX_CONCURRENT_NOTIFICATION_BATCH_REQUESTS = 6
 private const val SAVED_SEARCH_COUNT_MAX_CONCURRENCY = 2
+internal const val SAVED_SEARCH_GRAPHQL_BATCH_SIZE = 20
+
+internal fun isGraphQlCountEligible(scope: SearchScope): Boolean =
+    when (scope) {
+        SearchScope.REPOSITORIES,
+        SearchScope.USERS,
+        SearchScope.ISSUES,
+        SearchScope.PULL_REQUESTS,
+        -> true
+        SearchScope.CODE,
+        SearchScope.COMMITS,
+        -> false
+    }
+
+private fun SearchScope.toGraphQlSearchSpec(): Pair<String, String> =
+    when (this) {
+        SearchScope.REPOSITORIES -> "REPOSITORY" to "repositoryCount"
+        SearchScope.USERS -> "USER" to "userCount"
+        SearchScope.ISSUES, SearchScope.PULL_REQUESTS -> "ISSUE" to "issueCount"
+        SearchScope.CODE, SearchScope.COMMITS -> error("Scope $this is not supported by GitHub GraphQL search")
+    }
+
+internal fun qualifySavedIssuePrQuery(
+    baseQuery: String,
+    scope: SearchScope,
+    stateFilter: IssuePrStateFilter?,
+): String {
+    val hasExplicitState =
+        baseQuery.contains("is:open", ignoreCase = true) ||
+            baseQuery.contains("is:closed", ignoreCase = true) ||
+            baseQuery.contains("state:", ignoreCase = true)
+    val withState =
+        buildString {
+            append(baseQuery)
+            val stateQualifier = stateFilter?.qualifier
+            if (stateQualifier != null && !hasExplicitState) {
+                append(' ')
+                append(stateQualifier)
+            }
+        }
+    return when (scope) {
+        SearchScope.ISSUES ->
+            if (
+                withState.contains("is:issue", ignoreCase = true) ||
+                withState.contains("is:pr", ignoreCase = true) ||
+                withState.contains("type:", ignoreCase = true)
+            ) {
+                withState
+            } else {
+                "$withState is:issue"
+            }
+        SearchScope.PULL_REQUESTS ->
+            if (
+                withState.contains("is:pr", ignoreCase = true) ||
+                withState.contains("type:pr", ignoreCase = true)
+            ) {
+                withState
+            } else {
+                "$withState is:pr"
+            }
+        else -> withState
+    }
+}
+
+internal fun buildSavedSearchCountsGraphQlRequest(entries: List<SavedSearch>): GraphQlRequestDto {
+    val variableDecls = entries.indices.joinToString(", ") { index -> "\$q$index: String!" }
+    val selectionSet =
+        entries.indices.joinToString("\n") { index ->
+            val (searchType, countField) = entries[index].scope.toGraphQlSearchSpec()
+            "  s$index: search(query: \$q$index, type: $searchType, first: 1) { $countField }"
+        }
+    val query = "query($variableDecls) {\n$selectionSet\n}"
+    val variables =
+        buildJsonObject {
+            entries.forEachIndexed { index, entry ->
+                val trimmed = entry.query.trim()
+                val queryValue =
+                    when (entry.scope) {
+                        SearchScope.ISSUES, SearchScope.PULL_REQUESTS ->
+                            qualifySavedIssuePrQuery(
+                                baseQuery = trimmed,
+                                scope = entry.scope,
+                                stateFilter = entry.issuePrStateFilter,
+                            )
+                        else -> trimmed
+                    }
+                put("q$index", queryValue)
+            }
+        }
+    return GraphQlRequestDto(query = query, variables = variables)
+}
+
+internal fun parseSavedSearchCountsGraphQlData(
+    data: JsonObject,
+    entries: List<SavedSearch>,
+): Map<Long, Int> =
+    buildMap {
+        entries.forEachIndexed { index, entry ->
+            val (_, countField) = entry.scope.toGraphQlSearchSpec()
+            val searchObj = data["s$index"] as? JsonObject ?: return@forEachIndexed
+            val count = searchObj[countField]?.jsonPrimitive?.intOrNull ?: return@forEachIndexed
+            put(entry.id, count.coerceAtLeast(0))
+        }
+    }
 
 private fun normalizeOfflineActionTargetKey(targetKey: String): String = targetKey.trim().lowercase(Locale.ROOT)
 

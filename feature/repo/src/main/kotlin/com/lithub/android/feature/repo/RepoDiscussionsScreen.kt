@@ -1299,7 +1299,7 @@ private fun DiscussionsSheetHeader(
 }
 
 @Composable
-private fun DiscussionsListBody(
+internal fun DiscussionsListBody(
     uiState: RepoDiscussionsUiState,
     onSelectCategory: (String?) -> Unit,
     onOpenDiscussion: (Int) -> Unit,
@@ -1346,22 +1346,11 @@ private fun DiscussionsListBody(
                 )
 
             LitHubLoadableSectionState.EMPTY ->
-                LitHubEmptyState(
-                    title = stringResource(R.string.repo_discussions_empty_title),
-                    subtitle =
-                        if (uiState.selectedCategoryId != null) {
-                            stringResource(R.string.repo_discussions_empty_category_subtitle)
-                        } else {
-                            stringResource(R.string.repo_discussions_empty_subtitle)
-                        },
-                    icon = LitHubIcons.ChatBubbleOutline,
-                    actionLabel =
-                        if (uiState.categories.isNotEmpty()) {
-                            stringResource(R.string.repo_discussions_new)
-                        } else {
-                            null
-                        },
-                    onAction = if (uiState.categories.isNotEmpty()) onNewDiscussion else null,
+                DiscussionsEmptyState(
+                    selectedCategoryId = uiState.selectedCategoryId,
+                    hasCategories = uiState.categories.isNotEmpty(),
+                    onSelectCategory = onSelectCategory,
+                    onNewDiscussion = onNewDiscussion,
                 )
 
             LitHubLoadableSectionState.CONTENT,
@@ -1369,6 +1358,41 @@ private fun DiscussionsListBody(
             -> DiscussionsLazyList(uiState, onOpenDiscussion, onUserClick, onLoadMore)
         }
     }
+}
+
+@Composable
+private fun DiscussionsEmptyState(
+    selectedCategoryId: String?,
+    hasCategories: Boolean,
+    onSelectCategory: (String?) -> Unit,
+    onNewDiscussion: () -> Unit,
+) {
+    LitHubEmptyState(
+        title = stringResource(R.string.repo_discussions_empty_title),
+        subtitle =
+            if (selectedCategoryId != null) {
+                stringResource(R.string.repo_discussions_empty_category_subtitle)
+            } else {
+                stringResource(R.string.repo_discussions_empty_subtitle)
+            },
+        icon = LitHubIcons.ChatBubbleOutline,
+        actionLabel =
+            when {
+                selectedCategoryId != null ->
+                    stringResource(DesignSystemR.string.designsystem_filter_reset)
+                hasCategories ->
+                    stringResource(R.string.repo_discussions_new)
+                else -> null
+            },
+        onAction =
+            when {
+                selectedCategoryId != null -> {
+                    { onSelectCategory(null) }
+                }
+                hasCategories -> onNewDiscussion
+                else -> null
+            },
+    )
 }
 
 @Composable

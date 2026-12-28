@@ -482,6 +482,13 @@ interface LitHubRepository {
         runId: Long,
     ): Result<List<WorkflowJobItem>>
 
+    suspend fun getWorkflowRunAttemptJobs(
+        owner: String,
+        name: String,
+        runId: Long,
+        attemptNumber: Int,
+    ): Result<List<WorkflowJobItem>> = getWorkflowRunJobs(owner, name, runId)
+
     suspend fun getWorkflowJobLogs(
         owner: String,
         name: String,

@@ -2,6 +2,7 @@ package com.lithub.android.feature.today
 
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.EventTarget
+import com.lithub.android.core.model.NotificationCommentKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -59,6 +60,60 @@ class TodayActivityRoutingTest {
                 "discussion:octocat/hello-world:12",
                 "code:octocat/hello-world@feature/events",
                 "repo:octocat/hello-world",
+            ),
+            routed,
+        )
+    }
+
+    @Test
+    fun `routes inline PR review comments to review callback and falls back when absent`() {
+        val routed = mutableListOf<String>()
+        val reviewEvent =
+            sampleEvent(
+                EventTarget.PullRequest(
+                    number = 99,
+                    commentId = 701L,
+                    commentKind = NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT,
+                ),
+            )
+        val conversationEvent =
+            sampleEvent(
+                EventTarget.PullRequest(
+                    number = 99,
+                    commentId = 702L,
+                    commentKind = NotificationCommentKind.ISSUE_COMMENT,
+                ),
+            )
+
+        dispatchActivityEventClick(
+            event = reviewEvent,
+            onOpenPr = { repo, num -> routed += "pr-plain:$repo#$num" },
+            onOpenIssue = { _, _, _ -> error("Unexpected issue navigation") },
+            onOpenRepo = { _, _ -> error("Unexpected repo navigation") },
+            onOpenPrComment = { repo, num, commentId -> routed += "pr:$repo#$num:$commentId" },
+            onOpenPrReviewComment = { repo, num, reviewId -> routed += "pr-review:$repo#$num:$reviewId" },
+        )
+        dispatchActivityEventClick(
+            event = conversationEvent,
+            onOpenPr = { repo, num -> routed += "pr-plain:$repo#$num" },
+            onOpenIssue = { _, _, _ -> error("Unexpected issue navigation") },
+            onOpenRepo = { _, _ -> error("Unexpected repo navigation") },
+            onOpenPrComment = { repo, num, commentId -> routed += "pr:$repo#$num:$commentId" },
+            onOpenPrReviewComment = { repo, num, reviewId -> routed += "pr-review:$repo#$num:$reviewId" },
+        )
+        dispatchActivityEventClick(
+            event = reviewEvent,
+            onOpenPr = { repo, num -> routed += "pr-plain:$repo#$num" },
+            onOpenIssue = { _, _, _ -> error("Unexpected issue navigation") },
+            onOpenRepo = { _, _ -> error("Unexpected repo navigation") },
+            onOpenPrComment = { repo, num, commentId -> routed += "pr:$repo#$num:$commentId" },
+        )
+
+        assertEquals(
+            listOf(
+                "pr-review:octocat/hello-world#99:701",
+                "pr:octocat/hello-world#99:702",
+                "pr:octocat/hello-world#99:701",
             ),
             routed,
         )

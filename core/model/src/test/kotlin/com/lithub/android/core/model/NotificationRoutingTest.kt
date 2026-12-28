@@ -226,6 +226,25 @@ class NotificationRoutingTest {
         )
         assertEquals("https://github.com/xihale/lithub/security/dependabot", dependabotThread?.toDeepLinkUri())
 
+        val advisory =
+            resolveNotificationDestination(
+                notification(subjectType = "RepositoryAdvisory"),
+            )
+        assertEquals(
+            NotificationDestination.ExternalUrl("https://github.com/xihale/lithub/security/advisories"),
+            advisory,
+        )
+        assertEquals("https://github.com/xihale/lithub/security/advisories", advisory?.toDeepLinkUri())
+
+        val advisoryLowercase =
+            resolveNotificationDestination(
+                notification(subjectType = "repositoryadvisory"),
+            )
+        assertEquals(
+            NotificationDestination.ExternalUrl("https://github.com/xihale/lithub/security/advisories"),
+            advisoryLowercase,
+        )
+
         val invitation =
             resolveNotificationDestination(
                 notification(subjectType = "repositoryinvitation"),
@@ -294,6 +313,20 @@ class NotificationRoutingTest {
         assertEquals(
             NotificationDestination.ExternalUrl("https://git.corp.example/xihale/lithub/invitations"),
             invitation,
+        )
+
+        val advisory =
+            resolveNotificationDestination(
+                notification(subjectType = "RepositoryAdvisory"),
+                webBaseUrl = ghes,
+            )
+        assertEquals(
+            NotificationDestination.ExternalUrl("https://git.corp.example/xihale/lithub/security/advisories"),
+            advisory,
+        )
+        assertEquals(
+            "https://git.corp.example/xihale/lithub/security/advisories",
+            advisory?.toDeepLinkUri(ghes),
         )
     }
 }

@@ -1545,6 +1545,7 @@ internal fun PrTimelineEventRow(
     isPullRequest: Boolean = true,
     currentRepoFullName: String? = null,
     fallbackCloseReason: String? = null,
+    isHighlighted: Boolean = false,
 ) {
     val extended = LitHubTheme.extendedColors
     val type = event.eventType.lowercase()
@@ -1716,11 +1717,22 @@ internal fun PrTimelineEventRow(
             else -> Triple(LitHubIcons.History, extended.textTertiary, type.replace('_', ' '))
         }
 
+    val targetSurface by animateColorAsState(
+        targetValue =
+            if (isHighlighted) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.background
+            },
+        animationSpec = LitHubMotion.specOrSnap(tween(durationMillis = 360)),
+        label = "timelineEventHighlight",
+    )
+
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background),
+                .background(targetSurface),
     ) {
         Column(
             modifier =
@@ -2559,6 +2571,27 @@ internal fun partitionDetailTimeline(
     )
 }
 
+internal fun PrTimelineEvent.matchesReviewedTarget(targetId: Long?): Boolean =
+    targetId != null &&
+        targetId > 0L &&
+        eventType.equals("reviewed", ignoreCase = true) &&
+        id.trim().toLongOrNull()?.takeIf { it > 0L } == targetId
+
+private fun PrTimelineEvent.matchesTargetCommentOrReview(
+    targetCommentId: Long,
+    partition: DetailTimelinePartition,
+): Boolean =
+    when {
+        eventType.equals("commented", ignoreCase = true) -> {
+            val matched = partition.commentsById[id] ?: partition.commentsByDbId[id]
+            val dbId = matched?.databaseId ?: id.toLongOrNull() ?: 0L
+            dbId == targetCommentId ||
+                id == targetCommentId.toString() ||
+                matched?.id == targetCommentId.toString()
+        }
+        else -> matchesReviewedTarget(targetCommentId)
+    }
+
 internal fun calculateTargetCommentOffsetFromEnd(
     targetCommentId: Long?,
     partition: DetailTimelinePartition,
@@ -2579,15 +2612,7 @@ internal fun calculateTargetCommentOffsetFromEnd(
     return if (useTimelineBranch) {
         val primaryIdx =
             partition.primaryEvents.indexOfFirst { event ->
-                if (!event.eventType.equals("commented", ignoreCase = true)) {
-                    false
-                } else {
-                    val matched = partition.commentsById[event.id] ?: partition.commentsByDbId[event.id]
-                    val dbId = matched?.databaseId ?: event.id.toLongOrNull() ?: 0L
-                    dbId == targetCommentId ||
-                        event.id == targetCommentId.toString() ||
-                        matched?.id == targetCommentId.toString()
-                }
+                event.matchesTargetCommentOrReview(targetCommentId, partition)
             }
         if (primaryIdx >= 0) {
             (partition.primaryEvents.size - primaryIdx) +

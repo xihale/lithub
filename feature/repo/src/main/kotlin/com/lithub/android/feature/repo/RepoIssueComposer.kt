@@ -53,8 +53,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.ComposerTriggerToken
-import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubComposerScaffold
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
@@ -233,13 +233,9 @@ internal fun NewIssueComposerFlow(
     var pendingSelection by remember { mutableStateOf<PendingTemplateSelection?>(null) }
 
     val hasNonEmptyDraft =
-        when (mode) {
-            IssueComposerMode.Chooser -> false
-            IssueComposerMode.Markdown -> title.isNotBlank() || bodyValue.text.isNotBlank()
-            is IssueComposerMode.YamlForm ->
-                title.isNotBlank() ||
-                    formValues.textValues.values.any { it.isNotBlank() }
-        }
+        title.isNotBlank() ||
+            bodyValue.text.isNotBlank() ||
+            formValues.textValues.values.any { it.isNotBlank() }
 
     LaunchedEffect(canTriageIssues) {
         if (canTriageIssues && !hasAppliedInitialLabels) {
@@ -311,28 +307,17 @@ internal fun NewIssueComposerFlow(
     }
 
     if (pendingSelection != null) {
-        LitHubAlertDialog(
-            onDismissRequest = { pendingSelection = null },
-            title = { Text(stringResource(R.string.repo_issue_composer_replace_draft_title)) },
-            text = {
-                Text(stringResource(R.string.repo_issue_composer_replace_draft_message))
+        LitHubDestructiveConfirmDialog(
+            title = stringResource(R.string.repo_issue_composer_replace_draft_title),
+            message = stringResource(R.string.repo_issue_composer_replace_draft_message),
+            confirmLabel = stringResource(R.string.repo_issue_composer_replace_confirm),
+            dismissLabel = stringResource(R.string.repo_action_cancel),
+            onConfirm = {
+                val next = pendingSelection
+                pendingSelection = null
+                if (next != null) applySelection(next)
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val next = pendingSelection
-                        pendingSelection = null
-                        if (next != null) applySelection(next)
-                    },
-                ) {
-                    Text(stringResource(R.string.repo_issue_composer_replace_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingSelection = null }) {
-                    Text(stringResource(R.string.repo_action_cancel))
-                }
-            },
+            onDismiss = { pendingSelection = null },
         )
     }
 

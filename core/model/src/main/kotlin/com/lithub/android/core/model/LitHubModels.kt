@@ -468,6 +468,7 @@ sealed interface EventTarget {
     data class PullRequest(
         val number: Int,
         val commentId: Long? = null,
+        val commentKind: NotificationCommentKind? = null,
     ) : EventTarget
 
     @Serializable
@@ -530,6 +531,30 @@ fun GitHubEventItem.repoOwnerAndName(): Pair<String, String>? = parseRepoOwnerAn
 
 fun ActivityEvent.repoOwnerAndName(): Pair<String, String>? = parseRepoOwnerAndName(repoFullName)
 
+private fun EventTarget.PullRequest.dispatchTo(
+    owner: String,
+    repo: String,
+    onOpenPr: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)?,
+    onOpenPrReviewComment: ((repoFullName: String, number: Int, targetReviewCommentId: Long) -> Unit)?,
+): Boolean {
+    if (number <= 0) return false
+    val repoFullName = "$owner/$repo"
+    val reviewCommentId =
+        commentId
+            ?.takeIf { it > 0L && commentKind == NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT }
+    return when {
+        reviewCommentId != null && onOpenPrReviewComment != null -> {
+            onOpenPrReviewComment(repoFullName, number, reviewCommentId)
+            true
+        }
+        onOpenPr != null -> {
+            onOpenPr(repoFullName, number, commentId)
+            true
+        }
+        else -> false
+    }
+}
+
 private fun EventTarget.Release.dispatchTo(
     owner: String,
     repo: String,
@@ -557,6 +582,7 @@ fun EventTarget.dispatch(
     repoFullName: String,
     onOpenRepo: (owner: String, name: String) -> Unit,
     onOpenPr: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenPrReviewComment: ((repoFullName: String, number: Int, targetReviewCommentId: Long) -> Unit)? = null,
     onOpenIssue: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
     onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
@@ -566,8 +592,7 @@ fun EventTarget.dispatch(
     val (owner, repo) = parseRepoOwnerAndName(repoFullName) ?: return
     val handled =
         when (this) {
-            is EventTarget.PullRequest ->
-                onOpenPr?.takeIf { number > 0 }?.also { it("$owner/$repo", number, commentId) } != null
+            is EventTarget.PullRequest -> dispatchTo(owner, repo, onOpenPr, onOpenPrReviewComment)
             is EventTarget.Issue ->
                 onOpenIssue?.takeIf { number > 0 }?.also { it(owner, repo, number, commentId) } != null
             is EventTarget.Release -> dispatchTo(owner, repo, onOpenRelease)
@@ -587,6 +612,7 @@ fun EventTarget.dispatch(
 fun GitHubEventItem.dispatchTarget(
     onOpenRepo: (owner: String, name: String) -> Unit,
     onOpenPr: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenPrReviewComment: ((repoFullName: String, number: Int, targetReviewCommentId: Long) -> Unit)? = null,
     onOpenIssue: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
     onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
@@ -597,6 +623,7 @@ fun GitHubEventItem.dispatchTarget(
         repoFullName = repoFullName,
         onOpenRepo = onOpenRepo,
         onOpenPr = onOpenPr,
+        onOpenPrReviewComment = onOpenPrReviewComment,
         onOpenIssue = onOpenIssue,
         onOpenRelease = onOpenRelease,
         onOpenCommit = onOpenCommit,
@@ -609,6 +636,7 @@ fun GitHubEventItem.dispatchTarget(
 fun ActivityEvent.dispatchTarget(
     onOpenRepo: (owner: String, name: String) -> Unit,
     onOpenPr: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenPrReviewComment: ((repoFullName: String, number: Int, targetReviewCommentId: Long) -> Unit)? = null,
     onOpenIssue: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
     onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
     onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
@@ -619,6 +647,7 @@ fun ActivityEvent.dispatchTarget(
         repoFullName = repoFullName,
         onOpenRepo = onOpenRepo,
         onOpenPr = onOpenPr,
+        onOpenPrReviewComment = onOpenPrReviewComment,
         onOpenIssue = onOpenIssue,
         onOpenRelease = onOpenRelease,
         onOpenCommit = onOpenCommit,
