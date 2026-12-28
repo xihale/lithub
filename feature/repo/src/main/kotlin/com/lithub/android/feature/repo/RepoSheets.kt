@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,9 +32,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,27 +52,21 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,6 +81,7 @@ import com.lithub.android.core.designsystem.component.ClipboardFeedbackMessages
 import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubComposerScaffold
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
@@ -103,7 +94,7 @@ import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
-import com.lithub.android.core.designsystem.component.LitHubMarkdownFormattingToolbar
+import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
@@ -115,7 +106,6 @@ import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
-import com.lithub.android.core.designsystem.component.applyMarkdownFormat
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.formatCompactCount
@@ -1320,6 +1310,11 @@ internal fun RepoIssuesScreen(
                 onUserClick = onUserClick,
                 onCancel = onDismissComposer,
                 onSubmit = onCreateIssue,
+                savedReplies = savedReplies,
+                onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+                composerSuggestions = composerSuggestions,
+                isLoadingComposerSuggestions = isLoadingComposerSuggestions,
+                onComposerTriggerChanged = onComposerTriggerChanged,
             )
         },
         itemContent = { issue ->
@@ -1719,11 +1714,17 @@ private fun CreatePullRequestSheetContent(
     var title by rememberSaveable { mutableStateOf("") }
     var bodyValue by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
     var isDraft by rememberSaveable { mutableStateOf(false) }
-    var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Write, 1 = Preview
     var selectedTemplatePath by rememberSaveable { mutableStateOf<String?>(null) }
     var lastAutoPrefilledBody by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingTemplateToApply by remember { mutableStateOf<PullRequestTemplate?>(null) }
     val bodyFocusRequester = remember { FocusRequester() }
+    val baseWebUrl =
+        remember(repoFullName, baseBranch, defaultBranch) {
+            GitHubUrlBuilder.blobBaseUrlOrNull(
+                repoFullName = repoFullName,
+                ref = baseBranch.ifBlank { defaultBranch.ifBlank { "HEAD" } },
+            )
+        }
 
     LaunchedEffect(baseBranch) {
         if (baseBranch.isNotBlank()) {
@@ -1756,7 +1757,6 @@ private fun CreatePullRequestSheetContent(
         bodyValue = TextFieldValue(template.body)
         lastAutoPrefilledBody = template.body
         selectedTemplatePath = template.path
-        activeTab = 0
     }
 
     val requestPrTemplate: (PullRequestTemplate) -> Unit = { template ->
@@ -1795,6 +1795,8 @@ private fun CreatePullRequestSheetContent(
     }
 
     val sameBranchError = headBranch.isNotBlank() && baseBranch.isNotBlank() && headBranch == baseBranch
+    val isBodyEdited = bodyValue.text.isNotBlank() && bodyValue.text != lastAutoPrefilledBody
+    val hasUnsavedChanges = title.isNotBlank() || isBodyEdited || isDraft
     val canSubmit =
         title.isNotBlank() &&
             headBranch.isNotBlank() &&
@@ -1802,13 +1804,13 @@ private fun CreatePullRequestSheetContent(
             !sameBranchError &&
             !isSubmitting
 
-    LitHubFullScreenSheetScaffold(
+    LitHubComposerScaffold(
         title = "New Pull Request",
         subtitle = repoFullName,
-        onBack = { if (!isSubmitting) onCancel() },
-        backEnabled = !isSubmitting,
-        navigationContentDescription = stringResource(R.string.repo_back_cd),
-        navigationEnabled = !isSubmitting,
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isSubmitting,
+        onDismiss = onCancel,
+        closeContentDescription = stringResource(R.string.repo_action_close),
         topBarBanner =
             if (isLoadingPrTemplates) {
                 {
@@ -1993,107 +1995,25 @@ private fun CreatePullRequestSheetContent(
                     }
                 }
 
-                ComposerWritePreviewToggle(
-                    selectedTab = activeTab,
-                    onSelectTab = { activeTab = it },
+                LitHubMarkdownComposer(
+                    value = bodyValue,
+                    onValueChange = { bodyValue = it },
+                    placeholder = "Explain what changed and why...",
+                    enabled = !isSubmitting,
+                    minEditorHeight = 96.dp,
+                    focusRequester = bodyFocusRequester,
+                    savedReplies = savedReplies,
+                    showSavedRepliesAction = true,
+                    onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+                    suggestions = composerSuggestions,
+                    isLoadingSuggestions = isLoadingComposerSuggestions,
+                    onTriggerChanged = onComposerTriggerChanged,
+                    horizontalContentPadding = 0.dp,
+                    baseWebUrl = baseWebUrl,
+                    onLinkClick = onOpenUrl,
+                    onUserClick = onUserClick,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-
-                if (activeTab == 1) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 140.dp)
-                                .background(extended.codeWell, LitHubControlShape)
-                                .padding(12.dp),
-                    ) {
-                        if (bodyValue.text.isBlank()) {
-                            Text(
-                                text = "Nothing to preview yet.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = extended.textTertiary,
-                            )
-                        } else {
-                            val baseWebUrl =
-                                remember(repoFullName, baseBranch, defaultBranch) {
-                                    GitHubUrlBuilder.blobBaseUrlOrNull(
-                                        repoFullName = repoFullName,
-                                        ref = baseBranch.ifBlank { defaultBranch.ifBlank { "HEAD" } },
-                                    )
-                                }
-                            LitHubMarkdown(
-                                markdown = bodyValue.text,
-                                baseWebUrl = baseWebUrl,
-                                onLinkClick = onOpenUrl,
-                                onUserClick = onUserClick,
-                            )
-                        }
-                    }
-                } else {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 140.dp)
-                                .background(extended.codeWell, LitHubControlShape)
-                                .clickable(enabled = !isSubmitting) { bodyFocusRequester.requestFocus() }
-                                .padding(12.dp),
-                    ) {
-                        if (bodyValue.text.isEmpty()) {
-                            Text(
-                                text = "Explain what changed and why...",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = extended.textTertiary,
-                            )
-                        }
-                        val bodyFieldState =
-                            rememberTextFieldState(
-                                initialText = bodyValue.text,
-                                initialSelection = bodyValue.selection,
-                            )
-                        val currentBodyValue by rememberUpdatedState(bodyValue)
-                        LaunchedEffect(bodyValue) {
-                            if (bodyFieldState.text.toString() != bodyValue.text ||
-                                bodyFieldState.selection != bodyValue.selection
-                            ) {
-                                bodyFieldState.edit {
-                                    replace(0, length, bodyValue.text)
-                                    selection =
-                                        TextRange(
-                                            bodyValue.selection.start.coerceIn(0, length),
-                                            bodyValue.selection.end.coerceIn(0, length),
-                                        )
-                                }
-                            }
-                        }
-                        LaunchedEffect(bodyFieldState) {
-                            snapshotFlow { bodyFieldState.text.toString() to bodyFieldState.selection }
-                                .collect { (text, selection) ->
-                                    if (text != currentBodyValue.text || selection != currentBodyValue.selection) {
-                                        bodyValue = TextFieldValue(text = text, selection = selection)
-                                    }
-                                }
-                        }
-                        BasicTextField(
-                            state = bodyFieldState,
-                            enabled = !isSubmitting,
-                            textStyle =
-                                MaterialTheme.typography.bodyLarge.copy(
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            keyboardOptions =
-                                KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.Sentences,
-                                ),
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 120.dp)
-                                    .focusRequester(bodyFocusRequester),
-                        )
-                    }
-                }
 
                 Row(
                     modifier =
@@ -2147,17 +2067,6 @@ private fun CreatePullRequestSheetContent(
                         Text(if (isDraft) "Create Draft PR" else "Create Pull Request")
                     }
                 }
-            }
-
-            if (activeTab == 0) {
-                LitHubHairlineDivider()
-                LitHubMarkdownFormattingToolbar(
-                    onFormatAction = { action ->
-                        bodyValue = applyMarkdownFormat(bodyValue, action)
-                        runCatching { bodyFocusRequester.requestFocus() }.fold(onSuccess = {}, onFailure = {})
-                    },
-                    enabled = !isSubmitting,
-                )
             }
         }
     }
@@ -2443,6 +2352,11 @@ internal fun RepoReleasesScreen(
     ) -> Unit = { _, _, _, _, _, _ -> },
     onDeleteRelease: (ReleaseItem) -> Unit = {},
     onDismiss: () -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    composerSuggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingComposerSuggestions: Boolean = false,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val downloadsByUrl by downloadsByUrlFlow.collectAsStateWithLifecycle()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -2634,6 +2548,7 @@ internal fun RepoReleasesScreen(
 
     if (state.isComposerOpen) {
         ReleaseComposerSheet(
+            repoFullName = "$owner/$repoName",
             editingRelease = state.editingRelease,
             isSaving = state.isSavingRelease,
             isGeneratingNotes = state.isGeneratingNotes,
@@ -2642,6 +2557,14 @@ internal fun RepoReleasesScreen(
                 onSaveRelease(state.editingRelease, tagName, name, body, draft, prerelease)
             },
             onDismiss = onDismissReleaseComposer,
+            savedReplies = savedReplies,
+            onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+            composerSuggestions = composerSuggestions,
+            isLoadingComposerSuggestions = isLoadingComposerSuggestions,
+            onComposerTriggerChanged = onComposerTriggerChanged,
+            baseWebUrl = baseWebUrl,
+            onOpenUrl = onOpenUrl,
+            onUserClick = onUserClick,
         )
     }
 }
@@ -3375,26 +3298,52 @@ internal fun ReleaseDetailSheet(
 }
 
 @Composable
-private fun ReleaseComposerSheet(
+internal fun ReleaseComposerSheet(
     editingRelease: ReleaseItem?,
     isSaving: Boolean,
     isGeneratingNotes: Boolean,
     onGenerateNotes: (tagName: String, onGenerated: (String) -> Unit) -> Unit,
     onSave: (tagName: String, name: String, body: String, draft: Boolean, prerelease: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    repoFullName: String = "",
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    composerSuggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingComposerSuggestions: Boolean = false,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    baseWebUrl: String? = null,
+    onOpenUrl: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
-    var tagName by remember(editingRelease) { mutableStateOf(editingRelease?.tagName.orEmpty()) }
-    var releaseName by remember(editingRelease) { mutableStateOf(editingRelease?.name.orEmpty()) }
-    var releaseBody by remember(editingRelease) { mutableStateOf(editingRelease?.body.orEmpty()) }
-    var isDraft by remember(editingRelease) { mutableStateOf(editingRelease?.isDraft ?: false) }
-    var isPrerelease by remember(editingRelease) { mutableStateOf(editingRelease?.isPrerelease ?: false) }
-    val isEditing = editingRelease != null
+    val releaseKey = editingRelease?.id
+    val initialTagName = editingRelease?.tagName.orEmpty()
+    val initialReleaseName = editingRelease?.name.orEmpty()
+    val initialReleaseBody = editingRelease?.body.orEmpty()
+    val initialIsDraft = editingRelease?.isDraft ?: false
+    val initialIsPrerelease = editingRelease?.isPrerelease ?: false
 
-    LitHubFullScreenSheetScaffold(
+    var tagName by rememberSaveable(releaseKey) { mutableStateOf(initialTagName) }
+    var releaseName by rememberSaveable(releaseKey) { mutableStateOf(initialReleaseName) }
+    var releaseBody by rememberSaveable(releaseKey, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(initialReleaseBody))
+    }
+    var isDraft by rememberSaveable(releaseKey) { mutableStateOf(initialIsDraft) }
+    var isPrerelease by rememberSaveable(releaseKey) { mutableStateOf(initialIsPrerelease) }
+    val isEditing = editingRelease != null
+    val hasUnsavedChanges =
+        tagName != initialTagName ||
+            releaseName != initialReleaseName ||
+            releaseBody.text != initialReleaseBody ||
+            isDraft != initialIsDraft ||
+            isPrerelease != initialIsPrerelease
+
+    LitHubComposerScaffold(
         title = if (isEditing) "Edit release" else "New release",
-        onBack = { if (!isSaving) onDismiss() },
-        navigationContentDescription = stringResource(R.string.repo_back_cd),
-        navigationEnabled = !isSaving,
+        subtitle = repoFullName.takeIf { it.isNotBlank() },
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isSaving,
+        onDismiss = onDismiss,
+        closeContentDescription = stringResource(R.string.repo_action_close),
     ) { innerPadding ->
         Column(
             modifier =
@@ -3427,54 +3376,32 @@ private fun ReleaseComposerSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "RELEASE NOTES",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(
-                    onClick = {
-                        onGenerateNotes(tagName.trim()) { generated ->
-                            releaseBody =
-                                if (releaseBody.isBlank()) {
-                                    generated
-                                } else {
-                                    "${releaseBody.trimEnd()}\n\n$generated"
-                                }
-                        }
-                    },
-                    enabled = tagName.isNotBlank() && !isSaving && !isGeneratingNotes,
-                ) {
-                    if (isGeneratingNotes) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                    } else {
-                        Icon(
-                            imageVector = LitHubIcons.EditNote,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
+            ReleaseNotesHeaderRow(
+                canGenerate = tagName.isNotBlank() && !isSaving && !isGeneratingNotes,
+                isGeneratingNotes = isGeneratingNotes,
+                onGenerateClick = {
+                    onGenerateNotes(tagName.trim()) { generated ->
+                        releaseBody = appendGeneratedReleaseNotes(releaseBody, generated)
                     }
-                    Text("Auto-generate notes")
-                }
-            }
+                },
+            )
 
-            LitHubOutlinedTextField(
+            LitHubMarkdownComposer(
                 value = releaseBody,
                 onValueChange = { releaseBody = it },
-                placeholder = { Text("Describe changes in this release (Markdown supported)") },
-                minLines = 5,
-                maxLines = 14,
+                placeholder = "Describe changes in this release (Markdown supported)",
                 enabled = !isSaving,
+                minEditorHeight = 160.dp,
+                savedReplies = savedReplies,
+                showSavedRepliesAction = true,
+                onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+                suggestions = composerSuggestions,
+                isLoadingSuggestions = isLoadingComposerSuggestions,
+                onTriggerChanged = onComposerTriggerChanged,
+                horizontalContentPadding = 0.dp,
+                baseWebUrl = baseWebUrl,
+                onLinkClick = onOpenUrl,
+                onUserClick = onUserClick,
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -3521,7 +3448,7 @@ private fun ReleaseComposerSheet(
                         onSave(
                             tagName.trim(),
                             releaseName.trim(),
-                            releaseBody.trim(),
+                            releaseBody.text.trim(),
                             isDraft,
                             isPrerelease,
                         )
@@ -3548,6 +3475,61 @@ private fun ReleaseComposerSheet(
                     )
                 }
             }
+        }
+    }
+}
+
+private fun appendGeneratedReleaseNotes(
+    current: TextFieldValue,
+    generated: String,
+): TextFieldValue {
+    val updatedText =
+        if (current.text.isBlank()) {
+            generated
+        } else {
+            "${current.text.trimEnd()}\n\n$generated"
+        }
+    return TextFieldValue(
+        text = updatedText,
+        selection = TextRange(updatedText.length),
+    )
+}
+
+@Composable
+private fun ReleaseNotesHeaderRow(
+    canGenerate: Boolean,
+    isGeneratingNotes: Boolean,
+    onGenerateClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = "RELEASE NOTES",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(
+            onClick = onGenerateClick,
+            enabled = canGenerate,
+        ) {
+            if (isGeneratingNotes) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            } else {
+                Icon(
+                    imageVector = LitHubIcons.EditNote,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+            Text("Auto-generate notes")
         }
     }
 }

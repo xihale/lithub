@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -551,7 +552,7 @@ fun LitHubMarkdownComposer(
     onUserClick: ((String) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
-    var isPreview by remember { mutableStateOf(false) }
+    var isPreview by rememberSaveable { mutableStateOf(false) }
     var isSavedRepliesOpen by remember { mutableStateOf(false) }
     var dismissedTrigger by remember { mutableStateOf<ComposerTriggerToken?>(null) }
 

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -47,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -58,24 +56,26 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.LitHubComposerScaffold
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
-import com.lithub.android.core.designsystem.component.LitHubMarkdownFormattingToolbar
+import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubTriagePickerContent
 import com.lithub.android.core.designsystem.component.LitHubTriagePickerSheet
-import com.lithub.android.core.designsystem.component.applyMarkdownFormat
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.IssueContactLink
@@ -86,6 +86,7 @@ import com.lithub.android.core.model.IssueTemplateConfig
 import com.lithub.android.core.model.IssueTemplateParser
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
+import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
 private const val ISSUE_COMPOSER_MODE_CHOOSER = "chooser"
@@ -170,6 +171,11 @@ internal fun NewIssueComposerFlow(
         assignees: List<String>,
         milestone: Int?,
     ) -> Unit,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    composerSuggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingComposerSuggestions: Boolean = false,
+    onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val haptics = rememberLitHubHaptics()
@@ -418,6 +424,40 @@ internal fun NewIssueComposerFlow(
     val bodyFocusRequester = remember { FocusRequester() }
     val scrollState = rememberScrollState()
     val canSubmit = title.isNotBlank() && !state.isCreatingIssue
+    val initialTitle = state.composerInitialTitle.orEmpty()
+    val initialBody = state.composerInitialBody.orEmpty()
+    val initialLabels =
+        remember(canTriageIssues, state.composerInitialLabels) {
+            if (canTriageIssues) state.composerInitialLabels.toSet() else emptySet()
+        }
+    val initialYamlValues =
+        remember(activeYamlForm) {
+            activeYamlForm?.let { IssueTemplateParser.initialFormValues(it.elements) }
+        }
+    val hasUnsavedChanges =
+        if (activeYamlForm != null) {
+            title.trim() != activeYamlForm.title.trim() ||
+                formValues != initialYamlValues ||
+                (
+                    canTriageIssues &&
+                        (
+                            selectedLabels != activeYamlForm.labels.toSet() ||
+                                selectedAssignees != activeYamlForm.assignees.toSet() ||
+                                selectedMilestoneNumber != null
+                        )
+                )
+        } else {
+            title.trim() != initialTitle.trim() ||
+                bodyValue.text.trim() != initialBody.trim() ||
+                (
+                    canTriageIssues &&
+                        (
+                            selectedLabels != initialLabels ||
+                                selectedAssignees.isNotEmpty() ||
+                                selectedMilestoneNumber != null
+                        )
+                )
+        }
 
     val submitAction: () -> Unit = {
         if (activeYamlForm != null) {
@@ -451,14 +491,13 @@ internal fun NewIssueComposerFlow(
         }
     }
 
-    LitHubFullScreenSheetScaffold(
+    LitHubComposerScaffold(
         title = activeYamlForm?.name ?: "New Issue",
         subtitle = repoFullName,
-        onBack = { if (!state.isCreatingIssue) onCancel() },
-        backEnabled = !state.isCreatingIssue,
-        navigationIcon = LitHubIcons.Close,
-        navigationContentDescription = stringResource(R.string.repo_action_close),
-        navigationEnabled = !state.isCreatingIssue,
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = state.isCreatingIssue,
+        onDismiss = onCancel,
+        closeContentDescription = stringResource(R.string.repo_action_close),
         actions = {
             if (hasChooserOptions && !state.isCreatingIssue) {
                 TextButton(
@@ -599,145 +638,90 @@ internal fun NewIssueComposerFlow(
 
             LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
 
-            ComposerWritePreviewToggle(
-                selectedTab = activeTab,
-                onSelectTab = { activeTab = it },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+            if (activeYamlForm != null) {
+                ComposerWritePreviewToggle(
+                    selectedTab = activeTab,
+                    onSelectTab = { activeTab = it },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
 
-            LitHubHairlineDivider()
+                LitHubHairlineDivider()
 
-            val previewMarkdown =
-                remember(activeYamlForm, formValues, bodyValue.text) {
-                    if (activeYamlForm != null) {
+                val previewMarkdown =
+                    remember(activeYamlForm, formValues) {
                         IssueTemplateParser.serializeYamlFormToMarkdown(
                             elements = activeYamlForm.elements,
                             values = formValues,
                         )
-                    } else {
-                        bodyValue.text
                     }
-                }
 
-            if (activeTab == 1) {
-                Box(
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(scrollState)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                ) {
-                    if (previewMarkdown.isBlank()) {
-                        Text(
-                            text = "Nothing to preview yet.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = extended.textTertiary,
-                        )
-                    } else {
-                        LitHubMarkdown(
-                            markdown = previewMarkdown,
-                            baseWebUrl = baseWebUrl,
-                            onLinkClick = onOpenUrl,
-                            onUserClick = onUserClick,
-                        )
-                    }
-                }
-            } else if (activeYamlForm != null) {
-                YamlIssueFormBody(
-                    form = activeYamlForm,
-                    values = formValues,
-                    validationErrors = validationErrors,
-                    enabled = !state.isCreatingIssue,
-                    baseWebUrl = baseWebUrl,
-                    onOpenUrl = onOpenUrl,
-                    onUserClick = onUserClick,
-                    onValuesChange = { updated, changedKey ->
-                        formValues = updated
-                        if (changedKey in validationErrors) {
-                            validationErrors = validationErrors - changedKey
+                if (activeTab == 1) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(scrollState)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        if (previewMarkdown.isBlank()) {
+                            Text(
+                                text = "Nothing to preview yet.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = extended.textTertiary,
+                            )
+                        } else {
+                            LitHubMarkdown(
+                                markdown = previewMarkdown,
+                                baseWebUrl = baseWebUrl,
+                                onLinkClick = onOpenUrl,
+                                onUserClick = onUserClick,
+                            )
                         }
-                    },
+                    }
+                } else {
+                    YamlIssueFormBody(
+                        form = activeYamlForm,
+                        values = formValues,
+                        validationErrors = validationErrors,
+                        enabled = !state.isCreatingIssue,
+                        baseWebUrl = baseWebUrl,
+                        onOpenUrl = onOpenUrl,
+                        onUserClick = onUserClick,
+                        onValuesChange = { updated, changedKey ->
+                            formValues = updated
+                            if (changedKey in validationErrors) {
+                                validationErrors = validationErrors - changedKey
+                            }
+                        },
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                    )
+                }
+            } else {
+                LitHubMarkdownComposer(
+                    value = bodyValue,
+                    onValueChange = { bodyValue = it },
+                    placeholder = "Describe the issue, steps to reproduce, or add Markdown…",
+                    enabled = !state.isCreatingIssue,
+                    minEditorHeight = 220.dp,
+                    fillAvailableHeight = true,
+                    focusRequester = bodyFocusRequester,
+                    savedReplies = savedReplies,
+                    showSavedRepliesAction = true,
+                    onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+                    suggestions = composerSuggestions,
+                    isLoadingSuggestions = isLoadingComposerSuggestions,
+                    onTriggerChanged = onComposerTriggerChanged,
+                    baseWebUrl = baseWebUrl,
+                    onLinkClick = onOpenUrl,
+                    onUserClick = onUserClick,
                     modifier =
                         Modifier
                             .weight(1f)
                             .fillMaxWidth(),
-                )
-            } else {
-                Box(
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(scrollState)
-                            .clickable(enabled = !state.isCreatingIssue) {
-                                bodyFocusRequester.requestFocus()
-                            }.padding(horizontal = 16.dp, vertical = 14.dp),
-                ) {
-                    if (bodyValue.text.isEmpty()) {
-                        Text(
-                            text = "Describe the issue, steps to reproduce, or add Markdown…",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = extended.textTertiary,
-                        )
-                    }
-                    val bodyFieldState =
-                        rememberTextFieldState(
-                            initialText = bodyValue.text,
-                            initialSelection = bodyValue.selection,
-                        )
-                    val currentBodyValue by rememberUpdatedState(bodyValue)
-                    LaunchedEffect(bodyValue) {
-                        if (bodyFieldState.text.toString() != bodyValue.text ||
-                            bodyFieldState.selection != bodyValue.selection
-                        ) {
-                            bodyFieldState.edit {
-                                replace(0, length, bodyValue.text)
-                                selection =
-                                    TextRange(
-                                        bodyValue.selection.start.coerceIn(0, length),
-                                        bodyValue.selection.end.coerceIn(0, length),
-                                    )
-                            }
-                        }
-                    }
-                    LaunchedEffect(bodyFieldState) {
-                        snapshotFlow { bodyFieldState.text.toString() to bodyFieldState.selection }
-                            .collect { (text, selection) ->
-                                if (text != currentBodyValue.text || selection != currentBodyValue.selection) {
-                                    bodyValue = TextFieldValue(text = text, selection = selection)
-                                }
-                            }
-                    }
-                    BasicTextField(
-                        state = bodyFieldState,
-                        enabled = !state.isCreatingIssue,
-                        textStyle =
-                            MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions =
-                            KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Sentences,
-                            ),
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 220.dp)
-                                .focusRequester(bodyFocusRequester),
-                    )
-                }
-            }
-
-            if (activeTab == 0 && activeYamlForm == null) {
-                LitHubHairlineDivider()
-                LitHubMarkdownFormattingToolbar(
-                    onFormatAction = { action ->
-                        bodyValue = applyMarkdownFormat(bodyValue, action)
-                        runCatching { bodyFocusRequester.requestFocus() }.fold(onSuccess = {}, onFailure = {})
-                    },
-                    enabled = !state.isCreatingIssue,
                 )
             }
         }

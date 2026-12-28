@@ -1833,18 +1833,14 @@ private fun RepoSubpageHost(
             RepoActiveSubpage.ISSUES -> {
                 if (isAtIssuesExit) {
                     onBack()
-                } else if (backState.isIssueComposerOpen) {
-                    viewModel.dismissIssueComposer()
-                } else {
+                } else if (!backState.isIssueComposerOpen) {
                     viewModel.dismissIssuesSheet()
                 }
             }
             RepoActiveSubpage.PULL_REQUESTS -> {
                 if (isAtPullRequestsExit) {
                     onBack()
-                } else if (backState.isPrComposerOpen) {
-                    viewModel.dismissPrComposer()
-                } else {
+                } else if (!backState.isPrComposerOpen) {
                     viewModel.dismissPullRequestsSheet()
                 }
             }
@@ -1874,12 +1870,12 @@ private fun RepoSubpageHost(
             RepoActiveSubpage.RELEASES -> {
                 if (isAtReleasesExit) {
                     onBack()
-                } else if (backState.isReleaseComposerOpen) {
-                    viewModel.dismissReleaseComposer()
-                } else if (backState.selectedReleaseId != null) {
-                    viewModel.dismissReleaseDetail()
-                } else {
-                    viewModel.dismissReleasesSheet()
+                } else if (!backState.isReleaseComposerOpen) {
+                    if (backState.selectedReleaseId != null) {
+                        viewModel.dismissReleaseDetail()
+                    } else {
+                        viewModel.dismissReleasesSheet()
+                    }
                 }
             }
             RepoActiveSubpage.PEOPLE -> if (isDirectPeople) onBack() else viewModel.dismissPeopleSheet()
@@ -1918,8 +1914,12 @@ private fun RepoSubpageHost(
             hasNestedDiscussionsLayer = false
         }
     }
+    val isActiveSubpageComposerOpen =
+        (activeSubpage == RepoActiveSubpage.ISSUES && backState.isIssueComposerOpen) ||
+            (activeSubpage == RepoActiveSubpage.PULL_REQUESTS && backState.isPrComposerOpen) ||
+            (activeSubpage == RepoActiveSubpage.RELEASES && backState.isReleaseComposerOpen)
     LitHubBackHandler(
-        enabled = handleSubpageBackInternally && !willDismissSubpage,
+        enabled = handleSubpageBackInternally && !willDismissSubpage && !isActiveSubpageComposerOpen,
         onBack = navigateBackFromSubpage,
     )
     LitHubPredictiveBackContainer(
@@ -2068,6 +2068,7 @@ private fun RepoSubpageHost(
                         onOpenCodeBrowser = onOpenCodeBrowser,
                         onUserClick = onUserClick,
                         openUrl = openUrl,
+                        onOpenSavedReplies = onOpenSavedReplies,
                         startManagedDownload = startManagedDownload,
                         snackbarHostState = snackbarHostState,
                         coroutineScope = coroutineScope,
@@ -2776,6 +2777,7 @@ private fun RepoReleasesSubpageHost(
     onOpenCodeBrowser: (owner: String, repo: String, ref: String) -> Unit,
     onUserClick: (String) -> Unit,
     openUrl: (String) -> Unit,
+    onOpenSavedReplies: (() -> Unit)? = null,
     startManagedDownload: (
         url: String,
         fileName: String,
@@ -2788,6 +2790,8 @@ private fun RepoReleasesSubpageHost(
 ) {
     val context = LocalContext.current
     val releasesState by viewModel.releasesState.collectAsStateWithLifecycle()
+    val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
+    val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
@@ -2841,6 +2845,13 @@ private fun RepoReleasesSubpageHost(
                     onOpenCreateRelease = { viewModel.openReleaseComposer(null) },
                     onOpenEditRelease = { release -> viewModel.openReleaseComposer(release) },
                     onDismissReleaseComposer = viewModel::dismissReleaseComposer,
+                    savedReplies = savedReplies,
+                    onOpenSavedRepliesSettings = onOpenSavedReplies,
+                    composerSuggestions = composerAutocomplete.suggestions,
+                    isLoadingComposerSuggestions = composerAutocomplete.isLoading,
+                    onComposerTriggerChanged = { trigger ->
+                        viewModel.onComposerTriggerChanged(trigger?.kind, trigger?.query.orEmpty())
+                    },
                     onGenerateReleaseNotes = { tagName, onGenerated ->
                         viewModel.generateReleaseNotes(tagName) { result ->
                             result
