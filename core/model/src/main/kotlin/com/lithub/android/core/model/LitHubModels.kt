@@ -214,8 +214,6 @@ data class PullRequestReviewThread(
     val comments: List<PrReviewThreadComment> = emptyList(),
 )
 
-typealias PrReviewThread = PullRequestReviewThread
-
 @Serializable
 data class PendingPullRequestReview(
     val reviewId: String,

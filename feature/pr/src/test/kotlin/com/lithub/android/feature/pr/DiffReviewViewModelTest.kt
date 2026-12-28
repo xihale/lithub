@@ -11,7 +11,6 @@ import com.lithub.android.core.model.InlineReviewComment
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PendingPullRequestReview
-import com.lithub.android.core.model.PrReviewThread
 import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.PullRequestReviewThread
@@ -1073,7 +1072,7 @@ class DiffReviewViewModelTest {
             side: String,
             body: String,
             pullRequestReviewId: String?,
-        ): Result<PrReviewThread> {
+        ): Result<PullRequestReviewThread> {
             lastInlineCommentBody = body
             return Result.success(
                 PullRequestReviewThread(

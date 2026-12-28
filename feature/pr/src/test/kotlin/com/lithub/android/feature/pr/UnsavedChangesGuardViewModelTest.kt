@@ -11,7 +11,6 @@ import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrReviewSummary
-import com.lithub.android.core.model.PrReviewThread
 import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PrTimelineEvent
@@ -128,7 +127,7 @@ class UnsavedChangesGuardViewModelTest {
     @Test
     fun diffReview_submittingBlocksGuard_andSuccessClearsDirtyState() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val inlineGate = CompletableDeferred<Result<PrReviewThread>>()
+        val inlineGate = CompletableDeferred<Result<PullRequestReviewThread>>()
         val replyGate = CompletableDeferred<Result<PrReviewThreadComment>>()
         val repo =
             FakePrRepository(
@@ -563,7 +562,7 @@ class UnsavedChangesGuardViewModelTest {
         private val diffFiles: List<DiffFile> = emptyList(),
         private val issueDetail: IssueDetail? = null,
         private val prDetail: PullRequestDetail? = null,
-        private val createThreadDeferred: CompletableDeferred<Result<PrReviewThread>>? = null,
+        private val createThreadDeferred: CompletableDeferred<Result<PullRequestReviewThread>>? = null,
         private val replyThreadDeferred: CompletableDeferred<Result<PrReviewThreadComment>>? = null,
         private val updateIssueDeferred: CompletableDeferred<Result<IssueDetail>>? = null,
         private val updateCommentDeferred: CompletableDeferred<Result<TimelineComment>>? = null,
@@ -605,7 +604,7 @@ class UnsavedChangesGuardViewModelTest {
             side: String,
             body: String,
             pullRequestReviewId: String?,
-        ): Result<PrReviewThread> =
+        ): Result<PullRequestReviewThread> =
             createThreadDeferred?.await()
                 ?: Result.success(
                     PullRequestReviewThread(threadId = "t1", isResolved = false, path = path, line = line),

@@ -1,6 +1,7 @@
 package com.lithub.android.feature.search
 
 import androidx.compose.runtime.Immutable
+import com.lithub.android.core.model.SearchScope
 
 @Immutable
 data class SearchQualifierSpec(

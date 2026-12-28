@@ -27,8 +27,11 @@ import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.IssuePrSortOption
+import com.lithub.android.core.model.IssuePrStateFilter
 import com.lithub.android.core.model.SavedSearch
 import com.lithub.android.core.model.SearchHistoryEntry
+import com.lithub.android.core.model.SearchScope
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -39,7 +39,6 @@ import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrReviewSummary
-import com.lithub.android.core.model.PrReviewThread
 import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
@@ -987,7 +986,8 @@ interface LitHubRepository {
         side: String = "RIGHT",
         body: String,
         pullRequestReviewId: String? = null,
-    ): Result<PrReviewThread> = Result.failure(UnsupportedOperationException("Create review thread not supported"))
+    ): Result<PullRequestReviewThread> =
+        Result.failure(UnsupportedOperationException("Create review thread not supported"))
 
     suspend fun setPullRequestFileViewed(
         owner: String,
