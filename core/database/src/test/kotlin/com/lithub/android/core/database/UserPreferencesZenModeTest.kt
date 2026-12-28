@@ -47,15 +47,14 @@ class UserPreferencesZenModeTest {
     }
 
     @Test
-    fun `zenModeConfig defaults to ON with all four pillars active`() =
+    fun `rootThemeSnapshot zenMode defaults to ON with all four pillars active`() =
         runBlocking {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             try {
                 val store = createStore(scope, "zen_default.preferences_pb")
-                val config = store.zenModeConfig.first()
+                val config = store.rootThemeSnapshot.first().zenMode
 
                 assertEquals(ZenModeConfig.Default, config)
-                assertEquals(ZenModeConfig.Default, store.rootThemeSnapshot.first().zenMode)
                 assertTrue(config.enabled)
                 assertTrue(config.hideSocialMetrics)
                 assertTrue(config.minimalistUi)
@@ -81,7 +80,7 @@ class UserPreferencesZenModeTest {
                 store.setZenFocusFiltering(false)
 
                 store.setZenModeEnabled(false)
-                val disabled = store.zenModeConfig.first()
+                val disabled = store.rootThemeSnapshot.first().zenMode
                 assertFalse(disabled.enabled)
                 assertFalse(disabled.hideSocialMetrics)
                 assertTrue(disabled.minimalistUi)
@@ -94,7 +93,7 @@ class UserPreferencesZenModeTest {
                 assertEquals(0, disabled.activePillarCount)
 
                 store.setZenModeEnabled(true)
-                val reenabled = store.zenModeConfig.first()
+                val reenabled = store.rootThemeSnapshot.first().zenMode
                 assertEquals(ZenModeConfig.Reader, reenabled)
                 assertEquals(2, reenabled.activePillarCount)
             } finally {
@@ -117,7 +116,7 @@ class UserPreferencesZenModeTest {
                 val store = UserPreferencesDataStore(dataStore, crypto)
 
                 store.setZenModeConfig(ZenModeConfig.Reader)
-                assertEquals(ZenModeConfig.Reader, store.zenModeConfig.first())
+                assertEquals(ZenModeConfig.Reader, store.rootThemeSnapshot.first().zenMode)
 
                 store.setZenImmersiveReading(false)
                 store.setZenFocusFiltering(true)
@@ -125,7 +124,7 @@ class UserPreferencesZenModeTest {
                 store.setZenHideSocialMetrics(true)
 
                 val reloadedStore = UserPreferencesDataStore(dataStore, crypto)
-                val reloaded = reloadedStore.zenModeConfig.first()
+                val reloaded = reloadedStore.rootThemeSnapshot.first().zenMode
                 assertEquals(
                     ZenModeConfig(
                         enabled = true,
@@ -136,7 +135,6 @@ class UserPreferencesZenModeTest {
                     ),
                     reloaded,
                 )
-                assertEquals(reloaded, reloadedStore.rootThemeSnapshot.first().zenMode)
                 assertEquals(2, reloaded.activePillarCount)
             } finally {
                 scope.cancel()

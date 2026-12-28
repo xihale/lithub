@@ -26,7 +26,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.lang.reflect.Proxy
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class ComposerAutocompleteControllerTest {
@@ -417,32 +416,6 @@ class ComposerAutocompleteControllerTest {
                         controller.state.first { !it.isLoading && it.suggestions.size == 3 }
                     }
                 assertEquals(listOf("@alice", "@bob", "@charlie"), state.suggestions.map { it.insertToken })
-            }
-        }
-
-    @Test
-    fun mentionTrigger_skipsAssigneeFetchWhenSeeded_andStillLoadsContributors() =
-        runBlocking {
-            val assigneesCalled = AtomicBoolean(false)
-            val repo =
-                fakeAsyncRepository(
-                    onGetRepoAssignees = { _, _ ->
-                        assigneesCalled.set(true)
-                        Result.success(listOf(SimpleUser(login = "unexpected")))
-                    },
-                    onGetRepoContributors = { _, _ ->
-                        Result.success(listOf(UserSummary(login = "charlie", avatarUrl = "", bio = "")))
-                    },
-                )
-            withController(repo) { controller ->
-                controller.seedAssignees(listOf(SimpleUser(login = "seeded")))
-                controller.onTriggerChanged(ComposerTriggerKind.MENTION, "")
-                val state =
-                    withTimeout(5_000L) {
-                        controller.state.first { !it.isLoading && it.suggestions.size == 2 }
-                    }
-                assertFalse(assigneesCalled.get())
-                assertEquals(listOf("@seeded", "@charlie"), state.suggestions.map { it.insertToken })
             }
         }
 

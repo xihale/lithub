@@ -95,16 +95,6 @@ class ComposerAutocompleteController(
         }
     }
 
-    fun seedAssignees(users: Collection<SimpleUser>) {
-        val cleaned = users.filter { it.login.isNotBlank() }.distinctBy { it.login.lowercase() }
-        if (cleaned.isNotEmpty()) {
-            assigneeCache = cleaned
-            if (activeKind == ComposerTriggerKind.MENTION) {
-                refreshLocalOnly()
-            }
-        }
-    }
-
     fun seedReferences(
         issues: Collection<IssueSummary> = emptyList(),
         pullRequests: Collection<PullRequestDetail> = emptyList(),

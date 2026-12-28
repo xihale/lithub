@@ -584,8 +584,6 @@ interface UserPreferencesStore : AuthSessionStore {
 
     suspend fun setInboxNotificationPromptDismissed(dismissed: Boolean) {}
 
-    suspend fun getInboxLastSelectedFilter(): String? = null
-
     suspend fun setInboxLastSelectedFilter(selection: String?) {}
 
     suspend fun getWidgetRepo(widgetId: Int): String? = null
@@ -774,15 +772,9 @@ interface UserPreferencesStore : AuthSessionStore {
 
     suspend fun setZenFocusFiltering(enabled: Boolean) {}
 
-    fun observeWorkingHoursConfig(): Flow<WorkingHoursConfig> =
-        kotlinx.coroutines.flow.flowOf(WorkingHoursConfig.Default)
-
     suspend fun getWorkingHoursConfig(): WorkingHoursConfig = WorkingHoursConfig.Default
 
     suspend fun setWorkingHoursConfig(config: WorkingHoursConfig) {}
-
-    fun observeAlertReasons(): Flow<Set<NotificationReason>> =
-        kotlinx.coroutines.flow.flowOf(WorkingHoursConfig.DEFAULT_ALERT_REASONS)
 
     suspend fun getAlertReasons(): Set<NotificationReason> = WorkingHoursConfig.DEFAULT_ALERT_REASONS
 

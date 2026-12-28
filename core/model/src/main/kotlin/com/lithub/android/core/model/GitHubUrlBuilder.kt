@@ -218,28 +218,6 @@ object GitHubUrlBuilder {
         }
     }
 
-    fun rawFileUrl(
-        owner: String,
-        repo: String,
-        ref: String,
-        path: String,
-    ): String {
-        val encodedRef = encodePathSegments(ref.ifBlank { "HEAD" })
-        val encodedPath = encodePathSegments(path)
-        return buildString {
-            append("https://raw.githubusercontent.com/")
-            append(encodeSegment(owner))
-            append('/')
-            append(encodeSegment(repo))
-            append('/')
-            append(encodedRef)
-            if (encodedPath.isNotEmpty()) {
-                append('/')
-                append(encodedPath)
-            }
-        }
-    }
-
     fun blobBaseUrl(
         owner: String,
         repo: String,

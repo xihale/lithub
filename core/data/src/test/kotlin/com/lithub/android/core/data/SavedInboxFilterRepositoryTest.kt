@@ -74,8 +74,6 @@ class SavedInboxFilterRepositoryTest {
 
         override suspend fun setCodeTheme(theme: CodeTheme) = Unit
 
-        override suspend fun getInboxLastSelectedFilter(): String? = lastSelectedFlow.value
-
         override suspend fun setInboxLastSelectedFilter(selection: String?) {
             lastSelectedFlow.value = selection?.trim()?.takeIf(String::isNotBlank)
         }

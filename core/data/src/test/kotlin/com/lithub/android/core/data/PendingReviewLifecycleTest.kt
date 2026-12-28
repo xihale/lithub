@@ -100,8 +100,6 @@ class PendingReviewLifecycleTest {
             state.value = notifications
         }
 
-        override suspend fun markDone(id: String) = Unit
-
         override suspend fun unmarkDone(id: String) = Unit
 
         override suspend fun markDoneIds(ids: List<String>) = Unit

@@ -248,9 +248,6 @@ interface NotificationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(notifications: List<NotificationEntity>)
 
-    @Query("UPDATE notifications SET isDone = 1, isUnread = 0 WHERE id = :id")
-    suspend fun markDone(id: String)
-
     @Query("UPDATE notifications SET isDone = 0 WHERE id = :id")
     suspend fun unmarkDone(id: String)
 
@@ -784,9 +781,6 @@ data class OfflinePendingActionStatusUpdate(
 interface OfflinePendingActionDao {
     @Query("SELECT * FROM offline_pending_actions ORDER BY createdAtMs ASC, id ASC")
     fun observeAll(): Flow<List<OfflinePendingActionEntity>>
-
-    @Query("SELECT COUNT(*) FROM offline_pending_actions")
-    fun observeCount(): Flow<Int>
 
     @Query("SELECT * FROM offline_pending_actions WHERE status = :status ORDER BY createdAtMs ASC, id ASC")
     suspend fun getByStatus(status: String = "PENDING"): List<OfflinePendingActionEntity>

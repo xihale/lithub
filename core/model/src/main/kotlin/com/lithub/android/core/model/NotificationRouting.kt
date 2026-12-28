@@ -180,8 +180,6 @@ fun parseNotificationCommentAnchor(commentUrl: String?): NotificationCommentAnch
     }
 }
 
-fun parseIssueCommentId(commentUrl: String?): Long? = parseNotificationCommentAnchor(commentUrl)?.id
-
 private fun resolvePullRequestDestination(
     owner: String,
     repo: String,
