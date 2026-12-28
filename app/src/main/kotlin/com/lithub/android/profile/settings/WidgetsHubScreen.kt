@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.lithub.android.R
+import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -554,7 +555,7 @@ private fun WidgetsOverviewHeader(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    SettingsSegmentedRow(
+                    LitHubSegmentedControl(
                         options =
                             listOf(
                                 false to lightLabel,
@@ -784,7 +785,7 @@ private fun TrackedPreviewControls(
             PreviewTrackedKinds.map { (kind, labelRes) ->
                 kind to stringResource(labelRes)
             }
-        SettingsSegmentedRow(
+        LitHubSegmentedControl(
             options = kindOptions,
             selected = effectiveKind,
             onSelect = { kind ->

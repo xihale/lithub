@@ -39,6 +39,7 @@ import androidx.lifecycle.lifecycleScope
 import com.lithub.android.R
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -324,7 +325,7 @@ private fun TrackedWidgetConfigScreen(
 
         WidgetConfigSectionLabel(text = stringResource(R.string.widget_tracked_config_kind))
 
-        WidgetConfigSegmentedControl(
+        LitHubSegmentedControl(
             options =
                 listOf(
                     TrackedItemKind.ALL to stringResource(R.string.widget_tracked_kind_all),
@@ -332,20 +333,15 @@ private fun TrackedWidgetConfigScreen(
                     TrackedItemKind.ISSUE to stringResource(R.string.widget_tracked_kind_issue),
                 ),
             selected = effectiveKind,
+            onSelect = onKindSelected,
+            modifier = Modifier.padding(horizontal = 16.dp),
+            enabled = !isSaving,
             disabledValues =
                 if (isReviewOnly) {
                     setOf(TrackedItemKind.ALL, TrackedItemKind.ISSUE)
                 } else {
                     emptySet()
                 },
-            enabled = !isSaving,
-            onSelect = { kind ->
-                if (kind != effectiveKind) {
-                    haptics.segmentTick()
-                    onKindSelected(kind)
-                }
-            },
-            modifier = Modifier.padding(horizontal = 16.dp),
         )
 
         if (isReviewOnly) {

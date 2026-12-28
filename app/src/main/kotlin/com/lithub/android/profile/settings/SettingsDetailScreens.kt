@@ -59,6 +59,7 @@ import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
@@ -192,7 +193,7 @@ fun ZenModeSettingsScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    SettingsSegmentedRow<ZenModeConfig?>(
+                    LitHubSegmentedControl<ZenModeConfig?>(
                         options =
                             listOf(
                                 ZenModeConfig.Default to "Full Zen",
@@ -202,7 +203,6 @@ fun ZenModeSettingsScreen(
                         selected = selectedPreset,
                         onSelect = { preset ->
                             if (preset != null) {
-                                haptics.segmentTick()
                                 callbacks.onApplyZenPreset(preset)
                             }
                         },
@@ -262,7 +262,7 @@ fun AppearanceAndReadingSettingsScreen(
                         style = LitHubMetaTextStyle,
                         color = extended.textTertiary,
                     )
-                    SettingsSegmentedRow(
+                    LitHubSegmentedControl(
                         options =
                             listOf(
                                 ThemeMode.SYSTEM to stringResource(R.string.settings_theme_system),
@@ -270,10 +270,7 @@ fun AppearanceAndReadingSettingsScreen(
                                 ThemeMode.DARK to stringResource(R.string.settings_theme_dark),
                             ),
                         selected = state.themeMode,
-                        onSelect = { mode ->
-                            haptics.segmentTick()
-                            callbacks.onSelectTheme(mode)
-                        },
+                        onSelect = callbacks.onSelectTheme,
                     )
                 }
 
@@ -486,7 +483,7 @@ fun AppearanceAndReadingSettingsScreen(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
-                    SettingsSegmentedRow(
+                    LitHubSegmentedControl(
                         options =
                             listOf(
                                 "" to stringResource(R.string.settings_language_system),
@@ -499,10 +496,7 @@ fun AppearanceAndReadingSettingsScreen(
                                 state.appLanguageTag.startsWith("en", ignoreCase = true) -> "en"
                                 else -> ""
                             },
-                        onSelect = { tag ->
-                            haptics.segmentTick()
-                            callbacks.onSelectAppLanguage(tag)
-                        },
+                        onSelect = callbacks.onSelectAppLanguage,
                     )
                 }
 
@@ -529,7 +523,7 @@ fun AppearanceAndReadingSettingsScreen(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
-                    SettingsSegmentedRow(
+                    LitHubSegmentedControl(
                         options =
                             listOf(
                                 UserPreferencesDataStore.START_TAB_TODAY to stringResource(R.string.nav_today),
@@ -547,10 +541,7 @@ fun AppearanceAndReadingSettingsScreen(
                                     else -> UserPreferencesDataStore.START_TAB_TODAY
                                 }
                             },
-                        onSelect = { tab ->
-                            haptics.segmentTick()
-                            callbacks.onSelectDefaultStartTab(tab)
-                        },
+                        onSelect = callbacks.onSelectDefaultStartTab,
                     )
                 }
 
@@ -582,7 +573,7 @@ fun AppearanceAndReadingSettingsScreen(
                         style = LitHubMetaTextStyle,
                         color = extended.textTertiary,
                     )
-                    SettingsSegmentedRow(
+                    LitHubSegmentedControl(
                         options =
                             listOf(
                                 UserPreferencesDataStore.CONTRAST_STANDARD to "Standard",
@@ -598,10 +589,7 @@ fun AppearanceAndReadingSettingsScreen(
                                     else -> UserPreferencesDataStore.CONTRAST_STANDARD
                                 }
                             },
-                        onSelect = { contrast ->
-                            haptics.segmentTick()
-                            callbacks.onSelectThemeContrast(contrast)
-                        },
+                        onSelect = callbacks.onSelectThemeContrast,
                     )
                 }
 
