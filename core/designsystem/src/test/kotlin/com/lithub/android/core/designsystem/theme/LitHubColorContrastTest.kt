@@ -200,6 +200,26 @@ class LitHubColorContrastTest {
     }
 
     @Test
+    fun `onPrimary and onError tokens meet WCAG AA on semantic accents across all themes`() {
+        val themes =
+            listOf(
+                Triple("Light", LitHubLightColorScheme, LightLitHubExtendedColors),
+                Triple("Dark", LitHubDarkColorScheme, DarkLitHubExtendedColors),
+                Triple(
+                    "AMOLED",
+                    LitHubDarkColorScheme.toPureBlackDarkScheme(),
+                    PureBlackLitHubExtendedColors,
+                ),
+            )
+
+        themes.forEach { (label, scheme, extended) ->
+            assertContrastAtLeast("$label onPrimary on primary", scheme.onPrimary, scheme.primary)
+            assertContrastAtLeast("$label onError on coral", scheme.onError, extended.coral)
+            assertContrastAtLeast("$label onError on error", scheme.onError, scheme.error)
+        }
+    }
+
+    @Test
     fun `ink visual hierarchy is preserved in light and dark modes`() {
         val lightPrimary = contrastRatio(ThingsLightPrimaryInk, ThingsLightCanvas)
         val lightSecondary = contrastRatio(ThingsLightSecondaryInk, ThingsLightCanvas)
