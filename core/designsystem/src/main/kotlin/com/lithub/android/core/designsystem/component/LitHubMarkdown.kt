@@ -113,6 +113,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.scrollToItemRespectingMotion
 import com.lithub.android.core.model.GitHubEmoji
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.compose.components.markdownComponents
@@ -482,6 +483,7 @@ fun rememberMarkdownAnchorNavigator(
     val currentBlocks by rememberUpdatedState(blocks)
     val currentHeaderItemCount by rememberUpdatedState(headerItemCount)
     val currentDetailsState by rememberUpdatedState(detailsState)
+    val currentReducedMotion by rememberUpdatedState(LitHubTheme.reducedMotion)
     return remember(listState, keyPrefix, coroutineScope) {
         { rawAnchor: String ->
             val target =
@@ -519,7 +521,7 @@ fun rememberMarkdownAnchorNavigator(
                             withFrameNanos { }
                         }
                         runCatching {
-                            listState.animateScrollToItem(targetIndex)
+                            listState.scrollToItemRespectingMotion(targetIndex, currentReducedMotion)
                         }.getOrElse { }
                     }
                     true

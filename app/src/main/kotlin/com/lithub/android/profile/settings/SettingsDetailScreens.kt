@@ -65,6 +65,7 @@ import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedVisibility
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
@@ -207,7 +208,7 @@ fun ZenModeSettingsScreen(
                             }
                         },
                     )
-                    AnimatedVisibility(visible = config != ZenModeConfig.Default) {
+                    LitHubAnimatedVisibility(visible = config != ZenModeConfig.Default) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End,

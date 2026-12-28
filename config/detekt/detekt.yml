@@ -76,3 +76,14 @@ lithub-design-system:
   active: true
   LitHubDesignSystemGuardrail:
     active: true
+
+# Custom DESIGN.md reduced-motion regression guardrail (:detekt-rules).
+# Intentional exceptions may be suppressed locally with @Suppress("LitHubReducedMotionGuardrail").
+lithub-reduced-motion:
+  active: true
+  LitHubReducedMotionGuardrail:
+    active: true
+    excludes:
+      - '**/LitHubMotion.kt'
+      - '**/src/test/**'
+      - '**/src/androidTest/**'
