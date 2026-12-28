@@ -295,6 +295,10 @@ class DetailTimelineHelpersTest {
                 timelineEventsExpanded = false,
             ),
         )
+    }
+
+    @Test
+    fun matchesReviewedTarget_matchesOnlyPositiveNumericReviewedEvents() {
         assertTrue(event("555001", "reviewed").matchesReviewedTarget(555001L))
         assertTrue(!event("555001", "commented").matchesReviewedTarget(555001L))
         assertTrue(!event("reviewed-fallback", "reviewed").matchesReviewedTarget(555001L))
