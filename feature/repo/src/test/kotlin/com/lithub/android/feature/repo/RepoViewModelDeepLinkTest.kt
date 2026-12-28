@@ -32,6 +32,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
 
 class RepoViewModelDeepLinkTest {
     private class DeepLinkHarness {
@@ -65,12 +66,12 @@ class RepoViewModelDeepLinkTest {
         var workflowAttemptJobsResult: Result<List<WorkflowJobItem>> = Result.success(emptyList())
         var jobLogsResult: Result<String> = Result.success("Step 1: passed")
         var readmeResult: Result<String?> = Result.success("# Hydrated README")
-        val requestedWorkflowFilterIds = mutableListOf<Long?>()
-        val requestedLatestJobRunIds = mutableListOf<Long>()
-        val requestedAttemptJobsCalls = mutableListOf<Pair<Long, Int>>()
-        val requestedJobLogIds = mutableListOf<Long>()
-        val overviewIncludeReadmeCalls = mutableListOf<Boolean>()
-        val readmeCalls = mutableListOf<String?>()
+        val requestedWorkflowFilterIds = CopyOnWriteArrayList<Long?>()
+        val requestedLatestJobRunIds = CopyOnWriteArrayList<Long>()
+        val requestedAttemptJobsCalls = CopyOnWriteArrayList<Pair<Long, Int>>()
+        val requestedJobLogIds = CopyOnWriteArrayList<Long>()
+        val overviewIncludeReadmeCalls = CopyOnWriteArrayList<Boolean>()
+        val readmeCalls = CopyOnWriteArrayList<String?>()
 
         private fun unboxResult(result: Result<*>): Any? {
             val valueField = Result::class.java.getDeclaredField("value")
@@ -285,7 +286,12 @@ class RepoViewModelDeepLinkTest {
                     initialDestination = RepoInitialDestination.Actions(workflowFile = "ci.yml"),
                 )
 
-                harness.awaitActions { !it.isLoadingWorkflows && it.workflowIdFilter == 101L }
+                harness.awaitActions {
+                    !it.isLoadingWorkflows &&
+                        it.workflowIdFilter == 101L &&
+                        !it.isLoading &&
+                        101L in harness.requestedWorkflowFilterIds
+                }
 
                 assertEquals(RepoActiveSubpage.ACTIONS, harness.viewModel.activeSubpage.value)
                 assertEquals(101L, harness.viewModel.actionsState.value.workflowIdFilter)

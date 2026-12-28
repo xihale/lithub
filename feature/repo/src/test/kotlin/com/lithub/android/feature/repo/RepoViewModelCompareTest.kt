@@ -30,9 +30,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class RepoViewModelCompareTest {
     private class TestHarness(
@@ -118,7 +121,7 @@ class RepoViewModelCompareTest {
                 ),
             )
         val downloadsFlow = MutableStateFlow<List<DownloadTask>>(emptyList())
-        val compareCalls = mutableListOf<Triple<String, String, String>>()
+        val compareCalls = CopyOnWriteArrayList<Triple<String, String, String>>()
         val branchesCallCount = AtomicInteger(0)
         val tagsCallCount = AtomicInteger(0)
 
@@ -468,13 +471,13 @@ class RepoViewModelCompareTest {
     @Test
     fun `setCompareBase and setCompareHead clear stale comparison on ref change and keep it for same ref`() =
         runBlocking {
-            var releaseGate: CountDownLatch? = null
-            var enteredGate: CountDownLatch? = null
+            val releaseGate = AtomicReference<CountDownLatch?>(null)
+            val enteredGate = AtomicReference<CountDownLatch?>(null)
             val harness =
                 TestHarness(
                     compareHandler = { _, base, head ->
-                        enteredGate?.countDown()
-                        releaseGate?.await(2, TimeUnit.SECONDS)
+                        enteredGate.get()?.countDown()
+                        releaseGate.get()?.await(2, TimeUnit.SECONDS)
                         Result.success(sampleComparison(base, head))
                     },
                 )
@@ -491,29 +494,33 @@ class RepoViewModelCompareTest {
                 assertNotNull(harness.viewModel.compareState.value.comparison)
                 assertEquals(callsBeforeSameRef, harness.compareCalls.size)
 
-                enteredGate = CountDownLatch(1)
-                releaseGate = CountDownLatch(1)
+                val baseEntered = CountDownLatch(1)
+                val baseRelease = CountDownLatch(1)
+                enteredGate.set(baseEntered)
+                releaseGate.set(baseRelease)
                 harness.viewModel.setCompareBase("v1.0.0")
-                assertTrue(enteredGate.await(2, TimeUnit.SECONDS))
+                assertTrue(baseEntered.await(2, TimeUnit.SECONDS))
                 assertNull(harness.viewModel.compareState.value.comparison)
                 assertTrue(harness.viewModel.compareState.value.isLoading)
-                releaseGate.countDown()
+                baseRelease.countDown()
                 harness.awaitState { it.compareSheet.comparison?.baseRef == "v1.0.0" && !it.compareSheet.isLoading }
 
-                enteredGate = CountDownLatch(1)
-                releaseGate = CountDownLatch(1)
+                val headEntered = CountDownLatch(1)
+                val headRelease = CountDownLatch(1)
+                enteredGate.set(headEntered)
+                releaseGate.set(headRelease)
                 harness.viewModel.setCompareHead("v1.1.0")
-                assertTrue(enteredGate.await(2, TimeUnit.SECONDS))
+                assertTrue(headEntered.await(2, TimeUnit.SECONDS))
                 assertNull(harness.viewModel.compareState.value.comparison)
                 assertTrue(harness.viewModel.compareState.value.isLoading)
-                releaseGate.countDown()
+                headRelease.countDown()
                 val loaded =
                     harness.awaitState {
                         it.compareSheet.comparison?.headRef == "v1.1.0" && !it.compareSheet.isLoading
                     }
                 assertEquals("v1.0.0", loaded.compareSheet.comparison?.baseRef)
             } finally {
-                releaseGate?.countDown()
+                releaseGate.get()?.countDown()
                 collector.cancel()
                 harness.close()
             }
@@ -522,13 +529,13 @@ class RepoViewModelCompareTest {
     @Test
     fun `swapCompareRefs clears stale comparison and sets loading while in flight`() =
         runBlocking {
-            var releaseGate: CountDownLatch? = null
-            var enteredGate: CountDownLatch? = null
+            val releaseGate = AtomicReference<CountDownLatch?>(null)
+            val enteredGate = AtomicReference<CountDownLatch?>(null)
             val harness =
                 TestHarness(
                     compareHandler = { _, base, head ->
-                        enteredGate?.countDown()
-                        releaseGate?.await(2, TimeUnit.SECONDS)
+                        enteredGate.get()?.countDown()
+                        releaseGate.get()?.await(2, TimeUnit.SECONDS)
                         Result.success(sampleComparison(base, head))
                     },
                 )
@@ -539,16 +546,18 @@ class RepoViewModelCompareTest {
                 harness.viewModel.openCompare(baseRef = "v1.0.0", headRef = "v1.1.0")
                 harness.awaitState { it.compareSheet.comparison?.baseRef == "v1.0.0" && !it.compareSheet.isLoading }
 
-                enteredGate = CountDownLatch(1)
-                releaseGate = CountDownLatch(1)
+                val swapEntered = CountDownLatch(1)
+                val swapRelease = CountDownLatch(1)
+                enteredGate.set(swapEntered)
+                releaseGate.set(swapRelease)
                 harness.viewModel.swapCompareRefs()
-                assertTrue(enteredGate.await(2, TimeUnit.SECONDS))
+                assertTrue(swapEntered.await(2, TimeUnit.SECONDS))
                 val swapLoading = harness.viewModel.compareState.value
                 assertEquals("v1.1.0", swapLoading.baseRef)
                 assertEquals("v1.0.0", swapLoading.headRef)
                 assertNull(swapLoading.comparison)
                 assertTrue(swapLoading.isLoading)
-                releaseGate.countDown()
+                swapRelease.countDown()
 
                 val swapped =
                     harness.awaitState { state ->
@@ -558,7 +567,7 @@ class RepoViewModelCompareTest {
                     }
                 assertNotNull(swapped.compareSheet.comparison)
             } finally {
-                releaseGate?.countDown()
+                releaseGate.get()?.countDown()
                 collector.cancel()
                 harness.close()
             }
@@ -567,13 +576,13 @@ class RepoViewModelCompareTest {
     @Test
     fun `openCompare clears stale comparison on ref change and keeps it for same ref pair`() =
         runBlocking {
-            var releaseGate: CountDownLatch? = null
-            var enteredGate: CountDownLatch? = null
+            val releaseGate = AtomicReference<CountDownLatch?>(null)
+            val enteredGate = AtomicReference<CountDownLatch?>(null)
             val harness =
                 TestHarness(
                     compareHandler = { _, base, head ->
-                        enteredGate?.countDown()
-                        releaseGate?.await(2, TimeUnit.SECONDS)
+                        enteredGate.get()?.countDown()
+                        releaseGate.get()?.await(2, TimeUnit.SECONDS)
                         Result.success(sampleComparison(base, head))
                     },
                 )
@@ -584,28 +593,32 @@ class RepoViewModelCompareTest {
                 harness.viewModel.openCompare(baseRef = "main", headRef = "feature/auth")
                 harness.awaitState { it.compareSheet.comparison?.baseRef == "main" && !it.compareSheet.isLoading }
 
-                enteredGate = CountDownLatch(1)
-                releaseGate = CountDownLatch(1)
+                val sameEntered = CountDownLatch(1)
+                val sameRelease = CountDownLatch(1)
+                enteredGate.set(sameEntered)
+                releaseGate.set(sameRelease)
                 harness.viewModel.openCompare(baseRef = "main", headRef = "feature/auth")
-                assertTrue(enteredGate.await(2, TimeUnit.SECONDS))
+                assertTrue(sameEntered.await(2, TimeUnit.SECONDS))
                 assertNotNull(harness.viewModel.compareState.value.comparison)
-                releaseGate.countDown()
+                sameRelease.countDown()
                 harness.awaitState { !it.compareSheet.isLoading }
 
-                enteredGate = CountDownLatch(1)
-                releaseGate = CountDownLatch(1)
+                val diffEntered = CountDownLatch(1)
+                val diffRelease = CountDownLatch(1)
+                enteredGate.set(diffEntered)
+                releaseGate.set(diffRelease)
                 harness.viewModel.openCompare(baseRef = "v1.0.0", headRef = "v1.1.0")
-                assertTrue(enteredGate.await(2, TimeUnit.SECONDS))
+                assertTrue(diffEntered.await(2, TimeUnit.SECONDS))
                 assertNull(harness.viewModel.compareState.value.comparison)
                 assertTrue(harness.viewModel.compareState.value.isLoading)
-                releaseGate.countDown()
+                diffRelease.countDown()
                 val loaded =
                     harness.awaitState {
                         it.compareSheet.comparison?.baseRef == "v1.0.0" && !it.compareSheet.isLoading
                     }
                 assertEquals("v1.1.0", loaded.compareSheet.comparison?.headRef)
             } finally {
-                releaseGate?.countDown()
+                releaseGate.get()?.countDown()
                 collector.cancel()
                 harness.close()
             }
@@ -614,11 +627,11 @@ class RepoViewModelCompareTest {
     @Test
     fun `refreshCompare preserves cached comparison on failure and clears error on recovery`() =
         runBlocking {
-            var shouldFail = false
+            val shouldFail = AtomicBoolean(false)
             val harness =
                 TestHarness(
                     compareHandler = { _, base, head ->
-                        if (shouldFail) {
+                        if (shouldFail.get()) {
                             Result.failure(IllegalStateException("503 Service Unavailable"))
                         } else {
                             Result.success(sampleComparison(base, head))
@@ -632,7 +645,7 @@ class RepoViewModelCompareTest {
                 harness.viewModel.openCompare(baseRef = "main", headRef = "feature/auth")
                 harness.awaitState { it.compareSheet.comparison != null && !it.compareSheet.isLoading }
 
-                shouldFail = true
+                shouldFail.set(true)
                 harness.viewModel.refreshCompare()
                 val failed =
                     harness.awaitState { it.compareSheet.errorMessage != null && !it.compareSheet.isRefreshing }
@@ -641,7 +654,7 @@ class RepoViewModelCompareTest {
                 assertEquals("feature/auth", failed.compareSheet.comparison?.headRef)
                 assertFalse(failed.compareSheet.isLoading)
 
-                shouldFail = false
+                shouldFail.set(false)
                 harness.viewModel.refreshCompare()
                 val recovered =
                     harness.awaitState { it.compareSheet.errorMessage == null && !it.compareSheet.isRefreshing }
@@ -656,9 +669,9 @@ class RepoViewModelCompareTest {
     @Test
     fun `branch failure populates branchesError independently of tags and retryCompareRefs recovers`() =
         runBlocking {
-            var failBranches = true
-            var releaseGate: CountDownLatch? = null
-            var enteredGate: CountDownLatch? = null
+            val failBranches = AtomicBoolean(true)
+            val releaseGate = AtomicReference<CountDownLatch?>(null)
+            val enteredGate = AtomicReference<CountDownLatch?>(null)
             val expectedBranches =
                 listOf(
                     RepoBranchItem(name = "main", sha = "1111111"),
@@ -667,9 +680,9 @@ class RepoViewModelCompareTest {
             val harness =
                 TestHarness(
                     branchesHandler = {
-                        enteredGate?.countDown()
-                        releaseGate?.await(2, TimeUnit.SECONDS)
-                        if (failBranches) {
+                        enteredGate.get()?.countDown()
+                        releaseGate.get()?.await(2, TimeUnit.SECONDS)
+                        if (failBranches.get()) {
                             Result.failure(IllegalStateException("503 Service Unavailable"))
                         } else {
                             Result.success(expectedBranches)
@@ -688,15 +701,17 @@ class RepoViewModelCompareTest {
                 assertTrue(partial.compareSheet.branches.isEmpty())
                 assertEquals(2, partial.compareSheet.tags.size)
 
-                failBranches = false
-                enteredGate = CountDownLatch(1)
-                releaseGate = CountDownLatch(1)
+                failBranches.set(false)
+                val retryEntered = CountDownLatch(1)
+                val retryRelease = CountDownLatch(1)
+                enteredGate.set(retryEntered)
+                releaseGate.set(retryRelease)
                 harness.viewModel.retryCompareRefs()
-                assertTrue(enteredGate.await(2, TimeUnit.SECONDS))
+                assertTrue(retryEntered.await(2, TimeUnit.SECONDS))
                 val retrying = harness.awaitState { it.compareSheet.isLoadingRefs }
                 assertTrue(retrying.compareSheet.isLoadingRefs)
                 assertNull(retrying.compareSheet.branchesError)
-                releaseGate.countDown()
+                retryRelease.countDown()
 
                 val recovered =
                     harness.awaitState { !it.compareSheet.isLoadingRefs && it.compareSheet.branches.isNotEmpty() }
@@ -704,7 +719,7 @@ class RepoViewModelCompareTest {
                 assertNull(recovered.compareSheet.tagsError)
                 assertEquals(2, recovered.compareSheet.branches.size)
             } finally {
-                releaseGate?.countDown()
+                releaseGate.get()?.countDown()
                 collector.cancel()
                 harness.close()
             }
@@ -713,7 +728,7 @@ class RepoViewModelCompareTest {
     @Test
     fun `retryCompareRefs failure over cached refs preserves existing items and sets error`() =
         runBlocking {
-            var failBranches = false
+            val failBranches = AtomicBoolean(false)
             val expectedBranches =
                 listOf(
                     RepoBranchItem(name = "main", sha = "1111111"),
@@ -722,7 +737,7 @@ class RepoViewModelCompareTest {
             val harness =
                 TestHarness(
                     branchesHandler = {
-                        if (failBranches) {
+                        if (failBranches.get()) {
                             Result.failure(IllegalStateException("503 Service Unavailable"))
                         } else {
                             Result.success(expectedBranches)
@@ -736,7 +751,7 @@ class RepoViewModelCompareTest {
                 harness.viewModel.openCompare(baseRef = "main", headRef = "feature/auth")
                 harness.awaitState { !it.compareSheet.isLoadingRefs && it.compareSheet.branches.size == 2 }
 
-                failBranches = true
+                failBranches.set(true)
                 harness.viewModel.retryCompareRefs()
                 val failedOverCache =
                     harness.awaitState { !it.compareSheet.isLoadingRefs && it.compareSheet.branchesError != null }
@@ -752,7 +767,7 @@ class RepoViewModelCompareTest {
     @Test
     fun `tag failure populates tagsError independently of branches and screen recovery reloads refs`() =
         runBlocking {
-            var failTags = true
+            val failTags = AtomicBoolean(true)
             val expectedTags =
                 listOf(
                     RepoBranchItem(name = "v1.0.0", sha = "3333333"),
@@ -761,7 +776,7 @@ class RepoViewModelCompareTest {
             val harness =
                 TestHarness(
                     tagsHandler = {
-                        if (failTags) {
+                        if (failTags.get()) {
                             Result.failure(IllegalStateException("503 Service Unavailable"))
                         } else {
                             Result.success(expectedTags)
@@ -780,7 +795,7 @@ class RepoViewModelCompareTest {
                 assertEquals(2, partial.compareSheet.branches.size)
                 assertTrue(partial.compareSheet.tags.isEmpty())
 
-                failTags = false
+                failTags.set(false)
                 harness.viewModel.refreshCompare()
                 val healedByRefresh =
                     harness.awaitState {
@@ -790,10 +805,10 @@ class RepoViewModelCompareTest {
                     }
                 assertEquals(2, healedByRefresh.compareSheet.tags.size)
 
-                failTags = true
+                failTags.set(true)
                 harness.viewModel.retryCompareRefs()
                 harness.awaitState { !it.compareSheet.isLoadingRefs && it.compareSheet.tagsError != null }
-                failTags = false
+                failTags.set(false)
                 harness.viewModel.retryCompare()
                 val healedByRetry =
                     harness.awaitState { !it.compareSheet.isLoadingRefs && it.compareSheet.tagsError == null }
