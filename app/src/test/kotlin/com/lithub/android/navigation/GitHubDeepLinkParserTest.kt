@@ -1106,8 +1106,59 @@ class GitHubDeepLinkParserTest {
                 initialTab = UserProfileTab.OVERVIEW.ordinal,
                 initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
             ),
-            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=unknown"),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=overview"),
         )
+        assertEquals(
+            UserProfileRoute(
+                username = "octocat",
+                initialTab = UserProfileTab.OVERVIEW.ordinal,
+                initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab="),
+        )
+        assertEquals(
+            UserProfileRoute(
+                username = "octocat",
+                initialTab = UserProfileTab.OVERVIEW.ordinal,
+                initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=%20"),
+        )
+    }
+
+    @Test
+    fun `parses uppercase user profile tab query parameters and rejects unsupported tabs`() {
+        assertEquals(
+            UserProfileRoute(
+                username = "octocat",
+                initialTab = UserProfileTab.REPOSITORIES.ordinal,
+                initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=REPOSITORIES"),
+        )
+        assertEquals(
+            UserProfileRoute(
+                username = "octocat",
+                initialTab = UserProfileTab.STARRED.ordinal,
+                initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=STARS"),
+        )
+        assertEquals(
+            UserProfileRoute(
+                username = "octocat",
+                initialTab = UserProfileTab.OVERVIEW.ordinal,
+                initialSocialSegment = UserSocialSegment.FOLLOWERS.ordinal,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/octocat?tab=OVERVIEW"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/octocat?tab=unknown"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/octocat?tab=projects"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/octocat?tab=packages"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/octocat?tab=achievements"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/octocat?tab=sponsoring"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/octocat?tab=lists"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/octocat?tab=gists"))
     }
 
     @Test

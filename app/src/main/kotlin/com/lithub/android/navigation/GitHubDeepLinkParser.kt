@@ -200,14 +200,15 @@ object GitHubDeepLinkParser {
 
         // /{owner}
         if (segments.size == 1) {
-            val tab = extractQueryParam(uri.rawQuery, "tab")?.trim()?.lowercase()
+            val tab = extractQueryParam(uri.rawQuery, "tab")?.trim()?.lowercase(Locale.ROOT)
             val (initialTab, initialSocialSegment) =
                 when (tab) {
+                    null, "", "overview" -> UserProfileTab.OVERVIEW.ordinal to UserSocialSegment.FOLLOWERS.ordinal
                     "repositories" -> UserProfileTab.REPOSITORIES.ordinal to UserSocialSegment.FOLLOWERS.ordinal
                     "stars" -> UserProfileTab.STARRED.ordinal to UserSocialSegment.FOLLOWERS.ordinal
                     "followers" -> UserProfileTab.SOCIAL.ordinal to UserSocialSegment.FOLLOWERS.ordinal
                     "following" -> UserProfileTab.SOCIAL.ordinal to UserSocialSegment.FOLLOWING.ordinal
-                    else -> UserProfileTab.OVERVIEW.ordinal to UserSocialSegment.FOLLOWERS.ordinal
+                    else -> return null
                 }
             return UserProfileRoute(
                 username = first,
