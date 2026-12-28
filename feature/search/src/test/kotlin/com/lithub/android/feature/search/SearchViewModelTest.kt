@@ -18,6 +18,8 @@ import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
+import com.lithub.android.core.model.IssuePrSortOption
+import com.lithub.android.core.model.IssuePrStateFilter
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.PagedResult
@@ -30,6 +32,7 @@ import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.RepoWatchState
 import com.lithub.android.core.model.SearchHistoryEntry
+import com.lithub.android.core.model.SearchScope
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.TimelineComment

@@ -1,10 +1,13 @@
 package com.lithub.android.feature.search
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.model.IssuePrSortOption
+import com.lithub.android.core.model.IssuePrStateFilter
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.SavedSearch
 import com.lithub.android.core.model.SearchHistoryEntry
+import com.lithub.android.core.model.SearchScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

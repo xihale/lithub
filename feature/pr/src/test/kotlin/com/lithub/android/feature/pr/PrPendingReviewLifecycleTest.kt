@@ -13,7 +13,6 @@ import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrReviewSummary
-import com.lithub.android.core.model.PrReviewThread
 import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
@@ -135,7 +134,7 @@ class PrPendingReviewLifecycleTest {
             side: String,
             body: String,
             pullRequestReviewId: String?,
-        ): Result<PrReviewThread> {
+        ): Result<PullRequestReviewThread> {
             createdThreads += pullRequestReviewId to body
             val isPending = !pullRequestReviewId.isNullOrBlank()
             val idNum = createdThreads.size

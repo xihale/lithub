@@ -77,7 +77,6 @@ import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrReviewSummary
-import com.lithub.android.core.model.PrReviewThread
 import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PrTimelineEvent
@@ -5220,7 +5219,7 @@ class DefaultLitHubRepository private constructor(
         side: String,
         body: String,
         pullRequestReviewId: String?,
-    ): Result<PrReviewThread> =
+    ): Result<PullRequestReviewThread> =
         runCatchingLogged("Failed to create review thread on %s/%s#%d", owner, repo, number) {
             requireSignedIn("create review thread")
             val cleanPath = path.trim()

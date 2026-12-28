@@ -8,6 +8,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.SearchScope
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
