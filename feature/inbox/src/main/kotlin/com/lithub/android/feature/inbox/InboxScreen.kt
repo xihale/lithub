@@ -1844,45 +1844,56 @@ private fun LazyListScope.notificationGroupSection(
         key = { _, item -> "$sectionKey-${item.id}" },
         contentType = { _, _ -> "notification-row" },
     ) { index, item ->
-        val onItemClick = remember(item, config.onClick) { { config.onClick(item) } }
-        val onItemLongClick = remember(item, config.onLongClick) { { config.onLongClick(item) } }
-        val onItemMarkRead = remember(item, config.onMarkRead) { { config.onMarkRead(item) } }
-        val onItemMarkUnread = remember(item, config.onMarkUnread) { { config.onMarkUnread(item) } }
-        val onItemSwipeDone = remember(item, config.onMarkDone) { { config.onMarkDone(item) } }
-        val onItemMoveToInbox = remember(item, config.onMoveToInbox) { { config.onMoveToInbox(item) } }
-        val onItemSwipeMute = remember(item, config.onMute) { { config.onMute(item) } }
-        val onItemUnsubscribe = remember(item, config.onUnsubscribe) { { config.onUnsubscribe(item) } }
-        val onItemToggleSaved = remember(item, config.onToggleSaved) { { config.onToggleSaved(item) } }
-        val onItemEnterSelection = remember(item, config.onEnterSelection) { { config.onEnterSelection(item) } }
-        Column(
+        NotificationGroupRow(
+            item = item,
+            showDivider = index < notifications.lastIndex,
+            config = config,
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .animateItem(
-                        fadeInSpec = null,
-                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                    ),
-        ) {
-            SwipeableNotificationRow(
-                item = item,
-                isMinimalistUi = config.isMinimalistUi,
-                isSelectionMode = config.isSelectionMode,
-                isSelected = item.id in config.selectedIds,
-                onClick = onItemClick,
-                onLongClick = onItemLongClick,
-                onMarkRead = onItemMarkRead,
-                onMarkUnread = onItemMarkUnread,
-                onSwipeDone = onItemSwipeDone,
-                onMoveToInbox = onItemMoveToInbox,
-                onSwipeMute = onItemSwipeMute,
-                onUnsubscribe = onItemUnsubscribe,
-                onToggleSaved = onItemToggleSaved,
-                onEnterSelection = onItemEnterSelection,
-            )
-            if (index < notifications.lastIndex) {
-                LitHubHairlineDivider(startIndent = 50.dp, endIndent = 16.dp)
-            }
+                Modifier.animateItem(
+                    fadeInSpec = null,
+                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                ),
+        )
+    }
+}
+
+@Composable
+private fun NotificationGroupRow(
+    item: NotificationItem,
+    showDivider: Boolean,
+    config: NotificationGroupSectionConfig,
+    modifier: Modifier = Modifier,
+) {
+    val onItemClick = remember(item, config.onClick) { { config.onClick(item) } }
+    val onItemLongClick = remember(item, config.onLongClick) { { config.onLongClick(item) } }
+    val onItemMarkRead = remember(item, config.onMarkRead) { { config.onMarkRead(item) } }
+    val onItemMarkUnread = remember(item, config.onMarkUnread) { { config.onMarkUnread(item) } }
+    val onItemSwipeDone = remember(item, config.onMarkDone) { { config.onMarkDone(item) } }
+    val onItemMoveToInbox = remember(item, config.onMoveToInbox) { { config.onMoveToInbox(item) } }
+    val onItemSwipeMute = remember(item, config.onMute) { { config.onMute(item) } }
+    val onItemUnsubscribe = remember(item, config.onUnsubscribe) { { config.onUnsubscribe(item) } }
+    val onItemToggleSaved = remember(item, config.onToggleSaved) { { config.onToggleSaved(item) } }
+    val onItemEnterSelection = remember(item, config.onEnterSelection) { { config.onEnterSelection(item) } }
+    Column(modifier = modifier.fillMaxWidth()) {
+        SwipeableNotificationRow(
+            item = item,
+            isMinimalistUi = config.isMinimalistUi,
+            isSelectionMode = config.isSelectionMode,
+            isSelected = item.id in config.selectedIds,
+            onClick = onItemClick,
+            onLongClick = onItemLongClick,
+            onMarkRead = onItemMarkRead,
+            onMarkUnread = onItemMarkUnread,
+            onSwipeDone = onItemSwipeDone,
+            onMoveToInbox = onItemMoveToInbox,
+            onSwipeMute = onItemSwipeMute,
+            onUnsubscribe = onItemUnsubscribe,
+            onToggleSaved = onItemToggleSaved,
+            onEnterSelection = onItemEnterSelection,
+        )
+        if (showDivider) {
+            LitHubHairlineDivider(startIndent = 50.dp, endIndent = 16.dp)
         }
     }
 }
