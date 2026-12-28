@@ -747,6 +747,21 @@ interface SavedSearchDao {
         lastCountUpdatedAtMs: Long,
     )
 
+    @Transaction
+    suspend fun updateMatchCounts(
+        countsById: Map<Long, Int>,
+        lastCountUpdatedAtMs: Long,
+    ) {
+        if (countsById.isEmpty()) return
+        countsById.forEach { (id, count) ->
+            updateMatchCount(
+                id = id,
+                lastMatchCount = count,
+                lastCountUpdatedAtMs = lastCountUpdatedAtMs,
+            )
+        }
+    }
+
     @Query("DELETE FROM saved_searches WHERE id = :id")
     suspend fun deleteById(id: Long)
 
