@@ -5,6 +5,7 @@ import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PullRequestTemplate
+import com.lithub.android.core.model.WorkflowSummary
 import com.lithub.android.core.network.GitHubOwnerDto
 import com.lithub.android.core.network.GitHubRepoDto
 import kotlinx.coroutines.CompletableDeferred
@@ -443,5 +444,49 @@ class RepositoryMemoryCacheTest {
         assertNull(memoryCache.userGists.getStale("octocat"))
         assertNull(memoryCache.gistDetails.getStale("gist-1"))
         assertEquals(gistTwo, memoryCache.gistDetails.getFresh("gist-2"))
+    }
+
+    @Test
+    fun `workflow and environment caches respect TTL, invalidateRepo, trimMemory, and clearAll`() {
+        var now = 1_000L
+        val memoryCache = RepositoryMemoryCache(clock = { now })
+        val workflows = listOf(WorkflowSummary(id = 1L, name = "Deploy", path = ".github/workflows/deploy.yml"))
+        val environments = listOf("staging", "production")
+
+        memoryCache.repoWorkflows.put("xihale/lithub", workflows)
+        memoryCache.repoWorkflows.put("other/repo", workflows)
+        memoryCache.repoEnvironments.put("xihale/lithub", environments)
+        memoryCache.repoEnvironments.put("other/repo", environments)
+
+        now += 4 * 60_000L
+        assertEquals(workflows, memoryCache.repoWorkflows.getFresh("xihale/lithub"))
+        assertEquals(environments, memoryCache.repoEnvironments.getFresh("xihale/lithub"))
+
+        now += 2 * 60_000L
+        assertNull(memoryCache.repoWorkflows.getFresh("xihale/lithub"))
+        assertNull(memoryCache.repoEnvironments.getFresh("xihale/lithub"))
+
+        memoryCache.repoWorkflows.put("xihale/lithub", workflows)
+        memoryCache.repoWorkflows.put("other/repo", workflows)
+        memoryCache.repoEnvironments.put("xihale/lithub", environments)
+        memoryCache.repoEnvironments.put("other/repo", environments)
+
+        memoryCache.invalidateRepo("Xihale", "LitHub")
+        assertNull(memoryCache.repoWorkflows.getStale("xihale/lithub"))
+        assertEquals(workflows, memoryCache.repoWorkflows.getFresh("other/repo"))
+        assertNull(memoryCache.repoEnvironments.getStale("xihale/lithub"))
+        assertEquals(environments, memoryCache.repoEnvironments.getFresh("other/repo"))
+
+        for (i in 1..8) {
+            memoryCache.repoWorkflows.put("org/repo$i", workflows)
+            memoryCache.repoEnvironments.put("org/repo$i", environments)
+        }
+        memoryCache.trimMemory(RepositoryMemoryCache.TRIM_MEMORY_MODERATE)
+        assertTrue(memoryCache.repoWorkflows.size() <= 2)
+        assertTrue(memoryCache.repoEnvironments.size() <= 2)
+
+        memoryCache.clearAll()
+        assertEquals(0, memoryCache.repoWorkflows.size())
+        assertEquals(0, memoryCache.repoEnvironments.size())
     }
 }

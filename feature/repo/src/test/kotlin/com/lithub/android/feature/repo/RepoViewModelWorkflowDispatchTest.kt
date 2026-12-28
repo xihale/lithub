@@ -10,6 +10,7 @@ import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.WorkflowDispatchInputType
+import com.lithub.android.core.model.WorkflowSummary
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +68,14 @@ class RepoViewModelWorkflowDispatchTest {
             )
         }
         var environmentsResult: Result<List<String>> = Result.success(listOf("staging", "production"))
+        var environmentsHandler: suspend () -> Result<List<String>> = { environmentsResult }
+        var workflowsResult: Result<List<WorkflowSummary>> =
+            Result.success(
+                listOf(WorkflowSummary(id = 1L, name = "Deploy", path = ".github/workflows/deploy.yml")),
+            )
+        var environmentsCallCount = 0
+        var workflowsCallCount = 0
+        var forceRefreshCount = 0
         var dispatchedWorkflowId: Long? = null
         var dispatchedRef: String? = null
         var dispatchedInputs: Map<String, String>? = null
@@ -105,7 +114,10 @@ class RepoViewModelWorkflowDispatchTest {
 
                 override fun observeSavedReplies(): Flow<List<SavedReply>> = flowOf(emptyList())
 
-                override suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
+                override suspend fun <T> withForceRefresh(block: suspend () -> T): T {
+                    forceRefreshCount += 1
+                    return block()
+                }
 
                 override suspend fun getRepoFileContent(
                     owner: String,
@@ -114,10 +126,21 @@ class RepoViewModelWorkflowDispatchTest {
                     ref: String?,
                 ): Result<CodeFile> = fileContentHandler(path, ref)
 
+                override suspend fun getRepoWorkflows(
+                    owner: String,
+                    repo: String,
+                ): Result<List<WorkflowSummary>> {
+                    workflowsCallCount += 1
+                    return workflowsResult
+                }
+
                 override suspend fun getRepoEnvironments(
                     owner: String,
                     repo: String,
-                ): Result<List<String>> = environmentsResult
+                ): Result<List<String>> {
+                    environmentsCallCount += 1
+                    return environmentsHandler()
+                }
 
                 override suspend fun dispatchWorkflow(
                     owner: String,
@@ -341,6 +364,182 @@ class RepoViewModelWorkflowDispatchTest {
                 assertEquals(42L, harness.dispatchedWorkflowId)
                 assertEquals("release/1.0", harness.dispatchedRef)
                 assertEquals(payload, harness.dispatchedInputs)
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `openDispatchWorkflowSheet prefetches environments before YAML parsing completes`() =
+        runBlocking {
+            val harness = DispatchHarness()
+            try {
+                val yamlGate = CompletableDeferred<Unit>()
+                val yamlStarted = CompletableDeferred<Unit>()
+                harness.fileContentHandler = { path, ref ->
+                    yamlStarted.complete(Unit)
+                    yamlGate.await()
+                    Result.success(
+                        CodeFile(
+                            repoFullName = "xihale/lithub",
+                            path = path,
+                            branch = ref ?: "main",
+                            language = "YAML",
+                            lines =
+                                listOf(
+                                    "on:",
+                                    "  workflow_dispatch:",
+                                    "    inputs:",
+                                    "      env:",
+                                    "        type: environment",
+                                ),
+                        ),
+                    )
+                }
+
+                harness.viewModel.openDispatchWorkflowSheet()
+                harness.viewModel.loadWorkflowDispatchInputs(".github/workflows/deploy.yml", "main")
+                yamlStarted.await()
+
+                harness.awaitActions { it.dispatchInputsState.hasLoadedEnvironments }
+                assertEquals(1, harness.environmentsCallCount)
+                assertEquals(
+                    listOf("staging", "production"),
+                    harness.viewModel.actionsState.value.dispatchInputsState.environments,
+                )
+                assertTrue(harness.viewModel.actionsState.value.dispatchInputsState.isLoading)
+
+                yamlGate.complete(Unit)
+                harness.awaitActions { !it.dispatchInputsState.isLoading && it.dispatchInputsState.inputs.size == 1 }
+                assertEquals(1, harness.environmentsCallCount)
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `dismissing preserves loaded environments and reopening makes zero repeat environment requests`() =
+        runBlocking {
+            val harness = DispatchHarness()
+            try {
+                harness.fileContentHandler = { path, ref ->
+                    Result.success(
+                        CodeFile(
+                            repoFullName = "xihale/lithub",
+                            path = path,
+                            branch = ref ?: "main",
+                            language = "YAML",
+                            lines =
+                                listOf(
+                                    "on:",
+                                    "  workflow_dispatch:",
+                                    "    inputs:",
+                                    "      env:",
+                                    "        type: environment",
+                                ),
+                        ),
+                    )
+                }
+
+                harness.viewModel.openDispatchWorkflowSheet()
+                harness.viewModel.loadWorkflowDispatchInputs(".github/workflows/deploy.yml", "main")
+                harness.awaitActions {
+                    !it.dispatchInputsState.isLoading &&
+                        it.dispatchInputsState.inputs.size == 1 &&
+                        it.dispatchInputsState.hasLoadedEnvironments
+                }
+                assertEquals(1, harness.environmentsCallCount)
+
+                harness.viewModel.dismissDispatchWorkflowSheet()
+                val afterDismiss = harness.viewModel.actionsState.value.dispatchInputsState
+                assertEquals("", afterDismiss.workflowPath)
+                assertEquals("", afterDismiss.ref)
+                assertTrue(afterDismiss.inputs.isEmpty())
+                assertFalse(afterDismiss.isLoadingEnvironments)
+                assertTrue(afterDismiss.hasLoadedEnvironments)
+                assertEquals(listOf("staging", "production"), afterDismiss.environments)
+
+                harness.viewModel.openDispatchWorkflowSheet()
+                harness.viewModel.loadWorkflowDispatchInputs(".github/workflows/deploy.yml", "main")
+                harness.awaitActions { !it.dispatchInputsState.isLoading && it.dispatchInputsState.inputs.size == 1 }
+                assertEquals(1, harness.environmentsCallCount)
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `dismissing during in-flight environment prefetch clears loading flag so reopen retries`() =
+        runBlocking {
+            val harness = DispatchHarness()
+            try {
+                val firstStarted = CompletableDeferred<Unit>()
+                val firstGate = CompletableDeferred<Unit>()
+                harness.environmentsHandler = {
+                    if (harness.environmentsCallCount == 1) {
+                        firstStarted.complete(Unit)
+                        firstGate.await()
+                    }
+                    Result.success(listOf("staging", "production"))
+                }
+
+                harness.viewModel.openDispatchWorkflowSheet()
+                firstStarted.await()
+                harness.viewModel.dismissDispatchWorkflowSheet()
+
+                val afterDismiss = harness.viewModel.actionsState.value.dispatchInputsState
+                assertFalse(afterDismiss.isLoadingEnvironments)
+                assertFalse(afterDismiss.hasLoadedEnvironments)
+
+                harness.viewModel.openDispatchWorkflowSheet()
+                harness.awaitActions { it.dispatchInputsState.hasLoadedEnvironments }
+                assertEquals(2, harness.environmentsCallCount)
+                assertEquals(
+                    listOf("staging", "production"),
+                    harness.viewModel.actionsState.value.dispatchInputsState.environments,
+                )
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `dispatchWorkflow success preserves loaded environments while clearing workflow inputs`() =
+        runBlocking {
+            val harness = DispatchHarness()
+            try {
+                harness.viewModel.openDispatchWorkflowSheet()
+                harness.viewModel.loadWorkflowDispatchInputs(".github/workflows/deploy.yml", "main")
+                harness.awaitActions {
+                    !it.dispatchInputsState.isLoading && it.dispatchInputsState.hasLoadedEnvironments
+                }
+
+                harness.viewModel.dispatchWorkflow(workflowId = 1L, ref = "main")
+                harness.awaitActions { !it.isDispatchingWorkflow && !it.isDispatchSheetOpen }
+
+                val afterDispatch = harness.viewModel.actionsState.value.dispatchInputsState
+                assertEquals("", afterDispatch.workflowPath)
+                assertTrue(afterDispatch.inputs.isEmpty())
+                assertTrue(afterDispatch.hasLoadedEnvironments)
+                assertEquals(listOf("staging", "production"), afterDispatch.environments)
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `loadRepoWorkflows uses withForceRefresh only when refreshing`() =
+        runBlocking {
+            val harness = DispatchHarness()
+            try {
+                harness.viewModel.loadRepoWorkflows(isRefresh = false)
+                harness.awaitActions { !it.isLoadingWorkflows && it.workflows.size == 1 }
+                assertEquals(1, harness.workflowsCallCount)
+                assertEquals(0, harness.forceRefreshCount)
+
+                harness.viewModel.loadRepoWorkflows(isRefresh = true)
+                harness.awaitActions { !it.isRefreshing && harness.workflowsCallCount == 2 }
+                assertEquals(1, harness.forceRefreshCount)
             } finally {
                 harness.close()
             }

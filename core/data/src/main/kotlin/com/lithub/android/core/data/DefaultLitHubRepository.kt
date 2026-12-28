@@ -3972,32 +3972,44 @@ class DefaultLitHubRepository private constructor(
         owner: String,
         repo: String,
     ): Result<List<WorkflowSummary>> =
-        runCatchingLogged("Failed to fetch workflows") {
-            apiService
-                .getRepoWorkflows(owner = owner, repo = repo, perPage = 50)
-                .workflows
-                .map { it.toWorkflowSummary() }
-        }
+        memoryCache
+            .getOrFetchResult(
+                namespace = "repo_workflows",
+                cache = memoryCache.repoWorkflows,
+                key = "${owner.lowercase()}/${repo.lowercase()}",
+                forceRefresh = httpCacheController.isForceRefreshActive,
+            ) {
+                apiService
+                    .getRepoWorkflows(owner = owner, repo = repo, perPage = 50)
+                    .workflows
+                    .map { it.toWorkflowSummary() }
+            }.onFailureLogged("Failed to fetch workflows")
 
     override suspend fun getRepoEnvironments(
         owner: String,
         repo: String,
     ): Result<List<String>> =
-        runCatchingLogged("Failed to fetch repository environments") {
-            val response = apiService.getRepoEnvironments(owner = owner, repo = repo, perPage = 100)
-            when {
-                response.isSuccessful ->
-                    response
-                        .body()
-                        ?.environments
-                        .orEmpty()
-                        .map { it.name.trim() }
-                        .filter { it.isNotEmpty() }
-                        .distinct()
-                response.code() == 403 || response.code() == 404 -> emptyList()
-                else -> error("Failed to fetch environments (HTTP ${response.code()})")
-            }
-        }
+        memoryCache
+            .getOrFetchResult(
+                namespace = "repo_environments",
+                cache = memoryCache.repoEnvironments,
+                key = "${owner.lowercase()}/${repo.lowercase()}",
+                forceRefresh = httpCacheController.isForceRefreshActive,
+            ) {
+                val response = apiService.getRepoEnvironments(owner = owner, repo = repo, perPage = 100)
+                when {
+                    response.isSuccessful ->
+                        response
+                            .body()
+                            ?.environments
+                            .orEmpty()
+                            .map { it.name.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                    response.code() == 403 || response.code() == 404 -> emptyList()
+                    else -> error("Failed to fetch environments (HTTP ${response.code()})")
+                }
+            }.onFailureLogged("Failed to fetch repository environments")
 
     override suspend fun dispatchWorkflow(
         owner: String,

@@ -26,6 +26,7 @@ import com.lithub.android.core.model.TrackedItemSummary
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
+import com.lithub.android.core.model.WorkflowSummary
 import com.lithub.android.core.network.GitHubRepoDto
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.atomic.AtomicLong
@@ -98,6 +99,8 @@ class RepositoryMemoryCache internal constructor(
         )
     val repoBranches = TtlLruCache<String, List<RepoBranchItem>>(maxSize = 40, ttlMs = 3 * MINUTE_MS, clock = clock)
     val repoTags = TtlLruCache<String, List<RepoBranchItem>>(maxSize = 40, ttlMs = 5 * MINUTE_MS, clock = clock)
+    val repoWorkflows = TtlLruCache<String, List<WorkflowSummary>>(maxSize = 40, ttlMs = 5 * MINUTE_MS, clock = clock)
+    val repoEnvironments = TtlLruCache<String, List<String>>(maxSize = 40, ttlMs = 5 * MINUTE_MS, clock = clock)
     val commitDetails =
         TtlLruCache<String, CommitDetail>(
             maxSize = 40,
@@ -150,6 +153,8 @@ class RepositoryMemoryCache internal constructor(
             repoFiles,
             repoBranches,
             repoTags,
+            repoWorkflows,
+            repoEnvironments,
             commitDetails,
             repoContributors,
             repoStargazers,
@@ -306,6 +311,8 @@ class RepositoryMemoryCache internal constructor(
         repoPullRequestTemplates.invalidateIf(matcher)
         repoStargazers.invalidateIf(matcher)
         repoDiscussions.invalidateIf(matcher)
+        repoWorkflows.invalidateIf(matcher)
+        repoEnvironments.invalidateIf(matcher)
     }
 
     fun invalidateUser(username: String) {
