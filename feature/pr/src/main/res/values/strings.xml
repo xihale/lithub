@@ -167,6 +167,11 @@
     <string name="pr_merge_commit_message_label">Commit message</string>
     <string name="pr_merge_commit_message_placeholder">Add an optional extended description…</string>
     <string name="pr_diff_cached_pill">Showing cached diff · %1$s</string>
+    <string name="pr_diff_metadata_review_comments">review comments</string>
+    <string name="pr_diff_metadata_pending_review">pending review</string>
+    <string name="pr_diff_metadata_commits">commits</string>
+    <string name="pr_diff_metadata_list_separator">", "</string>
+    <string name="pr_diff_metadata_error_pill">Couldn\'t load %1$s · %2$s</string>
     <string name="pr_diff_load_error_title">Could not load diff</string>
     <string name="pr_diff_no_files">No diff files available.</string>
     <string name="pr_diff_outdated_conversations">Outdated &amp; other file conversations (%1$d)</string>
