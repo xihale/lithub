@@ -1141,13 +1141,6 @@ class DefaultLitHubRepository private constructor(
                 null
             }
         return freshCached?.let { Result.success(it) } ?: coroutineScope {
-            val cachedOverview = if (!forceRefresh) memoryCache.repoOverviews.getFresh(repoKey) else null
-            val cachedPermissions =
-                if (!forceRefresh && cachedOverview != null) {
-                    repoPermissionsCache[repoKey] ?: cachedOverview.toCachedPermissions()
-                } else {
-                    null
-                }
             val prDeferred =
                 async {
                     runCatchingLogged("Failed to fetch PR") { apiService.getPullRequest(owner, repo, number) }

@@ -207,8 +207,6 @@ fun PrDetailScreen(
         )
     SyncZenChromeAtTop(listState = listState, chromeState = scrollChromeState)
     val explicitImmersiveActive = zenMode.isImmersiveReadingActive && isExplicitImmersive
-    val hideTopChrome =
-        zenMode.isImmersiveReadingActive && (isExplicitImmersive || !scrollChromeState.isChromeVisible)
     val isAtBottom by remember(listState) {
         androidx.compose.runtime.derivedStateOf { !listState.canScrollForward }
     }
@@ -269,7 +267,6 @@ fun PrDetailScreen(
     val screenBaseWebUrl = remember(effectiveRepo) { GitHubUrlBuilder.blobBaseUrlOrNull(effectiveRepo) }
     val effectiveNumber = pr?.number ?: prNumber
     val defaultEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    val fastEffectsFloatSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     var lastNonNullPr by remember { mutableStateOf(pr) }
     if (pr != null) {
         lastNonNullPr = pr

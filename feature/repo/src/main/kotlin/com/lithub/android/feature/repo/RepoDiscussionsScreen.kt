@@ -355,7 +355,7 @@ class RepoDiscussionsViewModel
                                             if (keepExistingItems) {
                                                 it.listError
                                             } else {
-                                                formatDiscussionError(error, "load discussions").first
+                                                formatDiscussionError(error).first
                                             },
                                     )
                                 }
@@ -474,7 +474,7 @@ class RepoDiscussionsViewModel
                             openDiscussion(created.number)
                         },
                         onFailure = { error ->
-                            val (message, isScope) = formatDiscussionError(error, "create a discussion")
+                            val (message, isScope) = formatDiscussionError(error)
                             _uiState.update {
                                 it.copy(
                                     isCreatingDiscussion = false,
@@ -522,7 +522,7 @@ class RepoDiscussionsViewModel
                             loadDiscussionDetail(state.owner, state.repo, detail.summary.number)
                         },
                         onFailure = { error ->
-                            val (message, isScope) = formatDiscussionError(error, "post a comment")
+                            val (message, isScope) = formatDiscussionError(error)
                             _uiState.update {
                                 it.copy(
                                     isSubmittingComment = false,
@@ -560,11 +560,7 @@ class RepoDiscussionsViewModel
                             loadDiscussionsOnly(state.owner, state.repo, state.selectedCategoryId)
                         },
                         onFailure = { error ->
-                            val (message, isScope) =
-                                formatDiscussionError(
-                                    error,
-                                    if (targetIsAnswer) "mark an answer" else "unmark this answer",
-                                )
+                            val (message, isScope) = formatDiscussionError(error)
                             _uiState.update {
                                 it.copy(
                                     markingCommentId = null,
@@ -640,7 +636,7 @@ class RepoDiscussionsViewModel
                                         isLoadingList = false,
                                         isRefreshing = false,
                                         hasLoaded = true,
-                                        listError = formatDiscussionError(error, "load discussions").first,
+                                        listError = formatDiscussionError(error).first,
                                     )
                                 }
                             },
@@ -719,7 +715,7 @@ class RepoDiscussionsViewModel
                                         if (isRefresh && it.activeDetail != null) {
                                             it.detailError
                                         } else {
-                                            formatDiscussionError(error, "load discussion details").first
+                                            formatDiscussionError(error).first
                                         },
                                 )
                             }
@@ -733,10 +729,7 @@ class RepoDiscussionsViewModel
         }
     }
 
-private fun formatDiscussionError(
-    error: Throwable,
-    actionVerb: String,
-): Pair<GitHubError, Boolean> {
+private fun formatDiscussionError(error: Throwable): Pair<GitHubError, Boolean> {
     val raw = error.message.orEmpty()
     val lower = raw.lowercase()
     val isScopeOrForbidden =

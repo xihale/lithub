@@ -178,7 +178,6 @@ fun IssueDetailScreen(
         )
     SyncZenChromeAtTop(listState = listState, chromeState = scrollChromeState)
     val explicitImmersiveActive = zenMode.isImmersiveReadingActive && isExplicitImmersive
-    val hideTopChrome = zenMode.isImmersiveReadingActive && (isExplicitImmersive || !scrollChromeState.isChromeVisible)
     val isAtBottom by remember(listState) {
         derivedStateOf { !listState.canScrollForward }
     }

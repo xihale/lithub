@@ -1583,34 +1583,6 @@ private fun LitHubAppShell(
                 }
             }
         }
-    val onOpenCodeFile =
-        remember(pushDetail) {
-            { owner: String, repo: String, path: String, lineNumber: Int? ->
-                val cleanPath = path.trim().trim('/')
-                if (owner.isNotBlank() && repo.isNotBlank() && cleanPath.isNotEmpty()) {
-                    val targetLine = lineNumber?.takeIf { it > 0 }
-                    pushDetail(
-                        LitHubRoute.CodeViewer(
-                            owner = owner,
-                            repo = repo,
-                            ref = "",
-                            path = cleanPath,
-                            startLine = targetLine,
-                            endLine = targetLine,
-                        ),
-                    )
-                }
-            }
-        }
-    val onOpenCode =
-        remember(detailBackStack, selectTab) {
-            { _: String, _: String ->
-                while (detailBackStack.size > 1) {
-                    detailBackStack.removeAt(detailBackStack.lastIndex)
-                }
-                selectTab(TopLevelTab.EXPLORE)
-            }
-        }
     val baseLabelSmall = MaterialTheme.typography.labelSmall
     val navLabelStyle =
         remember(baseLabelSmall) {
@@ -1915,7 +1887,6 @@ private fun LitHubAppShell(
                                             onIssueClick = onOpenIssue,
                                             onOpenCommit = onOpenCommit,
                                             onOpenCodeViewer = onOpenCodeViewer,
-                                            onOpenCodeFile = onOpenCodeFile,
                                         )
                                     TopLevelTab.PROFILE ->
                                         ProfileScreen(
@@ -1993,7 +1964,6 @@ private fun LitHubAppShell(
                                                         name = route.name,
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
-                                                        onOpenCode = onOpenCode,
                                                         onOpenCodeBrowser = onOpenCodeBrowser,
                                                         onOpenTopic = onOpenTopic,
                                                         onUserClick = onOpenUser,
@@ -2015,7 +1985,6 @@ private fun LitHubAppShell(
                                                             ),
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
-                                                        onOpenCode = onOpenCode,
                                                         onOpenCodeBrowser = onOpenCodeBrowser,
                                                         onOpenTopic = onOpenTopic,
                                                         onUserClick = onOpenUser,
@@ -2042,7 +2011,6 @@ private fun LitHubAppShell(
                                                             ),
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
-                                                        onOpenCode = onOpenCode,
                                                         onOpenCodeBrowser = onOpenCodeBrowser,
                                                         onOpenTopic = onOpenTopic,
                                                         onUserClick = onOpenUser,
@@ -2067,7 +2035,6 @@ private fun LitHubAppShell(
                                                             ),
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
-                                                        onOpenCode = onOpenCode,
                                                         onOpenCodeBrowser = onOpenCodeBrowser,
                                                         onOpenTopic = onOpenTopic,
                                                         onUserClick = onOpenUser,
@@ -2090,7 +2057,6 @@ private fun LitHubAppShell(
                                                             ),
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
-                                                        onOpenCode = onOpenCode,
                                                         onOpenCodeBrowser = onOpenCodeBrowser,
                                                         onOpenTopic = onOpenTopic,
                                                         onUserClick = onOpenUser,
@@ -2112,7 +2078,6 @@ private fun LitHubAppShell(
                                                             ),
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
-                                                        onOpenCode = onOpenCode,
                                                         onOpenCodeBrowser = onOpenCodeBrowser,
                                                         onOpenTopic = onOpenTopic,
                                                         onUserClick = onOpenUser,
@@ -2138,7 +2103,6 @@ private fun LitHubAppShell(
                                                             ),
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
-                                                        onOpenCode = onOpenCode,
                                                         onOpenCodeBrowser = onOpenCodeBrowser,
                                                         onOpenTopic = onOpenTopic,
                                                         onUserClick = onOpenUser,
@@ -2158,7 +2122,6 @@ private fun LitHubAppShell(
                                                             RepoInitialDestination.PullRequests,
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
-                                                        onOpenCode = onOpenCode,
                                                         onOpenCodeBrowser = onOpenCodeBrowser,
                                                         onOpenTopic = onOpenTopic,
                                                         onUserClick = onOpenUser,
@@ -2180,7 +2143,6 @@ private fun LitHubAppShell(
                                                             ),
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
-                                                        onOpenCode = onOpenCode,
                                                         onOpenCodeBrowser = onOpenCodeBrowser,
                                                         onOpenTopic = onOpenTopic,
                                                         onUserClick = onOpenUser,
@@ -2203,7 +2165,6 @@ private fun LitHubAppShell(
                                                             ),
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
-                                                        onOpenCode = onOpenCode,
                                                         onUserClick = onOpenUser,
                                                         onIssueClick = onOpenIssue,
                                                         onOpenRepo = onOpenRepo,
@@ -2222,7 +2183,6 @@ private fun LitHubAppShell(
                                                             ),
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
-                                                        onOpenCode = onOpenCode,
                                                         onOpenCodeBrowser = onOpenCodeBrowser,
                                                         onOpenTopic = onOpenTopic,
                                                         onUserClick = onOpenUser,
@@ -2246,7 +2206,6 @@ private fun LitHubAppShell(
                                                             ),
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
-                                                        onOpenCode = onOpenCode,
                                                         onOpenCodeBrowser = onOpenCodeBrowser,
                                                         onOpenTopic = onOpenTopic,
                                                         onUserClick = onOpenUser,
@@ -2264,7 +2223,6 @@ private fun LitHubAppShell(
                                                         initialDestination = RepoInitialDestination.Security,
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
-                                                        onOpenCode = onOpenCode,
                                                         onUserClick = onOpenUser,
                                                         onIssueClick = onOpenIssue,
                                                         onOpenRepo = onOpenRepo,
@@ -2280,7 +2238,6 @@ private fun LitHubAppShell(
                                                         initialDestination = RepoInitialDestination.Settings,
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
-                                                        onOpenCode = onOpenCode,
                                                         onUserClick = onOpenUser,
                                                         onIssueClick = onOpenIssue,
                                                         onOpenRepo = onOpenRepo,
@@ -2296,7 +2253,6 @@ private fun LitHubAppShell(
                                                         initialDestination = RepoInitialDestination.Forks,
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
-                                                        onOpenCode = onOpenCode,
                                                         onUserClick = onOpenUser,
                                                         onIssueClick = onOpenIssue,
                                                         onOpenRepo = onOpenRepo,
@@ -2315,7 +2271,6 @@ private fun LitHubAppShell(
                                                             ),
                                                         onBack = popBack,
                                                         onOpenPr = onOpenPr,
-                                                        onOpenCode = onOpenCode,
                                                         onUserClick = onOpenUser,
                                                         onIssueClick = onOpenIssue,
                                                         onOpenRepo = onOpenRepo,
@@ -2454,7 +2409,6 @@ private fun LitHubAppShell(
                                                         onIssueClick = onOpenIssue,
                                                         onOpenCommit = onOpenCommit,
                                                         onOpenCodeViewer = onOpenCodeViewer,
-                                                        onOpenCodeFile = onOpenCodeFile,
                                                         modifier =
                                                             Modifier
                                                                 .fillMaxSize()

@@ -213,7 +213,6 @@ fun RepoScreen(
     name: String,
     onBack: () -> Unit = {},
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
-    onOpenCode: (repoFullName: String, path: String) -> Unit = { _, _ -> },
     onOpenCodeBrowser: (owner: String, repo: String, ref: String) -> Unit = { _, _, _ -> },
     onOpenTopic: (String) -> Unit = {},
     onUserClick: (String) -> Unit = {},
@@ -230,7 +229,6 @@ fun RepoScreen(
         name = name,
         onBack = onBack,
         onOpenPr = onOpenPr,
-        onOpenCode = onOpenCode,
         onOpenCodeBrowser = onOpenCodeBrowser,
         onOpenTopic = onOpenTopic,
         onUserClick = onUserClick,
@@ -250,7 +248,6 @@ fun RepoOverviewScreen(
     name: String,
     onBack: () -> Unit = {},
     onOpenPr: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
-    onOpenCode: (repoFullName: String, path: String) -> Unit = { _, _ -> },
     onOpenCodeBrowser: (owner: String, repo: String, ref: String) -> Unit = { _, _, _ -> },
     onOpenTopic: (String) -> Unit = {},
     onUserClick: (String) -> Unit = {},
@@ -1971,7 +1968,6 @@ private fun RepoSubpageHost(
                             onBack = onBack,
                             openUrl = openUrl,
                             openExternalUrl = openExternalUrl,
-                            onOpenSavedReplies = onOpenSavedReplies,
                             snackbarHostState = snackbarHostState,
                             coroutineScope = coroutineScope,
                         )
@@ -1994,7 +1990,6 @@ private fun RepoSubpageHost(
                             onUserClick = onUserClick,
                             onBack = onBack,
                             openUrl = openUrl,
-                            onOpenSavedReplies = onOpenSavedReplies,
                             snackbarHostState = snackbarHostState,
                             coroutineScope = coroutineScope,
                         )
@@ -2264,14 +2259,11 @@ private fun RepoIssuesSubpageHost(
     onBack: () -> Unit,
     openUrl: (String) -> Unit,
     openExternalUrl: (String) -> Unit,
-    onOpenSavedReplies: (() -> Unit)?,
     snackbarHostState: SnackbarHostState,
     coroutineScope: CoroutineScope,
 ) {
     val context = LocalContext.current
     val issuesState by viewModel.issuesState.collectAsStateWithLifecycle()
-    val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
-    val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
@@ -2327,13 +2319,6 @@ private fun RepoIssuesSubpageHost(
                             viewModel.dismissIssuesSheet()
                         }
                     },
-                    savedReplies = savedReplies,
-                    onOpenSavedRepliesSettings = onOpenSavedReplies,
-                    composerSuggestions = composerAutocomplete.suggestions,
-                    isLoadingComposerSuggestions = composerAutocomplete.isLoading,
-                    onComposerTriggerChanged = { trigger ->
-                        viewModel.onComposerTriggerChanged(trigger?.kind, trigger?.query.orEmpty())
-                    },
                 )
             }
         }
@@ -2352,14 +2337,11 @@ private fun RepoPullRequestsSubpageHost(
     onUserClick: (String) -> Unit,
     onBack: () -> Unit,
     openUrl: (String) -> Unit,
-    onOpenSavedReplies: (() -> Unit)?,
     snackbarHostState: SnackbarHostState,
     coroutineScope: CoroutineScope,
 ) {
     val context = LocalContext.current
     val pullRequestsState by viewModel.pullRequestsState.collectAsStateWithLifecycle()
-    val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
-    val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
@@ -2425,13 +2407,6 @@ private fun RepoPullRequestsSubpageHost(
                         } else {
                             viewModel.dismissPullRequestsSheet()
                         }
-                    },
-                    savedReplies = savedReplies,
-                    onOpenSavedRepliesSettings = onOpenSavedReplies,
-                    composerSuggestions = composerAutocomplete.suggestions,
-                    isLoadingComposerSuggestions = composerAutocomplete.isLoading,
-                    onComposerTriggerChanged = { trigger ->
-                        viewModel.onComposerTriggerChanged(trigger?.kind, trigger?.query.orEmpty())
                     },
                 )
             }

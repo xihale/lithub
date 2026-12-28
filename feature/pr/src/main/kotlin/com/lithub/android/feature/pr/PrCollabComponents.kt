@@ -100,7 +100,6 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
-import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
@@ -1965,7 +1964,6 @@ internal fun PrTimelineEventRow(
                     Box(modifier = Modifier.padding(vertical = 8.dp)) {
                         CollapsibleLitHubMarkdown(
                             markdown = event.body,
-                            stateKey = "pr-event-body-${event.id}",
                             baseRawImageUrl = baseRawImageUrl,
                             baseWebUrl = baseWebUrl,
                             pageWebUrl = pageWebUrl,
@@ -2622,7 +2620,6 @@ internal fun DetailCommentCard(
     canEditOrDelete: Boolean,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
-    stateKeyPrefix: String,
     highlightLabel: String,
     surfaceColor: Color = Color.Unspecified,
     isHighlighted: Boolean = false,
@@ -2761,7 +2758,6 @@ internal fun DetailCommentCard(
 
             CollapsibleLitHubMarkdown(
                 markdown = comment.body,
-                stateKey = "$stateKeyPrefix-${comment.id}",
                 baseRawImageUrl = baseRawImageUrl,
                 baseWebUrl = baseWebUrl,
                 pageWebUrl = pageWebUrl,
@@ -2799,7 +2795,6 @@ internal fun ZenImmersiveRevealPill(
     onReveal: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val reducedMotion = LocalReducedMotion.current
     AnimatedVisibility(
         visible = visible,
         enter = LitHubMotion.fadeEnter(),
