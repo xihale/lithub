@@ -11,7 +11,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -83,7 +81,6 @@ import androidx.compose.ui.unit.sp
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
-import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
@@ -521,74 +518,6 @@ fun SettingsChoiceRow(
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),
             )
-        }
-    }
-}
-
-@Composable
-fun <T> SettingsSegmentedRow(
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(0.dp))
-                .background(extended.segmentedTrack)
-                .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        options.forEach { (value, label) ->
-            val isSelected = selected == value
-            val segmentColorSpec = LitHubMotion.colorSpec()
-            val bgColor by animateColorAsState(
-                targetValue = if (isSelected) extended.segmentedActive else Color.Transparent,
-                animationSpec = segmentColorSpec,
-                label = "settingsSegmentBg_$label",
-            )
-            val textColor by animateColorAsState(
-                targetValue =
-                    if (isSelected) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                animationSpec = segmentColorSpec,
-                label = "settingsSegmentText_$label",
-            )
-            LitHubTouchTarget(
-                onClick = { onSelect(value) },
-                role = Role.Tab,
-                modifier = Modifier.weight(1f),
-            ) {
-                Surface(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(34.dp),
-                    shape = RoundedCornerShape(0.dp),
-                    color = bgColor,
-                    border = if (isSelected) BorderStroke(0.5.dp, extended.hairline) else null,
-                    shadowElevation = 0.dp,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = label,
-                            style =
-                                MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
-                            color = textColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
         }
     }
 }

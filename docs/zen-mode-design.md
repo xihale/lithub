@@ -266,7 +266,7 @@ Uses `SettingsSubScreenScaffold(title = SettingsCategory.ZEN.title, onBack = onB
         - Subtitle: `"Prioritize assigned, review-requested, and mentioned items while tucking lower-priority updates"`
 
 4. **Quick Presets Section** (`SettingsGroupLabel("Presets")` + `SettingsGroupCard`):
-   - `SettingsSegmentedRow` with 3 instant presets:
+   - `LitHubSegmentedControl` with 3 instant presets:
      - `"Full Zen"` → `ZenModeConfig.Default` (all 4 ON)
      - `"Reader"` → `ZenModeConfig.Reader` (`minimalistUi` + `immersiveReading` ON; metrics & full feed visible)
      - `"Standard"` → `ZenModeConfig.Off` (master OFF)

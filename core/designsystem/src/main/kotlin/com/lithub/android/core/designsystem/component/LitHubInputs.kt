@@ -38,6 +38,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.R
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -145,6 +147,9 @@ fun LitHubSegmentedControl(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    disabledIndices: Set<Int> = emptySet(),
+    segmentHorizontalPadding: Dp = 10.dp,
 ) {
     val extended = LitHubTheme.extendedColors
     val contrast = LitHubTheme.themeContrast
@@ -165,6 +170,7 @@ fun LitHubSegmentedControl(
     ) {
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
+            val isOptionEnabled = enabled && index !in disabledIndices
             Box(
                 modifier =
                     Modifier
@@ -191,14 +197,15 @@ fun LitHubSegmentedControl(
                             },
                         ).selectable(
                             selected = selected,
+                            enabled = isOptionEnabled,
                             role = Role.Tab,
                             onClick = {
-                                if (!selected) {
+                                if (isOptionEnabled && !selected) {
                                     if (hapticFeedbackEnabled) haptics.segmentTick()
                                     onSelect(index)
                                 }
                             },
-                        ).padding(vertical = 8.dp, horizontal = 10.dp),
+                        ).padding(vertical = 8.dp, horizontal = segmentHorizontalPadding),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -208,10 +215,10 @@ fun LitHubSegmentedControl(
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         ),
                     color =
-                        if (selected) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                        when {
+                            selected -> MaterialTheme.colorScheme.onSurface
+                            !isOptionEnabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -219,6 +226,46 @@ fun LitHubSegmentedControl(
             }
         }
     }
+}
+
+/**
+ * Typed overload of [LitHubSegmentedControl] mapping value-label pairs to the index-based
+ * implementation. Unmatched [selected] values (such as nullable presets) render unselected.
+ */
+@Composable
+fun <T> LitHubSegmentedControl(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    disabledValues: Set<T> = emptySet(),
+    segmentHorizontalPadding: Dp = 10.dp,
+) {
+    val labels = remember(options) { options.map { it.second } }
+    val selectedIndex = options.indexOfFirst { it.first == selected }
+    val disabledIndices =
+        remember(options, disabledValues) {
+            if (disabledValues.isEmpty()) {
+                emptySet()
+            } else {
+                options
+                    .mapIndexedNotNull { index, (value, _) ->
+                        index.takeIf { value in disabledValues }
+                    }.toSet()
+            }
+        }
+    LitHubSegmentedControl(
+        options = labels,
+        selectedIndex = selectedIndex,
+        onSelect = { index ->
+            options.getOrNull(index)?.let { (value, _) -> onSelect(value) }
+        },
+        modifier = modifier,
+        enabled = enabled,
+        disabledIndices = disabledIndices,
+        segmentHorizontalPadding = segmentHorizontalPadding,
+    )
 }
 
 /**
