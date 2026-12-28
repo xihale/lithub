@@ -312,6 +312,14 @@ class RepositoryMemoryCache internal constructor(
         userEvents.invalidateIf(matcher)
     }
 
+    fun invalidateGist(gistId: String? = null) {
+        userGists.clear()
+        val cleanId = gistId?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanId != null) {
+            gistDetails.invalidateIf { it == cleanId }
+        }
+    }
+
     fun totalEntryCount(): Int = allCaches.sumOf { it.size() }
 
     /**

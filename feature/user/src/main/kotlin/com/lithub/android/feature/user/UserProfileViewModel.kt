@@ -1053,6 +1053,21 @@ class UserProfileViewModel : ViewModel {
             }
     }
 
+    fun refreshGistsIfLoaded() {
+        val username = activeUsername
+        val state = _uiState.value
+        if (username.isEmpty() || (!state.gistsLoaded && state.selectedTab != UserProfileTab.GISTS)) {
+            return
+        }
+        gistsJob?.cancel()
+        gistsJob =
+            viewModelScope.launch {
+                repository.withForceRefresh {
+                    fetchGists(username, force = true)
+                }
+            }
+    }
+
     fun retryOrgMembers() {
         val username = activeUsername
         if (username.isEmpty()) return

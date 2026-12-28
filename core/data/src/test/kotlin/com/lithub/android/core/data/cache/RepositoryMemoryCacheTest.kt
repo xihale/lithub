@@ -1,6 +1,7 @@
 package com.lithub.android.core.data.cache
 
 import com.lithub.android.core.model.CodeFile
+import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.PullRequestTemplate
 import com.lithub.android.core.network.GitHubOwnerDto
@@ -412,4 +413,31 @@ class RepositoryMemoryCacheTest {
             assertEquals(1, sharedCalls.get())
             assertTrue(results.all { it.isEmpty() })
         }
+
+    @Test
+    fun `invalidateGist clears userGists and removes target gist from gistDetails`() {
+        val memoryCache = RepositoryMemoryCache(clock = { 1_000L })
+        val gistOne =
+            GistSummary(
+                id = "gist-1",
+                ownerLogin = "octocat",
+                description = "First gist",
+            )
+        val gistTwo =
+            GistSummary(
+                id = "gist-2",
+                ownerLogin = "octocat",
+                description = "Second gist",
+            )
+
+        memoryCache.userGists.put("octocat", listOf(gistOne, gistTwo))
+        memoryCache.gistDetails.put("gist-1", gistOne)
+        memoryCache.gistDetails.put("gist-2", gistTwo)
+
+        memoryCache.invalidateGist("gist-1")
+
+        assertNull(memoryCache.userGists.getStale("octocat"))
+        assertNull(memoryCache.gistDetails.getStale("gist-1"))
+        assertEquals(gistTwo, memoryCache.gistDetails.getFresh("gist-2"))
+    }
 }

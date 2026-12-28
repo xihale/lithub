@@ -45,6 +45,7 @@ data class GistDetailUiState(
     val deletingGist: GistSummary? = null,
     val isDeletingGist: Boolean = false,
     val isDeleted: Boolean = false,
+    val mutationVersion: Int = 0,
     val currentUserLogin: String? = null,
     val snackbarMessage: String? = null,
     val snackbarError: GitHubError? = null,
@@ -326,6 +327,7 @@ class GistDetailViewModel internal constructor(
                                 editingGist = null,
                                 isUpdatingGist = false,
                                 updateGistError = null,
+                                mutationVersion = current.mutationVersion + 1,
                                 snackbarMessage = "Gist updated",
                             )
                         }
@@ -371,6 +373,7 @@ class GistDetailViewModel internal constructor(
                             deletingGist = null,
                             isDeletingGist = false,
                             isDeleted = true,
+                            mutationVersion = it.mutationVersion + 1,
                             snackbarMessage = "Gist deleted",
                         )
                     }

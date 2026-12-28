@@ -2377,6 +2377,15 @@ internal fun GistDetailScreen(
                                     .imePadding(),
                             contentPadding = PaddingValues(bottom = 24.dp),
                         ) {
+                            val ownerLogin = gist.ownerLogin.trim()
+                            if (ownerLogin.isNotEmpty()) {
+                                item(key = "gist_owner") {
+                                    GistOwnerAttributionRow(
+                                        ownerLogin = ownerLogin,
+                                        onUserClick = onUserClick,
+                                    )
+                                }
+                            }
                             if (gist.description.isNotBlank()) {
                                 item(key = "gist_description") {
                                     Text(
@@ -2592,6 +2601,51 @@ internal fun GistDetailScreen(
 }
 
 @Composable
+private fun GistOwnerAttributionRow(
+    ownerLogin: String,
+    onUserClick: ((String) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val canOpenOwner = onUserClick != null && !ownerLogin.equals("ghost", ignoreCase = true)
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .then(
+                    if (canOpenOwner) {
+                        Modifier.clickable(
+                            role = Role.Button,
+                            onClick = { onUserClick(ownerLogin) },
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        LitHubAvatar(
+            avatarUrl = "",
+            fallbackName = ownerLogin,
+            size = 24.dp,
+        )
+        Text(
+            text = "@$ownerLogin",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color =
+                if (canOpenOwner) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
 private fun GistCommentTimelineRow(
     comment: GistCommentItem,
     onLinkClick: (String) -> Unit,
@@ -2599,60 +2653,95 @@ private fun GistCommentTimelineRow(
     pageWebUrl: String? = null,
     onUserClick: ((String) -> Unit)? = null,
 ) {
-    val extended = LitHubTheme.extendedColors
-    val author = comment.authorLogin.ifBlank { "ghost" }
     val relativeTime = rememberFormattedRelativeTime(comment.createdAt)
 
-    Row(
+    Column(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top,
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        LitHubAvatar(
-            avatarUrl = comment.authorAvatarUrl,
-            fallbackName = author,
-            size = 24.dp,
-            modifier = Modifier.padding(top = 2.dp),
+        GistCommentAuthorHeader(
+            authorLogin = comment.authorLogin.trim(),
+            authorAvatarUrl = comment.authorAvatarUrl,
+            relativeTime = relativeTime,
+            onUserClick = onUserClick,
         )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = author,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (relativeTime.isNotBlank()) {
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = extended.textTertiary,
-                    )
-                    Text(
-                        text = relativeTime,
-                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                        color = extended.textTertiary,
-                        maxLines = 1,
-                    )
-                }
-            }
+        Box(modifier = Modifier.padding(start = 34.dp)) {
             LitHubMarkdown(
                 markdown = comment.body.trim(),
                 pageWebUrl = pageWebUrl,
                 onLinkClick = onLinkClick,
                 onUserClick = onUserClick,
             )
+        }
+    }
+}
+
+@Composable
+private fun GistCommentAuthorHeader(
+    authorLogin: String,
+    authorAvatarUrl: String,
+    relativeTime: String,
+    onUserClick: ((String) -> Unit)?,
+) {
+    val extended = LitHubTheme.extendedColors
+    val author = authorLogin.ifEmpty { "ghost" }
+    val canOpenAuthor =
+        onUserClick != null &&
+            authorLogin.isNotEmpty() &&
+            !authorLogin.equals("ghost", ignoreCase = true)
+
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .then(
+                    if (canOpenAuthor) {
+                        Modifier.clickable(
+                            role = Role.Button,
+                            onClick = { onUserClick(authorLogin) },
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        LitHubAvatar(
+            avatarUrl = authorAvatarUrl,
+            fallbackName = author,
+            size = 24.dp,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(
+                text = author,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (relativeTime.isNotBlank()) {
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.textTertiary,
+                )
+                Text(
+                    text = relativeTime,
+                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                    color = extended.textTertiary,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

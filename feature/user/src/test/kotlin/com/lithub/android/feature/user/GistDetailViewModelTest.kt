@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -15,6 +16,7 @@ import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistFileItem
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubUser
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -237,6 +239,171 @@ class GistDetailViewModelTest {
 
         assertEquals(listOf("https://gist.github.com/octocat/6cad326836d38bd3a7ae"), externalUrls)
         assertTrue(inAppUrls.isEmpty())
+    }
+
+    @Test
+    fun updateGist_andConfirmDeleteGist_incrementMutationVersion() {
+        val loadedGist =
+            GistSummary(
+                id = "gist-mutation-1",
+                ownerLogin = "octocat",
+                description = "Initial",
+                isPublic = true,
+                files = listOf(GistFileItem(filename = "main.kt", content = "val a = 1")),
+            )
+        val updatedGist = loadedGist.copy(description = "Updated")
+        val repo =
+            FakeGistDetailRepository(
+                gistDetailResult = Result.success(loadedGist),
+                commentsResult = Result.success(emptyList()),
+                updateGistResult = Result.success(updatedGist),
+                deleteGistResult = Result.success(Unit),
+            )
+        val authRepo = fakeAuthRepository(signedInLogin = "octocat")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = GistDetailViewModel(repo, authRepo, scope)
+            vm.load(gistId = loadedGist.id)
+            assertEquals(0, vm.uiState.value.mutationVersion)
+
+            vm.updateGist(
+                description = "Updated",
+                originalFilename = "main.kt",
+                filename = "main.kt",
+                content = "val a = 2",
+            )
+            assertEquals(1, vm.uiState.value.mutationVersion)
+
+            vm.requestDeleteGist()
+            vm.confirmDeleteGist()
+            assertEquals(2, vm.uiState.value.mutationVersion)
+            assertTrue(vm.uiState.value.isDeleted)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun gistDetailScreen_tappingOwnerAndCommentAuthor_invokesOnUserClickWith48dpTouchTargets() {
+        val clickedUsers = mutableListOf<String>()
+        val gist =
+            GistSummary(
+                id = "gist-owner-click",
+                ownerLogin = "octocat",
+                description = "Clickable owner test",
+                isPublic = true,
+                files = listOf(GistFileItem(filename = "hello.kt", content = "val x = 1")),
+            )
+        val comments =
+            persistentListOf(
+                GistCommentItem(
+                    id = 10L,
+                    authorLogin = "alice",
+                    body = "Nice snippet",
+                    createdAt = "2026-01-01T00:00:00Z",
+                ),
+            )
+
+        composeRule.setContent {
+            LitHubTheme {
+                GistDetailScreen(
+                    gist = gist,
+                    isLoading = false,
+                    errorMessage = null,
+                    onRetry = {},
+                    onOpenUrl = {},
+                    onBack = {},
+                    onUserClick = { clickedUsers += it },
+                    comments = comments,
+                )
+            }
+        }
+
+        val ownerNode = composeRule.onNodeWithText("@octocat").assertIsDisplayed()
+        val commentAuthorNode = composeRule.onNodeWithText("alice").assertIsDisplayed()
+
+        with(composeRule.density) {
+            val ownerHeight =
+                ownerNode
+                    .fetchSemanticsNode()
+                    .touchBoundsInRoot.height
+                    .toDp()
+            val authorHeight =
+                commentAuthorNode
+                    .fetchSemanticsNode()
+                    .touchBoundsInRoot.height
+                    .toDp()
+            assertTrue(
+                "Owner row touch height ($ownerHeight) must be >= 48dp",
+                ownerHeight >= 48.dp,
+            )
+            assertTrue(
+                "Comment author touch height ($authorHeight) must be >= 48dp",
+                authorHeight >= 48.dp,
+            )
+        }
+
+        ownerNode.performClick()
+        commentAuthorNode.performClick()
+
+        assertEquals(listOf("octocat", "alice"), clickedUsers)
+    }
+
+    @Test
+    fun gistDetailScreen_hostInvokesOnGistMutatedOnEditAndBeforeOnBackOnDelete() {
+        val loadedGist =
+            GistSummary(
+                id = "gist-host-mutation",
+                ownerLogin = "octocat",
+                description = "Original",
+                isPublic = true,
+                files = listOf(GistFileItem(filename = "main.kt", content = "val x = 1")),
+            )
+        val updatedGist = loadedGist.copy(description = "Edited")
+        val repo =
+            FakeGistDetailRepository(
+                gistDetailResult = Result.success(loadedGist),
+                commentsResult = Result.success(emptyList()),
+                updateGistResult = Result.success(updatedGist),
+                deleteGistResult = Result.success(Unit),
+            )
+        val authRepo = fakeAuthRepository(signedInLogin = "octocat")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val events = mutableListOf<String>()
+        try {
+            val vm = GistDetailViewModel(repo, authRepo, scope)
+            composeRule.setContent {
+                LitHubTheme {
+                    GistDetailScreen(
+                        gistId = loadedGist.id,
+                        owner = loadedGist.ownerLogin,
+                        onBack = { events += "back" },
+                        onOpenUrl = {},
+                        onUserClick = {},
+                        onGistMutated = { events += "mutated" },
+                        viewModel = vm,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            assertTrue(events.isEmpty())
+
+            vm.updateGist(
+                description = "Edited",
+                originalFilename = "main.kt",
+                filename = "main.kt",
+                content = "val x = 2",
+            )
+            composeRule.waitForIdle()
+            assertEquals(listOf("mutated"), events)
+
+            vm.requestDeleteGist()
+            vm.confirmDeleteGist()
+            composeRule.waitForIdle()
+            assertEquals(listOf("mutated", "mutated", "back"), events)
+        } finally {
+            scope.cancel()
+        }
     }
 }
 
