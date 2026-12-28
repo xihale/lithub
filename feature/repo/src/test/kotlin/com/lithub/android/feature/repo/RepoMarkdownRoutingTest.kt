@@ -95,7 +95,7 @@ class RepoMarkdownRoutingTest {
             assertEquals(listOf("https://example.com/screen.png"), previewedImages.map { it.imageUrl })
             assertTrue(openedExternal.isEmpty())
 
-            composeRule.onNodeWithContentDescription("More actions").performClick()
+            composeRule.onNodeWithContentDescription("More options").performClick()
             composeRule.onNodeWithText("Open in browser").assertIsDisplayed().performClick()
             assertEquals(listOf("https://github.com/xihale/lithub/blob/main/docs/GUIDE.md"), openedExternal)
             assertEquals(2, openedInApp.size)

@@ -38,9 +38,28 @@ style:
     active: true
     methods:
       - value: 'android.content.ClipboardManager.setPrimaryClip'
-        reason: 'Use LitHubClipboard helpers (copyTextToClipboard / copySensitiveTextToClipboard) instead of calling ClipboardManager.setPrimaryClip directly.'
+        reason: 'Use copyTextWithFeedback instead of calling ClipboardManager.setPrimaryClip directly.'
+      - value: 'com.lithub.android.core.designsystem.component.copyTextToClipboard'
+        reason: 'Use copyTextWithFeedback instead of calling copyTextToClipboard directly.'
+      - value: 'com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard'
+        reason: 'Use copyTextWithFeedback instead of calling copySensitiveTextToClipboard directly.'
     excludes:
       - '**/LitHubClipboard.kt'
+      - '**/LitHubShareActions.kt'
+      - '**/src/test/**'
+      - '**/src/androidTest/**'
+  ForbiddenImport:
+    active: true
+    imports:
+      - value: 'com.lithub.android.core.designsystem.component.copyTextToClipboard'
+        reason: 'Use copyTextWithFeedback instead of importing copyTextToClipboard directly.'
+      - value: 'com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard'
+        reason: 'Use copyTextWithFeedback instead of importing copySensitiveTextToClipboard directly.'
+    includes:
+      - '**/feature/**/*.kt'
+    excludes:
+      - '**/src/test/**'
+      - '**/src/androidTest/**'
   MagicNumber:
     ignorePropertyDeclaration: true
     ignoreCompanionObjectPropertyDeclaration: true

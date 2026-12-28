@@ -912,12 +912,6 @@ fun PrDetailScreen(
                 snackbarHostState = snackbarHostState,
                 onRetry = viewModel::retryCheckRunDetail,
                 onOpenUrl = onOpenUrl,
-                onLogsCopied = { result ->
-                    if (result.copied) {
-                        haptics.confirm()
-                    }
-                    viewModel.onCheckLogsCopied(copied = result.copied, truncated = result.truncated)
-                },
                 onRerunFailedJobs = { runId -> viewModel.rerunCheckWorkflow(runId, failedJobsOnly = true) },
                 onRerunAllJobs = { runId -> viewModel.rerunCheckWorkflow(runId, failedJobsOnly = false) },
                 onDismiss = viewModel::dismissCheckRunDetail,

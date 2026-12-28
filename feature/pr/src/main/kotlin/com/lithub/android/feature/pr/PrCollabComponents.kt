@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -69,7 +70,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.component.ClipboardCopyRequest
 import com.lithub.android.core.designsystem.component.ClipboardCopyResult
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackHost
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackMessages
 import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
@@ -86,9 +90,10 @@ import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
+import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.parseGitHubHexColor
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -2006,8 +2011,8 @@ internal fun CheckRunDetailSheet(
     jobLogsError: GitHubError?,
     onRetry: () -> Unit,
     onOpenUrl: (String) -> Unit,
-    onLogsCopied: (ClipboardCopyResult) -> Unit,
     onDismiss: () -> Unit,
+    onLogsCopied: (ClipboardCopyResult) -> Unit = {},
     rerunningWorkflowRunId: Long? = null,
     snackbarHostState: SnackbarHostState? = null,
     onRerunFailedJobs: (Long) -> Unit = {},
@@ -2016,6 +2021,32 @@ internal fun CheckRunDetailSheet(
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
     val externalUrlOpener = LocalExternalUrlOpener.current
+    val effectiveSnackbarHostState = snackbarHostState ?: remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val haptics = rememberLitHubHaptics()
+    val clipboardFeedbackHost =
+        remember(coroutineScope, effectiveSnackbarHostState, haptics) {
+            ClipboardFeedbackHost(
+                coroutineScope = coroutineScope,
+                snackbarHostState = effectiveSnackbarHostState,
+                haptics = haptics,
+            )
+        }
+    val copyJobLogs: (String) -> Unit = { logs ->
+        val result =
+            copyTextWithFeedback(
+                context = context,
+                request = ClipboardCopyRequest(label = check.name, text = logs, sensitive = true),
+                messages =
+                    ClipboardFeedbackMessages(
+                        copied = "Copied job logs",
+                        failed = "Failed to copy job logs",
+                        truncated = "Copied job logs (truncated to 256 KB)",
+                    ),
+                feedbackHost = clipboardFeedbackHost,
+            )
+        onLogsCopied(result)
+    }
     val isGitHubActions = check.appSlug.equals("github-actions", ignoreCase = true) && check.checkRunId > 0L
     val workflowRunId = check.workflowRunId.takeIf { check.canRerunWorkflow() }
     var rerunMenuExpanded by remember(check.id, workflowRunId) { mutableStateOf(false) }
@@ -2040,12 +2071,10 @@ internal fun CheckRunDetailSheet(
         onBack = onDismiss,
         navigationContentDescription = stringResource(R.string.pr_back_cd),
         snackbarHost = {
-            if (snackbarHostState != null) {
-                LitHubSnackbarHost(
-                    hostState = snackbarHostState,
-                    windowInsets = WindowInsets.navigationBars,
-                )
-            }
+            LitHubSnackbarHost(
+                hostState = effectiveSnackbarHostState,
+                windowInsets = WindowInsets.navigationBars,
+            )
         },
         titleContent = {
             Row(
@@ -2132,10 +2161,7 @@ internal fun CheckRunDetailSheet(
             }
             if (isGitHubActions && !jobLogs.isNullOrBlank()) {
                 IconButton(
-                    onClick = {
-                        val result = copySensitiveTextToClipboard(context, check.name, jobLogs)
-                        onLogsCopied(result)
-                    },
+                    onClick = { copyJobLogs(jobLogs) },
                 ) {
                     Icon(
                         imageVector = LitHubIcons.ContentCopy,
@@ -2330,10 +2356,7 @@ internal fun CheckRunDetailSheet(
                         )
                         if (!jobLogs.isNullOrBlank()) {
                             TextButton(
-                                onClick = {
-                                    val result = copySensitiveTextToClipboard(context, check.name, jobLogs)
-                                    onLogsCopied(result)
-                                },
+                                onClick = { copyJobLogs(jobLogs) },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                             ) {
                                 Icon(

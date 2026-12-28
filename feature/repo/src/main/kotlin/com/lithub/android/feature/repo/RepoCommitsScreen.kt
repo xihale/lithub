@@ -127,7 +127,7 @@ internal fun RepoCommitsScreen(
     onCloseCommitDetail: () -> Unit,
     onRetryCommitDetail: () -> Unit,
     onCopySha: (String) -> Unit,
-    onCopyCommitUrl: ((String) -> Unit)? = null,
+    onCopyCommitUrl: (String) -> Unit,
     onOpenCommitInBrowser: (String) -> Unit = {},
     onOpenUrl: ((String) -> Unit)? = null,
     onOpenBranchSwitcher: (() -> Unit)? = null,
@@ -342,7 +342,7 @@ internal fun RepoCommitsScreen(
                                                 leadingIcon = LitHubIcons.ContentCopy,
                                                 onClick = {
                                                     overflowExpanded = false
-                                                    onCopyCommitUrl?.invoke(commitUrl)
+                                                    onCopyCommitUrl(commitUrl)
                                                 },
                                             )
                                             LitHubDropdownMenuItem(

@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
@@ -40,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +50,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackHost
+import com.lithub.android.core.designsystem.component.LitHubDetailExternalActions
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
@@ -55,8 +59,10 @@ import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
+import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -96,6 +102,17 @@ internal fun RepoCompareScreen(
 ) {
     val extended = LitHubTheme.extendedColors
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val haptics = rememberLitHubHaptics()
+    val clipboardFeedbackHost =
+        remember(coroutineScope, snackbarHostState, haptics) {
+            ClipboardFeedbackHost(
+                coroutineScope = coroutineScope,
+                snackbarHostState = snackbarHostState,
+                haptics = haptics,
+            )
+        }
     var activePickerTarget by remember { mutableStateOf<ComparePickerTarget?>(null) }
 
     val branchNames = remember(state.branches) { state.branches.map { it.name }.toSet() }
@@ -120,28 +137,33 @@ internal fun RepoCompareScreen(
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
         showTopBarDivider = true,
+        snackbarHost = {
+            LitHubSnackbarHost(hostState = snackbarHostState)
+        },
         actions = {
             if (owner.isNotBlank() && repoName.isNotBlank()) {
                 val webBaseUrl = LocalGitHubWebBaseUrl.current
-                IconButton(
-                    onClick = {
-                        val url =
-                            buildCompareWebUrl(
-                                owner = owner,
-                                repo = repoName,
-                                base = state.baseRef,
-                                head = state.headRef,
-                                webBaseUrl = webBaseUrl,
-                            )
-                        onOpenInBrowser(url)
-                    },
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.OpenInNew,
-                        contentDescription = "Open comparison in browser",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                val compareUrl =
+                    buildCompareWebUrl(
+                        owner = owner,
+                        repo = repoName,
+                        base = state.baseRef,
+                        head = state.headRef,
+                        webBaseUrl = webBaseUrl,
                     )
-                }
+                val compareSubject =
+                    if (state.baseRef.isNotBlank() && state.headRef.isNotBlank()) {
+                        "$owner/$repoName (${state.baseRef}...${state.headRef})"
+                    } else {
+                        "$owner/$repoName"
+                    }
+                LitHubDetailExternalActions(
+                    url = compareUrl,
+                    copyLabel = "Comparison URL",
+                    shareSubject = compareSubject,
+                    feedbackHost = clipboardFeedbackHost,
+                    onOpenInBrowser = onOpenInBrowser,
+                )
             }
         },
     ) {

@@ -86,6 +86,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.ClipboardCopyRequest
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackHost
+import com.lithub.android.core.designsystem.component.ClipboardFeedbackMessages
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
@@ -105,7 +108,7 @@ import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
+import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
@@ -212,6 +215,15 @@ fun DiffReviewScreen(
     val zenMode = LitHubTheme.zenMode
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    val haptics = rememberLitHubHaptics()
+    val clipboardFeedbackHost =
+        remember(coroutineScope, snackbarHostState, haptics) {
+            ClipboardFeedbackHost(
+                coroutineScope = coroutineScope,
+                snackbarHostState = snackbarHostState,
+                haptics = haptics,
+            )
+        }
     var highlightedReviewCommentId by remember(repoFullName, prNumber, baseSha, headSha, targetReviewCommentId) {
         mutableStateOf<Long?>(null)
     }
@@ -676,12 +688,7 @@ fun DiffReviewScreen(
                                         baseWebUrl = baseWebUrl,
                                         pageWebUrl = pageWebUrl,
                                         onLineClick = viewModel::onDiffLineClicked,
-                                        onCopyFeedback = { message ->
-                                            coroutineScope.launch {
-                                                snackbarHostState.currentSnackbarData?.dismiss()
-                                                snackbarHostState.showSnackbar(message)
-                                            }
-                                        },
+                                        clipboardFeedbackHost = clipboardFeedbackHost,
                                         onOpenThreadReply = viewModel::openThreadReply,
                                         onDismissThreadReply = viewModel::dismissThreadReply,
                                         onReplyDraftChange = viewModel::updateReplyDraft,
@@ -1577,7 +1584,7 @@ private fun DiffHunkCard(
     baseWebUrl: String?,
     pageWebUrl: String? = null,
     onLineClick: (Int, String) -> Unit,
-    onCopyFeedback: (String) -> Unit,
+    clipboardFeedbackHost: ClipboardFeedbackHost,
     onOpenThreadReply: (String) -> Unit,
     onDismissThreadReply: () -> Unit,
     onReplyDraftChange: (String) -> Unit,
@@ -1758,7 +1765,7 @@ private fun DiffHunkCard(
                             rangeAnchorLine = rangeAnchorLine,
                             rangeAnchorSide = rangeAnchorSide,
                             onLineClick = onLineClick,
-                            onCopyFeedback = onCopyFeedback,
+                            clipboardFeedbackHost = clipboardFeedbackHost,
                         )
                     } else {
                         SplitCodeRun(
@@ -1771,7 +1778,7 @@ private fun DiffHunkCard(
                             rangeAnchorLine = rangeAnchorLine,
                             rangeAnchorSide = rangeAnchorSide,
                             onLineClick = onLineClick,
-                            onCopyFeedback = onCopyFeedback,
+                            clipboardFeedbackHost = clipboardFeedbackHost,
                         )
                     }
                 }
@@ -1852,11 +1859,10 @@ private fun UnifiedCodeRun(
     rangeAnchorLine: Int?,
     rangeAnchorSide: String,
     onLineClick: (Int, String) -> Unit,
-    onCopyFeedback: (String) -> Unit,
+    clipboardFeedbackHost: ClipboardFeedbackHost,
 ) {
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
-    val haptics = rememberLitHubHaptics()
     val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState, enabled = false)
     val defaultColor = MaterialTheme.colorScheme.onSurface
 
@@ -1922,16 +1928,23 @@ private fun UnifiedCodeRun(
                                 }
                             },
                             onLongClick = {
-                                haptics.confirm()
-                                val copyResult = copySensitiveTextToClipboard(context, "code", line.content)
                                 val baseLabel = effectiveLineNum?.let { "Copied line $it" } ?: "Copied line"
-                                val label =
-                                    when {
-                                        !copyResult.copied -> "Failed to copy line"
-                                        copyResult.truncated -> "$baseLabel (truncated)"
-                                        else -> baseLabel
-                                    }
-                                onCopyFeedback(label)
+                                copyTextWithFeedback(
+                                    context = context,
+                                    request =
+                                        ClipboardCopyRequest(
+                                            label = "code",
+                                            text = line.content,
+                                            sensitive = true,
+                                        ),
+                                    messages =
+                                        ClipboardFeedbackMessages(
+                                            copied = baseLabel,
+                                            failed = "Failed to copy line",
+                                            truncated = "$baseLabel (truncated)",
+                                        ),
+                                    feedbackHost = clipboardFeedbackHost,
+                                )
                             },
                         ).padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.Top,
@@ -1989,7 +2002,7 @@ private fun SplitCodeRun(
     rangeAnchorLine: Int?,
     rangeAnchorSide: String,
     onLineClick: (Int, String) -> Unit,
-    onCopyFeedback: (String) -> Unit,
+    clipboardFeedbackHost: ClipboardFeedbackHost,
 ) {
     val extended = LitHubTheme.extendedColors
     val splitRows =
@@ -2032,7 +2045,7 @@ private fun SplitCodeRun(
                                 sideOverride = "LEFT",
                             ),
                     onLineClick = onLineClick,
-                    onCopyFeedback = onCopyFeedback,
+                    clipboardFeedbackHost = clipboardFeedbackHost,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(1.dp))
@@ -2053,7 +2066,7 @@ private fun SplitCodeRun(
                                 sideOverride = "RIGHT",
                             ),
                     onLineClick = onLineClick,
-                    onCopyFeedback = onCopyFeedback,
+                    clipboardFeedbackHost = clipboardFeedbackHost,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -2070,12 +2083,11 @@ private fun SplitHalfCell(
     horizontalScrollState: ScrollState,
     isSelected: Boolean,
     onLineClick: (Int, String) -> Unit,
-    onCopyFeedback: (String) -> Unit,
+    clipboardFeedbackHost: ClipboardFeedbackHost,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
-    val haptics = rememberLitHubHaptics()
     val bg =
         when {
             isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
@@ -2103,16 +2115,23 @@ private fun SplitHalfCell(
                     },
                     onLongClick = {
                         if (line != null) {
-                            haptics.confirm()
-                            val copyResult = copySensitiveTextToClipboard(context, "code", line.content)
                             val baseLabel = lineNumber?.let { "Copied line $it" } ?: "Copied line"
-                            val label =
-                                when {
-                                    !copyResult.copied -> "Failed to copy line"
-                                    copyResult.truncated -> "$baseLabel (truncated)"
-                                    else -> baseLabel
-                                }
-                            onCopyFeedback(label)
+                            copyTextWithFeedback(
+                                context = context,
+                                request =
+                                    ClipboardCopyRequest(
+                                        label = "code",
+                                        text = line.content,
+                                        sensitive = true,
+                                    ),
+                                messages =
+                                    ClipboardFeedbackMessages(
+                                        copied = baseLabel,
+                                        failed = "Failed to copy line",
+                                        truncated = "$baseLabel (truncated)",
+                                    ),
+                                feedbackHost = clipboardFeedbackHost,
+                            )
                         }
                     },
                 ).padding(horizontal = 6.dp, vertical = 3.dp),
