@@ -47,7 +47,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,6 +61,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -68,6 +71,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -84,6 +90,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -102,6 +109,7 @@ import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
+import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
@@ -266,10 +274,30 @@ fun DiffReviewScreen(
         viewModel.clearTargetReviewCommentNotFound()
     }
 
-    LaunchedEffect(uiState.snackbarMessage, uiState.snackbarError) {
-        val message = uiState.snackbarError?.resolve(context) ?: uiState.snackbarMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        viewModel.clearSnackbar()
+    val refreshActionLabel = stringResource(R.string.pr_action_refresh)
+    LaunchedEffect(uiState.snackbar, uiState.snackbarError) {
+        val snackbar = uiState.snackbar
+        val message = uiState.snackbarError?.resolve(context) ?: snackbar?.message ?: return@LaunchedEffect
+        val action = if (uiState.snackbarError == null) snackbar?.undoAction else null
+        val actionLabel =
+            if (uiState.snackbarError == null) {
+                when (action) {
+                    DiffSnackbarAction.RefreshDiff -> refreshActionLabel
+                    null -> snackbar?.actionLabel
+                }
+            } else {
+                null
+            }
+        val result =
+            snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = actionLabel,
+                duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+        viewModel.clearSnackbar(snackbar?.id)
+        if (result == SnackbarResult.ActionPerformed && action != null) {
+            viewModel.performSnackbarAction(action)
+        }
     }
 
     LitHubBackHandler(
@@ -538,11 +566,55 @@ fun DiffReviewScreen(
                             prefetchDistance = 3,
                             enabled = uiState.selectedFileIndex == uiState.files.lastIndex,
                         )
+                        val currentIsSelectingRange by rememberUpdatedState(uiState.isSelectingRange)
+                        val nestedScrollDispatcher = remember { NestedScrollDispatcher() }
+                        val rangeSelectionPullGuardConnection =
+                            remember {
+                                object : NestedScrollConnection {
+                                    override fun onPostScroll(
+                                        consumed: Offset,
+                                        available: Offset,
+                                        source: NestedScrollSource,
+                                    ): Offset =
+                                        if (
+                                            currentIsSelectingRange &&
+                                            source == NestedScrollSource.UserInput &&
+                                            available.y > 0f
+                                        ) {
+                                            Offset(0f, available.y)
+                                        } else {
+                                            Offset.Zero
+                                        }
+                                }
+                            }
+                        val pan2dCallbacks =
+                            remember(listState, sharedHorizontalScroll, nestedScrollDispatcher) {
+                                object : Pan2dPullToRefreshCallbacks {
+                                    override fun scrollHorizontal(delta: Float): Float =
+                                        sharedHorizontalScroll.dispatchRawDelta(delta)
+
+                                    override fun scrollVertical(delta: Float): Float = listState.dispatchRawDelta(delta)
+
+                                    override fun dispatchPreScroll(
+                                        available: Offset,
+                                        source: NestedScrollSource,
+                                    ): Offset = nestedScrollDispatcher.dispatchPreScroll(available, source)
+
+                                    override fun dispatchPostScroll(
+                                        consumed: Offset,
+                                        available: Offset,
+                                        source: NestedScrollSource,
+                                    ): Offset = nestedScrollDispatcher.dispatchPostScroll(consumed, available, source)
+
+                                    override suspend fun dispatchPreFling(available: Velocity): Velocity =
+                                        nestedScrollDispatcher.dispatchPreFling(available)
+                                }
+                            }
                         val pan2dModifier =
                             if (uiState.wrapLines) {
                                 Modifier
                             } else {
-                                Modifier.pointerInput(listState, sharedHorizontalScroll, flingDecay) {
+                                Modifier.pointerInput(listState, sharedHorizontalScroll, flingDecay, pan2dCallbacks) {
                                     awaitEachGesture {
                                         val down = awaitFirstDown(requireUnconsumed = false)
                                         flingJob?.cancel()
@@ -552,219 +624,263 @@ fun DiffReviewScreen(
                                         var totalDrag = Offset.Zero
                                         var dragging = false
                                         var pointerId = down.id
+                                        val pullBridge = Pan2dPullToRefreshBridge(pan2dCallbacks)
 
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            val change =
-                                                event.changes.firstOrNull { it.id == pointerId }
-                                                    ?: event.changes.firstOrNull { it.pressed }?.also {
-                                                        pointerId = it.id
-                                                    }
-                                                    ?: break
-                                            if (!change.pressed) {
-                                                velocityTracker.addPointerInputChange(change)
-                                                if (dragging) {
-                                                    change.consume()
-                                                    val velocity = velocityTracker.calculateVelocity()
-                                                    if (abs(velocity.x) > 50f || abs(velocity.y) > 50f) {
-                                                        flingJob?.cancel()
-                                                        flingJob =
-                                                            flingScope.launch {
-                                                                coroutineScope {
-                                                                    if (abs(velocity.x) > 50f) {
-                                                                        launch {
-                                                                            var lastX = 0f
-                                                                            AnimationState(
-                                                                                initialValue = 0f,
-                                                                                initialVelocity = velocity.x,
-                                                                            ).animateDecay(flingDecay) {
-                                                                                val delta = value - lastX
-                                                                                lastX = value
-                                                                                val consumed =
-                                                                                    sharedHorizontalScroll
-                                                                                        .dispatchRawDelta(
-                                                                                            -delta,
-                                                                                        )
-                                                                                if (
-                                                                                    abs(delta) > 0.5f &&
-                                                                                    abs(consumed) < 0.1f
-                                                                                ) {
-                                                                                    cancelAnimation()
+                                        try {
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                val change =
+                                                    event.changes.firstOrNull { it.id == pointerId }
+                                                        ?: event.changes.firstOrNull { it.pressed }?.also {
+                                                            pointerId = it.id
+                                                        }
+                                                        ?: break
+                                                if (!change.pressed) {
+                                                    velocityTracker.addPointerInputChange(change)
+                                                    if (dragging) {
+                                                        change.consume()
+                                                        val velocity = velocityTracker.calculateVelocity()
+                                                        val wasPullActive = pullBridge.isPullToRefreshActive
+                                                        if (
+                                                            wasPullActive ||
+                                                            abs(velocity.x) > 50f ||
+                                                            abs(velocity.y) > 50f
+                                                        ) {
+                                                            flingJob?.cancel()
+                                                            flingJob =
+                                                                flingScope.launch {
+                                                                    val preFlingConsumed =
+                                                                        if (wasPullActive) {
+                                                                            pullBridge.onRelease(velocity)
+                                                                        } else {
+                                                                            Velocity.Zero
+                                                                        }
+                                                                    val remainingVelocityY =
+                                                                        velocity.y - preFlingConsumed.y
+                                                                    coroutineScope {
+                                                                        if (!wasPullActive && abs(velocity.x) > 50f) {
+                                                                            launch {
+                                                                                var lastX = 0f
+                                                                                AnimationState(
+                                                                                    initialValue = 0f,
+                                                                                    initialVelocity = velocity.x,
+                                                                                ).animateDecay(flingDecay) {
+                                                                                    val delta = value - lastX
+                                                                                    lastX = value
+                                                                                    val consumed =
+                                                                                        sharedHorizontalScroll
+                                                                                            .dispatchRawDelta(
+                                                                                                -delta,
+                                                                                            )
+                                                                                    if (
+                                                                                        abs(delta) > 0.5f &&
+                                                                                        abs(consumed) < 0.1f
+                                                                                    ) {
+                                                                                        cancelAnimation()
+                                                                                    }
                                                                                 }
                                                                             }
                                                                         }
-                                                                    }
-                                                                    if (abs(velocity.y) > 50f) {
-                                                                        launch {
-                                                                            var lastY = 0f
-                                                                            AnimationState(
-                                                                                initialValue = 0f,
-                                                                                initialVelocity = velocity.y,
-                                                                            ).animateDecay(flingDecay) {
-                                                                                val delta = value - lastY
-                                                                                lastY = value
-                                                                                val consumed =
-                                                                                    listState.dispatchRawDelta(-delta)
-                                                                                if (
-                                                                                    abs(delta) > 0.5f &&
-                                                                                    abs(consumed) < 0.1f
-                                                                                ) {
-                                                                                    cancelAnimation()
+                                                                        if (abs(remainingVelocityY) > 50f) {
+                                                                            launch {
+                                                                                var lastY = 0f
+                                                                                AnimationState(
+                                                                                    initialValue = 0f,
+                                                                                    initialVelocity =
+                                                                                    remainingVelocityY,
+                                                                                ).animateDecay(flingDecay) {
+                                                                                    val delta = value - lastY
+                                                                                    lastY = value
+                                                                                    val consumed =
+                                                                                        listState.dispatchRawDelta(
+                                                                                            -delta,
+                                                                                        )
+                                                                                    if (
+                                                                                        abs(delta) > 0.5f &&
+                                                                                        abs(consumed) < 0.1f
+                                                                                    ) {
+                                                                                        cancelAnimation()
+                                                                                    }
                                                                                 }
                                                                             }
                                                                         }
                                                                     }
                                                                 }
-                                                            }
+                                                        }
                                                     }
+                                                    break
                                                 }
-                                                break
-                                            }
-                                            val drag = change.positionChange()
-                                            velocityTracker.addPointerInputChange(change)
-                                            if (!dragging) {
+                                                val drag = change.positionChange()
+                                                velocityTracker.addPointerInputChange(change)
                                                 totalDrag += drag
-                                                if (hypot(totalDrag.x, totalDrag.y) > touchSlop) {
-                                                    dragging = true
+                                                if (!dragging) {
+                                                    if (hypot(totalDrag.x, totalDrag.y) > touchSlop) {
+                                                        dragging = true
+                                                        change.consume()
+                                                        pullBridge.onDrag(
+                                                            drag = drag,
+                                                            totalDrag = totalDrag,
+                                                            isSelectingRange = currentIsSelectingRange,
+                                                        )
+                                                    }
+                                                } else {
                                                     change.consume()
-                                                    sharedHorizontalScroll.dispatchRawDelta(-drag.x)
-                                                    listState.dispatchRawDelta(-drag.y)
+                                                    pullBridge.onDrag(
+                                                        drag = drag,
+                                                        totalDrag = totalDrag,
+                                                        isSelectingRange = currentIsSelectingRange,
+                                                    )
                                                 }
-                                            } else {
-                                                change.consume()
-                                                sharedHorizontalScroll.dispatchRawDelta(-drag.x)
-                                                listState.dispatchRawDelta(-drag.y)
+                                            }
+                                        } finally {
+                                            if (pullBridge.isPullToRefreshActive) {
+                                                flingScope.launch {
+                                                    pullBridge.onRelease(Velocity.Zero)
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
-                        LazyColumn(
-                            state = listState,
-                            userScrollEnabled = uiState.wrapLines,
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .then(pan2dModifier),
-                            contentPadding =
-                                PaddingValues(
-                                    top = 0.dp,
-                                    bottom = 96.dp + navBarBottomPadding,
-                                ),
-                            verticalArrangement = Arrangement.spacedBy(0.dp),
+                        LitHubPullToRefreshBox(
+                            isRefreshing = uiState.loadState.isRefreshing,
+                            onRefresh = {
+                                if (!currentIsSelectingRange) {
+                                    viewModel.retry()
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize(),
                         ) {
-                            if (targetFile.hunks.isEmpty()) {
-                                item(
-                                    key = "${targetFile.path}-empty-hunks",
-                                    contentType = "diff-empty-hunks",
-                                ) {
-                                    EmptyDiffHunkCard(file = targetFile)
-                                }
-                            } else {
-                                itemsIndexed(
-                                    items = targetFile.hunks,
-                                    key = { idx, hunk -> "${targetFile.path}-hunk-$idx-${hunk.header}" },
-                                    contentType = { _, _ -> "diff-hunk" },
-                                ) { idx, hunk ->
-                                    DiffHunkCard(
-                                        fileName = targetFile.path,
-                                        hunk = hunk,
-                                        hunkThreads = hunkThreadsMap[idx] ?: persistentListOf(),
-                                        diffMode = uiState.diffMode,
-                                        wrapLines = uiState.wrapLines,
-                                        sharedHorizontalScroll = sharedHorizontalScroll,
-                                        activeComposerLine = uiState.activeComposerLine,
-                                        composerStartLine = uiState.composerStartLine,
-                                        composerSide = uiState.composerSide,
-                                        composerDraftFlow = viewModel.composerDraft,
-                                        hasPendingReview = uiState.hasPendingReview,
-                                        isSubmittingInlineComment = uiState.isSubmittingInlineComment,
-                                        rangeAnchorLine = uiState.rangeAnchorLine,
-                                        rangeAnchorSide = uiState.rangeAnchorSide,
-                                        activeReplyThreadId = uiState.activeReplyThreadId,
-                                        replyDraftFlow = viewModel.replyDraft,
-                                        isSubmittingReply = uiState.isSubmittingReply,
-                                        resolvingThreadIds = uiState.resolvingThreadIds,
-                                        highlightedCommentId = highlightedReviewCommentId,
-                                        baseRawImageUrl = baseRawImageUrl,
-                                        baseWebUrl = baseWebUrl,
-                                        pageWebUrl = pageWebUrl,
-                                        onLineClick = viewModel::onDiffLineClicked,
-                                        clipboardFeedbackHost = clipboardFeedbackHost,
-                                        onOpenThreadReply = viewModel::openThreadReply,
-                                        onDismissThreadReply = viewModel::dismissThreadReply,
-                                        onReplyDraftChange = viewModel::updateReplyDraft,
-                                        onSubmitThreadReply = viewModel::submitThreadReply,
-                                        onToggleResolveThread = viewModel::toggleResolveThread,
-                                        onComposerDraftChange = viewModel::updateComposerDraft,
-                                        onInsertSuggestion = viewModel::insertSuggestion,
-                                        onStartRangeSelection = viewModel::startRangeSelectionFromComposer,
-                                        onDismissComposer = viewModel::dismissLineComposer,
-                                        onSubmitToReview = { viewModel.submitInlineComment(addToReview = true) },
-                                        onSubmitSingleComment = { viewModel.submitInlineComment(addToReview = false) },
-                                        onUserClick = onUserClick,
-                                        onOpenUrl = onOpenUrl,
-                                    )
-                                }
-                            }
-
-                            if (unmatchedThreads.isNotEmpty()) {
-                                item(key = "${targetFile.path}-unmatched-threads-header") {
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .background(LitHubTheme.extendedColors.surfaceInset)
-                                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            LazyColumn(
+                                state = listState,
+                                userScrollEnabled = uiState.wrapLines,
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .nestedScroll(rangeSelectionPullGuardConnection, nestedScrollDispatcher)
+                                        .then(pan2dModifier),
+                                contentPadding =
+                                    PaddingValues(
+                                        top = 0.dp,
+                                        bottom = 96.dp + navBarBottomPadding,
+                                    ),
+                                verticalArrangement = Arrangement.spacedBy(0.dp),
+                            ) {
+                                if (targetFile.hunks.isEmpty()) {
+                                    item(
+                                        key = "${targetFile.path}-empty-hunks",
+                                        contentType = "diff-empty-hunks",
                                     ) {
-                                        Text(
-                                            text =
-                                                stringResource(
-                                                    R.string.pr_diff_outdated_conversations,
-                                                    unmatchedThreads.size,
-                                                ),
-                                            style =
-                                                MaterialTheme.typography.labelLarge.copy(
-                                                    fontWeight = FontWeight.SemiBold,
-                                                ),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        EmptyDiffHunkCard(file = targetFile)
+                                    }
+                                } else {
+                                    itemsIndexed(
+                                        items = targetFile.hunks,
+                                        key = { idx, hunk -> "${targetFile.path}-hunk-$idx-${hunk.header}" },
+                                        contentType = { _, _ -> "diff-hunk" },
+                                    ) { idx, hunk ->
+                                        DiffHunkCard(
+                                            fileName = targetFile.path,
+                                            hunk = hunk,
+                                            hunkThreads = hunkThreadsMap[idx] ?: persistentListOf(),
+                                            diffMode = uiState.diffMode,
+                                            wrapLines = uiState.wrapLines,
+                                            sharedHorizontalScroll = sharedHorizontalScroll,
+                                            activeComposerLine = uiState.activeComposerLine,
+                                            composerStartLine = uiState.composerStartLine,
+                                            composerSide = uiState.composerSide,
+                                            composerDraftFlow = viewModel.composerDraft,
+                                            hasPendingReview = uiState.hasPendingReview,
+                                            isSubmittingInlineComment = uiState.isSubmittingInlineComment,
+                                            rangeAnchorLine = uiState.rangeAnchorLine,
+                                            rangeAnchorSide = uiState.rangeAnchorSide,
+                                            activeReplyThreadId = uiState.activeReplyThreadId,
+                                            replyDraftFlow = viewModel.replyDraft,
+                                            isSubmittingReply = uiState.isSubmittingReply,
+                                            resolvingThreadIds = uiState.resolvingThreadIds,
+                                            highlightedCommentId = highlightedReviewCommentId,
+                                            baseRawImageUrl = baseRawImageUrl,
+                                            baseWebUrl = baseWebUrl,
+                                            pageWebUrl = pageWebUrl,
+                                            onLineClick = viewModel::onDiffLineClicked,
+                                            clipboardFeedbackHost = clipboardFeedbackHost,
+                                            onOpenThreadReply = viewModel::openThreadReply,
+                                            onDismissThreadReply = viewModel::dismissThreadReply,
+                                            onReplyDraftChange = viewModel::updateReplyDraft,
+                                            onSubmitThreadReply = viewModel::submitThreadReply,
+                                            onToggleResolveThread = viewModel::toggleResolveThread,
+                                            onComposerDraftChange = viewModel::updateComposerDraft,
+                                            onInsertSuggestion = viewModel::insertSuggestion,
+                                            onStartRangeSelection = viewModel::startRangeSelectionFromComposer,
+                                            onDismissComposer = viewModel::dismissLineComposer,
+                                            onSubmitToReview = { viewModel.submitInlineComment(addToReview = true) },
+                                            onSubmitSingleComment = {
+                                                viewModel.submitInlineComment(addToReview = false)
+                                            },
+                                            onUserClick = onUserClick,
+                                            onOpenUrl = onOpenUrl,
                                         )
                                     }
                                 }
-                                itemsIndexed(
-                                    items = unmatchedThreads,
-                                    key = { _, thread -> "${targetFile.path}-unmatched-${thread.threadId}" },
-                                    contentType = { _, _ -> "review-thread" },
-                                ) { _, thread ->
-                                    ReviewThreadCard(
-                                        thread = thread,
-                                        isReplyOpen = uiState.activeReplyThreadId == thread.threadId,
-                                        replyDraftFlow = viewModel.replyDraft,
-                                        isSubmittingReply = uiState.isSubmittingReply,
-                                        isResolving = thread.threadId in uiState.resolvingThreadIds,
-                                        highlightedCommentId = highlightedReviewCommentId,
-                                        baseRawImageUrl = baseRawImageUrl,
-                                        baseWebUrl = baseWebUrl,
-                                        pageWebUrl = pageWebUrl,
-                                        onOpenReply = { viewModel.openThreadReply(thread.threadId) },
-                                        onDismissReply = viewModel::dismissThreadReply,
-                                        onReplyDraftChange = viewModel::updateReplyDraft,
-                                        onSubmitReply = { viewModel.submitThreadReply(thread.threadId) },
-                                        onToggleResolve = { viewModel.toggleResolveThread(thread.threadId) },
-                                        onUserClick = onUserClick,
-                                        onOpenUrl = onOpenUrl,
+
+                                if (unmatchedThreads.isNotEmpty()) {
+                                    item(key = "${targetFile.path}-unmatched-threads-header") {
+                                        Box(
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .background(LitHubTheme.extendedColors.surfaceInset)
+                                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                        ) {
+                                            Text(
+                                                text =
+                                                    stringResource(
+                                                        R.string.pr_diff_outdated_conversations,
+                                                        unmatchedThreads.size,
+                                                    ),
+                                                style =
+                                                    MaterialTheme.typography.labelLarge.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    itemsIndexed(
+                                        items = unmatchedThreads,
+                                        key = { _, thread -> "${targetFile.path}-unmatched-${thread.threadId}" },
+                                        contentType = { _, _ -> "review-thread" },
+                                    ) { _, thread ->
+                                        ReviewThreadCard(
+                                            thread = thread,
+                                            isReplyOpen = uiState.activeReplyThreadId == thread.threadId,
+                                            replyDraftFlow = viewModel.replyDraft,
+                                            isSubmittingReply = uiState.isSubmittingReply,
+                                            isResolving = thread.threadId in uiState.resolvingThreadIds,
+                                            highlightedCommentId = highlightedReviewCommentId,
+                                            baseRawImageUrl = baseRawImageUrl,
+                                            baseWebUrl = baseWebUrl,
+                                            pageWebUrl = pageWebUrl,
+                                            onOpenReply = { viewModel.openThreadReply(thread.threadId) },
+                                            onDismissReply = viewModel::dismissThreadReply,
+                                            onReplyDraftChange = viewModel::updateReplyDraft,
+                                            onSubmitReply = { viewModel.submitThreadReply(thread.threadId) },
+                                            onToggleResolve = { viewModel.toggleResolveThread(thread.threadId) },
+                                            onUserClick = onUserClick,
+                                            onOpenUrl = onOpenUrl,
+                                        )
+                                    }
+                                }
+
+                                if (uiState.selectedFileIndex == uiState.files.lastIndex) {
+                                    litHubPaginationFooter(
+                                        state = filesPaginationState,
+                                        onRetry = { viewModel.loadMoreFiles() },
+                                        key = "diff-load-more-files-footer",
+                                        loadingLabel = loadingMoreFilesLabel,
+                                        verticalPadding = 12.dp,
                                     )
                                 }
-                            }
-
-                            if (uiState.selectedFileIndex == uiState.files.lastIndex) {
-                                litHubPaginationFooter(
-                                    state = filesPaginationState,
-                                    onRetry = { viewModel.loadMoreFiles() },
-                                    key = "diff-load-more-files-footer",
-                                    loadingLabel = loadingMoreFilesLabel,
-                                    verticalPadding = 12.dp,
-                                )
                             }
                         }
                     }

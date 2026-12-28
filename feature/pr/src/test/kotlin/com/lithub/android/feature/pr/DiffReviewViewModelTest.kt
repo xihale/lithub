@@ -15,6 +15,7 @@ import com.lithub.android.core.model.PendingPullRequestReview
 import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.PullRequestReviewThread
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1005,6 +1006,84 @@ class DiffReviewViewModelTest {
         }
     }
 
+    @Test
+    fun retry_setsIsRefreshingOnLoadedContent_andPreservesSelectedFileAndDrafts() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            val repo = harness.repo
+            vm.selectFile(1)
+            assertEquals(1, vm.uiState.value.selectedFileIndex)
+
+            vm.onDiffLineClicked(lineNumber = 10)
+            vm.updateComposerDraft("Unsaved inline review comment")
+            vm.updateReviewSummaryDraft("Unsaved review summary")
+
+            val pendingReload = CompletableDeferred<Result<PagedResult<DiffFile>>>()
+            repo.suspendPagedResultForPage = { pendingReload.await() }
+
+            vm.retry()
+
+            val refreshingState = vm.uiState.value
+            assertTrue(refreshingState.loadState is LoadState.Content)
+            assertTrue(refreshingState.loadState.isRefreshing)
+            assertFalse(refreshingState.isLoading)
+            assertEquals(1, refreshingState.selectedFileIndex)
+            assertEquals("Unsaved inline review comment", vm.composerDraft.value)
+            assertEquals("Unsaved review summary", vm.reviewSummaryDraft.value)
+
+            pendingReload.complete(
+                Result.success(
+                    PagedResult(items = sampleFiles(), page = 1, hasNextPage = false),
+                ),
+            )
+
+            val settledState = vm.uiState.value
+            assertTrue(settledState.loadState is LoadState.Content)
+            assertFalse(settledState.loadState.isRefreshing)
+            assertEquals(1, settledState.selectedFileIndex)
+            assertEquals("Unsaved inline review comment", vm.composerDraft.value)
+            assertEquals("Unsaved review summary", vm.reviewSummaryDraft.value)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun legacyThreadReplyAndResolve_emitRefreshSnackbarAction_andActionTriggersRetry() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            val repo = harness.repo
+            repo.enableCombinedDiffMetadata(pending = null)
+
+            vm.openThreadReply("legacy-42")
+            val replySnackbar = vm.uiState.value.snackbar
+            assertEquals(
+                "Thread cannot be replied to yet — refresh to sync review threads",
+                replySnackbar?.message,
+            )
+            assertEquals(DiffSnackbarAction.RefreshDiff, replySnackbar?.undoAction)
+
+            vm.clearSnackbar(replySnackbar?.id)
+            assertNull(vm.uiState.value.snackbar)
+
+            vm.toggleResolveThread("legacy-42")
+            val resolveSnackbar = vm.uiState.value.snackbar
+            assertEquals(
+                "Thread cannot be resolved yet — refresh to sync review threads",
+                resolveSnackbar?.message,
+            )
+            assertEquals(DiffSnackbarAction.RefreshDiff, resolveSnackbar?.undoAction)
+
+            val callsBefore = repo.forceRefreshDiffMetadataCalls
+            vm.performSnackbarAction(DiffSnackbarAction.RefreshDiff)
+            assertEquals(callsBefore + 1, repo.forceRefreshDiffMetadataCalls)
+        } finally {
+            harness.close()
+        }
+    }
+
     private class TestHarness(
         val repo: FakeDiffReviewRepository,
         val viewModel: DiffReviewViewModel,
@@ -1077,6 +1156,7 @@ class DiffReviewViewModelTest {
                 PagedResult(items = files, page = 1, hasNextPage = false),
             )
         var pagedResultForPage: ((Int) -> Result<PagedResult<DiffFile>>)? = null
+        var suspendPagedResultForPage: (suspend (Int) -> Result<PagedResult<DiffFile>>)? = null
         var fallbackFiles: List<DiffFile> = emptyList()
 
         override fun observeDiffFiles(
@@ -1138,7 +1218,10 @@ class DiffReviewViewModelTest {
             page: Int,
             perPage: Int,
         ): Result<PagedResult<DiffFile>> {
-            val result = pagedResultForPage?.invoke(page) ?: pagedResult
+            val result =
+                suspendPagedResultForPage?.invoke(page)
+                    ?: pagedResultForPage?.invoke(page)
+                    ?: pagedResult
             result.onSuccess { paged ->
                 if (page == 1) {
                     filesFlow.value = paged.items
