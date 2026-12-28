@@ -49,40 +49,7 @@ class ThreadTimelineCoordinatorTest {
 
     @Test
     fun loadPaginateAndRefreshTail_mergesEventsAndSeedsParticipants() {
-        val repo = FakeTimelineRepo()
-        repo.pageHandler = { page ->
-            when (page) {
-                1 ->
-                    Result.success(
-                        PagedResult(
-                            items = listOf(event("1", "commented", "alice"), event("2", "labeled", "bot")),
-                            page = 1,
-                            hasNextPage = true,
-                            lastPage = 3,
-                        ),
-                    )
-
-                2 ->
-                    Result.success(
-                        PagedResult(
-                            items = listOf(event("3", "commented", "bob")),
-                            page = 2,
-                            hasNextPage = true,
-                            lastPage = 3,
-                        ),
-                    )
-
-                else ->
-                    Result.success(
-                        PagedResult(
-                            items = listOf(event("4", "commented", "carol")),
-                            page = 3,
-                            hasNextPage = false,
-                            lastPage = 3,
-                        ),
-                    )
-            }
-        }
+        val repo = FakeTimelineRepo().apply { pageHandler = buildThreePageHandler() }
         val seeded = mutableListOf<SimpleUser>()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val coordinator =
@@ -124,6 +91,41 @@ class ThreadTimelineCoordinatorTest {
             scope.cancel()
         }
     }
+
+    private fun buildThreePageHandler(): suspend (Int) -> Result<PagedResult<PrTimelineEvent>> =
+        { page ->
+            when (page) {
+                1 ->
+                    Result.success(
+                        PagedResult(
+                            items = listOf(event("1", "commented", "alice"), event("2", "labeled", "bot")),
+                            page = 1,
+                            hasNextPage = true,
+                            lastPage = 3,
+                        ),
+                    )
+
+                2 ->
+                    Result.success(
+                        PagedResult(
+                            items = listOf(event("3", "commented", "bob")),
+                            page = 2,
+                            hasNextPage = true,
+                            lastPage = 3,
+                        ),
+                    )
+
+                else ->
+                    Result.success(
+                        PagedResult(
+                            items = listOf(event("4", "commented", "carol")),
+                            page = 3,
+                            hasNextPage = false,
+                            lastPage = 3,
+                        ),
+                    )
+            }
+        }
 
     @Test
     fun retryAndStaleThreadGuard_handlesFailureAndIgnoresStaleResponses() {

@@ -1572,10 +1572,13 @@ class PrDetailViewModel
             executeCommentReactionToggle(
                 repository = repository,
                 scope = scope,
-                owner = owner,
-                repo = repo,
-                commentId = comment.databaseId,
-                apiContent = spec.apiContent,
+                request =
+                    CommentReactionToggleRequest(
+                        owner = owner,
+                        repo = repo,
+                        commentId = comment.databaseId,
+                        apiContent = spec.apiContent,
+                    ),
                 onFailure = { error ->
                     localState.update { state ->
                         state.copy(
@@ -1616,9 +1619,9 @@ class PrDetailViewModel
 
         fun requestDismissEditComment() = commentCoordinator.requestDismissEditComment()
 
-        fun keepEditingComment() = commentCoordinator.keepEditingComment()
+        fun keepEditingComment() = commentCoordinator.resolveEditCommentDiscard(discard = false)
 
-        fun dismissEditComment() = commentCoordinator.dismissEditComment()
+        fun dismissEditComment() = commentCoordinator.resolveEditCommentDiscard(discard = true)
 
         fun updateEditCommentDraft(body: String) = commentCoordinator.updateEditCommentDraft(body)
 
@@ -1870,26 +1873,27 @@ class PrDetailViewModel
 
         fun openTriagePicker(kind: TriagePickerKind) {
             val state = uiState.value
-            val pr = state.pr ?: return
-            if (!state.canTriage) return
+            val pr = state.pr.takeIf { state.canTriage } ?: return
             val (owner, repo) = repoOwnerAndName() ?: return
-            val expectedKey = prKey.value ?: return
-            triageCoordinator.openPicker(
-                TriagePickerOpenRequest(
-                    kind = kind,
-                    owner = owner,
-                    repo = repo,
-                    initialLabels = pr.labels.toSet(),
-                    initialUsers =
-                        when (kind) {
-                            TriagePickerKind.REVIEWERS -> pr.requestedReviewers.toSet()
-                            else -> pr.assignees.toSet()
-                        },
-                    initialTeams = pr.requestedTeamReviewers.toSet(),
-                    initialMilestoneNumber = pr.milestoneNumber,
-                    isActiveRepo = { prKey.value == expectedKey },
-                ),
-            )
+            val expectedKey = prKey.value
+            if (expectedKey != null) {
+                triageCoordinator.openPicker(
+                    TriagePickerOpenRequest(
+                        kind = kind,
+                        owner = owner,
+                        repo = repo,
+                        initialLabels = pr.labels.toSet(),
+                        initialUsers =
+                            when (kind) {
+                                TriagePickerKind.REVIEWERS -> pr.requestedReviewers.toSet()
+                                else -> pr.assignees.toSet()
+                            },
+                        initialTeams = pr.requestedTeamReviewers.toSet(),
+                        initialMilestoneNumber = pr.milestoneNumber,
+                        isActiveRepo = { prKey.value == expectedKey },
+                    ),
+                )
+            }
         }
 
         fun dismissTriagePicker() = triageCoordinator.dismissPicker()
@@ -1979,46 +1983,55 @@ class PrDetailViewModel
                         onSaveReviewers = { selectedUsers, selectedTeams, setSaving, completePicker ->
                             saveReviewerSelection(
                                 key = key,
-                                owner = owner,
-                                repo = repo,
                                 pr = pr,
-                                selectedUsers = selectedUsers,
-                                selectedTeams = selectedTeams,
-                                setSaving = setSaving,
-                                completePicker = completePicker,
+                                params =
+                                    ReviewerSelectionSaveParams(
+                                        owner = owner,
+                                        repo = repo,
+                                        selectedUsers = selectedUsers,
+                                        selectedTeams = selectedTeams,
+                                        setSaving = setSaving,
+                                        completePicker = completePicker,
+                                    ),
                             )
                         },
                     ),
             )
         }
 
+        private data class ReviewerSelectionSaveParams(
+            val owner: String,
+            val repo: String,
+            val selectedUsers: Set<String>,
+            val selectedTeams: Set<String>,
+            val setSaving: (Boolean) -> Unit,
+            val completePicker: () -> Unit,
+        )
+
         private fun saveReviewerSelection(
             key: PrKey,
-            owner: String,
-            repo: String,
             pr: PullRequestDetail,
-            selectedUsers: Set<String>,
-            selectedTeams: Set<String>,
-            setSaving: (Boolean) -> Unit,
-            completePicker: () -> Unit,
+            params: ReviewerSelectionSaveParams,
         ) {
             val previousUsers = pr.requestedReviewers.toSet()
             val previousTeams = pr.requestedTeamReviewers.toSet()
-            val usersToAdd = (selectedUsers - previousUsers).toList()
-            val usersToRemove = (previousUsers - selectedUsers).toList()
-            val teamsToAdd = (selectedTeams - previousTeams).toList()
-            val teamsToRemove = (previousTeams - selectedTeams).toList()
+            val usersToAdd = (params.selectedUsers - previousUsers).toList()
+            val usersToRemove = (previousUsers - params.selectedUsers).toList()
+            val teamsToAdd = (params.selectedTeams - previousTeams).toList()
+            val teamsToRemove = (previousTeams - params.selectedTeams).toList()
             if (usersToAdd.isEmpty() && usersToRemove.isEmpty() && teamsToAdd.isEmpty() && teamsToRemove.isEmpty()) {
                 dismissTriagePicker()
                 return
             }
-            setSaving(true)
+            params.setSaving(true)
             localState.update {
                 it.copy(
-                    requestedReviewersOverride = selectedUsers.toList(),
-                    requestedTeamReviewersOverride = selectedTeams.toList(),
+                    requestedReviewersOverride = params.selectedUsers.toList(),
+                    requestedTeamReviewersOverride = params.selectedTeams.toList(),
                 )
             }
+            val owner = params.owner
+            val repo = params.repo
             scope.launch {
                 val addResult =
                     if (usersToAdd.isNotEmpty() || teamsToAdd.isNotEmpty()) {
@@ -2035,10 +2048,10 @@ class PrDetailViewModel
                 if (prKey.value != key) return@launch
                 val failure = addResult.exceptionOrNull() ?: removeResult.exceptionOrNull()
                 if (failure == null) {
-                    completePicker()
+                    params.completePicker()
                     localState.update { it.copy(snackbar = plainSnackbar("Updated reviewers")) }
                 } else {
-                    setSaving(false)
+                    params.setSaving(false)
                     localState.update {
                         it.copy(
                             requestedReviewersOverride = pr.requestedReviewers,

@@ -151,31 +151,13 @@ class ThreadTriageCoordinatorTest {
             assertEquals(setOf("bug", "enhancement"), coordinator.state.value.triageSelectedLabels)
 
             val callbacks =
-                TriageSaveCallbacks(
+                defaultSaveCallbacks(
                     onOptimisticLabels = { optimistic += it },
                     onLabelsSaved = { _, _ -> error("Unexpected save") },
                     onLabelsFailed = { prev, err -> failed += prev to err },
-                    onOptimisticAssignees = {},
-                    onAssigneesSaved = { _, _ -> },
-                    onAssigneesFailed = { _, _ -> },
-                    onOptimisticMilestone = { _, _ -> },
-                    onMilestoneSaved = { _, _, _ -> },
-                    onMilestoneFailed = { _, _, _ -> },
                 )
-            coordinator.saveSelection(
-                request =
-                    TriageSaveRequest(
-                        owner = "acme",
-                        repo = "lithub",
-                        number = 1,
-                        currentLabels = listOf("bug"),
-                        currentAssignees = emptyList(),
-                        currentMilestone = null,
-                        currentMilestoneNumber = null,
-                        isActiveThread = { activeThread == 1 },
-                    ),
-                callbacks = callbacks,
-            )
+            val request = defaultSaveRequest(number = 1, currentLabels = listOf("bug")) { activeThread == 1 }
+            coordinator.saveSelection(request = request, callbacks = callbacks)
             assertTrue(coordinator.state.value.isSavingTriage)
             assertEquals(listOf("bug", "enhancement"), optimistic.single())
 
@@ -187,20 +169,7 @@ class ThreadTriageCoordinatorTest {
             // Stale thread suppresses late completion
             val staleGate = CompletableDeferred<Result<List<RepoLabel>>>()
             repo.setLabelsGate = staleGate
-            coordinator.saveSelection(
-                request =
-                    TriageSaveRequest(
-                        owner = "acme",
-                        repo = "lithub",
-                        number = 1,
-                        currentLabels = listOf("bug"),
-                        currentAssignees = emptyList(),
-                        currentMilestone = null,
-                        currentMilestoneNumber = null,
-                        isActiveThread = { activeThread == 1 },
-                    ),
-                callbacks = callbacks,
-            )
+            coordinator.saveSelection(request = request, callbacks = callbacks)
             activeThread = 2
             coordinator.reset()
             staleGate.complete(Result.failure(IOException("late")))
@@ -234,28 +203,9 @@ class ThreadTriageCoordinatorTest {
             coordinator.toggleTeam("core")
 
             coordinator.saveSelection(
-                request =
-                    TriageSaveRequest(
-                        owner = "acme",
-                        repo = "lithub",
-                        number = 7,
-                        currentLabels = emptyList(),
-                        currentAssignees = emptyList(),
-                        currentMilestone = null,
-                        currentMilestoneNumber = null,
-                        isActiveThread = { true },
-                    ),
+                request = defaultSaveRequest(number = 7),
                 callbacks =
-                    TriageSaveCallbacks(
-                        onOptimisticLabels = {},
-                        onLabelsSaved = { _, _ -> },
-                        onLabelsFailed = { _, _ -> },
-                        onOptimisticAssignees = {},
-                        onAssigneesSaved = { _, _ -> },
-                        onAssigneesFailed = { _, _ -> },
-                        onOptimisticMilestone = { _, _ -> },
-                        onMilestoneSaved = { _, _, _ -> },
-                        onMilestoneFailed = { _, _, _ -> },
+                    defaultSaveCallbacks(
                         onSaveReviewers = { users, teams, setSaving, completePicker ->
                             capturedUsers = users
                             capturedTeams = teams
@@ -273,6 +223,46 @@ class ThreadTriageCoordinatorTest {
             scope.cancel()
         }
     }
+
+    private fun defaultSaveRequest(
+        number: Int,
+        currentLabels: List<String> = emptyList(),
+        isActiveThread: () -> Boolean = { true },
+    ): TriageSaveRequest =
+        TriageSaveRequest(
+            owner = "acme",
+            repo = "lithub",
+            number = number,
+            currentLabels = currentLabels,
+            currentAssignees = emptyList(),
+            currentMilestone = null,
+            currentMilestoneNumber = null,
+            isActiveThread = isActiveThread,
+        )
+
+    private fun defaultSaveCallbacks(
+        onOptimisticLabels: (List<String>) -> Unit = {},
+        onLabelsSaved: (List<String>, String) -> Unit = { _, _ -> },
+        onLabelsFailed: (List<String>, GitHubError) -> Unit = { _, _ -> },
+        onSaveReviewers: (
+            selectedUsers: Set<String>,
+            selectedTeams: Set<String>,
+            setSaving: (Boolean) -> Unit,
+            completePicker: () -> Unit,
+        ) -> Unit = { _, _, _, _ -> },
+    ): TriageSaveCallbacks =
+        TriageSaveCallbacks(
+            onOptimisticLabels = onOptimisticLabels,
+            onLabelsSaved = onLabelsSaved,
+            onLabelsFailed = onLabelsFailed,
+            onOptimisticAssignees = {},
+            onAssigneesSaved = { _, _ -> },
+            onAssigneesFailed = { _, _ -> },
+            onOptimisticMilestone = { _, _ -> },
+            onMilestoneSaved = { _, _, _ -> },
+            onMilestoneFailed = { _, _, _ -> },
+            onSaveReviewers = onSaveReviewers,
+        )
 
     private companion object {
         private val unimplementedRepo: LitHubRepository =

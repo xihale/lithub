@@ -737,9 +737,9 @@ class IssueDetailViewModel internal constructor(
 
     fun requestDismissEditComment() = commentCoordinator.requestDismissEditComment()
 
-    fun keepEditingComment() = commentCoordinator.keepEditingComment()
+    fun keepEditingComment() = commentCoordinator.resolveEditCommentDiscard(discard = false)
 
-    fun dismissEditComment() = commentCoordinator.dismissEditComment()
+    fun dismissEditComment() = commentCoordinator.resolveEditCommentDiscard(discard = true)
 
     fun updateEditCommentDraft(body: String) = commentCoordinator.updateEditCommentDraft(body)
 
@@ -762,9 +762,12 @@ class IssueDetailViewModel internal constructor(
                             owner = owner,
                             repo = repo,
                             issueNumber = issueNumber,
-                            commentId = commentId,
-                            body = updatedBody,
-                            snackbarMessage = message,
+                            update =
+                                IssueCommentBodyUpdate(
+                                    commentId = commentId,
+                                    body = updatedBody,
+                                    snackbarMessage = message,
+                                ),
                         )
                     },
                     onError = { error ->
@@ -794,6 +797,14 @@ class IssueDetailViewModel internal constructor(
         val targetOwner = state.owner
         val targetRepo = state.repo
         val targetNumber = state.issueNumber
+        val applyCommentBody: (Long, String, GitHubError?) -> Unit = { id, body, error ->
+            updateIssueCommentBodyIfMatching(
+                owner = targetOwner,
+                repo = targetRepo,
+                issueNumber = targetNumber,
+                update = IssueCommentBodyUpdate(commentId = id, body = body, snackbarError = error),
+            )
+        }
 
         commentCoordinator.toggleCommentTaskCheckbox(
             request =
@@ -809,41 +820,32 @@ class IssueDetailViewModel internal constructor(
                 ),
             callbacks =
                 ThreadCommentTaskToggleCallbacks(
-                    onOptimisticBody = { id, updatedBody ->
-                        updateIssueCommentBodyIfMatching(targetOwner, targetRepo, targetNumber, id, updatedBody)
-                    },
-                    onConfirmedBody = { id, persistedBody ->
-                        updateIssueCommentBodyIfMatching(targetOwner, targetRepo, targetNumber, id, persistedBody)
-                    },
-                    onRollback = { id, error ->
-                        updateIssueCommentBodyIfMatching(
-                            owner = targetOwner,
-                            repo = targetRepo,
-                            issueNumber = targetNumber,
-                            commentId = id,
-                            body = currentBody,
-                            snackbarError = error,
-                        )
-                    },
+                    onOptimisticBody = { id, updatedBody -> applyCommentBody(id, updatedBody, null) },
+                    onConfirmedBody = { id, persistedBody -> applyCommentBody(id, persistedBody, null) },
+                    onRollback = { id, error -> applyCommentBody(id, currentBody, error) },
                 ),
         )
     }
+
+    private data class IssueCommentBodyUpdate(
+        val commentId: Long,
+        val body: String,
+        val snackbarError: GitHubError? = null,
+        val snackbarMessage: String? = null,
+    )
 
     private fun updateIssueCommentBodyIfMatching(
         owner: String,
         repo: String,
         issueNumber: Int,
-        commentId: Long,
-        body: String,
-        snackbarError: GitHubError? = null,
-        snackbarMessage: String? = null,
+        update: IssueCommentBodyUpdate,
     ) {
         if (!matchesIssueCoordinates(owner, repo, issueNumber)) return
-        val targetIdStr = commentId.toString()
+        val targetIdStr = update.commentId.toString()
         timelineCoordinator.updateTimelineEvents { events ->
             events.map { event ->
                 if (event.eventType.equals("commented", ignoreCase = true) && event.id == targetIdStr) {
-                    event.copy(body = body)
+                    event.copy(body = update.body)
                 } else {
                     event
                 }
@@ -859,15 +861,19 @@ class IssueDetailViewModel internal constructor(
                             existing.copy(
                                 comments =
                                     existing.comments.map { item ->
-                                        if (item.databaseId == commentId) item.copy(body = body) else item
+                                        if (item.databaseId == update.commentId) {
+                                            item.copy(body = update.body)
+                                        } else {
+                                            item
+                                        }
                                     },
                             )
                         },
-                    snackbarError = snackbarError ?: current.snackbarError,
+                    snackbarError = update.snackbarError ?: current.snackbarError,
                     snackbar =
                         when {
-                            snackbarError != null -> null
-                            snackbarMessage != null -> plainSnackbar(snackbarMessage)
+                            update.snackbarError != null -> null
+                            update.snackbarMessage != null -> plainSnackbar(update.snackbarMessage)
                             else -> current.snackbar
                         },
                 )
@@ -974,10 +980,13 @@ class IssueDetailViewModel internal constructor(
         executeCommentReactionToggle(
             repository = repository,
             scope = scope,
-            owner = state.owner,
-            repo = state.repo,
-            commentId = comment.databaseId,
-            apiContent = spec.apiContent,
+            request =
+                CommentReactionToggleRequest(
+                    owner = state.owner,
+                    repo = state.repo,
+                    commentId = comment.databaseId,
+                    apiContent = spec.apiContent,
+                ),
             onFailure = { error ->
                 applyCommentReactionChange(
                     change = -spec.delta,

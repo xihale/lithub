@@ -80,18 +80,22 @@ internal fun PrTimelineEvent.withReactionDelta(
     return copy(reactions = nextCounts, viewerReactions = nextViewer)
 }
 
+internal data class CommentReactionToggleRequest(
+    val owner: String,
+    val repo: String,
+    val commentId: Long,
+    val apiContent: String,
+)
+
 internal fun executeCommentReactionToggle(
     repository: LitHubRepository,
     scope: CoroutineScope,
-    owner: String,
-    repo: String,
-    commentId: Long,
-    apiContent: String,
+    request: CommentReactionToggleRequest,
     onFailure: (GitHubError) -> Unit,
 ) {
     scope.launch {
         repository
-            .toggleIssueCommentReaction(owner, repo, commentId, apiContent)
+            .toggleIssueCommentReaction(request.owner, request.repo, request.commentId, request.apiContent)
             .onFailure { error ->
                 onFailure(GitHubErrorFormatter.classify(error))
             }

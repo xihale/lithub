@@ -120,17 +120,17 @@ internal class ThreadCommentLifecycleCoordinator(
                 it.copy(showEditCommentDiscardDialog = true)
             }
         } else {
-            dismissEditComment()
+            resolveEditCommentDiscard(discard = true)
         }
     }
 
-    fun keepEditingComment() {
-        updateCoordinatorState(_state, onStateChanged) {
-            it.copy(showEditCommentDiscardDialog = false)
+    fun resolveEditCommentDiscard(discard: Boolean) {
+        if (!discard) {
+            updateCoordinatorState(_state, onStateChanged) {
+                it.copy(showEditCommentDiscardDialog = false)
+            }
+            return
         }
-    }
-
-    fun dismissEditComment() {
         if (_state.value.isSavingCommentEdit) return
         _editCommentDraft.value = ""
         editCommentInitialDraft.value = ""

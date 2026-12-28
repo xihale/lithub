@@ -108,7 +108,8 @@ internal class ThreadTimelineCoordinator(
         number: Int,
         isActiveThread: () -> Boolean,
     ) {
-        if (owner.isBlank() || repo.isBlank() || number <= 0 || _state.value.isLoadingTimeline) return
+        val hasValidTarget = owner.isNotBlank() && repo.isNotBlank() && number > 0
+        if (!hasValidTarget || _state.value.isLoadingTimeline) return
         loadTimeline(
             owner = owner,
             repo = repo,

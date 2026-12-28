@@ -61,12 +61,12 @@ class ThreadCommentLifecycleCoordinatorTest {
             assertEquals("original", coordinator.editCommentDraft.value)
             assertFalse(coordinator.hasUnsavedCommentEdit.value)
 
-            // Dirty draft triggers discard dialog; keepEditingComment clears it
+            // Dirty draft triggers discard dialog; resolveEditCommentDiscard(discard = false) clears it
             coordinator.updateEditCommentDraft("edited body")
             assertTrue(coordinator.hasUnsavedCommentEdit.value)
             coordinator.requestDismissEditComment()
             assertTrue(coordinator.state.value.showEditCommentDiscardDialog)
-            coordinator.keepEditingComment()
+            coordinator.resolveEditCommentDiscard(discard = false)
             assertFalse(coordinator.state.value.showEditCommentDiscardDialog)
 
             coordinator.saveCommentEdit(

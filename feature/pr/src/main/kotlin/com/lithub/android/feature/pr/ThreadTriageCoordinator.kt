@@ -194,15 +194,16 @@ internal class ThreadTriageCoordinator(
         val kind = current.activeTriagePicker ?: return
         if (current.isSavingTriage || request.owner.isBlank() || request.repo.isBlank()) return
 
+        val saveContext = TriageSaveContext(repository, scope, _state, onStateChanged)
         when (kind) {
             TriagePickerKind.LABELS ->
-                saveLabelsSelection(repository, scope, _state, onStateChanged, request, callbacks)
+                saveLabelsSelection(saveContext, request, callbacks)
 
             TriagePickerKind.ASSIGNEES ->
-                saveAssigneesSelection(repository, scope, _state, onStateChanged, request, callbacks)
+                saveAssigneesSelection(saveContext, request, callbacks)
 
             TriagePickerKind.MILESTONE ->
-                saveMilestoneSelection(repository, scope, _state, onStateChanged, request, callbacks)
+                saveMilestoneSelection(saveContext, request, callbacks)
 
             TriagePickerKind.REVIEWERS -> {
                 val reviewerHandler = callbacks.onSaveReviewers
@@ -220,7 +221,7 @@ internal class ThreadTriageCoordinator(
                         },
                     )
                 } else {
-                    saveAssigneesSelection(repository, scope, _state, onStateChanged, request, callbacks)
+                    saveAssigneesSelection(saveContext, request, callbacks)
                 }
             }
         }
@@ -298,30 +299,36 @@ private fun applyTriageFetchResult(
             )
     }
 
+private class TriageSaveContext(
+    val repository: LitHubRepository,
+    val scope: CoroutineScope,
+    val state: MutableStateFlow<ThreadTriageState>,
+    val onStateChanged: (ThreadTriageState) -> Unit,
+)
+
 private fun saveLabelsSelection(
-    repository: LitHubRepository,
-    scope: CoroutineScope,
-    state: MutableStateFlow<ThreadTriageState>,
-    onStateChanged: (ThreadTriageState) -> Unit,
+    context: TriageSaveContext,
     request: TriageSaveRequest,
     callbacks: TriageSaveCallbacks,
 ) {
-    val nextLabels = state.value.triageSelectedLabels.toList()
+    val nextLabels =
+        context.state.value.triageSelectedLabels
+            .toList()
     callbacks.onOptimisticLabels(nextLabels)
-    updateTriageState(state, onStateChanged) { it.copy(isSavingTriage = true) }
-    scope.launch {
-        repository
+    updateTriageState(context.state, context.onStateChanged) { it.copy(isSavingTriage = true) }
+    context.scope.launch {
+        context.repository
             .setIssueLabels(request.owner, request.repo, request.number, nextLabels)
             .onSuccess { updated ->
                 if (request.isActiveThread()) {
-                    updateTriageState(state, onStateChanged) {
+                    updateTriageState(context.state, context.onStateChanged) {
                         it.copy(isSavingTriage = false, activeTriagePicker = null)
                     }
                     callbacks.onLabelsSaved(updated.map { it.name }, "Updated labels")
                 }
             }.onFailure { error ->
                 if (request.isActiveThread()) {
-                    updateTriageState(state, onStateChanged) { it.copy(isSavingTriage = false) }
+                    updateTriageState(context.state, context.onStateChanged) { it.copy(isSavingTriage = false) }
                     callbacks.onLabelsFailed(request.currentLabels, GitHubErrorFormatter.classify(error))
                 }
             }
@@ -329,29 +336,28 @@ private fun saveLabelsSelection(
 }
 
 private fun saveAssigneesSelection(
-    repository: LitHubRepository,
-    scope: CoroutineScope,
-    state: MutableStateFlow<ThreadTriageState>,
-    onStateChanged: (ThreadTriageState) -> Unit,
+    context: TriageSaveContext,
     request: TriageSaveRequest,
     callbacks: TriageSaveCallbacks,
 ) {
-    val nextAssignees = state.value.triageSelectedUsers.toList()
+    val nextAssignees =
+        context.state.value.triageSelectedUsers
+            .toList()
     callbacks.onOptimisticAssignees(nextAssignees)
-    updateTriageState(state, onStateChanged) { it.copy(isSavingTriage = true) }
-    scope.launch {
-        repository
+    updateTriageState(context.state, context.onStateChanged) { it.copy(isSavingTriage = true) }
+    context.scope.launch {
+        context.repository
             .setIssueAssignees(request.owner, request.repo, request.number, nextAssignees)
             .onSuccess { updated ->
                 if (request.isActiveThread()) {
-                    updateTriageState(state, onStateChanged) {
+                    updateTriageState(context.state, context.onStateChanged) {
                         it.copy(isSavingTriage = false, activeTriagePicker = null)
                     }
                     callbacks.onAssigneesSaved(updated.assignees, "Updated assignees")
                 }
             }.onFailure { error ->
                 if (request.isActiveThread()) {
-                    updateTriageState(state, onStateChanged) { it.copy(isSavingTriage = false) }
+                    updateTriageState(context.state, context.onStateChanged) { it.copy(isSavingTriage = false) }
                     callbacks.onAssigneesFailed(request.currentAssignees, GitHubErrorFormatter.classify(error))
                 }
             }
@@ -359,27 +365,24 @@ private fun saveAssigneesSelection(
 }
 
 private fun saveMilestoneSelection(
-    repository: LitHubRepository,
-    scope: CoroutineScope,
-    state: MutableStateFlow<ThreadTriageState>,
-    onStateChanged: (ThreadTriageState) -> Unit,
+    context: TriageSaveContext,
     request: TriageSaveRequest,
     callbacks: TriageSaveCallbacks,
 ) {
-    val current = state.value
+    val current = context.state.value
     val nextNumber = current.triageSelectedMilestoneNumber
     val nextTitle =
         nextNumber?.let { num ->
             current.repoMilestones.firstOrNull { it.number == num }?.title
         }
     callbacks.onOptimisticMilestone(nextTitle, nextNumber)
-    updateTriageState(state, onStateChanged) { it.copy(isSavingTriage = true) }
-    scope.launch {
-        repository
+    updateTriageState(context.state, context.onStateChanged) { it.copy(isSavingTriage = true) }
+    context.scope.launch {
+        context.repository
             .setIssueMilestone(request.owner, request.repo, request.number, nextNumber)
             .onSuccess { updated ->
                 if (request.isActiveThread()) {
-                    updateTriageState(state, onStateChanged) {
+                    updateTriageState(context.state, context.onStateChanged) {
                         it.copy(isSavingTriage = false, activeTriagePicker = null)
                     }
                     val message = if (nextNumber == null) "Cleared milestone" else "Updated milestone"
@@ -387,7 +390,7 @@ private fun saveMilestoneSelection(
                 }
             }.onFailure { error ->
                 if (request.isActiveThread()) {
-                    updateTriageState(state, onStateChanged) { it.copy(isSavingTriage = false) }
+                    updateTriageState(context.state, context.onStateChanged) { it.copy(isSavingTriage = false) }
                     callbacks.onMilestoneFailed(
                         request.currentMilestone,
                         request.currentMilestoneNumber,
