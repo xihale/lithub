@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,11 +39,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,7 +49,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -72,6 +68,7 @@ import com.lithub.android.core.designsystem.component.LitHubTriagePickerContent
 import com.lithub.android.core.designsystem.component.LitHubTriagePickerSheet
 import com.lithub.android.core.designsystem.component.applyMarkdownFormat
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.component.rememberSyncedTextFieldState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -535,24 +532,11 @@ internal fun NewIssueComposerFlow(
                         color = extended.textTertiary,
                     )
                 }
-                val titleFieldState = rememberTextFieldState(initialText = title)
-                val currentTitle by rememberUpdatedState(title)
-                LaunchedEffect(title) {
-                    if (titleFieldState.text.toString() != title) {
-                        titleFieldState.edit {
-                            replace(0, length, title)
-                            selection = TextRange(title.length)
-                        }
-                    }
-                }
-                LaunchedEffect(titleFieldState) {
-                    snapshotFlow { titleFieldState.text.toString() }
-                        .collect { updated ->
-                            if (updated != currentTitle) {
-                                title = updated
-                            }
-                        }
-                }
+                val titleFieldState =
+                    rememberSyncedTextFieldState(
+                        value = title,
+                        onValueChange = { title = it },
+                    )
                 BasicTextField(
                     state = titleFieldState,
                     enabled = !state.isCreatingIssue,
@@ -681,33 +665,10 @@ internal fun NewIssueComposerFlow(
                         )
                     }
                     val bodyFieldState =
-                        rememberTextFieldState(
-                            initialText = bodyValue.text,
-                            initialSelection = bodyValue.selection,
+                        rememberSyncedTextFieldState(
+                            value = bodyValue,
+                            onValueChange = { bodyValue = it },
                         )
-                    val currentBodyValue by rememberUpdatedState(bodyValue)
-                    LaunchedEffect(bodyValue) {
-                        if (bodyFieldState.text.toString() != bodyValue.text ||
-                            bodyFieldState.selection != bodyValue.selection
-                        ) {
-                            bodyFieldState.edit {
-                                replace(0, length, bodyValue.text)
-                                selection =
-                                    TextRange(
-                                        bodyValue.selection.start.coerceIn(0, length),
-                                        bodyValue.selection.end.coerceIn(0, length),
-                                    )
-                            }
-                        }
-                    }
-                    LaunchedEffect(bodyFieldState) {
-                        snapshotFlow { bodyFieldState.text.toString() to bodyFieldState.selection }
-                            .collect { (text, selection) ->
-                                if (text != currentBodyValue.text || selection != currentBodyValue.selection) {
-                                    bodyValue = TextFieldValue(text = text, selection = selection)
-                                }
-                            }
-                    }
                     BasicTextField(
                         state = bodyFieldState,
                         enabled = !state.isCreatingIssue,

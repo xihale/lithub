@@ -21,7 +21,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -35,20 +34,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.rememberSyncedTextFieldState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -330,25 +327,11 @@ internal fun UnifiedReviewComposerBottomSheet(
                             color = extended.textTertiary,
                         )
                     }
-                    val summaryState = rememberTextFieldState(initialText = summaryDraft)
-                    val currentSummaryDraft by rememberUpdatedState(summaryDraft)
-                    val currentOnSummaryChange by rememberUpdatedState(onSummaryChange)
-                    LaunchedEffect(summaryDraft) {
-                        if (summaryState.text.toString() != summaryDraft) {
-                            summaryState.edit {
-                                replace(0, length, summaryDraft)
-                                selection = TextRange(summaryDraft.length)
-                            }
-                        }
-                    }
-                    LaunchedEffect(summaryState) {
-                        snapshotFlow { summaryState.text.toString() }
-                            .collect { updated ->
-                                if (updated != currentSummaryDraft) {
-                                    currentOnSummaryChange(updated)
-                                }
-                            }
-                    }
+                    val summaryState =
+                        rememberSyncedTextFieldState(
+                            value = summaryDraft,
+                            onValueChange = onSummaryChange,
+                        )
                     BasicTextField(
                         state = summaryState,
                         enabled = !isBusy,

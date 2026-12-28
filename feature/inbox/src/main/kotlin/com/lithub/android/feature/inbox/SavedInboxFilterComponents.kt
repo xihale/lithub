@@ -20,8 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.maxLengthReject
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,14 +30,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -53,6 +48,7 @@ import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubPresetRowActions
+import com.lithub.android.core.designsystem.component.rememberSyncedTextFieldState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.SavedInboxFilter
@@ -320,20 +316,11 @@ internal fun SaveInboxFilterDialog(
                         .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                val nameState = rememberTextFieldState(initialText = name)
-                val currentName by rememberUpdatedState(name)
-                LaunchedEffect(name) {
-                    if (nameState.text.toString() != name) {
-                        nameState.setTextAndPlaceCursorAtEnd(name)
-                    }
-                }
-                LaunchedEffect(nameState) {
-                    snapshotFlow { nameState.text.toString() }.collect { updated ->
-                        if (updated != currentName) {
-                            name = updated
-                        }
-                    }
-                }
+                val nameState =
+                    rememberSyncedTextFieldState(
+                        value = name,
+                        onValueChange = { name = it },
+                    )
                 OutlinedTextField(
                     state = nameState,
                     inputTransformation =
@@ -489,20 +476,11 @@ internal fun SaveInboxFilterDialog(
                     }
                 }
 
-                val searchQueryState = rememberTextFieldState(initialText = searchQuery)
-                val currentSearchQuery by rememberUpdatedState(searchQuery)
-                LaunchedEffect(searchQuery) {
-                    if (searchQueryState.text.toString() != searchQuery) {
-                        searchQueryState.setTextAndPlaceCursorAtEnd(searchQuery)
-                    }
-                }
-                LaunchedEffect(searchQueryState) {
-                    snapshotFlow { searchQueryState.text.toString() }.collect { updated ->
-                        if (updated != currentSearchQuery) {
-                            searchQuery = updated
-                        }
-                    }
-                }
+                val searchQueryState =
+                    rememberSyncedTextFieldState(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                    )
                 OutlinedTextField(
                     state = searchQueryState,
                     label = { Text(stringResource(R.string.inbox_filter_search_label)) },

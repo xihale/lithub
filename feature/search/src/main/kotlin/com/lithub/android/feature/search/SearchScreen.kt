@@ -38,8 +38,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,7 +59,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -129,6 +126,7 @@ import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.component.rememberSyncedTextFieldState
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.component.searchScopeIcon
@@ -1067,21 +1065,11 @@ private fun SearchInputBar(
 ) {
     val extended = LitHubTheme.extendedColors
     val motionScheme = MaterialTheme.motionScheme
-    val textFieldState = rememberTextFieldState(initialText = query)
-    val currentQuery by rememberUpdatedState(query)
-    val currentOnQueryChange by rememberUpdatedState(onQueryChange)
-    LaunchedEffect(query) {
-        if (textFieldState.text.toString() != query) {
-            textFieldState.setTextAndPlaceCursorAtEnd(query)
-        }
-    }
-    LaunchedEffect(textFieldState) {
-        snapshotFlow { textFieldState.text.toString() }.collect { updated ->
-            if (updated != currentQuery) {
-                currentOnQueryChange(updated)
-            }
-        }
-    }
+    val textFieldState =
+        rememberSyncedTextFieldState(
+            value = query,
+            onValueChange = onQueryChange,
+        )
     val outputTransformation =
         rememberQualifierHighlightTransformation(
             parsedQuery = parsedQuery,
@@ -2301,21 +2289,11 @@ internal fun ExploreTopicPickerSheet(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        val topicSearchState = rememberTextFieldState(initialText = searchQuery)
-                        val currentSearchQuery by rememberUpdatedState(searchQuery)
-                        val currentOnSearchQueryChange by rememberUpdatedState(onSearchQueryChange)
-                        LaunchedEffect(searchQuery) {
-                            if (topicSearchState.text.toString() != searchQuery) {
-                                topicSearchState.setTextAndPlaceCursorAtEnd(searchQuery)
-                            }
-                        }
-                        LaunchedEffect(topicSearchState) {
-                            snapshotFlow { topicSearchState.text.toString() }.collect { updated ->
-                                if (updated != currentSearchQuery) {
-                                    currentOnSearchQueryChange(updated)
-                                }
-                            }
-                        }
+                        val topicSearchState =
+                            rememberSyncedTextFieldState(
+                                value = searchQuery,
+                                onValueChange = onSearchQueryChange,
+                            )
                         BasicTextField(
                             state = topicSearchState,
                             lineLimits = TextFieldLineLimits.SingleLine,

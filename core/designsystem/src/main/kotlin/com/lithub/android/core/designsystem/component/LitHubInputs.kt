@@ -23,7 +23,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.R
@@ -259,7 +262,7 @@ fun LitHubOutlinedTextField(
         } else {
             extended.cardBorder
         }
-    val textFieldState = rememberSyncedOutlinedTextFieldState(value = value, onValueChange = onValueChange)
+    val textFieldState = rememberSyncedTextFieldState(value = value, onValueChange = onValueChange)
     val lineLimits =
         if (singleLine) {
             TextFieldLineLimits.SingleLine
@@ -322,20 +325,23 @@ private fun litHubOutlinedTextFieldColors(
     unfocusedTrailingIconColor = colorScheme.onSurfaceVariant,
 )
 
+/**
+ * Remembers a [TextFieldState] kept in two-way sync with a hoisted [String] [value].
+ *
+ * External updates replace the buffer and place the cursor at the end; local edits are forwarded
+ * via [onValueChange] only when the text differs from the latest [value].
+ */
 @Composable
-private fun rememberSyncedOutlinedTextFieldState(
+fun rememberSyncedTextFieldState(
     value: String,
     onValueChange: (String) -> Unit,
-): androidx.compose.foundation.text.input.TextFieldState {
+): TextFieldState {
     val textFieldState = rememberTextFieldState(initialText = value)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentValue by rememberUpdatedState(value)
     LaunchedEffect(value) {
         if (textFieldState.text.toString() != value) {
-            textFieldState.edit {
-                replace(0, length, value)
-                selection = TextRange(value.length)
-            }
+            textFieldState.setTextAndPlaceCursorAtEnd(value)
         }
     }
     LaunchedEffect(textFieldState) {
@@ -345,6 +351,60 @@ private fun rememberSyncedOutlinedTextFieldState(
                     currentOnValueChange(updated)
                 }
             }
+    }
+    return textFieldState
+}
+
+/**
+ * Remembers a [TextFieldState] kept in two-way sync with a hoisted [TextFieldValue] [value].
+ *
+ * External selection-only updates adjust [TextFieldState.selection] without rewriting the text
+ * buffer, and selection bounds are clamped to `0..value.text.length`.
+ */
+@Composable
+fun rememberSyncedTextFieldState(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+): TextFieldState {
+    val initialSelection =
+        TextRange(
+            value.selection.start.coerceIn(0, value.text.length),
+            value.selection.end.coerceIn(0, value.text.length),
+        )
+    val textFieldState =
+        rememberTextFieldState(
+            initialText = value.text,
+            initialSelection = initialSelection,
+        )
+    val currentValue by rememberUpdatedState(value)
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    LaunchedEffect(value) {
+        val currentText = textFieldState.text.toString()
+        val safeSelection =
+            TextRange(
+                value.selection.start.coerceIn(0, value.text.length),
+                value.selection.end.coerceIn(0, value.text.length),
+            )
+        if (currentText != value.text || textFieldState.selection != safeSelection) {
+            textFieldState.edit {
+                if (currentText != value.text) {
+                    replace(0, length, value.text)
+                }
+                selection = safeSelection
+            }
+        }
+    }
+    LaunchedEffect(textFieldState) {
+        snapshotFlow {
+            TextFieldValue(
+                text = textFieldState.text.toString(),
+                selection = textFieldState.selection,
+            )
+        }.collect { next ->
+            if (next.text != currentValue.text || next.selection != currentValue.selection) {
+                currentOnValueChange(next)
+            }
+        }
     }
     return textFieldState
 }
