@@ -2374,6 +2374,7 @@ private fun RepoIssuesSubpageHost(
                     onOpenComposer = viewModel::openIssueComposer,
                     onDismissComposer = viewModel::dismissIssueComposer,
                     onLoadTriageOptions = viewModel::loadIssueComposerTriageOptions,
+                    onRetryTemplates = { viewModel.loadIssueTemplates(force = true) },
                     onOpenUrl = openUrl,
                     onUserClick = onUserClick,
                     onOpenExternalUrl = openExternalUrl,

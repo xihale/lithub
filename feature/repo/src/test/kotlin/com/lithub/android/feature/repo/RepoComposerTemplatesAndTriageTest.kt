@@ -6,6 +6,7 @@ import com.lithub.android.core.data.download.FileDownloadController
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CreatedIssue
 import com.lithub.android.core.model.DownloadTask
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.IssueContactLink
 import com.lithub.android.core.model.IssueTemplate
@@ -27,9 +28,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.lang.reflect.Proxy
 
 class RepoComposerTemplatesAndTriageTest {
@@ -45,6 +48,7 @@ class RepoComposerTemplatesAndTriageTest {
         viewerCanPush: Boolean = false,
         viewerCanTriage: Boolean? = null,
         val issueTemplatesResult: IssueTemplateDiscoveryResult = IssueTemplateDiscoveryResult(),
+        var issueTemplatesProvider: (() -> Result<IssueTemplateDiscoveryResult>)? = null,
         val prTemplatesByRef: Map<String?, List<PullRequestTemplate>> = emptyMap(),
     ) {
         val sampleRepo =
@@ -77,6 +81,7 @@ class RepoComposerTemplatesAndTriageTest {
 
         val createdIssues = mutableListOf<RecordedCreateIssue>()
         val prTemplateRefsRequested = mutableListOf<String?>()
+        var issueTemplateLoadCount = 0
 
         private fun unboxResult(result: Result<*>): Any? {
             val valueField = Result::class.java.getDeclaredField("value")
@@ -95,7 +100,9 @@ class RepoComposerTemplatesAndTriageTest {
                     name == "observeActivePullRequests" -> prsFlow
                     name == "getRepoOverview" -> sampleRepo
                     name.startsWith("getIssueTemplates") -> {
-                        unboxResult(Result.success(issueTemplatesResult))
+                        issueTemplateLoadCount += 1
+                        val result = issueTemplatesProvider?.invoke() ?: Result.success(issueTemplatesResult)
+                        unboxResult(result)
                     }
                     name.startsWith("getPullRequestTemplates") -> {
                         val ref = args[2] as String?
@@ -341,6 +348,66 @@ class RepoComposerTemplatesAndTriageTest {
                 }
                 assertEquals("release/1.0", harness.viewModel.uiState.value.pullRequestsSheet.prTemplatesBranch)
                 assertEquals(listOf("main", "release/1.0"), harness.prTemplateRefsRequested)
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `failed template load records error keeps retry unblocked and recovers`() =
+        runBlocking {
+            val recoveredTemplate =
+                IssueTemplate.Markdown(
+                    id = ".github/ISSUE_TEMPLATE/bug.md",
+                    fileName = "bug.md",
+                    path = ".github/ISSUE_TEMPLATE/bug.md",
+                    name = "Bug Report",
+                    about = "File a bug",
+                    title = "[Bug]: ",
+                    body = "Steps",
+                    labels = listOf("bug"),
+                )
+            var nextResult: Result<IssueTemplateDiscoveryResult> =
+                Result.failure(IOException("Network unavailable"))
+            val harness = Harness(issueTemplatesProvider = { nextResult })
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
+
+                // First open fails -> records templateLoadError and keeps hasLoadedTemplates = false
+                harness.viewModel.openIssueComposer()
+                harness.awaitState { !it.issuesSheet.isLoadingTemplates && it.issuesSheet.templateLoadError != null }
+
+                val failedSheet = harness.viewModel.uiState.value.issuesSheet
+                assertFalse(failedSheet.hasLoadedTemplates)
+                assertEquals(GitHubError.NetworkError, failedSheet.templateLoadError)
+                assertEquals(1, harness.issueTemplateLoadCount)
+
+                // Reopening composer retries automatically because hasLoadedTemplates is still false
+                nextResult = Result.failure(RuntimeException("HTTP 500 Internal Server Error"))
+                harness.viewModel.dismissIssueComposer()
+                harness.viewModel.openIssueComposer()
+                harness.awaitState {
+                    !it.issuesSheet.isLoadingTemplates &&
+                        it.issuesSheet.templateLoadError == GitHubError.ServerUnavailable
+                }
+                assertFalse(harness.viewModel.uiState.value.issuesSheet.hasLoadedTemplates)
+                assertEquals(2, harness.issueTemplateLoadCount)
+
+                // Forced retry (from chooser Retry button) clears error and loads templates
+                nextResult = Result.success(IssueTemplateDiscoveryResult(templates = listOf(recoveredTemplate)))
+                harness.viewModel.loadIssueTemplates(force = true)
+                harness.awaitState {
+                    it.issuesSheet.hasLoadedTemplates &&
+                        !it.issuesSheet.isLoadingTemplates &&
+                        it.issuesSheet.issueTemplates.size == 1
+                }
+
+                val recoveredSheet = harness.viewModel.uiState.value.issuesSheet
+                assertTrue(recoveredSheet.hasLoadedTemplates)
+                assertNull(recoveredSheet.templateLoadError)
+                assertNotNull(recoveredSheet.issueTemplates.singleOrNull())
+                assertEquals(3, harness.issueTemplateLoadCount)
             } finally {
                 harness.close()
             }
