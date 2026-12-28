@@ -31,7 +31,6 @@ import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.ThreadSubscriptionState
 import com.lithub.android.core.model.TimelineComment
-import com.lithub.android.core.model.TrackedItemKey
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
@@ -42,7 +41,6 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -440,13 +438,110 @@ class PrDetailViewModel
         val editPrBodyDraft: StateFlow<String> = _editPrBodyDraft.asStateFlow()
         private val editPrInitialTitle = MutableStateFlow("")
         private val editPrInitialBody = MutableStateFlow("")
-        private val _editCommentDraft = MutableStateFlow("")
-        val editCommentDraft: StateFlow<String> = _editCommentDraft.asStateFlow()
-        private val editCommentInitialDraft = MutableStateFlow("")
         private val _mergeCommitTitle = MutableStateFlow("")
         val mergeCommitTitle: StateFlow<String> = _mergeCommitTitle.asStateFlow()
         private val _mergeCommitMessage = MutableStateFlow("")
         val mergeCommitMessage: StateFlow<String> = _mergeCommitMessage.asStateFlow()
+
+        private val draftSharingStarted: SharingStarted =
+            if (externalScope != null) {
+                SharingStarted.Eagerly
+            } else {
+                SharingStarted.WhileSubscribed(5_000)
+            }
+
+        private val _savedReplies = MutableStateFlow<List<SavedReply>>(emptyList())
+        val savedReplies: StateFlow<List<SavedReply>> = _savedReplies.asStateFlow()
+
+        private val autocompleteController =
+            ComposerAutocompleteController(
+                repository = repository,
+                scope = scope,
+            )
+        val composerAutocomplete: StateFlow<ComposerAutocompleteUiState> = autocompleteController.state
+
+        private val snackbarController = DetailSnackbarController()
+
+        private val commentCoordinator =
+            ThreadCommentLifecycleCoordinator(
+                repository = repository,
+                scope = scope,
+                sharingStarted = draftSharingStarted,
+                onStateChanged = { commentState ->
+                    localState.update {
+                        it.copy(
+                            editingCommentId = commentState.editingCommentId,
+                            showEditCommentDiscardDialog = commentState.showEditCommentDiscardDialog,
+                            isSavingCommentEdit = commentState.isSavingCommentEdit,
+                            deletingCommentId = commentState.deletingCommentId,
+                            isDeletingComment = commentState.isDeletingComment,
+                        )
+                    }
+                },
+            )
+        val editCommentDraft: StateFlow<String> = commentCoordinator.editCommentDraft
+        val hasUnsavedCommentEdit: StateFlow<Boolean> = commentCoordinator.hasUnsavedCommentEdit
+
+        private val timelineCoordinator =
+            ThreadTimelineCoordinator(
+                repository = repository,
+                scope = scope,
+                onSeedParticipants = autocompleteController::seedParticipants,
+                onStateChanged = { timelineState ->
+                    localState.update {
+                        it.copy(
+                            timelineEvents = timelineState.timelineEvents,
+                            isLoadingTimeline = timelineState.isLoadingTimeline,
+                            timelineCurrentPage = timelineState.timelineCurrentPage,
+                            timelineLastPage = timelineState.timelineLastPage,
+                            timelineHasMore = timelineState.timelineHasMore,
+                            isLoadingMoreTimeline = timelineState.isLoadingMoreTimeline,
+                            timelineError = timelineState.timelineError,
+                            timelineLoadMoreError = timelineState.timelineLoadMoreError,
+                        )
+                    }
+                },
+            )
+
+        private val triageCoordinator =
+            ThreadTriageCoordinator(
+                repository = repository,
+                scope = scope,
+                onStateChanged = { triageState ->
+                    localState.update {
+                        it.copy(
+                            activeTriagePicker = triageState.activeTriagePicker,
+                            isLoadingTriageOptions = triageState.isLoadingTriageOptions,
+                            triageLoadError = triageState.triageLoadError,
+                            isSavingTriage = triageState.isSavingTriage,
+                            repoLabels = triageState.repoLabels,
+                            repoAssignees = triageState.repoAssignees,
+                            repoOrgTeams = triageState.repoOrgTeams,
+                            orgTeamsLoaded = triageState.orgTeamsLoaded,
+                            repoMilestones = triageState.repoMilestones,
+                            triageSelectedLabels = triageState.triageSelectedLabels,
+                            triageSelectedUsers = triageState.triageSelectedUsers,
+                            triageSelectedTeams = triageState.triageSelectedTeams,
+                            triageSelectedMilestoneNumber = triageState.triageSelectedMilestoneNumber,
+                        )
+                    }
+                },
+            )
+
+        private val subscriptionCoordinator =
+            ThreadSubscriptionCoordinator(
+                repository = repository,
+                scope = scope,
+                onStateChanged = { subscriptionState ->
+                    localState.update {
+                        it.copy(
+                            subscriptionState = subscriptionState.subscriptionState,
+                            viewerCanSubscribe = subscriptionState.viewerCanSubscribe,
+                            isUpdatingSubscription = subscriptionState.isUpdatingSubscription,
+                        )
+                    }
+                },
+            )
 
         val hasCommentDraft: StateFlow<Boolean> =
             _commentDraft
@@ -454,12 +549,7 @@ class PrDetailViewModel
                 .distinctUntilChanged()
                 .stateIn(
                     scope = scope,
-                    started =
-                        if (externalScope != null) {
-                            SharingStarted.Eagerly
-                        } else {
-                            SharingStarted.WhileSubscribed(5_000)
-                        },
+                    started = draftSharingStarted,
                     initialValue = false,
                 )
 
@@ -475,55 +565,25 @@ class PrDetailViewModel
             }.distinctUntilChanged()
                 .stateIn(
                     scope = scope,
-                    started =
-                        if (externalScope != null) {
-                            SharingStarted.Eagerly
-                        } else {
-                            SharingStarted.WhileSubscribed(5_000)
-                        },
+                    started = draftSharingStarted,
                     initialValue = false,
                 )
 
-        val hasUnsavedCommentEdit: StateFlow<Boolean> =
-            combine(
-                localState.map { it.editingCommentId }.distinctUntilChanged(),
-                _editCommentDraft,
-                editCommentInitialDraft,
-            ) { editingId, draft, initial ->
-                editingId != null && draft != initial
-            }.distinctUntilChanged()
-                .stateIn(
-                    scope = scope,
-                    started =
-                        if (externalScope != null) {
-                            SharingStarted.Eagerly
-                        } else {
-                            SharingStarted.WhileSubscribed(5_000)
-                        },
-                    initialValue = false,
-                )
         private var detailJob: Job? = null
-        private var timelineJob: Job? = null
-        private var loadMoreTimelineJob: Job? = null
         private var reviewsJob: Job? = null
         private var pendingReviewJob: Job? = null
-        private var snackbarCounter: Long = 0L
         private var stateMutationVersion: Long = 0L
-        private var subscriptionMutationVersion: Long = 0L
 
         private fun plainSnackbar(message: String): DetailSnackbarState<PrSnackbarUndoAction> =
-            DetailSnackbarState(id = ++snackbarCounter, message = message)
+            snackbarController.plain(message)
 
         private var pendingReviewObserveJob: Job? = null
         private var descriptionReactionsJob: Job? = null
-        private var triageLoadJob: Job? = null
         private var checkAnnotationsJob: Job? = null
         private var checkLogsJob: Job? = null
         private var rerunWorkflowJob: Job? = null
         private var repoSettingsJob: Job? = null
-        private var subscriptionJob: Job? = null
         private var isTogglingPrTaskCheckbox = false
-        private val togglingCommentTaskIds = mutableSetOf<Long>()
         private val prSnapshots = mutableMapOf<PrKey, PullRequestDetail>()
 
         private val observedPr =
@@ -749,31 +809,13 @@ class PrDetailViewModel
                     initialValue = PrDetailUiState(),
                 )
 
-        private val _savedReplies = MutableStateFlow<List<SavedReply>>(emptyList())
-        val savedReplies: StateFlow<List<SavedReply>> = _savedReplies.asStateFlow()
-
-        private val autocompleteController =
-            ComposerAutocompleteController(
-                repository = repository,
-                scope = scope,
-            )
-        val composerAutocomplete: StateFlow<ComposerAutocompleteUiState> = autocompleteController.state
-
         init {
             scope.launch {
                 var previousLogin = (authRepository.authState.value as? AuthState.SignedIn)?.user?.login
                 authRepository.authState.collect { auth ->
                     val login = (auth as? AuthState.SignedIn)?.user?.login
                     if (login == null) {
-                        subscriptionJob?.cancel()
-                        subscriptionMutationVersion++
-                        localState.update {
-                            it.copy(
-                                subscriptionState = null,
-                                viewerCanSubscribe = false,
-                                isUpdatingSubscription = false,
-                            )
-                        }
+                        subscriptionCoordinator.onSignedOut()
                     } else if (previousLogin == null) {
                         prKey.value?.let { key ->
                             loadThreadSubscription(key.repoFullName, key.prNumber)
@@ -793,7 +835,7 @@ class PrDetailViewModel
             kind: ComposerTriggerKind?,
             query: String,
         ) {
-            autocompleteController.onTriggerChanged(kind, query)
+            forwardComposerTriggerChanged(autocompleteController, kind, query)
         }
 
         private fun seedParticipantsFromPr(detail: PullRequestDetail) {
@@ -817,20 +859,6 @@ class PrDetailViewModel
             autocompleteController.seedParticipants(participants)
         }
 
-        private fun seedParticipantsFromTimeline(events: List<PrTimelineEvent>) {
-            val participants =
-                events.mapNotNull { event ->
-                    if (event.eventType.equals("commented", ignoreCase = true) && event.actorLogin.isNotBlank()) {
-                        SimpleUser(login = event.actorLogin, avatarUrl = event.actorAvatarUrl)
-                    } else {
-                        null
-                    }
-                }
-            if (participants.isNotEmpty()) {
-                autocompleteController.seedParticipants(participants)
-            }
-        }
-
         fun bind(
             repoFullName: String,
             prNumber: Int,
@@ -844,32 +872,28 @@ class PrDetailViewModel
             if (prKey.value != next) {
                 appliedInitialSection = null
                 detailJob?.cancel()
-                timelineJob?.cancel()
-                loadMoreTimelineJob?.cancel()
                 reviewsJob?.cancel()
                 pendingReviewJob?.cancel()
                 pendingReviewObserveJob?.cancel()
                 descriptionReactionsJob?.cancel()
-                triageLoadJob?.cancel()
                 checkAnnotationsJob?.cancel()
                 checkLogsJob?.cancel()
                 rerunWorkflowJob?.cancel()
                 repoSettingsJob?.cancel()
-                subscriptionJob?.cancel()
                 isTogglingPrTaskCheckbox = false
-                togglingCommentTaskIds.clear()
                 val snapshot = prSnapshots[next]
                 stateMutationVersion++
-                subscriptionMutationVersion++
                 prKey.value = next
                 _commentDraft.value = ""
                 reviewCoordinator.reset()
+                commentCoordinator.reset()
+                timelineCoordinator.reset()
+                triageCoordinator.reset(preserveRepoCache = false)
+                subscriptionCoordinator.reset()
                 _editPrTitleDraft.value = ""
                 _editPrBodyDraft.value = ""
                 editPrInitialTitle.value = ""
                 editPrInitialBody.value = ""
-                _editCommentDraft.value = ""
-                editCommentInitialDraft.value = ""
                 _mergeCommitTitle.value = ""
                 _mergeCommitMessage.value = ""
                 localState.update {
@@ -1004,51 +1028,24 @@ class PrDetailViewModel
 
         fun retryTimeline() {
             val key = prKey.value ?: return
-            if (localState.value.isLoadingTimeline) return
-            loadTimeline(key.repoFullName, key.prNumber, isRefresh = false)
+            val (owner, repo) = splitRepoFullName(key.repoFullName) ?: return
+            timelineCoordinator.retryTimeline(
+                owner = owner,
+                repo = repo,
+                number = key.prNumber,
+                isActiveThread = { prKey.value == key },
+            )
         }
 
         fun loadNextTimelinePage() {
             val key = prKey.value ?: return
-            val local = localState.value
-            if (!local.timelineHasMore || local.isLoadingTimeline || local.isLoadingMoreTimeline) return
-            val parts = key.repoFullName.split("/")
-            if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) return
-            val owner = parts[0]
-            val repo = parts[1]
-            val nextPage = local.timelineCurrentPage.coerceAtLeast(1) + 1
-
-            loadMoreTimelineJob?.cancel()
-            loadMoreTimelineJob =
-                scope.launch {
-                    localState.update { it.copy(isLoadingMoreTimeline = true, timelineLoadMoreError = null) }
-                    repository
-                        .getIssueTimelinePaged(owner, repo, key.prNumber, page = nextPage)
-                        .onSuccess { pageResult ->
-                            if (prKey.value == key) {
-                                seedParticipantsFromTimeline(pageResult.items)
-                                localState.update {
-                                    it.copy(
-                                        timelineEvents = mergeTimelineEvents(it.timelineEvents, pageResult.items),
-                                        timelineCurrentPage = pageResult.page,
-                                        timelineLastPage = pageResult.lastPage ?: it.timelineLastPage,
-                                        timelineHasMore = pageResult.hasNextPage,
-                                        isLoadingMoreTimeline = false,
-                                        timelineLoadMoreError = null,
-                                    )
-                                }
-                            }
-                        }.onFailure { error ->
-                            if (prKey.value == key) {
-                                localState.update {
-                                    it.copy(
-                                        isLoadingMoreTimeline = false,
-                                        timelineLoadMoreError = GitHubErrorFormatter.classify(error),
-                                    )
-                                }
-                            }
-                        }
-                }
+            val (owner, repo) = splitRepoFullName(key.repoFullName) ?: return
+            timelineCoordinator.loadNextTimelinePage(
+                owner = owner,
+                repo = repo,
+                number = key.prNumber,
+                isActiveThread = { prKey.value == key },
+            )
         }
 
         private fun loadTimeline(
@@ -1056,60 +1053,15 @@ class PrDetailViewModel
             prNumber: Int,
             isRefresh: Boolean = false,
         ) {
-            val parts = repoFullName.split("/")
-            if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) return
-            val owner = parts[0]
-            val repo = parts[1]
+            val (owner, repo) = splitRepoFullName(repoFullName) ?: return
             val expectedKey = PrKey(repoFullName, prNumber)
-
-            timelineJob?.cancel()
-            loadMoreTimelineJob?.cancel()
-            timelineJob =
-                scope.launch {
-                    localState.update {
-                        it.copy(
-                            isLoadingTimeline = true,
-                            isLoadingMoreTimeline = false,
-                            timelineError = null,
-                            timelineLoadMoreError = null,
-                        )
-                    }
-                    val result =
-                        if (isRefresh) {
-                            repository.withForceRefresh {
-                                repository.getIssueTimelinePaged(owner, repo, prNumber, page = 1)
-                            }
-                        } else {
-                            repository.getIssueTimelinePaged(owner, repo, prNumber, page = 1)
-                        }
-                    result
-                        .onSuccess { pageResult ->
-                            if (prKey.value == expectedKey) {
-                                seedParticipantsFromTimeline(pageResult.items)
-                                localState.update {
-                                    it.copy(
-                                        timelineEvents = pageResult.items,
-                                        isLoadingTimeline = false,
-                                        timelineCurrentPage = pageResult.page,
-                                        timelineLastPage = pageResult.lastPage,
-                                        timelineHasMore = pageResult.hasNextPage,
-                                        isLoadingMoreTimeline = false,
-                                        timelineError = null,
-                                        timelineLoadMoreError = null,
-                                    )
-                                }
-                            }
-                        }.onFailure { error ->
-                            if (prKey.value == expectedKey) {
-                                localState.update {
-                                    it.copy(
-                                        isLoadingTimeline = false,
-                                        timelineError = GitHubErrorFormatter.classify(error),
-                                    )
-                                }
-                            }
-                        }
-                }
+            timelineCoordinator.loadTimeline(
+                owner = owner,
+                repo = repo,
+                number = prNumber,
+                isRefresh = isRefresh,
+                isActiveThread = { prKey.value == expectedKey },
+            )
         }
 
         private fun loadTimelineAndReviews(
@@ -1188,42 +1140,14 @@ class PrDetailViewModel
             prNumber: Int,
             refreshReviews: Boolean = false,
         ) {
-            val parts = repoFullName.split("/")
-            if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) return
-            val owner = parts[0]
-            val repo = parts[1]
+            val (owner, repo) = splitRepoFullName(repoFullName) ?: return
             val expectedKey = PrKey(repoFullName, prNumber)
-            val current = localState.value
-            val targetPage =
-                resolveTimelineTailTargetPage(current.timelineCurrentPage, current.timelineLastPage)
-
-            timelineJob?.cancel()
-            timelineJob =
-                scope.launch {
-                    fetchTimelineTailPage(repository, owner, repo, prNumber, targetPage)
-                        .onSuccess { pageResult ->
-                            if (prKey.value == expectedKey) {
-                                seedParticipantsFromTimeline(pageResult.items)
-                                localState.update { state ->
-                                    val merged =
-                                        mergeTimelineTailPage(
-                                            existingEvents = state.timelineEvents,
-                                            currentPage = state.timelineCurrentPage,
-                                            lastPage = state.timelineLastPage,
-                                            hasMore = state.timelineHasMore,
-                                            targetPage = targetPage,
-                                            pageResult = pageResult,
-                                        )
-                                    state.copy(
-                                        timelineEvents = merged.timelineEvents,
-                                        timelineCurrentPage = merged.timelineCurrentPage,
-                                        timelineLastPage = merged.timelineLastPage,
-                                        timelineHasMore = merged.timelineHasMore,
-                                    )
-                                }
-                            }
-                        }
-                }
+            timelineCoordinator.refreshTimelineTail(
+                owner = owner,
+                repo = repo,
+                number = prNumber,
+                isActiveThread = { prKey.value == expectedKey },
+            )
             if (refreshReviews) {
                 reviewsJob?.cancel()
                 reviewsJob =
@@ -1413,12 +1337,12 @@ class PrDetailViewModel
 
         fun openLockDialog() {
             val state = uiState.value
-            if (!state.canTriage || state.pr?.locked == true || localState.value.isUpdatingLock) return
+            if (!canOpenLockDialog(state.canTriage, state.pr?.locked == true, localState.value.isUpdatingLock)) return
             localState.update { it.copy(isLockDialogOpen = true) }
         }
 
         fun dismissLockDialog() {
-            if (localState.value.isUpdatingLock) return
+            if (!canDismissLockDialog(localState.value.isUpdatingLock)) return
             localState.update { it.copy(isLockDialogOpen = false) }
         }
 
@@ -1457,113 +1381,52 @@ class PrDetailViewModel
 
         fun toggleTracked() {
             val key = prKey.value ?: return
-            val owner = key.repoFullName.substringBefore("/", "")
-            val repo = key.repoFullName.substringAfter("/", "")
-            if (owner.isBlank() || repo.isBlank() || key.prNumber <= 0) return
-            scope.launch {
-                val nowTracked =
-                    repository.toggleManualTrackedItem(
-                        TrackedItemKey(
-                            owner = owner,
-                            repo = repo,
-                            number = key.prNumber,
-                            isPullRequest = true,
-                        ),
-                    )
-                localState.update {
-                    it.copy(
-                        snackbar =
-                            plainSnackbar(
-                                if (nowTracked) {
-                                    "Tracking PR #${key.prNumber}"
-                                } else {
-                                    "Stopped tracking PR #${key.prNumber}"
-                                },
-                            ),
-                    )
-                }
+            val (owner, repo) = splitRepoFullName(key.repoFullName) ?: return
+            subscriptionCoordinator.toggleTracked(
+                owner = owner,
+                repo = repo,
+                number = key.prNumber,
+                isPullRequest = true,
+            ) { _, message ->
+                localState.update { it.copy(snackbar = plainSnackbar(message)) }
             }
         }
 
         fun toggleSubscription() {
             val state = uiState.value
-            val canSubmit = state.canToggleSubscription && !localState.value.isUpdatingSubscription
-            val nodeId = state.pr?.pullRequestNodeId
-            val key = prKey.value
-            if (!canSubmit || nodeId == null || key == null) return
-            val previousState = localState.value.subscriptionState
-            val targetState = nextThreadSubscriptionState(previousState)
-            subscriptionMutationVersion++
-            val mutationVersion = subscriptionMutationVersion
-            localState.update {
-                it.copy(
-                    subscriptionState = targetState,
-                    isUpdatingSubscription = true,
-                )
-            }
-            scope.launch {
-                repository
-                    .updateThreadSubscription(subscribableId = nodeId, state = targetState)
-                    .onSuccess { confirmedState ->
-                        if (prKey.value == key && subscriptionMutationVersion == mutationVersion) {
-                            localState.update {
-                                it.copy(
-                                    subscriptionState = confirmedState,
-                                    isUpdatingSubscription = false,
-                                    snackbar = plainSnackbar(threadSubscriptionSnackbarMessage(confirmedState)),
-                                    snackbarError = null,
-                                )
-                            }
-                        }
-                    }.onFailure { error ->
-                        if (prKey.value == key && subscriptionMutationVersion == mutationVersion) {
-                            localState.update {
-                                it.copy(
-                                    subscriptionState = previousState,
-                                    isUpdatingSubscription = false,
-                                    snackbar = null,
-                                    snackbarError = GitHubErrorFormatter.classify(error),
-                                )
-                            }
-                        }
-                    }
-            }
+            val key = prKey.value ?: return
+            subscriptionCoordinator.toggleSubscription(
+                request =
+                    ThreadSubscriptionToggleRequest(
+                        subscribableId = state.pr?.pullRequestNodeId,
+                        canToggle = state.canToggleSubscription,
+                        isActiveThread = { prKey.value == key },
+                    ),
+                onSuccess = { message ->
+                    localState.update { it.copy(snackbar = plainSnackbar(message), snackbarError = null) }
+                },
+                onError = { error ->
+                    localState.update { it.copy(snackbar = null, snackbarError = error) }
+                },
+            )
         }
 
         private fun loadThreadSubscription(
             repoFullName: String,
             prNumber: Int,
         ) {
-            subscriptionJob?.cancel()
-            if (authRepository.authState.value !is AuthState.SignedIn) return
-            val owner = repoFullName.substringBefore("/", "")
-            val repo = repoFullName.substringAfter("/", "")
-            if (owner.isBlank() || repo.isBlank() || prNumber <= 0) return
+            val (owner, repo) = splitRepoFullName(repoFullName) ?: return
             val key = PrKey(repoFullName, prNumber)
-            val capturedVersion = subscriptionMutationVersion
-            subscriptionJob =
-                scope.launch {
-                    val result =
-                        runCatching {
-                            repository.getThreadSubscription(owner, repo, prNumber, isPullRequest = true)
-                        }.fold(
-                            onSuccess = { it },
-                            onFailure = { error ->
-                                if (error is CancellationException) throw error
-                                Result.failure(error)
-                            },
-                        )
-                    result.onSuccess { status ->
-                        if (prKey.value == key && subscriptionMutationVersion == capturedVersion) {
-                            localState.update {
-                                it.copy(
-                                    subscriptionState = status.state,
-                                    viewerCanSubscribe = status.viewerCanSubscribe,
-                                )
-                            }
-                        }
-                    }
-                }
+            subscriptionCoordinator.loadThreadSubscription(
+                ThreadSubscriptionLoadRequest(
+                    owner = owner,
+                    repo = repo,
+                    number = prNumber,
+                    isPullRequest = true,
+                    isSignedIn = authRepository.authState.value is AuthState.SignedIn,
+                    isActiveThread = { prKey.value == key },
+                ),
+            )
         }
 
         fun unlockPullRequest() {
@@ -1688,18 +1551,10 @@ class PrDetailViewModel
         ) {
             val (owner, repo) = repoOwnerAndName() ?: return
             if (comment.databaseId <= 0L) return
-            val apiContent = reactionKeyToApiContent(rawContent)
             val currentOverride = localState.value.commentReactionOverrides[comment.databaseId]
             val baseReactions = currentOverride?.reactions ?: comment.reactions
             val baseViewerReactions = currentOverride?.viewerReactions ?: comment.viewerReactions
-            val wasReacted = apiContent in baseViewerReactions
-            val delta = if (wasReacted) -1 else 1
-
-            val optimisticCounts = baseReactions.toMutableMap()
-            val nextCount = (optimisticCounts[apiContent] ?: 0) + delta
-            if (nextCount <= 0) optimisticCounts.remove(apiContent) else optimisticCounts[apiContent] = nextCount
-            val optimisticViewer =
-                if (wasReacted) baseViewerReactions - apiContent else baseViewerReactions + apiContent
+            val spec = computeCommentReactionToggle(baseReactions, baseViewerReactions, rawContent)
 
             localState.update { state ->
                 state.copy(
@@ -1707,45 +1562,47 @@ class PrDetailViewModel
                         state.commentReactionOverrides + (
                             comment.databaseId to
                                 CommentReactionOverride(
-                                    reactions = optimisticCounts,
-                                    viewerReactions = optimisticViewer,
+                                    reactions = spec.optimisticReactions,
+                                    viewerReactions = spec.optimisticViewerReactions,
                                 )
                         ),
                 )
             }
 
-            scope.launch {
-                repository
-                    .toggleIssueCommentReaction(owner, repo, comment.databaseId, apiContent)
-                    .onFailure { error ->
-                        localState.update { state ->
-                            state.copy(
-                                commentReactionOverrides =
-                                    state.commentReactionOverrides + (
-                                        comment.databaseId to
-                                            CommentReactionOverride(
-                                                reactions = baseReactions,
-                                                viewerReactions = baseViewerReactions,
-                                            )
-                                    ),
-                                snackbarError = GitHubErrorFormatter.classify(error),
-                                snackbar = null,
-                            )
-                        }
+            executeCommentReactionToggle(
+                repository = repository,
+                scope = scope,
+                owner = owner,
+                repo = repo,
+                commentId = comment.databaseId,
+                apiContent = spec.apiContent,
+                onFailure = { error ->
+                    localState.update { state ->
+                        state.copy(
+                            commentReactionOverrides =
+                                state.commentReactionOverrides + (
+                                    comment.databaseId to
+                                        CommentReactionOverride(
+                                            reactions = baseReactions,
+                                            viewerReactions = baseViewerReactions,
+                                        )
+                                ),
+                            snackbarError = error,
+                            snackbar = null,
+                        )
                     }
-            }
+                },
+            )
         }
 
         fun quoteReply(body: String) {
-            val quote = formatQuoteReply(body)
-            if (quote.isEmpty()) return
+            var appliedUpdate: QuoteReplyDraftUpdate? = null
             _commentDraft.update { current ->
-                if (current.isBlank()) {
-                    "\n\n$quote"
-                } else {
-                    "${current.trimEnd()}\n\n$quote"
-                }
+                val next = appendQuoteReplyToDraft(current, body, prefixBlankWithNewlines = true)
+                appliedUpdate = next
+                next?.draft ?: current
             }
+            if (appliedUpdate == null) return
             localState.update { state ->
                 state.copy(
                     commentCursorToStartId = state.commentCursorToStartId + 1,
@@ -1754,83 +1611,42 @@ class PrDetailViewModel
             }
         }
 
-        fun openEditComment(comment: TimelineComment) {
-            val currentLogin = uiState.value.currentUserLogin
-            if (comment.databaseId <= 0L || !comment.authorLogin.equals(currentLogin, ignoreCase = true)) return
-            editCommentInitialDraft.value = comment.body
-            _editCommentDraft.value = comment.body
-            localState.update {
-                it.copy(
-                    editingCommentId = comment.databaseId,
-                    showEditCommentDiscardDialog = false,
-                    isSavingCommentEdit = false,
-                )
-            }
-        }
+        fun openEditComment(comment: TimelineComment) =
+            commentCoordinator.openEditComment(comment, uiState.value.currentUserLogin)
 
-        fun requestDismissEditComment() {
-            val state = localState.value
-            if (state.editingCommentId == null || state.isSavingCommentEdit) return
-            if (_editCommentDraft.value != editCommentInitialDraft.value) {
-                localState.update { it.copy(showEditCommentDiscardDialog = true) }
-            } else {
-                dismissEditComment()
-            }
-        }
+        fun requestDismissEditComment() = commentCoordinator.requestDismissEditComment()
 
-        fun keepEditingComment() {
-            localState.update { it.copy(showEditCommentDiscardDialog = false) }
-        }
+        fun keepEditingComment() = commentCoordinator.keepEditingComment()
 
-        fun dismissEditComment() {
-            if (localState.value.isSavingCommentEdit) return
-            _editCommentDraft.value = ""
-            editCommentInitialDraft.value = ""
-            localState.update {
-                it.copy(
-                    editingCommentId = null,
-                    showEditCommentDiscardDialog = false,
-                    isSavingCommentEdit = false,
-                )
-            }
-        }
+        fun dismissEditComment() = commentCoordinator.dismissEditComment()
 
-        fun updateEditCommentDraft(body: String) {
-            _editCommentDraft.value = body
-        }
+        fun updateEditCommentDraft(body: String) = commentCoordinator.updateEditCommentDraft(body)
 
         fun saveCommentEdit() {
+            val key = prKey.value ?: return
             val (owner, repo) = repoOwnerAndName() ?: return
-            val commentId = localState.value.editingCommentId ?: return
-            val body = _editCommentDraft.value.trim()
-            if (body.isEmpty() || localState.value.isSavingCommentEdit) return
-
-            scope.launch {
-                localState.update { it.copy(isSavingCommentEdit = true, showEditCommentDiscardDialog = false) }
-                repository
-                    .updateIssueComment(owner, repo, commentId, body)
-                    .onSuccess { updated ->
-                        _editCommentDraft.value = ""
-                        editCommentInitialDraft.value = ""
-                        localState.update { state ->
-                            state.copy(
-                                editedCommentBodies = state.editedCommentBodies + (commentId to updated.body),
-                                editingCommentId = null,
-                                showEditCommentDiscardDialog = false,
-                                isSavingCommentEdit = false,
-                                snackbar = plainSnackbar("Comment updated"),
-                            )
-                        }
-                    }.onFailure { error ->
-                        localState.update {
-                            it.copy(
-                                isSavingCommentEdit = false,
-                                snackbarError = GitHubErrorFormatter.classify(error),
-                                snackbar = null,
-                            )
-                        }
-                    }
-            }
+            commentCoordinator.saveCommentEdit(
+                request =
+                    ThreadCommentMutationRequest(
+                        owner = owner,
+                        repo = repo,
+                        isActiveThread = { prKey.value == key },
+                    ),
+                callbacks =
+                    ThreadCommentEditCallbacks(
+                        onSaved = { commentId, updatedBody, message ->
+                            localState.update { state ->
+                                state.copy(
+                                    editedCommentBodies = state.editedCommentBodies + (commentId to updatedBody),
+                                    snackbar = plainSnackbar(message),
+                                )
+                            }
+                        },
+                        onError = { error ->
+                            localState.update { it.copy(snackbarError = error, snackbar = null) }
+                        },
+                    ),
+            )
         }
 
         fun toggleCommentTaskCheckbox(
@@ -1838,19 +1654,9 @@ class PrDetailViewModel
             checkboxIndex: Int,
             checked: Boolean,
         ) {
-            val key = prKey.value
-            val ownerRepo = repoOwnerAndName()
-            val currentLogin = uiState.value.currentUserLogin
+            val key = prKey.value ?: return
+            val (owner, repo) = repoOwnerAndName() ?: return
             val commentId = comment.databaseId
-            val canToggle =
-                key != null &&
-                    ownerRepo != null &&
-                    commentId > 0L &&
-                    comment.authorLogin.equals(currentLogin, ignoreCase = true) &&
-                    commentId !in togglingCommentTaskIds
-            if (!canToggle) return
-
-            val (owner, repo) = ownerRepo
             val commentIdStr = commentId.toString()
             val currentBody =
                 uiState.value.pr
@@ -1862,99 +1668,81 @@ class PrDetailViewModel
                         .firstOrNull { it.eventType.equals("commented", ignoreCase = true) && it.id == commentIdStr }
                         ?.body
                     ?: comment.body
-            val updatedBody = toggleMarkdownTaskCheckbox(currentBody, checkboxIndex, checked)
-            if (updatedBody == currentBody) return
-
             val previousOverride = localState.value.editedCommentBodies[commentId]
-            togglingCommentTaskIds.add(commentId)
-            localState.update { state ->
-                state.copy(editedCommentBodies = state.editedCommentBodies + (commentId to updatedBody))
-            }
 
-            scope.launch {
-                try {
-                    repository
-                        .updateIssueComment(owner, repo, commentId, updatedBody)
-                        .onSuccess { updated ->
-                            if (prKey.value == key) {
-                                localState.update { state ->
-                                    state.copy(
-                                        editedCommentBodies =
-                                            state.editedCommentBodies + (commentId to updated.body),
-                                    )
-                                }
+            commentCoordinator.toggleCommentTaskCheckbox(
+                request =
+                    ThreadCommentTaskToggleRequest(
+                        owner = owner,
+                        repo = repo,
+                        comment = comment,
+                        currentUserLogin = uiState.value.currentUserLogin,
+                        currentBody = currentBody,
+                        checkboxIndex = checkboxIndex,
+                        checked = checked,
+                        isActiveThread = { prKey.value == key },
+                    ),
+                callbacks =
+                    ThreadCommentTaskToggleCallbacks(
+                        onOptimisticBody = { id, updatedBody ->
+                            localState.update { state ->
+                                state.copy(editedCommentBodies = state.editedCommentBodies + (id to updatedBody))
                             }
-                        }.onFailure { error ->
-                            if (prKey.value == key) {
-                                localState.update { state ->
-                                    val restoredBodies =
-                                        if (previousOverride != null) {
-                                            state.editedCommentBodies + (commentId to previousOverride)
-                                        } else {
-                                            state.editedCommentBodies - commentId
-                                        }
-                                    state.copy(
-                                        editedCommentBodies = restoredBodies,
-                                        snackbarError = GitHubErrorFormatter.classify(error),
-                                        snackbar = null,
-                                    )
-                                }
+                        },
+                        onConfirmedBody = { id, persistedBody ->
+                            localState.update { state ->
+                                state.copy(editedCommentBodies = state.editedCommentBodies + (id to persistedBody))
                             }
-                        }
-                } finally {
-                    togglingCommentTaskIds.remove(commentId)
-                }
-            }
+                        },
+                        onRollback = { id, error ->
+                            localState.update { state ->
+                                val restoredBodies =
+                                    if (previousOverride != null) {
+                                        state.editedCommentBodies + (id to previousOverride)
+                                    } else {
+                                        state.editedCommentBodies - id
+                                    }
+                                state.copy(
+                                    editedCommentBodies = restoredBodies,
+                                    snackbarError = error,
+                                    snackbar = null,
+                                )
+                            }
+                        },
+                    ),
+            )
         }
 
-        fun requestDeleteComment(comment: TimelineComment) {
-            val currentLogin = uiState.value.currentUserLogin
-            if (comment.databaseId <= 0L || !comment.authorLogin.equals(currentLogin, ignoreCase = true)) return
-            localState.update {
-                it.copy(
-                    deletingCommentId = comment.databaseId,
-                    isDeletingComment = false,
-                )
-            }
-        }
+        fun requestDeleteComment(comment: TimelineComment) =
+            commentCoordinator.requestDeleteComment(comment, uiState.value.currentUserLogin)
 
-        fun dismissDeleteComment() {
-            localState.update {
-                it.copy(
-                    deletingCommentId = null,
-                    isDeletingComment = false,
-                )
-            }
-        }
+        fun dismissDeleteComment() = commentCoordinator.dismissDeleteComment()
 
         fun confirmDeleteComment() {
+            val key = prKey.value ?: return
             val (owner, repo) = repoOwnerAndName() ?: return
-            val commentId = localState.value.deletingCommentId ?: return
-            if (localState.value.isDeletingComment) return
-
-            scope.launch {
-                localState.update { it.copy(isDeletingComment = true) }
-                repository
-                    .deleteIssueComment(owner, repo, commentId)
-                    .onSuccess {
-                        localState.update { state ->
-                            state.copy(
-                                deletedCommentIds = state.deletedCommentIds + commentId,
-                                deletingCommentId = null,
-                                isDeletingComment = false,
-                                snackbar = plainSnackbar("Comment deleted"),
-                            )
-                        }
-                    }.onFailure { error ->
-                        localState.update {
-                            it.copy(
-                                isDeletingComment = false,
-                                snackbarError = GitHubErrorFormatter.classify(error),
-                                snackbar = null,
-                            )
-                        }
-                    }
-            }
+            commentCoordinator.confirmDeleteComment(
+                request =
+                    ThreadCommentMutationRequest(
+                        owner = owner,
+                        repo = repo,
+                        isActiveThread = { prKey.value == key },
+                    ),
+                callbacks =
+                    ThreadCommentDeleteCallbacks(
+                        onDeleted = { commentId, message ->
+                            localState.update { state ->
+                                state.copy(
+                                    deletedCommentIds = state.deletedCommentIds + commentId,
+                                    snackbar = plainSnackbar(message),
+                                )
+                            }
+                        },
+                        onError = { error ->
+                            localState.update { it.copy(snackbarError = error, snackbar = null) }
+                        },
+                    ),
+            )
         }
 
         fun toggleDraftState() {
@@ -1988,10 +1776,8 @@ class PrDetailViewModel
                                 isDraftOverride = !wasDraft,
                                 stateOverride = if (wasDraft) PrState.OPEN else PrState.DRAFT,
                                 snackbar =
-                                    DetailSnackbarState(
-                                        id = ++snackbarCounter,
+                                    snackbarController.withUndo(
                                         message = message,
-                                        actionLabel = "Undo",
                                         undoAction =
                                             PrSnackbarUndoAction.RevertDraftState(
                                                 repoFullName = key.repoFullName,
@@ -2086,329 +1872,197 @@ class PrDetailViewModel
             val state = uiState.value
             val pr = state.pr ?: return
             if (!state.canTriage) return
-            localState.update {
-                it.copy(
-                    activeTriagePicker = kind,
-                    triageLoadError = null,
-                    triageSelectedLabels = pr.labels.toSet(),
-                    triageSelectedUsers =
+            val (owner, repo) = repoOwnerAndName() ?: return
+            val expectedKey = prKey.value ?: return
+            triageCoordinator.openPicker(
+                TriagePickerOpenRequest(
+                    kind = kind,
+                    owner = owner,
+                    repo = repo,
+                    initialLabels = pr.labels.toSet(),
+                    initialUsers =
                         when (kind) {
                             TriagePickerKind.REVIEWERS -> pr.requestedReviewers.toSet()
                             else -> pr.assignees.toSet()
                         },
-                    triageSelectedTeams = pr.requestedTeamReviewers.toSet(),
-                    triageSelectedMilestoneNumber = pr.milestoneNumber,
-                )
-            }
-            loadTriageOptionsIfNeeded(kind, force = false)
+                    initialTeams = pr.requestedTeamReviewers.toSet(),
+                    initialMilestoneNumber = pr.milestoneNumber,
+                    isActiveRepo = { prKey.value == expectedKey },
+                ),
+            )
         }
 
-        fun dismissTriagePicker() {
-            localState.update {
-                it.copy(
-                    activeTriagePicker = null,
-                    isLoadingTriageOptions = false,
-                    triageLoadError = null,
-                    isSavingTriage = false,
-                )
-            }
-        }
+        fun dismissTriagePicker() = triageCoordinator.dismissPicker()
 
         fun retryLoadTriageOptions() {
-            val kind = localState.value.activeTriagePicker ?: return
-            loadTriageOptionsIfNeeded(kind, force = true)
-        }
-
-        private fun loadTriageOptionsIfNeeded(
-            kind: TriagePickerKind,
-            force: Boolean,
-        ) {
             val (owner, repo) = repoOwnerAndName() ?: return
-            val local = localState.value
-            val alreadyLoaded =
-                hasLoadedTriageOptions(
-                    kind = kind,
-                    labels = local.repoLabels,
-                    assignees = local.repoAssignees,
-                    milestones = local.repoMilestones,
-                    orgTeamsLoaded = local.orgTeamsLoaded,
-                )
-            if (alreadyLoaded && !force) return
             val expectedKey = prKey.value ?: return
-
-            triageLoadJob?.cancel()
-            triageLoadJob =
-                scope.launch {
-                    localState.update { it.copy(isLoadingTriageOptions = true, triageLoadError = null) }
-                    val result = fetchTriageOptions(repository, owner, repo, kind)
-                    if (prKey.value != expectedKey) return@launch
-                    localState.update {
-                        when (result) {
-                            is TriageOptionsFetchResult.Labels ->
-                                it.copy(
-                                    repoLabels = result.items,
-                                    isLoadingTriageOptions = false,
-                                )
-
-                            is TriageOptionsFetchResult.Assignees ->
-                                it.copy(
-                                    repoAssignees = result.items,
-                                    isLoadingTriageOptions = false,
-                                )
-
-                            is TriageOptionsFetchResult.Reviewers ->
-                                it.copy(
-                                    repoAssignees = result.users,
-                                    repoOrgTeams = result.teams,
-                                    orgTeamsLoaded = true,
-                                    isLoadingTriageOptions = false,
-                                )
-
-                            is TriageOptionsFetchResult.Milestones ->
-                                it.copy(
-                                    repoMilestones = result.items,
-                                    isLoadingTriageOptions = false,
-                                )
-
-                            is TriageOptionsFetchResult.Failure ->
-                                it.copy(
-                                    isLoadingTriageOptions = false,
-                                    triageLoadError = result.error,
-                                )
-                        }
-                    }
-                }
+            triageCoordinator.retryLoadOptions(
+                owner = owner,
+                repo = repo,
+                isActiveRepo = { prKey.value == expectedKey },
+            )
         }
 
-        fun toggleTriageLabel(name: String) {
-            localState.update { state ->
-                val next =
-                    if (name in state.triageSelectedLabels) {
-                        state.triageSelectedLabels - name
-                    } else {
-                        state.triageSelectedLabels + name
-                    }
-                state.copy(triageSelectedLabels = next)
-            }
-        }
+        fun toggleTriageLabel(name: String) = triageCoordinator.toggleLabel(name)
 
-        fun toggleTriageUser(login: String) {
-            localState.update { state ->
-                val next =
-                    if (login in state.triageSelectedUsers) {
-                        state.triageSelectedUsers - login
-                    } else {
-                        state.triageSelectedUsers + login
-                    }
-                state.copy(triageSelectedUsers = next)
-            }
-        }
+        fun toggleTriageUser(login: String) = triageCoordinator.toggleUser(login)
 
-        fun toggleTriageTeam(slug: String) {
-            localState.update { state ->
-                val next =
-                    if (slug in state.triageSelectedTeams) {
-                        state.triageSelectedTeams - slug
-                    } else {
-                        state.triageSelectedTeams + slug
-                    }
-                state.copy(triageSelectedTeams = next)
-            }
-        }
+        fun toggleTriageTeam(slug: String) = triageCoordinator.toggleTeam(slug)
 
-        fun selectTriageMilestone(number: Int?) {
-            localState.update { it.copy(triageSelectedMilestoneNumber = number) }
-        }
+        fun selectTriageMilestone(number: Int?) = triageCoordinator.selectMilestone(number)
 
         fun saveTriageSelection() {
             val state = uiState.value
             val pr = state.pr ?: return
-            val kind = localState.value.activeTriagePicker ?: return
-            if (!state.canTriage || localState.value.isSavingTriage) return
+            val key = prKey.value ?: return
+            if (!state.canTriage) return
             val (owner, repo) = repoOwnerAndName() ?: return
             val number = pr.number
 
-            when (kind) {
-                TriagePickerKind.LABELS -> {
-                    val previous = pr.labels
-                    val next = localState.value.triageSelectedLabels.toList()
-                    localState.update { it.copy(labelsOverride = next, isSavingTriage = true) }
-                    scope.launch {
-                        repository
-                            .setIssueLabels(owner, repo, number, next)
-                            .onSuccess { updated ->
-                                localState.update {
-                                    it.copy(
-                                        labelsOverride = updated.map { label -> label.name },
-                                        isSavingTriage = false,
-                                        activeTriagePicker = null,
-                                        snackbar = plainSnackbar("Updated labels"),
-                                    )
-                                }
-                            }.onFailure { error ->
-                                localState.update {
-                                    it.copy(
-                                        labelsOverride = previous,
-                                        isSavingTriage = false,
-                                        snackbarError = GitHubErrorFormatter.classify(error),
-                                        snackbar = null,
-                                    )
-                                }
+            triageCoordinator.saveSelection(
+                request =
+                    TriageSaveRequest(
+                        owner = owner,
+                        repo = repo,
+                        number = number,
+                        currentLabels = pr.labels,
+                        currentAssignees = pr.assignees,
+                        currentMilestone = pr.milestone,
+                        currentMilestoneNumber = pr.milestoneNumber,
+                        isActiveThread = { prKey.value == key },
+                    ),
+                callbacks =
+                    TriageSaveCallbacks(
+                        onOptimisticLabels = { next -> localState.update { it.copy(labelsOverride = next) } },
+                        onLabelsSaved = { labels, message ->
+                            localState.update {
+                                it.copy(labelsOverride = labels, snackbar = plainSnackbar(message))
                             }
-                    }
-                }
-
-                TriagePickerKind.ASSIGNEES -> {
-                    val previous = pr.assignees
-                    val next = localState.value.triageSelectedUsers.toList()
-                    localState.update { it.copy(assigneesOverride = next, isSavingTriage = true) }
-                    scope.launch {
-                        repository
-                            .setIssueAssignees(owner, repo, number, next)
-                            .onSuccess { updated ->
-                                localState.update {
-                                    it.copy(
-                                        assigneesOverride = updated.assignees,
-                                        isSavingTriage = false,
-                                        activeTriagePicker = null,
-                                        snackbar = plainSnackbar("Updated assignees"),
-                                    )
-                                }
-                            }.onFailure { error ->
-                                localState.update {
-                                    it.copy(
-                                        assigneesOverride = previous,
-                                        isSavingTriage = false,
-                                        snackbarError = GitHubErrorFormatter.classify(error),
-                                        snackbar = null,
-                                    )
-                                }
+                        },
+                        onLabelsFailed = { previous, error ->
+                            localState.update {
+                                it.copy(labelsOverride = previous, snackbarError = error, snackbar = null)
                             }
-                    }
-                }
-
-                TriagePickerKind.MILESTONE -> {
-                    val previous = pr.milestone to pr.milestoneNumber
-                    val nextNumber = localState.value.triageSelectedMilestoneNumber
-                    val nextTitle =
-                        nextNumber?.let { num ->
-                            localState.value.repoMilestones
-                                .firstOrNull { it.number == num }
-                                ?.title
-                        }
-                    localState.update {
-                        it.copy(
-                            milestoneOverride = nextTitle to nextNumber,
-                            isSavingTriage = true,
-                        )
-                    }
-                    scope.launch {
-                        repository
-                            .setIssueMilestone(owner, repo, number, nextNumber)
-                            .onSuccess { updated ->
-                                localState.update {
-                                    it.copy(
-                                        milestoneOverride = updated.milestone to updated.milestoneNumber,
-                                        isSavingTriage = false,
-                                        activeTriagePicker = null,
-                                        snackbar =
-                                            plainSnackbar(
-                                                if (nextNumber == null) "Cleared milestone" else "Updated milestone",
-                                            ),
-                                    )
-                                }
-                            }.onFailure { error ->
-                                localState.update {
-                                    it.copy(
-                                        milestoneOverride = previous,
-                                        isSavingTriage = false,
-                                        snackbarError = GitHubErrorFormatter.classify(error),
-                                        snackbar = null,
-                                    )
-                                }
+                        },
+                        onOptimisticAssignees = { next -> localState.update { it.copy(assigneesOverride = next) } },
+                        onAssigneesSaved = { assignees, message ->
+                            localState.update {
+                                it.copy(assigneesOverride = assignees, snackbar = plainSnackbar(message))
                             }
-                    }
-                }
-
-                TriagePickerKind.REVIEWERS -> {
-                    val previousUsers = pr.requestedReviewers.toSet()
-                    val nextUsers = localState.value.triageSelectedUsers
-                    val previousTeams = pr.requestedTeamReviewers.toSet()
-                    val nextTeams = localState.value.triageSelectedTeams
-                    val usersToAdd = (nextUsers - previousUsers).toList()
-                    val usersToRemove = (previousUsers - nextUsers).toList()
-                    val teamsToAdd = (nextTeams - previousTeams).toList()
-                    val teamsToRemove = (previousTeams - nextTeams).toList()
-                    if (
-                        usersToAdd.isEmpty() &&
-                        usersToRemove.isEmpty() &&
-                        teamsToAdd.isEmpty() &&
-                        teamsToRemove.isEmpty()
-                    ) {
-                        dismissTriagePicker()
-                        return
-                    }
-                    localState.update {
-                        it.copy(
-                            requestedReviewersOverride = nextUsers.toList(),
-                            requestedTeamReviewersOverride = nextTeams.toList(),
-                            isSavingTriage = true,
-                        )
-                    }
-                    scope.launch {
-                        val addResult =
-                            if (usersToAdd.isNotEmpty() || teamsToAdd.isNotEmpty()) {
-                                repository.requestPullRequestReviewers(owner, repo, number, usersToAdd, teamsToAdd)
-                            } else {
-                                Result.success(Unit)
+                        },
+                        onAssigneesFailed = { previous, error ->
+                            localState.update {
+                                it.copy(assigneesOverride = previous, snackbarError = error, snackbar = null)
                             }
-                        val removeResult =
-                            if (
-                                addResult.isSuccess && (usersToRemove.isNotEmpty() || teamsToRemove.isNotEmpty())
-                            ) {
-                                repository.removePullRequestReviewers(
-                                    owner,
-                                    repo,
-                                    number,
-                                    usersToRemove,
-                                    teamsToRemove,
-                                )
-                            } else {
-                                Result.success(Unit)
-                            }
-                        val failure = addResult.exceptionOrNull() ?: removeResult.exceptionOrNull()
-                        if (failure == null) {
+                        },
+                        onOptimisticMilestone = { title, milestoneNumber ->
+                            localState.update { it.copy(milestoneOverride = title to milestoneNumber) }
+                        },
+                        onMilestoneSaved = { title, milestoneNumber, message ->
                             localState.update {
                                 it.copy(
-                                    isSavingTriage = false,
-                                    activeTriagePicker = null,
-                                    snackbar = plainSnackbar("Updated reviewers"),
+                                    milestoneOverride = title to milestoneNumber,
+                                    snackbar = plainSnackbar(message),
                                 )
                             }
-                        } else {
+                        },
+                        onMilestoneFailed = { previousTitle, previousNumber, error ->
                             localState.update {
                                 it.copy(
-                                    requestedReviewersOverride = pr.requestedReviewers,
-                                    requestedTeamReviewersOverride = pr.requestedTeamReviewers,
-                                    isSavingTriage = false,
-                                    snackbarError = GitHubErrorFormatter.classify(failure),
+                                    milestoneOverride = previousTitle to previousNumber,
+                                    snackbarError = error,
                                     snackbar = null,
                                 )
                             }
-                        }
+                        },
+                        onSaveReviewers = { selectedUsers, selectedTeams, setSaving, completePicker ->
+                            saveReviewerSelection(
+                                key = key,
+                                owner = owner,
+                                repo = repo,
+                                pr = pr,
+                                selectedUsers = selectedUsers,
+                                selectedTeams = selectedTeams,
+                                setSaving = setSaving,
+                                completePicker = completePicker,
+                            )
+                        },
+                    ),
+            )
+        }
+
+        private fun saveReviewerSelection(
+            key: PrKey,
+            owner: String,
+            repo: String,
+            pr: PullRequestDetail,
+            selectedUsers: Set<String>,
+            selectedTeams: Set<String>,
+            setSaving: (Boolean) -> Unit,
+            completePicker: () -> Unit,
+        ) {
+            val previousUsers = pr.requestedReviewers.toSet()
+            val previousTeams = pr.requestedTeamReviewers.toSet()
+            val usersToAdd = (selectedUsers - previousUsers).toList()
+            val usersToRemove = (previousUsers - selectedUsers).toList()
+            val teamsToAdd = (selectedTeams - previousTeams).toList()
+            val teamsToRemove = (previousTeams - selectedTeams).toList()
+            if (usersToAdd.isEmpty() && usersToRemove.isEmpty() && teamsToAdd.isEmpty() && teamsToRemove.isEmpty()) {
+                dismissTriagePicker()
+                return
+            }
+            setSaving(true)
+            localState.update {
+                it.copy(
+                    requestedReviewersOverride = selectedUsers.toList(),
+                    requestedTeamReviewersOverride = selectedTeams.toList(),
+                )
+            }
+            scope.launch {
+                val addResult =
+                    if (usersToAdd.isNotEmpty() || teamsToAdd.isNotEmpty()) {
+                        repository.requestPullRequestReviewers(owner, repo, pr.number, usersToAdd, teamsToAdd)
+                    } else {
+                        Result.success(Unit)
+                    }
+                val removeResult =
+                    if (addResult.isSuccess && (usersToRemove.isNotEmpty() || teamsToRemove.isNotEmpty())) {
+                        repository.removePullRequestReviewers(owner, repo, pr.number, usersToRemove, teamsToRemove)
+                    } else {
+                        Result.success(Unit)
+                    }
+                if (prKey.value != key) return@launch
+                val failure = addResult.exceptionOrNull() ?: removeResult.exceptionOrNull()
+                if (failure == null) {
+                    completePicker()
+                    localState.update { it.copy(snackbar = plainSnackbar("Updated reviewers")) }
+                } else {
+                    setSaving(false)
+                    localState.update {
+                        it.copy(
+                            requestedReviewersOverride = pr.requestedReviewers,
+                            requestedTeamReviewersOverride = pr.requestedTeamReviewers,
+                            snackbarError = GitHubErrorFormatter.classify(failure),
+                            snackbar = null,
+                        )
                     }
                 }
             }
         }
 
-        private fun repoOwnerAndName(): Pair<String, String>? {
-            val repoFullName = uiState.value.pr?.repoFullName ?: prKey.value?.repoFullName ?: return null
+        private fun splitRepoFullName(repoFullName: String): Pair<String, String>? {
             val parts = repoFullName.split("/")
             return if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
                 parts[0] to parts[1]
             } else {
                 null
             }
+        }
+
+        private fun repoOwnerAndName(): Pair<String, String>? {
+            val repoFullName = uiState.value.pr?.repoFullName ?: prKey.value?.repoFullName ?: return null
+            return splitRepoFullName(repoFullName)
         }
 
         fun openCommentSheet(replyTo: String? = null) {
@@ -3181,13 +2835,7 @@ class PrDetailViewModel
 
         fun clearSnackbar(expectedId: Long? = null) {
             localState.update { current ->
-                val nextSnackbar =
-                    if (expectedId == null || current.snackbar?.id == expectedId) {
-                        null
-                    } else {
-                        current.snackbar
-                    }
-                current.copy(snackbar = nextSnackbar, snackbarError = null)
+                current.copy(snackbar = current.snackbar.clearIfMatching(expectedId), snackbarError = null)
             }
         }
 
