@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -110,45 +111,44 @@ class TodayWatchedReposSubscriptionTest {
                         },
                     )
 
-                val viewModel = TodayViewModel(repository, vmScope)
+                val viewModel =
+                    TodayViewModel(
+                        repository = repository,
+                        customScope = vmScope,
+                        ioDispatcher = mainDispatcher,
+                        computeDispatcher = mainDispatcher,
+                    )
+                val expectedSaved = listOf("xihale/lithub", "kotlin/kotlinx.coroutines")
+
+                suspend fun currentWatchedRepos() = withContext(mainDispatcher) { viewModel.currentTrackedWatchedRepos }
 
                 // Collect uiState actively (which consumes effectiveWatchedReposFlow -> trackedWatchedReposSharedFlow)
-                val uiStateCollector =
-                    launch(mainDispatcher) {
-                        viewModel.uiState.collect { }
-                    }
+                val uiStateCollector = launch(mainDispatcher) { viewModel.uiState.collect { } }
 
-                withTimeout(5_000L) {
-                    viewModel.uiState.first { it.trackedWatchedRepos == listOf("xihale/lithub") }
-                }
+                withTimeout(5_000L) { viewModel.uiState.first { it.trackedWatchedRepos == listOf("xihale/lithub") } }
                 assertEquals(1, subscriptions.get())
-                assertEquals(listOf("xihale/lithub"), viewModel.currentTrackedWatchedRepos)
+                assertEquals(listOf("xihale/lithub"), currentWatchedRepos())
 
                 // Trigger saveWatchedRepos while persistence is suspended:
                 // local override should take effect immediately.
-                viewModel.saveWatchedRepos(listOf("xihale/lithub", "kotlin/kotlinx.coroutines"))
-                withTimeout(5_000L) {
-                    viewModel.uiState.first {
-                        it.trackedWatchedRepos == listOf("xihale/lithub", "kotlin/kotlinx.coroutines")
-                    }
-                }
-                assertEquals(listOf("xihale/lithub", "kotlin/kotlinx.coroutines"), viewModel.currentTrackedWatchedRepos)
+                viewModel.saveWatchedRepos(expectedSaved)
+                withTimeout(5_000L) { viewModel.uiState.first { it.trackedWatchedRepos == expectedSaved } }
+                assertEquals(expectedSaved, currentWatchedRepos())
 
                 // Stale upstream emission while override is active must NOT clobber currentTrackedWatchedRepos.
                 persistedWatchedRepos.value = listOf("stale/repo")
-                assertEquals(listOf("xihale/lithub", "kotlin/kotlinx.coroutines"), viewModel.currentTrackedWatchedRepos)
+                assertEquals(expectedSaved, currentWatchedRepos())
 
                 // Release saveGate so persistence completes and localWatchedReposOverride resets to null.
                 saveGate.complete(Unit)
-                val persisted = withTimeout(5_000L) { savedPersisted.await() }
-                assertEquals(listOf("xihale/lithub", "kotlin/kotlinx.coroutines"), persisted)
+                assertEquals(expectedSaved, withTimeout(5_000L) { savedPersisted.await() })
+                // Drain mainDispatcher so saveWatchedRepos finishes resetting localWatchedReposOverride to null.
+                withContext(mainDispatcher) {}
 
                 // Subsequent upstream emission after override clears should sync currentTrackedWatchedRepos.
                 persistedWatchedRepos.value = listOf("org/after-save")
-                withTimeout(5_000L) {
-                    viewModel.uiState.first { it.trackedWatchedRepos == listOf("org/after-save") }
-                }
-                assertEquals(listOf("org/after-save"), viewModel.currentTrackedWatchedRepos)
+                withTimeout(5_000L) { viewModel.uiState.first { it.trackedWatchedRepos == listOf("org/after-save") } }
+                assertEquals(listOf("org/after-save"), currentWatchedRepos())
 
                 // Upstream observeTrackedWatchedRepos must still have been subscribed to only once.
                 assertEquals(1, subscriptions.get())

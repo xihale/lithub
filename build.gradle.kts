@@ -17,6 +17,7 @@ import org.gradle.process.ExecOperations
 import java.io.File
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
+import java.time.Duration
 import javax.inject.Inject
 
 plugins {
@@ -110,6 +111,10 @@ subprojects {
             target("*.gradle.kts")
             ktlint(ktlintVersion).setEditorConfigPath(editorConfigFile)
         }
+    }
+
+    tasks.withType<Test>().configureEach {
+        timeout.set(Duration.ofMinutes(10))
     }
 
     if (robolectricOffline != null || resolvedRobolectricDependencyDir != null) {
