@@ -192,47 +192,13 @@ class RepoAuthoringComposersGuardTest {
     fun repoCodeEditSheet_usesCloseChromeAndGuardsDirtyAndSubmittingExit() {
         var confirmDiscardCount = 0
         var parentBackCount = 0
-        var sheetState by mutableStateOf(
-            FileEditSheetState(
-                isOpen = true,
-                mode = FileEditMode.EDIT,
-            ),
-        )
-        val pathFlow = MutableStateFlow("README.md")
-        val contentFlow = MutableStateFlow("new")
-        val commitMessageFlow = MutableStateFlow("")
-        val newBranchNameFlow = MutableStateFlow("")
-        val prTitleFlow = MutableStateFlow("")
-        val prBodyFlow = MutableStateFlow("")
-        val hasUnsavedChangesFlow = MutableStateFlow(true)
+        var sheetState by mutableStateOf(FileEditSheetState(isOpen = true, mode = FileEditMode.EDIT))
 
-        composeRule.setContent {
-            LitHubTheme {
-                LitHubBackHandler(enabled = true) { parentBackCount++ }
-                RepoCodeEditSheet(
-                    baseBranch = "main",
-                    state = sheetState,
-                    pathFlow = pathFlow,
-                    contentFlow = contentFlow,
-                    commitMessageFlow = commitMessageFlow,
-                    newBranchNameFlow = newBranchNameFlow,
-                    prTitleFlow = prTitleFlow,
-                    prBodyFlow = prBodyFlow,
-                    hasUnsavedChangesFlow = hasUnsavedChangesFlow,
-                    onPathChange = {},
-                    onContentChange = {},
-                    onCommitMessageChange = {},
-                    onCommitTargetChange = {},
-                    onNewBranchNameChange = {},
-                    onPrTitleChange = {},
-                    onPrBodyChange = {},
-                    onSubmit = {},
-                    onDismiss = {},
-                    onKeepEditing = {},
-                    onConfirmDiscard = { confirmDiscardCount++ },
-                )
-            }
-        }
+        setDirtyRepoCodeEditSheetContent(
+            sheetState = { sheetState },
+            onParentBack = { parentBackCount++ },
+            onConfirmDiscard = { confirmDiscardCount++ },
+        )
 
         composeRule.onNodeWithContentDescription("Close").performClick()
         composeRule.waitForIdle()
@@ -255,6 +221,48 @@ class RepoAuthoringComposersGuardTest {
         composeRule.onNodeWithText("Discard").performClick()
         composeRule.waitForIdle()
         assertEquals(1, confirmDiscardCount)
+    }
+
+    private fun setDirtyRepoCodeEditSheetContent(
+        sheetState: () -> FileEditSheetState,
+        onParentBack: () -> Unit,
+        onConfirmDiscard: () -> Unit,
+    ) {
+        val pathFlow = MutableStateFlow("README.md")
+        val contentFlow = MutableStateFlow("new")
+        val commitMessageFlow = MutableStateFlow("")
+        val newBranchNameFlow = MutableStateFlow("")
+        val prTitleFlow = MutableStateFlow("")
+        val prBodyFlow = MutableStateFlow("")
+        val hasUnsavedChangesFlow = MutableStateFlow(true)
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubBackHandler(enabled = true, onBack = onParentBack)
+                RepoCodeEditSheet(
+                    baseBranch = "main",
+                    state = sheetState(),
+                    pathFlow = pathFlow,
+                    contentFlow = contentFlow,
+                    commitMessageFlow = commitMessageFlow,
+                    newBranchNameFlow = newBranchNameFlow,
+                    prTitleFlow = prTitleFlow,
+                    prBodyFlow = prBodyFlow,
+                    hasUnsavedChangesFlow = hasUnsavedChangesFlow,
+                    onPathChange = {},
+                    onContentChange = {},
+                    onCommitMessageChange = {},
+                    onCommitTargetChange = {},
+                    onNewBranchNameChange = {},
+                    onPrTitleChange = {},
+                    onPrBodyChange = {},
+                    onSubmit = {},
+                    onDismiss = {},
+                    onKeepEditing = {},
+                    onConfirmDiscard = onConfirmDiscard,
+                )
+            }
+        }
     }
 
     @Test
