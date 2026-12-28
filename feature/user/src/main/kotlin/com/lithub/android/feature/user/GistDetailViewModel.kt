@@ -38,6 +38,10 @@ data class GistDetailUiState(
     val comments: ImmutableList<GistCommentItem> = persistentListOf(),
     val isLoadingComments: Boolean = false,
     val commentsError: GitHubError? = null,
+    val commentsPage: Int = 1,
+    val hasMoreComments: Boolean = false,
+    val isLoadingMoreComments: Boolean = false,
+    val commentsLoadMoreError: GitHubError? = null,
     val isPostingComment: Boolean = false,
     val editingGist: GistSummary? = null,
     val isUpdatingGist: Boolean = false,
@@ -90,6 +94,7 @@ class GistDetailViewModel internal constructor(
     private var ownerHint: String? = null
     private var detailJob: Job? = null
     private var commentsJob: Job? = null
+    private var loadMoreCommentsJob: Job? = null
 
     init {
         scope.launch {
@@ -114,6 +119,7 @@ class GistDetailViewModel internal constructor(
         ownerHint = cleanOwner
         detailJob?.cancel()
         commentsJob?.cancel()
+        loadMoreCommentsJob?.cancel()
 
         val placeholder =
             GistSummary(
@@ -131,6 +137,10 @@ class GistDetailViewModel internal constructor(
                 comments = persistentListOf(),
                 isLoadingComments = true,
                 commentsError = null,
+                commentsPage = 1,
+                hasMoreComments = false,
+                isLoadingMoreComments = false,
+                commentsLoadMoreError = null,
                 isPostingComment = false,
                 editingGist = null,
                 isUpdatingGist = false,
@@ -156,11 +166,14 @@ class GistDetailViewModel internal constructor(
         val hint = ownerHint
         detailJob?.cancel()
         commentsJob?.cancel()
+        loadMoreCommentsJob?.cancel()
         _uiState.update {
             it.copy(
                 isRefreshing = true,
                 errorMessage = null,
                 commentsError = null,
+                isLoadingMoreComments = false,
+                commentsLoadMoreError = null,
             )
         }
         detailJob =
@@ -197,11 +210,14 @@ class GistDetailViewModel internal constructor(
         val hint = ownerHint
         detailJob?.cancel()
         commentsJob?.cancel()
+        loadMoreCommentsJob?.cancel()
         _uiState.update {
             it.copy(
                 isLoading = true,
                 isRefreshing = false,
                 errorMessage = null,
+                isLoadingMoreComments = false,
+                commentsLoadMoreError = null,
             )
         }
         detailJob =
@@ -218,9 +234,55 @@ class GistDetailViewModel internal constructor(
         val gistId = activeGistId
         if (gistId.isEmpty()) return
         commentsJob?.cancel()
+        loadMoreCommentsJob?.cancel()
         commentsJob =
             scope.launch {
                 fetchGistComments(gistId)
+            }
+    }
+
+    fun loadMoreComments() {
+        val gistId = activeGistId
+        val state = _uiState.value
+        if (gistId.isEmpty() || !state.hasMoreComments) return
+        if (state.isLoadingMoreComments || state.isLoadingComments) return
+        val nextPage = state.commentsPage + 1
+        _uiState.update {
+            if (it.gistId == gistId) {
+                it.copy(isLoadingMoreComments = true, commentsLoadMoreError = null)
+            } else {
+                it
+            }
+        }
+        loadMoreCommentsJob?.cancel()
+        loadMoreCommentsJob =
+            scope.launch {
+                repository.getGistComments(gistId, page = nextPage).fold(
+                    onSuccess = { paged ->
+                        _uiState.update { current ->
+                            if (current.gistId != gistId) return@update current
+                            val existingIds = current.comments.mapTo(HashSet()) { it.id }
+                            val appended = paged.items.filterNot { it.id in existingIds }
+                            current.copy(
+                                comments = (current.comments + appended).toImmutableList(),
+                                commentsPage = paged.page,
+                                hasMoreComments = paged.hasNextPage,
+                                isLoadingMoreComments = false,
+                                commentsLoadMoreError = null,
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
+                        _uiState.update { current ->
+                            if (current.gistId != gistId) return@update current
+                            current.copy(
+                                isLoadingMoreComments = false,
+                                commentsLoadMoreError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
+                    },
+                )
             }
     }
 
@@ -430,21 +492,31 @@ class GistDetailViewModel internal constructor(
     }
 
     private suspend fun fetchGistComments(gistId: String) {
+        loadMoreCommentsJob?.cancel()
         _uiState.update {
             if (it.gistId == gistId) {
-                it.copy(isLoadingComments = true, commentsError = null)
+                it.copy(
+                    isLoadingComments = true,
+                    commentsError = null,
+                    isLoadingMoreComments = false,
+                    commentsLoadMoreError = null,
+                )
             } else {
                 it
             }
         }
-        repository.getGistComments(gistId).fold(
-            onSuccess = { comments ->
+        repository.getGistComments(gistId, page = 1).fold(
+            onSuccess = { paged ->
                 _uiState.update {
                     if (it.gistId == gistId) {
                         it.copy(
-                            comments = comments.toImmutableList(),
+                            comments = paged.items.distinctBy { comment -> comment.id }.toImmutableList(),
                             isLoadingComments = false,
                             commentsError = null,
+                            commentsPage = paged.page,
+                            hasMoreComments = paged.hasNextPage,
+                            isLoadingMoreComments = false,
+                            commentsLoadMoreError = null,
                         )
                     } else {
                         it
@@ -458,6 +530,9 @@ class GistDetailViewModel internal constructor(
                         it.copy(
                             isLoadingComments = false,
                             commentsError = GitHubErrorFormatter.classify(error),
+                            hasMoreComments = false,
+                            isLoadingMoreComments = false,
+                            commentsLoadMoreError = null,
                         )
                     } else {
                         it

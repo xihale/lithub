@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -55,10 +56,13 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
+import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
+import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -76,6 +80,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -97,109 +102,207 @@ data class RepoSecurityUiState(
     val hasLoaded: Boolean = false,
     val errorMessage: GitHubError? = null,
     val isPermissionOrDisabledError: Boolean = false,
+    val nextCursor: String? = null,
+    val hasMore: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val loadMoreError: GitHubError? = null,
+    val hasLoadedAdditionalPage: Boolean = false,
 )
 
 @HiltViewModel
-class RepoSecurityViewModel
+class RepoSecurityViewModel : ViewModel {
+    private val repository: LitHubRepository
+
     @Inject
-    constructor(
-        private val repository: LitHubRepository,
-    ) : ViewModel() {
-        private val _uiState = MutableStateFlow(RepoSecurityUiState())
-        val uiState: StateFlow<RepoSecurityUiState> = _uiState.asStateFlow()
+    constructor(repository: LitHubRepository) : super() {
+        this.repository = repository
+    }
 
-        private var loadJob: Job? = null
+    internal constructor(
+        repository: LitHubRepository,
+        viewModelScope: CoroutineScope,
+    ) : super(viewModelScope) {
+        this.repository = repository
+    }
 
-        fun bind(
-            owner: String,
-            repo: String,
-        ) {
-            val current = _uiState.value
-            if (current.owner == owner && current.repo == repo && (current.isLoading || current.hasLoaded)) {
-                return
-            }
-            loadJob?.cancel()
-            _uiState.value =
-                RepoSecurityUiState(
-                    owner = owner,
-                    repo = repo,
-                    isLoading = true,
-                )
-            loadAlerts(owner, repo)
+    private val _uiState = MutableStateFlow(RepoSecurityUiState())
+    val uiState: StateFlow<RepoSecurityUiState> = _uiState.asStateFlow()
+
+    private var loadJob: Job? = null
+    private var loadMoreJob: Job? = null
+
+    fun bind(
+        owner: String,
+        repo: String,
+    ) {
+        val current = _uiState.value
+        if (current.owner == owner && current.repo == repo && (current.isLoading || current.hasLoaded)) {
+            return
         }
+        loadJob?.cancel()
+        loadMoreJob?.cancel()
+        _uiState.value =
+            RepoSecurityUiState(
+                owner = owner,
+                repo = repo,
+                isLoading = true,
+            )
+        loadAlerts(owner, repo)
+    }
 
-        fun refresh() {
-            val state = _uiState.value
-            if (state.owner.isBlank() || state.repo.isBlank()) return
-            loadAlerts(state.owner, state.repo, isRefresh = state.hasLoaded)
-        }
+    fun refresh() {
+        val state = _uiState.value
+        if (state.owner.isBlank() || state.repo.isBlank()) return
+        loadAlerts(state.owner, state.repo, isRefresh = state.hasLoaded)
+    }
 
-        fun selectSeverity(severity: String?) {
-            _uiState.update { it.copy(selectedSeverity = severity) }
-        }
+    fun selectSeverity(severity: String?) {
+        _uiState.update { it.copy(selectedSeverity = severity) }
+    }
 
-        private fun loadAlerts(
-            owner: String,
-            repo: String,
-            isRefresh: Boolean = false,
-        ) {
-            loadJob?.cancel()
-            _uiState.update {
-                it.copy(
-                    isLoading = !isRefresh,
-                    isRefreshing = isRefresh,
-                    errorMessage = null,
-                    isPermissionOrDisabledError = if (isRefresh) it.isPermissionOrDisabledError else false,
-                )
-            }
-            loadJob =
-                viewModelScope.launch {
-                    repository.getDependabotAlerts(owner, repo).fold(
-                        onSuccess = { items ->
-                            val sorted =
-                                withContext(Dispatchers.Default) {
-                                    items
-                                        .sortedWith(
-                                            compareBy<SecurityAlertItem> { severityRank(it.severity) }
-                                                .thenByDescending { it.number },
-                                        ).toImmutableList()
-                                }
-                            _uiState.update {
-                                if (it.owner != owner || it.repo != repo) return@update it
-                                it.copy(
-                                    alerts = sorted,
-                                    isLoading = false,
-                                    isRefreshing = false,
-                                    hasLoaded = true,
-                                    errorMessage = null,
-                                    isPermissionOrDisabledError = false,
-                                )
+    fun loadMore() {
+        val state = _uiState.value
+        val cursor = state.nextCursor?.takeIf { it.isNotBlank() } ?: return
+        if (!canLoadMoreAlerts(state)) return
+        val owner = state.owner
+        val repo = state.repo
+        _uiState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
+        loadMoreJob?.cancel()
+        loadMoreJob =
+            viewModelScope.launch {
+                repository.getDependabotAlerts(owner, repo, after = cursor).fold(
+                    onSuccess = { page ->
+                        val currentState = _uiState.value
+                        if (currentState.owner != owner || currentState.repo != repo) return@fold
+                        val sorted =
+                            withContext(Dispatchers.Default) {
+                                mergeAndSortAlerts(currentState.alerts, page.items)
                             }
-                        },
-                        onFailure = { error ->
-                            val isPermissionOrDisabled = isDependabotPermissionOrDisabledError(error)
-                            _uiState.update {
-                                if (it.owner != owner || it.repo != repo) return@update it
-                                val preserveExisting = isRefresh && it.alerts.isNotEmpty()
-                                it.copy(
-                                    isLoading = false,
-                                    isRefreshing = false,
-                                    hasLoaded = true,
-                                    isPermissionOrDisabledError =
-                                        if (preserveExisting) false else isPermissionOrDisabled,
-                                    errorMessage =
-                                        if (isPermissionOrDisabled) {
-                                            GitHubError.Forbidden
-                                        } else {
-                                            GitHubErrorFormatter.classify(error)
-                                        },
-                                )
-                            }
-                        },
-                    )
-                }
+                        _uiState.update { current ->
+                            if (current.owner != owner || current.repo != repo) return@update current
+                            current.copy(
+                                alerts = sorted,
+                                nextCursor = page.endCursor,
+                                hasMore = page.hasNextPage,
+                                isLoadingMore = false,
+                                loadMoreError = null,
+                                hasLoadedAdditionalPage = true,
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        _uiState.update { current ->
+                            if (current.owner != owner || current.repo != repo) return@update current
+                            current.copy(
+                                isLoadingMore = false,
+                                loadMoreError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
+                    },
+                )
+            }
+    }
+
+    private fun canLoadMoreAlerts(state: RepoSecurityUiState): Boolean {
+        val hasTarget = state.owner.isNotBlank() && state.repo.isNotBlank() && state.hasMore
+        val isBusy = state.isLoadingMore || state.isLoading || state.isRefreshing
+        return hasTarget && !isBusy
+    }
+
+    private fun loadAlerts(
+        owner: String,
+        repo: String,
+        isRefresh: Boolean = false,
+    ) {
+        loadJob?.cancel()
+        loadMoreJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isLoading = !isRefresh,
+                isRefreshing = isRefresh,
+                isLoadingMore = false,
+                loadMoreError = null,
+                errorMessage = null,
+                isPermissionOrDisabledError = if (isRefresh) it.isPermissionOrDisabledError else false,
+            )
+        }
+        loadJob =
+            viewModelScope.launch {
+                repository.getDependabotAlerts(owner, repo).fold(
+                    onSuccess = { page -> applyInitialAlertsPage(owner, repo, page) },
+                    onFailure = { error -> applyInitialAlertsError(owner, repo, isRefresh, error) },
+                )
+            }
+    }
+
+    private suspend fun applyInitialAlertsPage(
+        owner: String,
+        repo: String,
+        page: com.lithub.android.core.model.CursorPagedResult<SecurityAlertItem>,
+    ) {
+        val sorted =
+            withContext(Dispatchers.Default) {
+                mergeAndSortAlerts(emptyList(), page.items)
+            }
+        _uiState.update {
+            if (it.owner != owner || it.repo != repo) return@update it
+            it.copy(
+                alerts = sorted,
+                nextCursor = page.endCursor,
+                hasMore = page.hasNextPage,
+                isLoadingMore = false,
+                loadMoreError = null,
+                hasLoadedAdditionalPage = false,
+                isLoading = false,
+                isRefreshing = false,
+                hasLoaded = true,
+                errorMessage = null,
+                isPermissionOrDisabledError = false,
+            )
         }
     }
+
+    private fun applyInitialAlertsError(
+        owner: String,
+        repo: String,
+        isRefresh: Boolean,
+        error: Throwable,
+    ) {
+        val isPermissionOrDisabled = isDependabotPermissionOrDisabledError(error)
+        _uiState.update {
+            if (it.owner != owner || it.repo != repo) return@update it
+            val preserveExisting = isRefresh && it.alerts.isNotEmpty()
+            it.copy(
+                isLoading = false,
+                isRefreshing = false,
+                isLoadingMore = false,
+                hasLoaded = true,
+                isPermissionOrDisabledError =
+                    if (preserveExisting) false else isPermissionOrDisabled,
+                errorMessage =
+                    if (isPermissionOrDisabled) {
+                        GitHubError.Forbidden
+                    } else {
+                        GitHubErrorFormatter.classify(error)
+                    },
+            )
+        }
+    }
+}
+
+private fun mergeAndSortAlerts(
+    existing: List<SecurityAlertItem>,
+    incoming: List<SecurityAlertItem>,
+): ImmutableList<SecurityAlertItem> {
+    val byNumber = LinkedHashMap<Int, SecurityAlertItem>(existing.size + incoming.size)
+    existing.forEach { byNumber[it.number] = it }
+    incoming.forEach { alert -> byNumber.putIfAbsent(alert.number, alert) }
+    return byNumber.values
+        .sortedWith(
+            compareBy<SecurityAlertItem> { severityRank(it.severity) }
+                .thenByDescending { it.number },
+        ).toImmutableList()
+}
 
 private fun severityRank(severity: String): Int =
     when (severity.trim().lowercase()) {
@@ -423,7 +526,23 @@ fun RepoSecuritySheet(
                 }
 
                 else -> {
+                    val listState = rememberLazyListState()
+                    val paginationState =
+                        LitHubPaginationState(
+                            hasMore = uiState.hasMore,
+                            isLoading = uiState.isLoading || uiState.isRefreshing,
+                            isLoadingMore = uiState.isLoadingMore,
+                            loadMoreError = uiState.loadMoreError,
+                            hasLoadedAdditionalPage = uiState.hasLoadedAdditionalPage,
+                        )
+                    LitHubPaginationEffect(
+                        listState = listState,
+                        itemCount = filteredAlerts.size,
+                        state = paginationState,
+                        onLoadMore = viewModel::loadMore,
+                    )
                     LazyColumn(
+                        state = listState,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -442,6 +561,12 @@ fun RepoSecuritySheet(
                             )
                             LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                         }
+                        litHubPaginationFooter(
+                            state = paginationState,
+                            onRetry = viewModel::loadMore,
+                            key = "security_alerts_load_more",
+                            contentType = "load_more",
+                        )
                     }
                 }
             }

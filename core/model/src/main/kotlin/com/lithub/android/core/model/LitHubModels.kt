@@ -867,6 +867,13 @@ data class PagedResult<T>(
 )
 
 @Serializable
+data class CursorPagedResult<T>(
+    val items: List<T>,
+    val hasNextPage: Boolean,
+    val endCursor: String? = null,
+)
+
+@Serializable
 data class CommitSearchResult(
     val sha: String,
     val message: String,

@@ -115,6 +115,10 @@ data class UserProfileUiState(
     val isLoadingGists: Boolean = false,
     val gistsLoaded: Boolean = false,
     val gistsError: GitHubError? = null,
+    val gistsPage: Int = 1,
+    val hasMoreGists: Boolean = false,
+    val isLoadingMoreGists: Boolean = false,
+    val gistsLoadMoreError: GitHubError? = null,
     val selectedGist: GistSummary? = null,
     val isLoadingGistDetail: Boolean = false,
     val isRefreshingGistDetail: Boolean = false,
@@ -122,6 +126,10 @@ data class UserProfileUiState(
     val gistComments: ImmutableList<GistCommentItem> = persistentListOf(),
     val isLoadingGistComments: Boolean = false,
     val gistCommentsError: GitHubError? = null,
+    val gistCommentsPage: Int = 1,
+    val hasMoreGistComments: Boolean = false,
+    val isLoadingMoreGistComments: Boolean = false,
+    val gistCommentsLoadMoreError: GitHubError? = null,
     val isPostingGistComment: Boolean = false,
     val isCreateGistDialogVisible: Boolean = false,
     val isCreatingGist: Boolean = false,
@@ -198,8 +206,10 @@ class UserProfileViewModel : ViewModel {
     private var followersJob: Job? = null
     private var followingJob: Job? = null
     private var gistsJob: Job? = null
+    private var loadMoreGistsJob: Job? = null
     private var gistDetailJob: Job? = null
     private var gistCommentsJob: Job? = null
+    private var loadMoreGistCommentsJob: Job? = null
     private var orgMembersJob: Job? = null
     private var orgTeamsJob: Job? = null
 
@@ -551,6 +561,7 @@ class UserProfileViewModel : ViewModel {
     fun openGist(gist: GistSummary) {
         gistDetailJob?.cancel()
         gistCommentsJob?.cancel()
+        loadMoreGistCommentsJob?.cancel()
         _uiState.update {
             it.copy(
                 selectedGist = gist,
@@ -560,6 +571,10 @@ class UserProfileViewModel : ViewModel {
                 gistComments = persistentListOf(),
                 isLoadingGistComments = true,
                 gistCommentsError = null,
+                gistCommentsPage = 1,
+                hasMoreGistComments = false,
+                isLoadingMoreGistComments = false,
+                gistCommentsLoadMoreError = null,
                 isPostingGistComment = false,
             )
         }
@@ -678,9 +693,54 @@ class UserProfileViewModel : ViewModel {
     fun retryGistComments() {
         val gistId = _uiState.value.selectedGist?.id ?: return
         gistCommentsJob?.cancel()
+        loadMoreGistCommentsJob?.cancel()
         gistCommentsJob =
             viewModelScope.launch {
                 fetchGistComments(gistId)
+            }
+    }
+
+    fun loadMoreGistComments() {
+        val state = _uiState.value
+        val gistId = state.selectedGist?.id ?: return
+        if (!state.hasMoreGistComments || state.isLoadingMoreGistComments || state.isLoadingGistComments) return
+        val nextPage = state.gistCommentsPage + 1
+        _uiState.update {
+            if (it.selectedGist?.id == gistId) {
+                it.copy(isLoadingMoreGistComments = true, gistCommentsLoadMoreError = null)
+            } else {
+                it
+            }
+        }
+        loadMoreGistCommentsJob?.cancel()
+        loadMoreGistCommentsJob =
+            viewModelScope.launch {
+                repository.getGistComments(gistId, page = nextPage).fold(
+                    onSuccess = { paged ->
+                        _uiState.update { current ->
+                            if (current.selectedGist?.id != gistId) return@update current
+                            val existingIds = current.gistComments.mapTo(HashSet()) { it.id }
+                            val appended = paged.items.filterNot { it.id in existingIds }
+                            current.copy(
+                                gistComments = (current.gistComments + appended).toImmutableList(),
+                                gistCommentsPage = paged.page,
+                                hasMoreGistComments = paged.hasNextPage,
+                                isLoadingMoreGistComments = false,
+                                gistCommentsLoadMoreError = null,
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
+                        _uiState.update { current ->
+                            if (current.selectedGist?.id != gistId) return@update current
+                            current.copy(
+                                isLoadingMoreGistComments = false,
+                                gistCommentsLoadMoreError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
+                    },
+                )
             }
     }
 
@@ -973,6 +1033,7 @@ class UserProfileViewModel : ViewModel {
     fun dismissGist() {
         gistDetailJob?.cancel()
         gistCommentsJob?.cancel()
+        loadMoreGistCommentsJob?.cancel()
         _uiState.update {
             it.copy(
                 selectedGist = null,
@@ -982,6 +1043,10 @@ class UserProfileViewModel : ViewModel {
                 gistComments = persistentListOf(),
                 isLoadingGistComments = false,
                 gistCommentsError = null,
+                gistCommentsPage = 1,
+                hasMoreGistComments = false,
+                isLoadingMoreGistComments = false,
+                gistCommentsLoadMoreError = null,
                 isPostingGistComment = false,
             )
         }
@@ -1047,9 +1112,49 @@ class UserProfileViewModel : ViewModel {
         val username = activeUsername
         if (username.isEmpty()) return
         gistsJob?.cancel()
+        loadMoreGistsJob?.cancel()
         gistsJob =
             viewModelScope.launch {
                 fetchGists(username, force = true)
+            }
+    }
+
+    fun loadMoreGists() {
+        val username = activeUsername
+        val state = _uiState.value
+        if (username.isEmpty() || !state.hasMoreGists) return
+        if (state.isLoadingMoreGists || state.isLoadingGists) return
+        val nextPage = state.gistsPage + 1
+        _uiState.update { it.copy(isLoadingMoreGists = true, gistsLoadMoreError = null) }
+        loadMoreGistsJob?.cancel()
+        loadMoreGistsJob =
+            viewModelScope.launch {
+                repository.getUserGists(username, page = nextPage).fold(
+                    onSuccess = { paged ->
+                        if (!activeUsername.equals(username, ignoreCase = true)) return@fold
+                        _uiState.update { current ->
+                            val existingIds = current.gists.mapTo(HashSet()) { it.id }
+                            val appended = paged.items.filterNot { it.id in existingIds }
+                            current.copy(
+                                gists = (current.gists + appended).toImmutableList(),
+                                gistsPage = paged.page,
+                                hasMoreGists = paged.hasNextPage,
+                                isLoadingMoreGists = false,
+                                gistsLoadMoreError = null,
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
+                        if (!activeUsername.equals(username, ignoreCase = true)) return@fold
+                        _uiState.update {
+                            it.copy(
+                                isLoadingMoreGists = false,
+                                gistsLoadMoreError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
+                    },
+                )
             }
     }
 
@@ -1682,16 +1787,28 @@ class UserProfileViewModel : ViewModel {
         force: Boolean,
     ) {
         if (!force && _uiState.value.gistsLoaded) return
-        _uiState.update { it.copy(isLoadingGists = true, gistsError = null) }
-        repository.getUserGists(username).fold(
-            onSuccess = { list ->
+        loadMoreGistsJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isLoadingGists = true,
+                gistsError = null,
+                isLoadingMoreGists = false,
+                gistsLoadMoreError = null,
+            )
+        }
+        repository.getUserGists(username, page = 1).fold(
+            onSuccess = { paged ->
                 if (!activeUsername.equals(username, ignoreCase = true)) return
                 _uiState.update {
                     it.copy(
-                        gists = list.toImmutableList(),
+                        gists = paged.items.distinctBy { gist -> gist.id }.toImmutableList(),
                         isLoadingGists = false,
                         gistsLoaded = true,
                         gistsError = null,
+                        gistsPage = paged.page,
+                        hasMoreGists = paged.hasNextPage,
+                        isLoadingMoreGists = false,
+                        gistsLoadMoreError = null,
                     )
                 }
             },
@@ -1702,6 +1819,9 @@ class UserProfileViewModel : ViewModel {
                     it.copy(
                         isLoadingGists = false,
                         gistsError = GitHubErrorFormatter.classify(error),
+                        hasMoreGists = false,
+                        isLoadingMoreGists = false,
+                        gistsLoadMoreError = null,
                     )
                 }
             },
@@ -1709,21 +1829,31 @@ class UserProfileViewModel : ViewModel {
     }
 
     private suspend fun fetchGistComments(gistId: String) {
+        loadMoreGistCommentsJob?.cancel()
         _uiState.update {
             if (it.selectedGist?.id == gistId) {
-                it.copy(isLoadingGistComments = true, gistCommentsError = null)
+                it.copy(
+                    isLoadingGistComments = true,
+                    gistCommentsError = null,
+                    isLoadingMoreGistComments = false,
+                    gistCommentsLoadMoreError = null,
+                )
             } else {
                 it
             }
         }
-        repository.getGistComments(gistId).fold(
-            onSuccess = { comments ->
+        repository.getGistComments(gistId, page = 1).fold(
+            onSuccess = { paged ->
                 _uiState.update {
                     if (it.selectedGist?.id == gistId) {
                         it.copy(
-                            gistComments = comments.toImmutableList(),
+                            gistComments = paged.items.distinctBy { comment -> comment.id }.toImmutableList(),
                             isLoadingGistComments = false,
                             gistCommentsError = null,
+                            gistCommentsPage = paged.page,
+                            hasMoreGistComments = paged.hasNextPage,
+                            isLoadingMoreGistComments = false,
+                            gistCommentsLoadMoreError = null,
                         )
                     } else {
                         it
@@ -1737,6 +1867,9 @@ class UserProfileViewModel : ViewModel {
                         it.copy(
                             isLoadingGistComments = false,
                             gistCommentsError = GitHubErrorFormatter.classify(error),
+                            hasMoreGistComments = false,
+                            isLoadingMoreGistComments = false,
+                            gistCommentsLoadMoreError = null,
                         )
                     } else {
                         it
@@ -1868,8 +2001,10 @@ class UserProfileViewModel : ViewModel {
         followersJob?.cancel()
         followingJob?.cancel()
         gistsJob?.cancel()
+        loadMoreGistsJob?.cancel()
         gistDetailJob?.cancel()
         gistCommentsJob?.cancel()
+        loadMoreGistCommentsJob?.cancel()
         orgMembersJob?.cancel()
         orgTeamsJob?.cancel()
     }

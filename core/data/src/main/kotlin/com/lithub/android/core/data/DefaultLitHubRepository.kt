@@ -45,6 +45,7 @@ import com.lithub.android.core.model.ContributionDay
 import com.lithub.android.core.model.CreateRepoRequest
 import com.lithub.android.core.model.CreatedIssue
 import com.lithub.android.core.model.CreatedRepo
+import com.lithub.android.core.model.CursorPagedResult
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiscussionCategory
 import com.lithub.android.core.model.DiscussionComment
@@ -2888,29 +2889,49 @@ class DefaultLitHubRepository private constructor(
             paged.copy(hasNextPage = paged.hasNextPage && (safePage * perPage) < 300)
         }
 
-    override suspend fun getUserGists(username: String): Result<List<GistSummary>> {
+    override suspend fun getUserGists(
+        username: String,
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<GistSummary>> {
         val clean = username.trim()
+        val safePage = page.coerceAtLeast(1)
+        val safePerPage = perPage.coerceIn(1, 100)
         val hasToken = !preferences.getAccessToken().isNullOrBlank()
         val currentLogin = preferences.cachedUserFlow.first()?.login
         val isOwnGists =
             hasToken &&
                 !currentLogin.isNullOrBlank() &&
                 clean.equals(currentLogin, ignoreCase = true)
-        return memoryCache
-            .getOrFetchResult(
-                namespace = "user_gists",
-                cache = memoryCache.userGists,
-                key = "${clean.lowercase()}:${if (isOwnGists) "auth" else "public"}",
-                forceRefresh = httpCacheController.isForceRefreshActive,
-            ) {
-                val dtos =
-                    if (isOwnGists) {
-                        apiService.getAuthenticatedUserGists(perPage = 30)
-                    } else {
-                        apiService.getUserGists(username = clean, perPage = 30)
-                    }
-                dtos.map { it.toGistSummary() }
-            }.onFailureLogged("Failed to fetch gists for %s", username)
+        val fetchPage: suspend () -> PagedResult<GistSummary> = {
+            val response =
+                if (isOwnGists) {
+                    apiService.getAuthenticatedUserGists(perPage = safePerPage, page = safePage)
+                } else {
+                    apiService.getUserGists(username = clean, perPage = safePerPage, page = safePage)
+                }
+            response.toPagedResult(
+                page = safePage,
+                perPage = safePerPage,
+                extractItems = { it },
+                mapItems = { dtos -> dtos.map { it.toGistSummary() } },
+            )
+        }
+        return if (safePage == 1) {
+            memoryCache
+                .getOrFetchResult(
+                    namespace = "user_gists",
+                    cache = memoryCache.userGists,
+                    key = "${clean.lowercase()}:${if (isOwnGists) "auth" else "public"}:$safePerPage",
+                    forceRefresh = httpCacheController.isForceRefreshActive,
+                ) {
+                    fetchPage()
+                }.onFailureLogged("Failed to fetch gists for %s", username)
+        } else {
+            runCatchingLogged("Failed to fetch gists for %s", username) {
+                fetchPage()
+            }
+        }
     }
 
     override suspend fun getGistDetail(gistId: String): Result<GistSummary> {
@@ -5464,42 +5485,89 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         categoryId: String?,
         pageSize: Int,
-    ): Result<List<DiscussionSummary>> {
+        after: String?,
+    ): Result<CursorPagedResult<DiscussionSummary>> {
         val cleanOwner = owner.trim()
         val cleanRepo = repo.trim()
         val cleanCategoryId = categoryId?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanAfter = after?.trim()?.takeIf { it.isNotEmpty() }
         val safePageSize = pageSize.coerceIn(1, 100)
-        return memoryCache
-            .getOrFetchResult(
-                namespace = "discussions",
-                cache = memoryCache.repoDiscussions,
-                key = "${cleanOwner.lowercase()}/${cleanRepo.lowercase()}:${cleanCategoryId.orEmpty()}:$safePageSize",
-                forceRefresh = httpCacheController.isForceRefreshActive,
-            ) {
-                val response =
-                    executeGraphQlChecked(
-                        query = GRAPHQL_FETCH_DISCUSSIONS,
-                        variables =
-                            buildJsonObject {
-                                put("owner", cleanOwner)
-                                put("repo", cleanRepo)
-                                put("first", safePageSize)
-                                if (cleanCategoryId != null) {
-                                    put("categoryId", cleanCategoryId)
-                                }
-                            },
-                    )
-                val data =
-                    response["data"] as? JsonObject
-                        ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data")
-                val repoObj =
-                    data["repository"] as? JsonObject
-                        ?: throw GitHubErrorException(GitHubError.NotFound, "Repository not found")
-                val nodes = (repoObj["discussions"] as? JsonObject)?.get("nodes") as? JsonArray
-                nodes.orEmpty().mapNotNull { el ->
-                    (el as? JsonObject)?.parseDiscussionSummaryNode()
-                }
-            }.onFailureLogged("Failed to fetch discussions for %s/%s", owner, repo)
+        val fetchPage: suspend () -> CursorPagedResult<DiscussionSummary> = {
+            fetchRepoDiscussionsPage(
+                owner = cleanOwner,
+                repo = cleanRepo,
+                categoryId = cleanCategoryId,
+                pageSize = safePageSize,
+                after = cleanAfter,
+            )
+        }
+        return if (cleanAfter == null) {
+            memoryCache
+                .getOrFetchResult(
+                    namespace = "discussions",
+                    cache = memoryCache.repoDiscussions,
+                    key =
+                        "${cleanOwner.lowercase()}/${cleanRepo.lowercase()}:" +
+                            "${cleanCategoryId.orEmpty()}:$safePageSize",
+                    forceRefresh = httpCacheController.isForceRefreshActive,
+                ) {
+                    fetchPage()
+                }.onFailureLogged("Failed to fetch discussions for %s/%s", owner, repo)
+        } else {
+            runCatchingLogged("Failed to fetch discussions for %s/%s", owner, repo) {
+                fetchPage()
+            }
+        }
+    }
+
+    private suspend fun fetchRepoDiscussionsPage(
+        owner: String,
+        repo: String,
+        categoryId: String?,
+        pageSize: Int,
+        after: String?,
+    ): CursorPagedResult<DiscussionSummary> {
+        val response =
+            executeGraphQlChecked(
+                query = GRAPHQL_FETCH_DISCUSSIONS,
+                variables =
+                    buildJsonObject {
+                        put("owner", owner)
+                        put("repo", repo)
+                        put("first", pageSize)
+                        if (categoryId != null) {
+                            put("categoryId", categoryId)
+                        }
+                        if (after != null) {
+                            put("after", after)
+                        }
+                    },
+            )
+        val data =
+            response["data"] as? JsonObject
+                ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Missing GraphQL data")
+        val repoObj =
+            data["repository"] as? JsonObject
+                ?: throw GitHubErrorException(GitHubError.NotFound, "Repository not found")
+        val discussionsObj = repoObj["discussions"] as? JsonObject
+        val nodes = discussionsObj?.get("nodes") as? JsonArray
+        val items =
+            nodes.orEmpty().mapNotNull { el ->
+                (el as? JsonObject)?.parseDiscussionSummaryNode()
+            }
+        val pageInfo = discussionsObj?.get("pageInfo") as? JsonObject
+        val endCursor =
+            pageInfo
+                ?.get("endCursor")
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+        val hasNextPage = (pageInfo?.get("hasNextPage")?.jsonPrimitive?.booleanOrNull == true) && endCursor != null
+        return CursorPagedResult(
+            items = items,
+            hasNextPage = hasNextPage,
+            endCursor = endCursor,
+        )
     }
 
     override suspend fun getDiscussionDetail(
@@ -5949,12 +6017,27 @@ class DefaultLitHubRepository private constructor(
             }
         }
 
-    override suspend fun getGistComments(gistId: String): Result<List<GistCommentItem>> =
-        runCatchingLogged("Failed to fetch comments for gist %s", gistId) {
-            apiService
-                .getGistComments(gistId = gistId.trim(), perPage = 100)
-                .map { it.toGistCommentItem() }
-        }
+    override suspend fun getGistComments(
+        gistId: String,
+        page: Int,
+        perPage: Int,
+    ): Result<PagedResult<GistCommentItem>> {
+        val safePerPage = perPage.coerceIn(1, 100)
+        return fetchPagedList(
+            page = page,
+            perPage = safePerPage,
+            failureMessage = "Failed to fetch comments for gist %s",
+            gistId,
+            request = { safePage ->
+                apiService.getGistComments(
+                    gistId = gistId.trim(),
+                    perPage = safePerPage,
+                    page = safePage,
+                )
+            },
+            mapItems = { dtos -> dtos.map { it.toGistCommentItem() } },
+        )
+    }
 
     override suspend fun addGistComment(
         gistId: String,
@@ -6330,15 +6413,27 @@ class DefaultLitHubRepository private constructor(
     override suspend fun getDependabotAlerts(
         owner: String,
         repo: String,
-    ): Result<List<SecurityAlertItem>> =
+        after: String?,
+        perPage: Int,
+    ): Result<CursorPagedResult<SecurityAlertItem>> =
         runCatchingLogged("Failed to fetch Dependabot alerts for %s/%s", owner, repo) {
-            apiService
-                .getDependabotAlerts(
+            val safePerPage = perPage.coerceIn(1, 100)
+            val cleanAfter = after?.trim()?.takeIf { it.isNotEmpty() }
+            val response =
+                apiService.getDependabotAlerts(
                     owner = owner.trim(),
                     repo = repo.trim(),
                     state = null,
-                    perPage = 50,
-                ).map { it.toSecurityAlertItem() }
+                    perPage = safePerPage,
+                    after = cleanAfter,
+                )
+            val items = response.requireBody().map { it.toSecurityAlertItem() }
+            val nextCursor = GitHubLinkHeaderParser.parseCursorParam(response.headers()["Link"])
+            CursorPagedResult(
+                items = items,
+                hasNextPage = nextCursor != null,
+                endCursor = nextCursor,
+            )
         }
 
     // --- Phase 4: Local Saved Replies (B11) & Offline Pending Actions ---
@@ -8174,9 +8269,13 @@ query(${'$'}owner: String!, ${'$'}repo: String!) {
 """
 
 private const val GRAPHQL_FETCH_DISCUSSIONS = """
-query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}categoryId: ID, ${'$'}first: Int!) {
+query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}categoryId: ID, ${'$'}first: Int!, ${'$'}after: String) {
   repository(owner: ${'$'}owner, name: ${'$'}repo) {
-    discussions(first: ${'$'}first, categoryId: ${'$'}categoryId, orderBy: { field: UPDATED_AT, direction: DESC }) {
+    discussions(first: ${'$'}first, after: ${'$'}after, categoryId: ${'$'}categoryId, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
       nodes {
         id
         number

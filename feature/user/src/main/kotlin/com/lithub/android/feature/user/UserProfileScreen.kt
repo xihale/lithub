@@ -174,6 +174,21 @@ fun UserProfileScreen(
         enabled = uiState.selectedTab == UserProfileTab.MEMBERS,
     )
 
+    LitHubPaginationEffect(
+        listState = listState,
+        itemCount = uiState.gists.size,
+        state =
+            LitHubPaginationState(
+                hasMore = uiState.hasMoreGists,
+                isLoading = uiState.isLoadingGists,
+                isLoadingMore = uiState.isLoadingMoreGists,
+                loadMoreError = uiState.gistsLoadMoreError,
+                hasLoadedAdditionalPage = uiState.gistsPage > 1,
+            ),
+        onLoadMore = viewModel::loadMoreGists,
+        enabled = uiState.selectedTab == UserProfileTab.GISTS,
+    )
+
     val showTopBarTitle by remember {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset >= 120
@@ -541,10 +556,22 @@ fun UserProfileScreen(
 
                                     UserProfileTab.GISTS ->
                                         gistsTabItems(
-                                            gists = uiState.gists,
-                                            isLoading = uiState.isLoadingGists,
-                                            errorMessage = uiState.gistsError,
+                                            state =
+                                                GistsTabState(
+                                                    gists = uiState.gists,
+                                                    isLoading = uiState.isLoadingGists,
+                                                    errorMessage = uiState.gistsError,
+                                                    pagination =
+                                                        LitHubPaginationState(
+                                                            hasMore = uiState.hasMoreGists,
+                                                            isLoading = uiState.isLoadingGists,
+                                                            isLoadingMore = uiState.isLoadingMoreGists,
+                                                            loadMoreError = uiState.gistsLoadMoreError,
+                                                            hasLoadedAdditionalPage = uiState.gistsPage > 1,
+                                                        ),
+                                                ),
                                             onRetry = viewModel::retryGists,
+                                            onLoadMore = viewModel::loadMoreGists,
                                             onGistClick = viewModel::openGist,
                                         )
 
@@ -599,8 +626,13 @@ fun UserProfileScreen(
                     comments = uiState.gistComments,
                     isLoadingComments = uiState.isLoadingGistComments,
                     commentsError = uiState.gistCommentsError,
+                    hasMoreComments = uiState.hasMoreGistComments,
+                    isLoadingMoreComments = uiState.isLoadingMoreGistComments,
+                    commentsLoadMoreError = uiState.gistCommentsLoadMoreError,
+                    hasLoadedAdditionalCommentsPage = uiState.gistCommentsPage > 1,
                     isPostingComment = uiState.isPostingGistComment,
                     onRetryComments = viewModel::retryGistComments,
+                    onLoadMoreComments = viewModel::loadMoreGistComments,
                     onPostComment = viewModel::postGistComment,
                     onEditGist = { viewModel.openEditGistDialog(selectedGist) },
                     onDeleteGist = { viewModel.requestDeleteGist(selectedGist) },

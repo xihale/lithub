@@ -15,6 +15,7 @@ import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.CreateRepoRequest
 import com.lithub.android.core.model.CreatedIssue
 import com.lithub.android.core.model.CreatedRepo
+import com.lithub.android.core.model.CursorPagedResult
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiscussionCategory
 import com.lithub.android.core.model.DiscussionComment
@@ -441,7 +442,11 @@ interface LitHubRepository {
     ): Result<PagedResult<GitHubEventItem>> =
         getReceivedEvents(username).map { PagedResult(items = it, page = 1, hasNextPage = false) }
 
-    suspend fun getUserGists(username: String): Result<List<GistSummary>>
+    suspend fun getUserGists(
+        username: String,
+        page: Int = 1,
+        perPage: Int = 30,
+    ): Result<PagedResult<GistSummary>>
 
     suspend fun getGistDetail(gistId: String): Result<GistSummary>
 
@@ -1038,7 +1043,9 @@ interface LitHubRepository {
         repo: String,
         categoryId: String? = null,
         pageSize: Int = 25,
-    ): Result<List<DiscussionSummary>> = Result.failure(UnsupportedOperationException("Discussions not supported"))
+        after: String? = null,
+    ): Result<CursorPagedResult<DiscussionSummary>> =
+        Result.failure(UnsupportedOperationException("Discussions not supported"))
 
     suspend fun getDiscussionDetail(
         owner: String,
@@ -1154,7 +1161,11 @@ interface LitHubRepository {
     suspend fun deleteGist(gistId: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("Delete gist not supported"))
 
-    suspend fun getGistComments(gistId: String): Result<List<GistCommentItem>> =
+    suspend fun getGistComments(
+        gistId: String,
+        page: Int = 1,
+        perPage: Int = 100,
+    ): Result<PagedResult<GistCommentItem>> =
         Result.failure(UnsupportedOperationException("Gist comments not supported"))
 
     suspend fun addGistComment(
@@ -1265,7 +1276,9 @@ interface LitHubRepository {
     suspend fun getDependabotAlerts(
         owner: String,
         repo: String,
-    ): Result<List<SecurityAlertItem>> =
+        after: String? = null,
+        perPage: Int = 50,
+    ): Result<CursorPagedResult<SecurityAlertItem>> =
         Result.failure(UnsupportedOperationException("Dependabot alerts not supported"))
 
     // --- Phase 4: Local Saved Replies (B11) & Offline Pending Actions ---

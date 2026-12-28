@@ -1754,54 +1754,46 @@ internal fun UserSummaryRow(
 // Tab 5: Gists + Detail ModalBottomSheet
 // ---------------------------------------------------------------------------
 
+internal data class GistsTabState(
+    val gists: ImmutableList<GistSummary>,
+    val isLoading: Boolean,
+    val errorMessage: GitHubError?,
+    val pagination: LitHubPaginationState = LitHubPaginationState(hasMore = false),
+)
+
 internal fun LazyListScope.gistsTabItems(
-    gists: ImmutableList<GistSummary>,
-    isLoading: Boolean,
-    errorMessage: GitHubError?,
+    state: GistsTabState,
     onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
     onGistClick: (GistSummary) -> Unit,
 ) {
+    val gists = state.gists
+    val errorMessage = state.errorMessage
     if (gists.isNotEmpty()) {
         item(key = "gists_count_header", contentType = "gists_header") {
-            Text(
-                text =
-                    stringResource(
-                        if (gists.size == 1) R.string.user_gist_count_one else R.string.user_gist_count_many,
-                        gists.size,
-                    ),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-            )
+            GistCountHeader(count = gists.size)
         }
     }
 
     val gistsSectionState =
         resolveLoadableSectionState(
-            isLoading = isLoading,
+            isLoading = state.isLoading,
             isEmpty = gists.isEmpty(),
             errorMessage = if (errorMessage != null) "error" else null,
         )
 
     if (gistsSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && errorMessage != null) {
         item(key = "gists_refresh_error", contentType = "status_pill") {
-            LitHubInlineStatusPill(
-                message = errorMessage.asString(),
-                onRetry = onRetry,
-            )
+            LitHubInlineStatusPill(message = errorMessage.asString(), onRetry = onRetry)
         }
     }
 
     when (gistsSectionState) {
-        LitHubLoadableSectionState.LOADING -> {
+        LitHubLoadableSectionState.LOADING ->
             item(key = "gists_skeleton", contentType = "skeleton") {
                 LitHubListSkeleton(itemCount = 5, showDividers = false)
             }
-        }
-        LitHubLoadableSectionState.ERROR_EMPTY -> {
+        LitHubLoadableSectionState.ERROR_EMPTY ->
             item(key = "gists_error", contentType = "error") {
                 LitHubErrorState(
                     message = (errorMessage ?: GitHubError.Unknown).asString(),
@@ -1809,8 +1801,7 @@ internal fun LazyListScope.gistsTabItems(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
             }
-        }
-        LitHubLoadableSectionState.EMPTY -> {
+        LitHubLoadableSectionState.EMPTY ->
             item(key = "gists_empty", contentType = "empty") {
                 LitHubEmptyState(
                     title = stringResource(R.string.user_empty_gists_title),
@@ -1819,32 +1810,67 @@ internal fun LazyListScope.gistsTabItems(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
             }
-        }
         LitHubLoadableSectionState.CONTENT,
         LitHubLoadableSectionState.CONTENT_WITH_ERROR,
-        -> {
-            itemsIndexed(
-                items = gists,
-                key = { _, gist -> gist.id },
-                contentType = { _, _ -> "gist_row" },
-            ) { index, gist ->
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .animateItem(),
-                ) {
-                    GistListRow(
-                        gist = gist,
-                        onClick = { onGistClick(gist) },
-                    )
-                    if (index < gists.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                    }
-                }
+        ->
+            gistListRowsAndFooter(
+                gists = gists,
+                onGistClick = onGistClick,
+                pagination = state.pagination,
+                onLoadMore = onLoadMore,
+            )
+    }
+}
+
+@Composable
+private fun GistCountHeader(count: Int) {
+    Text(
+        text =
+            stringResource(
+                if (count == 1) R.string.user_gist_count_one else R.string.user_gist_count_many,
+                count,
+            ),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+    )
+}
+
+private fun LazyListScope.gistListRowsAndFooter(
+    gists: ImmutableList<GistSummary>,
+    onGistClick: (GistSummary) -> Unit,
+    pagination: LitHubPaginationState,
+    onLoadMore: () -> Unit,
+) {
+    itemsIndexed(
+        items = gists,
+        key = { _, gist -> gist.id },
+        contentType = { _, _ -> "gist_row" },
+    ) { index, gist ->
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .animateItem(),
+        ) {
+            GistListRow(
+                gist = gist,
+                onClick = { onGistClick(gist) },
+            )
+            if (index < gists.lastIndex) {
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
             }
         }
     }
+    litHubPaginationFooter(
+        state = pagination,
+        onRetry = onLoadMore,
+        key = "gists_load_more",
+        contentType = "load_more",
+    )
 }
 
 @Composable
@@ -2059,8 +2085,13 @@ internal fun GistDetailScreen(
     comments: ImmutableList<GistCommentItem> = persistentListOf(),
     isLoadingComments: Boolean = false,
     commentsError: GitHubError? = null,
+    hasMoreComments: Boolean = false,
+    isLoadingMoreComments: Boolean = false,
+    commentsLoadMoreError: GitHubError? = null,
+    hasLoadedAdditionalCommentsPage: Boolean = false,
     isPostingComment: Boolean = false,
     onRetryComments: () -> Unit = {},
+    onLoadMoreComments: () -> Unit = {},
     onPostComment: (String, () -> Unit) -> Unit = { _, _ -> },
     onEditGist: () -> Unit = {},
     onDeleteGist: () -> Unit = {},
@@ -2368,7 +2399,23 @@ internal fun GistDetailScreen(
                     LitHubLoadableSectionState.CONTENT,
                     LitHubLoadableSectionState.CONTENT_WITH_ERROR,
                     -> {
+                        val listState = rememberLazyListState()
+                        val commentsPaginationState =
+                            LitHubPaginationState(
+                                hasMore = hasMoreComments,
+                                isLoading = isLoadingComments || isRefreshing,
+                                isLoadingMore = isLoadingMoreComments,
+                                loadMoreError = commentsLoadMoreError,
+                                hasLoadedAdditionalPage = hasLoadedAdditionalCommentsPage,
+                            )
+                        LitHubPaginationEffect(
+                            listState = listState,
+                            itemCount = comments.size,
+                            state = commentsPaginationState,
+                            onLoadMore = onLoadMoreComments,
+                        )
                         LazyColumn(
+                            state = listState,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -2535,6 +2582,12 @@ internal fun GistDetailScreen(
                                             LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
                                         }
                                     }
+                                    litHubPaginationFooter(
+                                        state = commentsPaginationState,
+                                        onRetry = onLoadMoreComments,
+                                        key = "gist_comments_load_more",
+                                        contentType = "load_more",
+                                    )
                                 }
                             }
                             item(key = "gist_comment_composer") {

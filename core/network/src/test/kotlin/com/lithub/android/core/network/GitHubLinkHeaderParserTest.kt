@@ -2,6 +2,7 @@ package com.lithub.android.core.network
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -41,5 +42,28 @@ class GitHubLinkHeaderParserTest {
             "https://api.github.com/users/octocat/repos?per_page=30&page=3",
             GitHubLinkHeaderParser.parseRelUrl(header, "next"),
         )
+    }
+
+    @Test
+    fun `parseCursorParam extracts and decodes after cursor from rel next`() {
+        val header =
+            """<https://api.github.com/repos/octocat/hello/dependabot/alerts?per_page=50&after=Y3Vyc29y%3D%3D>""" +
+                """; rel="next", <https://api.github.com/repos/octocat/hello/dependabot/alerts?per_page=50>""" +
+                """; rel="prev""""
+
+        assertEquals("Y3Vyc29y==", GitHubLinkHeaderParser.parseCursorParam(header))
+    }
+
+    @Test
+    fun `parseCursorParam returns null when rel next or cursor param is missing`() {
+        val prevOnly =
+            """<https://api.github.com/repos/octocat/hello/dependabot/alerts?per_page=50&before=abc>; rel="prev""""
+        val noAfter =
+            """<https://api.github.com/repos/octocat/hello/dependabot/alerts?per_page=50&page=2>; rel="next""""
+
+        assertNull(GitHubLinkHeaderParser.parseCursorParam(prevOnly))
+        assertNull(GitHubLinkHeaderParser.parseCursorParam(noAfter))
+        assertNull(GitHubLinkHeaderParser.parseCursorParam(null))
+        assertNull(GitHubLinkHeaderParser.parseCursorParam("   "))
     }
 }
