@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.DiscussionCategory
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -81,6 +82,7 @@ class RepoSearchAndFilterResetTest {
     @Test
     fun codeFinderSheet_filteredEmptyFiles_showsClearSearchAction() {
         var latestFileQuery = "missing.kt"
+        val fileQueryFlow = MutableStateFlow(latestFileQuery)
 
         composeRule.setContent {
             LitHubTheme {
@@ -104,8 +106,9 @@ class RepoSearchAndFilterResetTest {
                                         fileNameLower = "build.gradle.kts",
                                     ),
                                 ),
-                            fileQuery = latestFileQuery,
                         ),
+                    fileQueryFlow = fileQueryFlow,
+                    codeQueryFlow = MutableStateFlow(""),
                     onSelectMode = {},
                     onFileQueryChange = { latestFileQuery = it },
                     onCodeQueryChange = {},
