@@ -460,7 +460,7 @@ class RepoDiscussionsViewModel : ViewModel {
                                 }
                                 current.copy(
                                     isLoadingMore = false,
-                                    loadMoreError = formatDiscussionError(error, "load more discussions").first,
+                                    loadMoreError = formatDiscussionError(error).first,
                                 )
                             }
                         },
