@@ -1084,6 +1084,262 @@ class DiffReviewViewModelTest {
         }
     }
 
+    @Test
+    fun commitsMetadataFailure_exposesError_andRetryFailedMetadataRetriesOnlyCommitsPreservingState() {
+        val repo =
+            FakeDiffReviewRepository(
+                files = sampleFiles(),
+                threads = sampleThreads(),
+            ).apply {
+                commitsResult = Result.failure(UnknownHostException("offline"))
+            }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(repo, scope, Dispatchers.Unconfined)
+        val collectJob = scope.launch { vm.uiState.collect {} }
+
+        try {
+            vm.bind("octocat/hello-world", 42)
+            assertTrue(vm.uiState.value.loadState is LoadState.Content)
+            assertEquals(GitHubError.NoInternet, vm.uiState.value.metadataErrors.commitsError)
+            assertNull(vm.uiState.value.metadataErrors.reviewThreadsError)
+            assertNull(vm.uiState.value.metadataErrors.pendingReviewError)
+
+            vm.selectFile(1)
+            vm.onDiffLineClicked(lineNumber = 10)
+            vm.updateComposerDraft("Unsaved inline note")
+            vm.updateReviewSummaryDraft("Unsaved summary")
+
+            val filesBefore = repo.filesPagedCalls
+            val threadsBefore = repo.separateThreadsCalls
+            val pendingBefore = repo.separatePendingReviewCalls
+            val commitsBefore = repo.commitsCalls
+
+            repo.commitsResult =
+                Result.success(
+                    listOf(
+                        CommitSummary(
+                            sha = "abc1234",
+                            shortSha = "abc1234",
+                            messageHeadline = "Fix bug",
+                            authorName = "octocat",
+                            authorLogin = "octocat",
+                            authorAvatarUrl = "",
+                            authoredAt = "2026-01-01T00:00:00Z",
+                        ),
+                    ),
+                )
+
+            vm.retryFailedMetadata()
+
+            assertEquals(filesBefore, repo.filesPagedCalls)
+            assertEquals(threadsBefore, repo.separateThreadsCalls)
+            assertEquals(pendingBefore, repo.separatePendingReviewCalls)
+            assertEquals(commitsBefore + 1, repo.commitsCalls)
+            assertFalse(vm.uiState.value.metadataErrors.hasAny)
+            assertEquals(1, vm.uiState.value.selectedFileIndex)
+            assertEquals("Unsaved inline note", vm.composerDraft.value)
+            assertEquals("Unsaved summary", vm.reviewSummaryDraft.value)
+        } finally {
+            collectJob.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun reviewThreadsFailureDuringDeepLink_suppressesNotFound_andRetryFocusesTargetComment() {
+        val targetThread =
+            PullRequestReviewThread(
+                threadId = "thread-target",
+                isResolved = false,
+                commentDatabaseIds = listOf(909L),
+                path = "src/Helper.kt",
+                line = 12,
+                comments =
+                    listOf(
+                        PrReviewThreadComment("c-909", 909L, "alice", "", "Deep link target", "2026-01-01T00:00:00Z"),
+                    ),
+            )
+        val repo =
+            FakeDiffReviewRepository(files = sampleFiles(), threads = listOf(targetThread)).apply {
+                threadsResult = Result.failure(SocketTimeoutException("timed out"))
+            }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(repo, scope, Dispatchers.Unconfined)
+        val collectJob = scope.launch { vm.uiState.collect {} }
+
+        try {
+            vm.bind("octocat/hello-world", 42, targetReviewCommentId = 909L)
+
+            val failedState = vm.uiState.value
+            assertTrue(failedState.loadState is LoadState.Content)
+            assertEquals(GitHubError.Timeout, failedState.metadataErrors.reviewThreadsError)
+            assertNull(failedState.metadataErrors.pendingReviewError)
+            assertNull(failedState.metadataErrors.commitsError)
+            assertFalse(failedState.targetReviewCommentNotFound)
+            assertFalse(failedState.hasFocusedTargetReviewComment)
+            assertNull(failedState.resolvedTargetThreadId)
+
+            val filesBefore = repo.filesPagedCalls
+            val commitsBefore = repo.commitsCalls
+            val pendingBefore = repo.separatePendingReviewCalls
+            val threadsBefore = repo.separateThreadsCalls
+
+            repo.threadsResult = Result.success(listOf(targetThread))
+            vm.retryFailedMetadata()
+
+            val recoveredState = vm.uiState.value
+            assertEquals(filesBefore, repo.filesPagedCalls)
+            assertEquals(commitsBefore, repo.commitsCalls)
+            assertEquals(pendingBefore, repo.separatePendingReviewCalls)
+            assertEquals(threadsBefore + 1, repo.separateThreadsCalls)
+            assertFalse(recoveredState.metadataErrors.hasAny)
+            assertFalse(recoveredState.targetReviewCommentNotFound)
+            assertEquals("thread-target", recoveredState.resolvedTargetThreadId)
+            assertEquals("src/Helper.kt", recoveredState.resolvedTargetFilePath)
+            assertEquals(1, recoveredState.selectedFileIndex)
+        } finally {
+            collectJob.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun pendingReviewFailure_exposesError_andRetryFailedMetadataRetriesOnlyPendingReview() {
+        val recoveredPending =
+            PendingPullRequestReview(
+                reviewId = "PRR_recovered",
+                body = "Draft summary",
+                commentCount = 2,
+            )
+        val repo =
+            FakeDiffReviewRepository(
+                files = sampleFiles(),
+                threads = sampleThreads(),
+            ).apply {
+                pendingReviewResult = Result.failure(UnknownHostException("offline"))
+            }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(repo, scope, Dispatchers.Unconfined)
+        val collectJob = scope.launch { vm.uiState.collect {} }
+
+        try {
+            vm.bind("octocat/hello-world", 42)
+            assertEquals(GitHubError.NoInternet, vm.uiState.value.metadataErrors.pendingReviewError)
+            assertNull(vm.uiState.value.metadataErrors.reviewThreadsError)
+            assertNull(vm.uiState.value.metadataErrors.commitsError)
+
+            val filesBefore = repo.filesPagedCalls
+            val commitsBefore = repo.commitsCalls
+            val threadsBefore = repo.separateThreadsCalls
+            val pendingBefore = repo.separatePendingReviewCalls
+
+            repo.pendingReviewResult = Result.success(recoveredPending)
+            vm.retryFailedMetadata()
+
+            assertEquals(filesBefore, repo.filesPagedCalls)
+            assertEquals(commitsBefore, repo.commitsCalls)
+            assertEquals(threadsBefore, repo.separateThreadsCalls)
+            assertEquals(pendingBefore + 1, repo.separatePendingReviewCalls)
+            assertFalse(vm.uiState.value.metadataErrors.hasAny)
+            assertEquals(
+                "PRR_recovered",
+                vm.uiState.value.pendingReview
+                    ?.reviewId,
+            )
+        } finally {
+            collectJob.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun combinedDiffMetadataFailure_exposesErrors_andRetryUsesSingleCombinedRequest() {
+        val repo =
+            FakeDiffReviewRepository(
+                files = sampleFiles(),
+                threads = sampleThreads(),
+            )
+        repo.enableCombinedDiffMetadata(pending = null)
+        repo.combinedDiffMetadataResult = Result.failure(SocketTimeoutException("timeout"))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(repo, scope, Dispatchers.Unconfined)
+        val collectJob = scope.launch { vm.uiState.collect {} }
+
+        try {
+            vm.bind("octocat/hello-world", 42)
+            assertEquals(GitHubError.Timeout, vm.uiState.value.metadataErrors.reviewThreadsError)
+            assertEquals(GitHubError.Timeout, vm.uiState.value.metadataErrors.pendingReviewError)
+            assertEquals(1, repo.combinedDiffMetadataCalls)
+
+            val filesBefore = repo.filesPagedCalls
+            repo.combinedDiffMetadataResult = null
+            vm.retryFailedMetadata()
+
+            assertEquals(filesBefore, repo.filesPagedCalls)
+            assertEquals(2, repo.combinedDiffMetadataCalls)
+            assertEquals(1, repo.forceRefreshDiffMetadataCalls)
+            assertEquals(0, repo.separateThreadsCalls)
+            assertEquals(0, repo.separatePendingReviewCalls)
+            assertFalse(vm.uiState.value.metadataErrors.hasAny)
+        } finally {
+            collectJob.cancel()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun refreshReviewThreadsFailureAfterSubmit_exposesError_retriesOnlyThreads_andResetsOnNewBind() {
+        val pending = PendingPullRequestReview(reviewId = "PRR_1", body = "Looks good", commentCount = 1)
+        val repo =
+            FakeDiffReviewRepository(
+                files = sampleFiles(),
+                threads = sampleThreads(),
+            ).apply {
+                pendingReviewResult = Result.success(pending)
+            }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(repo, scope, Dispatchers.Unconfined)
+        val collectJob = scope.launch { vm.uiState.collect {} }
+
+        try {
+            vm.bind("octocat/hello-world", 42)
+            assertFalse(vm.uiState.value.metadataErrors.hasAny)
+
+            repo.threadsResult = Result.failure(UnknownHostException("offline"))
+            vm.submitReview()
+
+            assertEquals(GitHubError.NoInternet, vm.uiState.value.metadataErrors.reviewThreadsError)
+            assertNull(vm.uiState.value.metadataErrors.pendingReviewError)
+            assertNull(vm.uiState.value.metadataErrors.commitsError)
+
+            val filesBefore = repo.filesPagedCalls
+            val commitsBefore = repo.commitsCalls
+            val pendingBefore = repo.separatePendingReviewCalls
+            val threadsBefore = repo.separateThreadsCalls
+
+            repo.threadsResult = Result.success(sampleThreads())
+            vm.retryFailedMetadata()
+
+            assertEquals(filesBefore, repo.filesPagedCalls)
+            assertEquals(commitsBefore, repo.commitsCalls)
+            assertEquals(pendingBefore, repo.separatePendingReviewCalls)
+            assertEquals(threadsBefore + 1, repo.separateThreadsCalls)
+            assertFalse(vm.uiState.value.metadataErrors.hasAny)
+
+            // Binding to a new DiffKey resets active metadata errors
+            repo.commitsResult = Result.failure(SocketTimeoutException("timeout"))
+            vm.bind("octocat/hello-world", 43)
+            assertEquals(GitHubError.Timeout, vm.uiState.value.metadataErrors.commitsError)
+
+            repo.commitsResult = Result.success(emptyList())
+            vm.bind("octocat/hello-world", 44)
+            assertFalse(vm.uiState.value.metadataErrors.hasAny)
+        } finally {
+            collectJob.cancel()
+            scope.cancel()
+        }
+    }
+
     private class TestHarness(
         val repo: FakeDiffReviewRepository,
         val viewModel: DiffReviewViewModel,
@@ -1115,6 +1371,12 @@ class DiffReviewViewModelTest {
         var forceRefreshDiffMetadataCalls: Int = 0
         var separateThreadsCalls: Int = 0
         var separatePendingReviewCalls: Int = 0
+        var commitsCalls: Int = 0
+        var filesPagedCalls: Int = 0
+        var commitsResult: Result<List<CommitSummary>> = Result.success(emptyList())
+        var threadsResult: Result<List<PullRequestReviewThread>>? = null
+        var pendingReviewResult: Result<PendingPullRequestReview?>? = null
+        var combinedDiffMetadataResult: Result<PullRequestDiffReviewMetadata>? = null
         private var useCombinedDiffMetadata: Boolean = false
         private var forceRefreshActive: Boolean = false
 
@@ -1143,12 +1405,13 @@ class DiffReviewViewModelTest {
             }
             combinedDiffMetadataCalls++
             if (forceRefreshActive) forceRefreshDiffMetadataCalls++
-            return Result.success(
-                PullRequestDiffReviewMetadata(
-                    reviewThreads = threads,
-                    pendingReview = pendingReviewFlow.value,
-                ),
-            )
+            return combinedDiffMetadataResult
+                ?: Result.success(
+                    PullRequestDiffReviewMetadata(
+                        reviewThreads = threads,
+                        pendingReview = pendingReviewFlow.value,
+                    ),
+                )
         }
 
         var pagedResult: Result<PagedResult<DiffFile>> =
@@ -1175,7 +1438,7 @@ class DiffReviewViewModelTest {
             number: Int,
         ): Result<PendingPullRequestReview?> {
             separatePendingReviewCalls++
-            return Result.success(pendingReviewFlow.value)
+            return pendingReviewResult ?: Result.success(pendingReviewFlow.value)
         }
 
         override suspend fun getPullRequestDetail(
@@ -1218,6 +1481,7 @@ class DiffReviewViewModelTest {
             page: Int,
             perPage: Int,
         ): Result<PagedResult<DiffFile>> {
+            filesPagedCalls++
             val result =
                 suspendPagedResultForPage?.invoke(page)
                     ?: pagedResultForPage?.invoke(page)
@@ -1240,7 +1504,10 @@ class DiffReviewViewModelTest {
         override suspend fun getPullRequestCommits(
             repoFullName: String,
             prNumber: Int,
-        ): Result<List<CommitSummary>> = Result.success(emptyList())
+        ): Result<List<CommitSummary>> {
+            commitsCalls++
+            return commitsResult
+        }
 
         override suspend fun getPullRequestReviewThreads(
             owner: String,
@@ -1248,7 +1515,7 @@ class DiffReviewViewModelTest {
             number: Int,
         ): Result<List<PullRequestReviewThread>> {
             separateThreadsCalls++
-            return Result.success(threads)
+            return threadsResult ?: Result.success(threads)
         }
 
         override suspend fun createPullRequestReviewThread(
