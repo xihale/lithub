@@ -1,5 +1,5 @@
 name: Setup Android SDK
-description: Resolve ANDROID_HOME, cache Android SDK platform and licenses, and install them on cache miss.
+description: Resolve ANDROID_HOME, reuse pre-installed Android SDK platforms, or cache and install them on cache miss.
 
 inputs:
   platform-version:
@@ -10,6 +10,9 @@ outputs:
   android-home:
     description: Resolved Android SDK root directory
     value: ${{ steps.android-sdk-path.outputs.android-home }}
+  preinstalled:
+    description: Whether the Android SDK platform was already pre-installed on the runner
+    value: ${{ steps.android-sdk-path.outputs.preinstalled }}
   cache-hit:
     description: Whether the Android SDK platform cache was restored
     value: ${{ steps.android-sdk-cache.outputs.cache-hit }}
@@ -20,6 +23,8 @@ runs:
     - name: Resolve Android SDK path
       id: android-sdk-path
       shell: bash
+      env:
+        PLATFORM_VERSION: ${{ inputs.platform-version }}
       run: |
         set -euo pipefail
         ANDROID_SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -28,30 +33,54 @@ runs:
           exit 1
         fi
         ANDROID_SDK_DIR="${ANDROID_SDK_DIR%/}"
-        echo "android-home=${ANDROID_SDK_DIR}" >> "${GITHUB_OUTPUT}"
+        PREINSTALLED="false"
+        if [ -f "${ANDROID_SDK_DIR}/platforms/android-${PLATFORM_VERSION}/android.jar" ]; then
+          PREINSTALLED="true"
+          echo "Android SDK platform ${PLATFORM_VERSION} is already pre-installed at ${ANDROID_SDK_DIR}/platforms/android-${PLATFORM_VERSION}."
+        fi
+        {
+          echo "android-home=${ANDROID_SDK_DIR}"
+          echo "preinstalled=${PREINSTALLED}"
+        } >> "${GITHUB_OUTPUT}"
 
     - name: Cache Android SDK platform ${{ inputs.platform-version }}
       id: android-sdk-cache
+      if: steps.android-sdk-path.outputs.preinstalled != 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          ${{ steps.android-sdk-path.outputs.android-home }}/platforms/android-${{ inputs.platform-version }}
-          ${{ steps.android-sdk-path.outputs.android-home }}/licenses
-        key: ${{ runner.os }}-android-sdk-platform-${{ inputs.platform-version }}
+        path: ${{ steps.android-sdk-path.outputs.android-home }}/platforms/android-${{ inputs.platform-version }}
+        key: ${{ runner.os }}-android-sdk-platform-${{ inputs.platform-version }}-v2
 
     - name: Ensure Android SDK platform ${{ inputs.platform-version }} and licenses
-      if: steps.android-sdk-cache.outputs.cache-hit != 'true'
       shell: bash
       env:
         ANDROID_SDK_DIR: ${{ steps.android-sdk-path.outputs.android-home }}
         PLATFORM_VERSION: ${{ inputs.platform-version }}
+        PREINSTALLED: ${{ steps.android-sdk-path.outputs.preinstalled }}
+        CACHE_HIT: ${{ steps.android-sdk-cache.outputs.cache-hit }}
       run: |
         set -euo pipefail
+        NEED_INSTALL="false"
+        if [ "${PREINSTALLED}" != "true" ] && [ "${CACHE_HIT}" != "true" ]; then
+          NEED_INSTALL="true"
+        fi
+        NEED_LICENSES="false"
+        if [ ! -f "${ANDROID_SDK_DIR}/licenses/android-sdk-license" ]; then
+          NEED_LICENSES="true"
+        fi
+        if [ "${NEED_INSTALL}" != "true" ] && [ "${NEED_LICENSES}" != "true" ]; then
+          echo "Android SDK platform ${PLATFORM_VERSION} and licenses are already available; skipping sdkmanager."
+          exit 0
+        fi
         SDKMANAGER="${ANDROID_SDK_DIR}/cmdline-tools/latest/bin/sdkmanager"
         if [ ! -x "$SDKMANAGER" ]; then
           SDKMANAGER="$(command -v sdkmanager)"
         fi
-        set +o pipefail
-        yes | "$SDKMANAGER" --licenses > /dev/null
-        set -o pipefail
-        "$SDKMANAGER" --install "platforms;android-${PLATFORM_VERSION}"
+        if [ "${NEED_LICENSES}" = "true" ]; then
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          set -o pipefail
+        fi
+        if [ "${NEED_INSTALL}" = "true" ]; then
+          "$SDKMANAGER" --install "platforms;android-${PLATFORM_VERSION}"
+        fi
