@@ -21,6 +21,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.DiscussionCategory
 import com.lithub.android.core.model.PullRequestTemplate
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -191,15 +192,8 @@ class RepoAuthoringComposersGuardTest {
     fun repoCodeEditSheet_usesCloseChromeAndGuardsDirtyAndSubmittingExit() {
         var confirmDiscardCount = 0
         var parentBackCount = 0
-        var sheetState by mutableStateOf(
-            FileEditSheetState(
-                isOpen = true,
-                mode = FileEditMode.EDIT,
-                path = "README.md",
-                initialContent = "old",
-                content = "new",
-            ),
-        )
+        var sheetState by mutableStateOf(FileEditSheetState(isOpen = true, mode = FileEditMode.EDIT))
+        val draftFlows = sampleEditDraftFlows()
 
         composeRule.setContent {
             LitHubTheme {
@@ -207,6 +201,7 @@ class RepoAuthoringComposersGuardTest {
                 RepoCodeEditSheet(
                     baseBranch = "main",
                     state = sheetState,
+                    draftFlows = draftFlows,
                     onPathChange = {},
                     onContentChange = {},
                     onCommitMessageChange = {},
@@ -309,4 +304,15 @@ class RepoAuthoringComposersGuardTest {
         composeRule.onNodeWithText("Comment draft").assertIsDisplayed()
         assertTrue(hasCommentDraft)
     }
+
+    private fun sampleEditDraftFlows(): FileEditDraftFlows =
+        FileEditDraftFlows(
+            path = MutableStateFlow("README.md"),
+            content = MutableStateFlow("new"),
+            commitMessage = MutableStateFlow(""),
+            newBranchName = MutableStateFlow(""),
+            prTitle = MutableStateFlow(""),
+            prBody = MutableStateFlow(""),
+            hasUnsavedChanges = MutableStateFlow(true),
+        )
 }

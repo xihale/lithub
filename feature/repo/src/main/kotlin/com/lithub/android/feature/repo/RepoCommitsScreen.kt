@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
@@ -99,10 +100,13 @@ import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitDetail
 import com.lithub.android.core.model.CommitSummary
+import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUrlBuilder
+import com.lithub.android.core.model.SavedReply
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
@@ -139,6 +143,7 @@ internal fun RepoCommitsScreen(
     val savedReplies by repoViewModel.savedReplies.collectAsStateWithLifecycle()
     val composerAutocomplete by repoViewModel.composerAutocomplete.collectAsStateWithLifecycle()
     val powerState by powerViewModel.uiState.collectAsStateWithLifecycle()
+    val hasCommitCommentDraft by powerViewModel.hasCommitCommentDraft.collectAsStateWithLifecycle()
     val resolvedOwner = owner.ifBlank { repoIdentity?.owner.orEmpty() }
     val resolvedRepo = repoName.ifBlank { repoIdentity?.name.orEmpty() }
     val handleBack: () -> Unit = {
@@ -170,7 +175,7 @@ internal fun RepoCommitsScreen(
     val hideTopChrome = zenMode.isImmersiveReadingActive && !scrollChromeState.isChromeVisible
     val hideBottomChrome =
         zenMode.isImmersiveReadingActive &&
-            powerState.commitCommentDraft.isBlank() &&
+            !hasCommitCommentDraft &&
             !scrollChromeState.isChromeVisible &&
             !isAtBottom
     val canComment = selectedSha != null && resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()
@@ -468,15 +473,11 @@ internal fun RepoCommitsScreen(
                 enter = LitHubMotion.bottomBarEnter(),
                 exit = LitHubMotion.bottomBarExit(),
             ) {
-                LitHubCommentComposerBar(
-                    draft = powerState.commitCommentDraft,
+                CommitCommentComposerBottomBar(
+                    draftFlow = powerViewModel.commitCommentDraft,
                     isPosting = powerState.isPostingCommitComment,
                     errorMessage = powerState.commitCommentError?.asString(),
                     focusRequester = composerFocusRequester,
-                    docked = true,
-                    applyBottomInsets = true,
-                    maxLines = 15,
-                    surfaceColor = LitHubTheme.extendedColors.codeWell,
                     savedReplies = savedReplies,
                     onOpenSavedRepliesSettings = onOpenSavedReplies,
                     suggestions = composerAutocomplete.suggestions,
@@ -1149,4 +1150,44 @@ private fun CommitCommentRow(
         )
     }
     LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+}
+
+@Composable
+internal fun CommitCommentComposerBottomBar(
+    draftFlow: StateFlow<String>,
+    isPosting: Boolean,
+    errorMessage: String?,
+    focusRequester: FocusRequester,
+    savedReplies: List<SavedReply>,
+    onOpenSavedRepliesSettings: (() -> Unit)?,
+    suggestions: List<ComposerSuggestion>,
+    isLoadingSuggestions: Boolean,
+    onTriggerChanged: (ComposerTriggerToken?) -> Unit,
+    baseWebUrl: String?,
+    onLinkClick: ((String) -> Unit)?,
+    onUserClick: (String) -> Unit,
+    onDraftChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    val draft by draftFlow.collectAsStateWithLifecycle()
+    LitHubCommentComposerBar(
+        draft = draft,
+        isPosting = isPosting,
+        errorMessage = errorMessage,
+        focusRequester = focusRequester,
+        docked = true,
+        applyBottomInsets = true,
+        maxLines = 15,
+        surfaceColor = LitHubTheme.extendedColors.codeWell,
+        savedReplies = savedReplies,
+        onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+        suggestions = suggestions,
+        isLoadingSuggestions = isLoadingSuggestions,
+        onTriggerChanged = onTriggerChanged,
+        baseWebUrl = baseWebUrl,
+        onLinkClick = onLinkClick,
+        onUserClick = onUserClick,
+        onDraftChange = onDraftChange,
+        onSubmit = onSubmit,
+    )
 }
