@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.maxLengthReject
@@ -47,6 +46,7 @@ import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPresetRowActions
 import com.lithub.android.core.designsystem.component.rememberSyncedTextFieldState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.SavedInboxFilter
 import kotlinx.collections.immutable.ImmutableList
@@ -172,7 +172,7 @@ internal fun ManageInboxFiltersSheet(
                                     )
                                     if (isActive) {
                                         Surface(
-                                            shape = RoundedCornerShape(4.dp),
+                                            shape = LitHubControlShape,
                                             color = MaterialTheme.colorScheme.primaryContainer,
                                         ) {
                                             Text(

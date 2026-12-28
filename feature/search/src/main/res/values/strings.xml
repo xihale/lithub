@@ -73,4 +73,10 @@
     <string name="search_saved_error_generic">Couldn\'t save search.</string>
     <string name="search_clear_history_dialog_title">Clear search history?</string>
     <string name="search_clear_history_dialog_message">This removes all recent search queries on this device. Saved searches are not affected.</string>
+    <string name="search_incomplete_qualifier_prompt_title">Complete %1$s</string>
+    <string name="search_incomplete_qualifier_example">Example: %1$s</string>
+    <string name="search_incomplete_qualifier_empty_subtitle">%1$s. Example: %2$s</string>
+    <string name="search_guided_empty_title">Finish your search query</string>
+    <string name="search_guided_empty_subtitle">Add a keyword or filter value to see results.</string>
+    <string name="search_inline_filter_override_note">Query filter active: %1$s · Tap a chip to replace</string>
 </resources>

@@ -68,6 +68,13 @@ internal fun CodeFinderSheet(
     onOpenFilePath: (String, Int?) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val fileQuery by fileQueryFlow.collectAsStateWithLifecycle()
+    val codeQuery by codeQueryFlow.collectAsStateWithLifecycle()
+    val filteredPaths by rememberFilteredCodePaths(
+        indexedFilePaths = state.indexedFilePaths,
+        fileQuery = fileQuery,
+    )
+
     LitHubFullScreenSheetScaffold(
         title = stringResource(R.string.repo_code_find_in_repo, repoName),
         subtitle = "$owner/$repoName · $branch",
@@ -89,10 +96,9 @@ internal fun CodeFinderSheet(
             CodeFinderSearchInput(
                 owner = owner,
                 repoName = repoName,
-                finderMode = state.finderMode,
-                isSearchingCode = state.isSearchingCode,
-                fileQueryFlow = fileQueryFlow,
-                codeQueryFlow = codeQueryFlow,
+                state = state,
+                fileQuery = fileQuery,
+                codeQuery = codeQuery,
                 onFileQueryChange = onFileQueryChange,
                 onCodeQueryChange = onCodeQueryChange,
                 onSubmitCodeSearch = onSubmitCodeSearch,
@@ -102,7 +108,8 @@ internal fun CodeFinderSheet(
                 CodeFinderFilesContent(
                     branch = branch,
                     state = state,
-                    fileQueryFlow = fileQueryFlow,
+                    fileQuery = fileQuery,
+                    filteredPaths = filteredPaths,
                     onFileQueryChange = onFileQueryChange,
                     onRetryTree = onRetryTree,
                     onOpenFilePath = onOpenFilePath,
@@ -112,7 +119,7 @@ internal fun CodeFinderSheet(
                     owner = owner,
                     repoName = repoName,
                     state = state,
-                    codeQueryFlow = codeQueryFlow,
+                    codeQuery = codeQuery,
                     onSubmitCodeSearch = onSubmitCodeSearch,
                     onOpenFilePath = onOpenFilePath,
                 )
@@ -192,16 +199,14 @@ private fun CodeFinderModeChipsRow(
 private fun CodeFinderSearchInput(
     owner: String,
     repoName: String,
-    finderMode: CodeFinderMode,
-    isSearchingCode: Boolean,
-    fileQueryFlow: StateFlow<String>,
-    codeQueryFlow: StateFlow<String>,
+    state: RepoCodePowerUiState,
+    fileQuery: String,
+    codeQuery: String,
     onFileQueryChange: (String) -> Unit,
     onCodeQueryChange: (String) -> Unit,
     onSubmitCodeSearch: () -> Unit,
 ) {
-    if (finderMode == CodeFinderMode.FILES) {
-        val fileQuery by fileQueryFlow.collectAsStateWithLifecycle()
+    if (state.finderMode == CodeFinderMode.FILES) {
         LitHubSearchField(
             value = fileQuery,
             onValueChange = onFileQueryChange,
@@ -210,7 +215,6 @@ private fun CodeFinderSearchInput(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
     } else {
-        val codeQuery by codeQueryFlow.collectAsStateWithLifecycle()
         LitHubSearchField(
             value = codeQuery,
             onValueChange = onCodeQueryChange,
@@ -228,7 +232,7 @@ private fun CodeFinderSearchInput(
             trailingContent = {
                 LitHubIconButton(
                     onClick = onSubmitCodeSearch,
-                    enabled = codeQuery.isNotBlank() && !isSearchingCode,
+                    enabled = codeQuery.isNotBlank() && !state.isSearchingCode,
                 ) {
                     Icon(
                         imageVector = LitHubIcons.Search,
@@ -247,16 +251,12 @@ private fun CodeFinderSearchInput(
 private fun ColumnScope.CodeFinderFilesContent(
     branch: String,
     state: RepoCodePowerUiState,
-    fileQueryFlow: StateFlow<String>,
+    fileQuery: String,
+    filteredPaths: List<String>,
     onFileQueryChange: (String) -> Unit,
     onRetryTree: () -> Unit,
     onOpenFilePath: (String, Int?) -> Unit,
 ) {
-    val fileQuery by fileQueryFlow.collectAsStateWithLifecycle()
-    val filteredPaths by rememberFilteredCodePaths(
-        indexedFilePaths = state.indexedFilePaths,
-        fileQuery = fileQuery,
-    )
     when {
         state.isLoadingTree -> LitHubListSkeleton(itemCount = 6)
         state.treeError != null ->
@@ -363,7 +363,7 @@ private fun ColumnScope.CodeFinderCodeSearchContent(
     owner: String,
     repoName: String,
     state: RepoCodePowerUiState,
-    codeQueryFlow: StateFlow<String>,
+    codeQuery: String,
     onSubmitCodeSearch: () -> Unit,
     onOpenFilePath: (String, Int?) -> Unit,
 ) {
@@ -381,8 +381,7 @@ private fun ColumnScope.CodeFinderCodeSearchContent(
                     icon = LitHubIcons.Code,
                 )
             }
-        state.codeMatches.isEmpty() -> {
-            val codeQuery by codeQueryFlow.collectAsStateWithLifecycle()
+        state.codeMatches.isEmpty() ->
             Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                 LitHubEmptyState(
                     title = stringResource(R.string.repo_code_no_matches_title),
@@ -396,7 +395,6 @@ private fun ColumnScope.CodeFinderCodeSearchContent(
                     icon = LitHubIcons.Search,
                 )
             }
-        }
         else ->
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),

@@ -113,6 +113,46 @@ import com.lithub.android.core.designsystem.R as DesignSystemR
 // --- 5. Commits History & Commit Detail / Unified Diff Sheet ---
 
 @Composable
+private fun CommitCommentComposerBottomBar(
+    draftFlow: StateFlow<String>,
+    isPosting: Boolean,
+    errorMessage: String?,
+    focusRequester: FocusRequester,
+    savedReplies: List<SavedReply>,
+    onOpenSavedRepliesSettings: (() -> Unit)?,
+    suggestions: List<ComposerSuggestion>,
+    isLoadingSuggestions: Boolean,
+    onTriggerChanged: (ComposerTriggerToken?) -> Unit,
+    baseWebUrl: String?,
+    onLinkClick: ((String) -> Unit)?,
+    onUserClick: (String) -> Unit,
+    onDraftChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    val draft by draftFlow.collectAsStateWithLifecycle()
+    LitHubCommentComposerBar(
+        draft = draft,
+        isPosting = isPosting,
+        errorMessage = errorMessage,
+        focusRequester = focusRequester,
+        docked = true,
+        applyBottomInsets = true,
+        maxLines = 15,
+        surfaceColor = LitHubTheme.extendedColors.codeWell,
+        savedReplies = savedReplies,
+        onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+        suggestions = suggestions,
+        isLoadingSuggestions = isLoadingSuggestions,
+        onTriggerChanged = onTriggerChanged,
+        baseWebUrl = baseWebUrl,
+        onLinkClick = onLinkClick,
+        onUserClick = onUserClick,
+        onDraftChange = onDraftChange,
+        onSubmit = onSubmit,
+    )
+}
+
+@Composable
 internal fun RepoCommitsScreen(
     activeBranch: String,
     state: RepoCommitsSheetState,
@@ -1150,44 +1190,4 @@ private fun CommitCommentRow(
         )
     }
     LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-}
-
-@Composable
-internal fun CommitCommentComposerBottomBar(
-    draftFlow: StateFlow<String>,
-    isPosting: Boolean,
-    errorMessage: String?,
-    focusRequester: FocusRequester,
-    savedReplies: List<SavedReply>,
-    onOpenSavedRepliesSettings: (() -> Unit)?,
-    suggestions: List<ComposerSuggestion>,
-    isLoadingSuggestions: Boolean,
-    onTriggerChanged: (ComposerTriggerToken?) -> Unit,
-    baseWebUrl: String?,
-    onLinkClick: ((String) -> Unit)?,
-    onUserClick: (String) -> Unit,
-    onDraftChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-) {
-    val draft by draftFlow.collectAsStateWithLifecycle()
-    LitHubCommentComposerBar(
-        draft = draft,
-        isPosting = isPosting,
-        errorMessage = errorMessage,
-        focusRequester = focusRequester,
-        docked = true,
-        applyBottomInsets = true,
-        maxLines = 15,
-        surfaceColor = LitHubTheme.extendedColors.codeWell,
-        savedReplies = savedReplies,
-        onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
-        suggestions = suggestions,
-        isLoadingSuggestions = isLoadingSuggestions,
-        onTriggerChanged = onTriggerChanged,
-        baseWebUrl = baseWebUrl,
-        onLinkClick = onLinkClick,
-        onUserClick = onUserClick,
-        onDraftChange = onDraftChange,
-        onSubmit = onSubmit,
-    )
 }

@@ -81,8 +81,8 @@ class RepoSearchAndFilterResetTest {
 
     @Test
     fun codeFinderSheet_filteredEmptyFiles_showsClearSearchAction() {
-        val fileQueryFlow = MutableStateFlow("missing.kt")
-        val codeQueryFlow = MutableStateFlow("")
+        var latestFileQuery = "missing.kt"
+        val fileQueryFlow = MutableStateFlow(latestFileQuery)
 
         composeRule.setContent {
             LitHubTheme {
@@ -108,10 +108,10 @@ class RepoSearchAndFilterResetTest {
                                 ),
                         ),
                     fileQueryFlow = fileQueryFlow,
-                    codeQueryFlow = codeQueryFlow,
+                    codeQueryFlow = MutableStateFlow(""),
                     onSelectMode = {},
-                    onFileQueryChange = { fileQueryFlow.value = it },
-                    onCodeQueryChange = { codeQueryFlow.value = it },
+                    onFileQueryChange = { latestFileQuery = it },
+                    onCodeQueryChange = {},
                     onSubmitCodeSearch = {},
                     onRetryTree = {},
                     onOpenFilePath = { _, _ -> },
@@ -128,7 +128,7 @@ class RepoSearchAndFilterResetTest {
             .performClick()
         composeRule.waitForIdle()
 
-        assertEquals("", fileQueryFlow.value)
+        assertEquals("", latestFileQuery)
     }
 
     @Test

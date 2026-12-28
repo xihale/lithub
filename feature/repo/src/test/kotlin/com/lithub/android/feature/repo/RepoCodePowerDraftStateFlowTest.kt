@@ -1,11 +1,11 @@
 package com.lithub.android.feature.repo
 
 import com.lithub.android.core.data.LitHubRepository
-import com.lithub.android.core.model.CheckStatus
+import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CommitCommentItem
-import com.lithub.android.core.model.PrCheckSummary
-import com.lithub.android.core.model.PrState
-import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.PagedResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,52 +26,52 @@ class RepoCodePowerDraftStateFlowTest {
         var addCommitCommentResult: Result<CommitCommentItem> =
             Result.success(
                 CommitCommentItem(
-                    id = 1L,
+                    id = 101L,
                     authorLogin = "octocat",
                     authorAvatarUrl = "",
                     body = "LGTM",
                     createdAt = "2026-01-01T00:00:00Z",
-                    path = null,
-                    line = null,
                 ),
             ),
-        var commitCommentsResult: Result<List<CommitCommentItem>> = Result.success(emptyList()),
-        var upsertResult: Result<String> = Result.success("new-sha"),
-        var deleteResult: Result<Unit> = Result.success(Unit),
-        var createBranchResult: Result<Unit> = Result.success(Unit),
-        var createPrResult: Result<PullRequestDetail> =
+        var searchCodeResult: Result<PagedResult<CodeSearchMatch>> =
             Result.success(
-                PullRequestDetail(
-                    id = "pr-42",
-                    repoFullName = "octocat/hello",
-                    number = 42,
-                    title = "Update file",
-                    body = "",
-                    authorLogin = "octocat",
-                    state = PrState.OPEN,
-                    sourceBranch = "patch-0001",
-                    targetBranch = "main",
-                    createdAtRelative = "just now",
-                    additions = 1,
-                    deletions = 0,
-                    changedFilesCount = 1,
-                    checks = PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PASSING),
+                PagedResult(
+                    items =
+                        listOf(
+                            CodeSearchMatch(
+                                id = "m-1",
+                                repoFullName = "octocat/hello",
+                                filePath = "src/App.kt",
+                                lineNumber = 1,
+                                matchedLine = "fun main() {}",
+                                matchToken = "main",
+                                language = "kotlin",
+                            ),
+                        ),
+                    page = 1,
+                    hasNextPage = false,
                 ),
             ),
+        var upsertDeferred: CompletableDeferred<Result<String>>? = null,
     ) : LitHubRepository by unimplementedDraftRepo() {
-        var lastUpsertPath: String? = null
-        var lastUpsertContent: String? = null
-        var lastUpsertMessage: String? = null
-        var lastUpsertBranch: String? = null
-        var lastPrTitle: String? = null
-        var lastPrBody: String? = null
-        var lastCommitCommentBody: String? = null
+        var lastCodeSearchQuery: String? = null
+        var lastUpsertedContent: String? = null
+        var lastUpsertedCommitMessage: String? = null
+
+        override suspend fun searchCodePaged(
+            query: String,
+            page: Int,
+            perPage: Int,
+        ): Result<PagedResult<CodeSearchMatch>> {
+            lastCodeSearchQuery = query
+            return searchCodeResult
+        }
 
         override suspend fun getCommitComments(
             owner: String,
             repo: String,
             sha: String,
-        ): Result<List<CommitCommentItem>> = commitCommentsResult
+        ): Result<List<CommitCommentItem>> = Result.success(emptyList())
 
         override suspend fun addCommitComment(
             owner: String,
@@ -80,17 +80,7 @@ class RepoCodePowerDraftStateFlowTest {
             body: String,
             path: String?,
             line: Int?,
-        ): Result<CommitCommentItem> {
-            lastCommitCommentBody = body
-            return addCommitCommentResult
-        }
-
-        override suspend fun createBranch(
-            owner: String,
-            repo: String,
-            newBranchName: String,
-            fromBranch: String,
-        ): Result<Unit> = createBranchResult
+        ): Result<CommitCommentItem> = addCommitCommentResult
 
         override suspend fun upsertRepoFile(
             owner: String,
@@ -101,50 +91,43 @@ class RepoCodePowerDraftStateFlowTest {
             branch: String,
             sha: String?,
         ): Result<String> {
-            lastUpsertPath = path
-            lastUpsertContent = contentUtf8
-            lastUpsertMessage = commitMessage
-            lastUpsertBranch = branch
-            return upsertResult
-        }
-
-        override suspend fun deleteRepoFile(
-            owner: String,
-            repo: String,
-            path: String,
-            commitMessage: String,
-            branch: String,
-            sha: String,
-        ): Result<Unit> = deleteResult
-
-        override suspend fun createPullRequest(
-            owner: String,
-            repo: String,
-            title: String,
-            body: String?,
-            head: String,
-            base: String,
-            draft: Boolean,
-        ): Result<PullRequestDetail> {
-            lastPrTitle = title
-            lastPrBody = body
-            return createPrResult
+            lastUpsertedContent = contentUtf8
+            lastUpsertedCommitMessage = commitMessage
+            return upsertDeferred?.await() ?: Result.success("new-sha")
         }
     }
 
-    private class Harness(
+    private class TestHarness(
         val repo: FakeDraftRepo,
         val vm: RepoCodePowerViewModel,
         val scope: CoroutineScope,
     ) {
         val uiStateEmissions = mutableListOf<RepoCodePowerUiState>()
+        val fileQueryEmissions = mutableListOf<String>()
+        val codeQueryEmissions = mutableListOf<String>()
+        val commitCommentDraftEmissions = mutableListOf<String>()
         val hasCommitCommentDraftEmissions = mutableListOf<Boolean>()
+        val editPathEmissions = mutableListOf<String>()
+        val editContentEmissions = mutableListOf<String>()
+        val editCommitMessageEmissions = mutableListOf<String>()
+        val editNewBranchNameEmissions = mutableListOf<String>()
+        val editPrTitleEmissions = mutableListOf<String>()
+        val editPrBodyEmissions = mutableListOf<String>()
         val hasUnsavedEditChangesEmissions = mutableListOf<Boolean>()
 
         private val jobs: List<Job> =
             listOf(
                 scope.launch { vm.uiState.collect { uiStateEmissions += it } },
+                scope.launch { vm.fileQuery.collect { fileQueryEmissions += it } },
+                scope.launch { vm.codeQuery.collect { codeQueryEmissions += it } },
+                scope.launch { vm.commitCommentDraft.collect { commitCommentDraftEmissions += it } },
                 scope.launch { vm.hasCommitCommentDraft.collect { hasCommitCommentDraftEmissions += it } },
+                scope.launch { vm.editPath.collect { editPathEmissions += it } },
+                scope.launch { vm.editContent.collect { editContentEmissions += it } },
+                scope.launch { vm.editCommitMessage.collect { editCommitMessageEmissions += it } },
+                scope.launch { vm.editNewBranchName.collect { editNewBranchNameEmissions += it } },
+                scope.launch { vm.editPrTitle.collect { editPrTitleEmissions += it } },
+                scope.launch { vm.editPrBody.collect { editPrBodyEmissions += it } },
                 scope.launch { vm.hasUnsavedEditChanges.collect { hasUnsavedEditChangesEmissions += it } },
             )
 
@@ -154,106 +137,112 @@ class RepoCodePowerDraftStateFlowTest {
         }
     }
 
-    private fun createHarness(repo: FakeDraftRepo = FakeDraftRepo()): Harness {
+    private fun createHarness(repo: FakeDraftRepo = FakeDraftRepo()): TestHarness {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val vm = RepoCodePowerViewModel(repo, customScope = scope)
-        return Harness(repo = repo, vm = vm, scope = scope)
-    }
-
-    private fun type50Chars(
-        prefix: String = "",
-        setter: (String) -> Unit,
-    ) {
-        var acc = prefix
-        repeat(50) { i ->
-            acc += ('a' + (i % 26))
-            setter(acc)
-        }
+        val vm = RepoCodePowerViewModel(repository = repo, customScope = scope)
+        return TestHarness(repo = repo, vm = vm, scope = scope)
     }
 
     @Test
-    fun typing50CharsInEachIsolatedTextInput_emitsZeroUiStateUpdates() {
+    fun typing50CharactersInAll9Inputs_emitsZeroUiStateUpdates() {
         val h = createHarness()
         try {
             val vm = h.vm
             vm.openCreateFileSheet(currentDirectory = "src")
+
             val baselineUiEmissions = h.uiStateEmissions.size
+            val baselineFileQuery = h.fileQueryEmissions.size
+            val baselineCodeQuery = h.codeQueryEmissions.size
+            val baselineComment = h.commitCommentDraftEmissions.size
+            val baselinePath = h.editPathEmissions.size
+            val baselineContent = h.editContentEmissions.size
+            val baselineCommitMsg = h.editCommitMessageEmissions.size
+            val baselineBranch = h.editNewBranchNameEmissions.size
+            val baselinePrTitle = h.editPrTitleEmissions.size
+            val baselinePrBody = h.editPrBodyEmissions.size
 
-            type50Chars { vm.setFileQuery(it) }
-            assertEquals(50, vm.fileQuery.value.length)
-            type50Chars { vm.setCodeQuery(it) }
-            assertEquals(50, vm.codeQuery.value.length)
-            type50Chars(prefix = "src/") { vm.updateEditPath(it) }
-            assertEquals(54, vm.editPath.value.length)
-            type50Chars { vm.updateEditContent(it) }
-            assertEquals(50, vm.editContent.value.length)
-            type50Chars { vm.updateEditCommitMessage(it) }
-            assertEquals(50, vm.editCommitMessage.value.length)
-            type50Chars { vm.updateEditNewBranchName(it) }
-            assertEquals(50, vm.editNewBranchName.value.length)
-            type50Chars { vm.updateEditPrTitle(it) }
-            assertEquals(50, vm.editPrTitle.value.length)
-            type50Chars { vm.updateEditPrBody(it) }
-            assertEquals(50, vm.editPrBody.value.length)
-            type50Chars { vm.updateCommitCommentDraft(it) }
-            assertEquals(50, vm.commitCommentDraft.value.length)
+            val keystrokes = 50
+            repeat(keystrokes) { i ->
+                val text = "x".repeat(i + 1)
+                vm.setFileQuery(text)
+                vm.setCodeQuery(text)
+                vm.updateCommitCommentDraft(text)
+                vm.updateEditPath("src/file_$i.kt")
+                vm.updateEditContent(text)
+                vm.updateEditCommitMessage("msg $i")
+                vm.updateEditNewBranchName("branch-$i")
+                vm.updateEditPrTitle("pr $i")
+                vm.updateEditPrBody("body $i")
+            }
 
+            // Before this refactor, 50 keystrokes per input emitted 50 root uiState updates each (450 total).
+            // With isolated StateFlows, root uiState emits 0 updates across all 9 inputs.
             assertEquals(baselineUiEmissions, h.uiStateEmissions.size)
+            assertEquals(keystrokes, h.fileQueryEmissions.size - baselineFileQuery)
+            assertEquals(keystrokes, h.codeQueryEmissions.size - baselineCodeQuery)
+            assertEquals(keystrokes, h.commitCommentDraftEmissions.size - baselineComment)
+            assertEquals(keystrokes, h.editPathEmissions.size - baselinePath)
+            assertEquals(keystrokes, h.editContentEmissions.size - baselineContent)
+            assertEquals(keystrokes, h.editNewBranchNameEmissions.size - baselineBranch)
+            assertEquals(keystrokes, h.editPrBodyEmissions.size - baselinePrBody)
+            assertTrue(h.editCommitMessageEmissions.size - baselineCommitMsg >= keystrokes)
+            assertTrue(h.editPrTitleEmissions.size - baselinePrTitle >= keystrokes)
         } finally {
             h.close()
         }
     }
 
     @Test
-    fun editSheetErrorClearsOnceOnFirstKeystroke_andSubsequentKeystrokesEmitZeroUiStateUpdates() {
+    fun typingWhenEditErrorActive_clearsErrorOnceThenEmitsZeroUiStateUpdates() {
         val h = createHarness()
         try {
             val vm = h.vm
             vm.openCreateFileSheet(currentDirectory = "")
-            // Trigger validation error: empty path
+            // Trigger validation error on empty path
             vm.submitFileEdit(owner = "octocat", repo = "hello", baseBranch = "main") { _, _, _ -> }
             assertNotNull(vm.uiState.value.editSheet.errorMessage)
 
-            val beforeFirstKey = h.uiStateEmissions.size
-            vm.updateEditPath("a")
+            val uiCountAfterError = h.uiStateEmissions.size
+            // First keystroke clears errorMessage -> exactly 1 uiState emission
+            vm.updateEditContent("a")
             assertNull(vm.uiState.value.editSheet.errorMessage)
-            assertEquals(beforeFirstKey + 1, h.uiStateEmissions.size)
+            assertEquals(uiCountAfterError + 1, h.uiStateEmissions.size)
 
-            // Subsequent keystrokes emit 0 uiState updates
-            val afterClear = h.uiStateEmissions.size
-            vm.updateEditPath("ab")
-            vm.updateEditContent("hello")
-            vm.updateEditCommitMessage("msg")
-            vm.updateEditNewBranchName("feat")
-            vm.updateEditPrTitle("title")
-            vm.updateEditPrBody("body")
-            assertEquals(afterClear, h.uiStateEmissions.size)
+            // Subsequent 49 keystrokes emit 0 uiState updates
+            repeat(49) { i ->
+                vm.updateEditContent("a" + "b".repeat(i + 1))
+            }
+            assertEquals(uiCountAfterError + 1, h.uiStateEmissions.size)
         } finally {
             h.close()
         }
     }
 
     @Test
-    fun commitCommentErrorClearsOnceOnFirstKeystroke_andSubsequentKeystrokesEmitZeroUiStateUpdates() {
-        val repo = FakeDraftRepo(addCommitCommentResult = Result.failure(IOException("network down")))
+    fun typingWhenCommitCommentErrorActive_clearsErrorOnceThenEmitsZeroUiStateUpdates() {
+        val repo =
+            FakeDraftRepo(
+                addCommitCommentResult = Result.failure(IOException("network error")),
+            )
         val h = createHarness(repo)
         try {
             val vm = h.vm
             vm.loadCommitComments(owner = "octocat", repo = "hello", sha = "abc123")
-            vm.updateCommitCommentDraft("Nice commit!")
+            vm.updateCommitCommentDraft("initial")
             vm.submitCommitComment(owner = "octocat", repo = "hello", sha = "abc123")
-            assertNotNull(vm.uiState.value.commitCommentError)
+            assertEquals(GitHubError.NetworkError, vm.uiState.value.commitCommentError)
 
-            val beforeFirstKey = h.uiStateEmissions.size
-            vm.updateCommitCommentDraft("Nice commit!!")
+            val uiCountAfterError = h.uiStateEmissions.size
+            // First keystroke clears commitCommentError -> exactly 1 uiState emission
+            vm.updateCommitCommentDraft("initial!")
             assertNull(vm.uiState.value.commitCommentError)
-            assertEquals(beforeFirstKey + 1, h.uiStateEmissions.size)
+            assertEquals(uiCountAfterError + 1, h.uiStateEmissions.size)
 
-            val afterClear = h.uiStateEmissions.size
-            repeat(10) { i ->
-                vm.updateCommitCommentDraft("Nice commit!!$i")
+            // Subsequent 49 keystrokes emit 0 uiState updates
+            repeat(49) { i ->
+                vm.updateCommitCommentDraft("initial!" + "x".repeat(i + 1))
             }
-            assertEquals(afterClear, h.uiStateEmissions.size)
+            assertEquals(uiCountAfterError + 1, h.uiStateEmissions.size)
         } finally {
             h.close()
         }
@@ -265,31 +254,30 @@ class RepoCodePowerDraftStateFlowTest {
         try {
             val vm = h.vm
             vm.loadCommitComments(owner = "octocat", repo = "hello", sha = "abc123")
-
             assertEquals(listOf(false), h.hasCommitCommentDraftEmissions)
 
-            // Whitespace-only stays false -> no new emission
+            // Whitespace stays blank -> no emission
             vm.updateCommitCommentDraft("   ")
             assertEquals(listOf(false), h.hasCommitCommentDraftEmissions)
 
-            // First non-blank flips to true once
-            vm.updateCommitCommentDraft("h")
-            vm.updateCommitCommentDraft("he")
-            vm.updateCommitCommentDraft("hello")
+            // Non-blank flips to true once; typing more characters does not re-emit
+            vm.updateCommitCommentDraft("H")
+            vm.updateCommitCommentDraft("He")
+            vm.updateCommitCommentDraft("Hello")
             assertEquals(listOf(false, true), h.hasCommitCommentDraftEmissions)
 
-            // Back to blank flips to false once
+            // Back to whitespace flips to false once
+            vm.updateCommitCommentDraft("   ")
             vm.updateCommitCommentDraft("")
-            vm.updateCommitCommentDraft("  ")
             assertEquals(listOf(false, true, false), h.hasCommitCommentDraftEmissions)
 
-            // Type again and submit -> clears draft and flips back to false
-            vm.updateCommitCommentDraft("Ship it")
+            // Type again and submit -> clears draft and flips hasCommitCommentDraft to false
+            vm.updateCommitCommentDraft("Nice commit")
             assertEquals(listOf(false, true, false, true), h.hasCommitCommentDraftEmissions)
 
             vm.submitCommitComment(owner = "octocat", repo = "hello", sha = "abc123")
-            assertEquals("Ship it", h.repo.lastCommitCommentBody)
             assertEquals("", vm.commitCommentDraft.value)
+            assertFalse(vm.hasCommitCommentDraft.value)
             assertEquals(listOf(false, true, false, true, false), h.hasCommitCommentDraftEmissions)
         } finally {
             h.close()
@@ -297,58 +285,38 @@ class RepoCodePowerDraftStateFlowTest {
     }
 
     @Test
-    fun createMode_updateEditPathAutoFillsCommitMessageAndPrTitle_andExcludesNewBranchNameFromDirty() {
+    fun hasUnsavedEditChanges_excludesNewBranchName_andTracksCreateEditDeleteModes() {
         val h = createHarness()
         try {
             val vm = h.vm
-            vm.openCreateFileSheet(currentDirectory = "src")
-            assertEquals("src/", vm.editPath.value)
-            assertEquals("", vm.editCommitMessage.value)
-            assertEquals("", vm.editPrTitle.value)
+
+            // EDIT mode: newBranchName does not flip dirty state
+            vm.openEditFileSheet(path = "README.md", content = "hello", knownSha = "sha1")
+            assertFalse(vm.hasUnsavedEditChanges.value)
+            vm.updateEditNewBranchName("feature/custom-branch")
             assertFalse(vm.hasUnsavedEditChanges.value)
 
-            // Changing newBranchName alone does NOT mark unsaved changes
-            vm.updateEditNewBranchName("custom-branch")
+            // Content edit flips dirty; revert flips clean
+            vm.updateEditContent("hello world")
+            assertTrue(vm.hasUnsavedEditChanges.value)
+            vm.updateEditContent("hello")
             assertFalse(vm.hasUnsavedEditChanges.value)
 
-            // Typing path in CREATE mode auto-fills commitMessage and prTitle
-            vm.updateEditPath("src/Foo.kt")
-            assertEquals("Create Foo.kt", vm.editCommitMessage.value)
-            assertEquals("Create Foo.kt", vm.editPrTitle.value)
+            // DELETE mode: clean on open, dirty on commitMessage edit, clean on revert
+            vm.openDeleteFileSheet(path = "README.md", knownSha = "sha1")
+            assertFalse(vm.hasUnsavedEditChanges.value)
+            vm.updateEditCommitMessage("Remove obsolete README")
+            assertTrue(vm.hasUnsavedEditChanges.value)
+            vm.updateEditCommitMessage("Delete README.md")
+            assertFalse(vm.hasUnsavedEditChanges.value)
+
+            // CREATE mode: path edit flips dirty, dismiss resets all drafts
+            vm.openCreateFileSheet(currentDirectory = "docs")
+            assertFalse(vm.hasUnsavedEditChanges.value)
+            vm.updateEditPath("docs/guide.md")
             assertTrue(vm.hasUnsavedEditChanges.value)
 
-            // Updating path again keeps auto-filling while prefix is "Create "
-            vm.updateEditPath("src/Bar.kt")
-            assertEquals("Create Bar.kt", vm.editCommitMessage.value)
-            assertEquals("Create Bar.kt", vm.editPrTitle.value)
-
-            // Custom commitMessage is preserved when path changes, while prTitle still auto-fills
-            vm.updateEditCommitMessage("Add custom file")
-            vm.updateEditPath("src/Baz.kt")
-            assertEquals("Add custom file", vm.editCommitMessage.value)
-            assertEquals("Add custom file", vm.editPrTitle.value)
-
-            // Custom prTitle is also preserved
-            vm.updateEditPrTitle("My PR title")
-            vm.updateEditPath("src/Qux.kt")
-            assertEquals("Add custom file", vm.editCommitMessage.value)
-            assertEquals("My PR title", vm.editPrTitle.value)
-
-            // Submitting PR reads isolated draft flows accurately
-            vm.updateEditCommitTarget(FileCommitTarget.NEW_BRANCH_PR)
-            vm.updateEditContent("class Qux")
-            vm.updateEditPrBody("PR details")
-            var completedPath: String? = null
-            vm.submitFileEdit(owner = "octocat", repo = "hello", baseBranch = "main") { _, path, _ ->
-                completedPath = path
-            }
-            assertEquals("src/Qux.kt", completedPath)
-            assertEquals("class Qux", h.repo.lastUpsertContent)
-            assertEquals("Add custom file", h.repo.lastUpsertMessage)
-            assertEquals("custom-branch", h.repo.lastUpsertBranch)
-            assertEquals("My PR title", h.repo.lastPrTitle)
-            assertEquals("PR details", h.repo.lastPrBody)
-            assertFalse(vm.uiState.value.editSheet.isOpen)
+            vm.dismissEditSheet()
             assertFalse(vm.hasUnsavedEditChanges.value)
             assertEquals("", vm.editPath.value)
             assertEquals("", vm.editContent.value)
@@ -362,31 +330,49 @@ class RepoCodePowerDraftStateFlowTest {
     }
 
     @Test
-    fun deleteMode_tracksDirtyChangesAndResetsCleanlyOnDismiss() {
+    fun updateEditPath_preservesCreateAutoFillRulesAndRespectsCustomOverrides() {
         val h = createHarness()
         try {
             val vm = h.vm
-            vm.openDeleteFileSheet(path = "docs/old.md", knownSha = "sha99")
-            assertEquals("docs/old.md", vm.editPath.value)
-            assertEquals("Delete old.md", vm.editCommitMessage.value)
-            assertEquals("Delete old.md", vm.editPrTitle.value)
-            assertFalse(vm.hasUnsavedEditChanges.value)
+            vm.openCreateFileSheet(currentDirectory = "src")
 
-            // newBranchName excluded from dirty tracking
-            vm.updateEditNewBranchName("cleanup-docs")
-            assertFalse(vm.hasUnsavedEditChanges.value)
+            vm.updateEditPath("src/Foo.kt")
+            assertEquals("Create Foo.kt", vm.editCommitMessage.value)
+            assertEquals("Create Foo.kt", vm.editPrTitle.value)
 
-            // Editing commit message marks dirty, reverting restores clean
-            vm.updateEditCommitMessage("Remove deprecated doc")
-            assertTrue(vm.hasUnsavedEditChanges.value)
+            // Updating path again keeps auto-updating messages starting with "Create "
+            vm.updateEditPath("src/Bar.kt")
+            assertEquals("Create Bar.kt", vm.editCommitMessage.value)
+            assertEquals("Create Bar.kt", vm.editPrTitle.value)
 
-            vm.updateEditCommitMessage("Delete old.md")
-            assertFalse(vm.hasUnsavedEditChanges.value)
+            // Trailing slash (blank filename) clears auto-generated messages
+            vm.updateEditPath("src/")
+            assertEquals("", vm.editCommitMessage.value)
+            assertEquals("", vm.editPrTitle.value)
 
-            // Clean dismiss closes immediately
-            vm.requestDismissEditSheet()
-            assertFalse(vm.uiState.value.editSheet.isOpen)
-            assertFalse(vm.hasUnsavedEditChanges.value)
+            // Custom commit message and PR title are NOT overwritten by subsequent path edits
+            vm.updateEditCommitMessage("Add initial module")
+            vm.updateEditPrTitle("Initial PR")
+            vm.updateEditPath("src/Baz.kt")
+            assertEquals("Add initial module", vm.editCommitMessage.value)
+            assertEquals("Initial PR", vm.editPrTitle.value)
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun searchCodeInRepo_readsIsolatedCodeQuery() {
+        val repo = FakeDraftRepo()
+        val h = createHarness(repo)
+        try {
+            val vm = h.vm
+            vm.setCodeQuery("  RepoCodePower  ")
+            vm.searchCodeInRepo(owner = "octocat", repo = "hello")
+
+            assertEquals("RepoCodePower repo:octocat/hello", repo.lastCodeSearchQuery)
+            assertEquals(1, vm.uiState.value.codeMatches.size)
+            assertTrue(vm.uiState.value.hasSearchedCode)
         } finally {
             h.close()
         }

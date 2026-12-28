@@ -709,7 +709,7 @@ fun ZenModePreviewCard(
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     ),
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onError,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                             )
                         }

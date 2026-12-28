@@ -192,30 +192,17 @@ class RepoAuthoringComposersGuardTest {
     fun repoCodeEditSheet_usesCloseChromeAndGuardsDirtyAndSubmittingExit() {
         var confirmDiscardCount = 0
         var parentBackCount = 0
-        var sheetState by mutableStateOf(FileEditSheetState(isOpen = true, mode = FileEditMode.EDIT))
-        val draftFlows = sampleEditDraftFlows()
-
-        composeRule.setContent {
-            LitHubTheme {
-                LitHubBackHandler(enabled = true) { parentBackCount++ }
-                RepoCodeEditSheet(
-                    baseBranch = "main",
-                    state = sheetState,
-                    draftFlows = draftFlows,
-                    onPathChange = {},
-                    onContentChange = {},
-                    onCommitMessageChange = {},
-                    onCommitTargetChange = {},
-                    onNewBranchNameChange = {},
-                    onPrTitleChange = {},
-                    onPrBodyChange = {},
-                    onSubmit = {},
-                    onDismiss = {},
-                    onKeepEditing = {},
-                    onConfirmDiscard = { confirmDiscardCount++ },
-                )
-            }
-        }
+        var sheetState by mutableStateOf(
+            FileEditSheetState(
+                isOpen = true,
+                mode = FileEditMode.EDIT,
+            ),
+        )
+        setRepoCodeEditSheetContent(
+            stateProvider = { sheetState },
+            onParentBack = { parentBackCount++ },
+            onConfirmDiscard = { confirmDiscardCount++ },
+        )
 
         composeRule.onNodeWithContentDescription("Close").performClick()
         composeRule.waitForIdle()
@@ -305,14 +292,45 @@ class RepoAuthoringComposersGuardTest {
         assertTrue(hasCommentDraft)
     }
 
-    private fun sampleEditDraftFlows(): FileEditDraftFlows =
-        FileEditDraftFlows(
-            path = MutableStateFlow("README.md"),
-            content = MutableStateFlow("new"),
-            commitMessage = MutableStateFlow(""),
-            newBranchName = MutableStateFlow(""),
-            prTitle = MutableStateFlow(""),
-            prBody = MutableStateFlow(""),
-            hasUnsavedChanges = MutableStateFlow(true),
-        )
+    private fun setRepoCodeEditSheetContent(
+        stateProvider: () -> FileEditSheetState,
+        onParentBack: () -> Unit,
+        onConfirmDiscard: () -> Unit,
+    ) {
+        val pathFlow = MutableStateFlow("README.md")
+        val contentFlow = MutableStateFlow("new")
+        val commitMessageFlow = MutableStateFlow("")
+        val newBranchNameFlow = MutableStateFlow("")
+        val prTitleFlow = MutableStateFlow("")
+        val prBodyFlow = MutableStateFlow("")
+        val hasUnsavedChangesFlow = MutableStateFlow(true)
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubBackHandler(enabled = true, onBack = onParentBack)
+                RepoCodeEditSheet(
+                    baseBranch = "main",
+                    state = stateProvider(),
+                    pathFlow = pathFlow,
+                    contentFlow = contentFlow,
+                    commitMessageFlow = commitMessageFlow,
+                    newBranchNameFlow = newBranchNameFlow,
+                    prTitleFlow = prTitleFlow,
+                    prBodyFlow = prBodyFlow,
+                    hasUnsavedChangesFlow = hasUnsavedChangesFlow,
+                    onPathChange = {},
+                    onContentChange = {},
+                    onCommitMessageChange = {},
+                    onCommitTargetChange = {},
+                    onNewBranchNameChange = {},
+                    onPrTitleChange = {},
+                    onPrBodyChange = {},
+                    onSubmit = {},
+                    onDismiss = {},
+                    onKeepEditing = {},
+                    onConfirmDiscard = onConfirmDiscard,
+                )
+            }
+        }
+    }
 }

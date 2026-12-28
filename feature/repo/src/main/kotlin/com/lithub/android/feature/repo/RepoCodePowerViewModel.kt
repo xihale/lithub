@@ -48,8 +48,6 @@ internal enum class FileCommitTarget {
     NEW_BRANCH_PR,
 }
 
-private const val DRAFT_STATE_STOP_TIMEOUT_MS = 5_000L
-
 @Immutable
 internal data class FileEditSheetState(
     val isOpen: Boolean = false,
@@ -59,17 +57,6 @@ internal data class FileEditSheetState(
     val showDiscardDialog: Boolean = false,
     val isSubmitting: Boolean = false,
     val errorMessage: GitHubError? = null,
-)
-
-@Immutable
-internal data class FileEditDraftFlows(
-    val path: StateFlow<String>,
-    val content: StateFlow<String>,
-    val commitMessage: StateFlow<String>,
-    val newBranchName: StateFlow<String>,
-    val prTitle: StateFlow<String>,
-    val prBody: StateFlow<String>,
-    val hasUnsavedChanges: StateFlow<Boolean>,
 )
 
 @Immutable
@@ -115,6 +102,8 @@ internal data class RepoCodePowerUiState(
     val isPostingCommitComment: Boolean = false,
     val commitCommentError: GitHubError? = null,
 )
+
+private const val DRAFT_SHARING_STOP_TIMEOUT_MS = 5_000L
 
 @HiltViewModel
 class RepoCodePowerViewModel
@@ -172,7 +161,7 @@ class RepoCodePowerViewModel
             if (customScope != null) {
                 SharingStarted.Eagerly
             } else {
-                SharingStarted.WhileSubscribed(DRAFT_STATE_STOP_TIMEOUT_MS)
+                SharingStarted.WhileSubscribed(DRAFT_SHARING_STOP_TIMEOUT_MS)
             }
 
         internal val hasCommitCommentDraft: StateFlow<Boolean> =
@@ -185,40 +174,45 @@ class RepoCodePowerViewModel
                     initialValue = false,
                 )
 
-        private val hasDirtyEditFields: Flow<Boolean> =
+        private val hasEditPathOrContentChange: Flow<Boolean> =
             combine(
-                combine(mutableEditPath, editInitialPath) { current, initial -> current != initial },
-                combine(mutableEditContent, editInitialContent) { current, initial -> current != initial },
-                combine(mutableEditCommitMessage, editInitialCommitMessage) { current, initial -> current != initial },
-                combine(mutableEditPrTitle, editInitialPrTitle) { current, initial -> current != initial },
-                combine(mutableEditPrBody, editInitialPrBody) { current, initial -> current != initial },
-            ) { pathDirty, contentDirty, commitMessageDirty, prTitleDirty, prBodyDirty ->
-                pathDirty || contentDirty || commitMessageDirty || prTitleDirty || prBodyDirty
+                mutableEditPath,
+                editInitialPath,
+                mutableEditContent,
+                editInitialContent,
+            ) { path, initialPath, content, initialContent ->
+                path != initialPath || content != initialContent
+            }.distinctUntilChanged()
+
+        private val hasEditCommitOrPrTitleChange: Flow<Boolean> =
+            combine(
+                mutableEditCommitMessage,
+                editInitialCommitMessage,
+                mutableEditPrTitle,
+                editInitialPrTitle,
+            ) { commitMessage, initialCommitMessage, prTitle, initialPrTitle ->
+                commitMessage != initialCommitMessage || prTitle != initialPrTitle
+            }.distinctUntilChanged()
+
+        private val hasEditPrBodyChange: Flow<Boolean> =
+            combine(mutableEditPrBody, editInitialPrBody) { prBody, initialPrBody ->
+                prBody != initialPrBody
             }.distinctUntilChanged()
 
         internal val hasUnsavedEditChanges: StateFlow<Boolean> =
             combine(
                 mutableUiState.map { it.editSheet.isOpen }.distinctUntilChanged(),
-                hasDirtyEditFields,
-            ) { isOpen, isDirty ->
-                isOpen && isDirty
+                hasEditPathOrContentChange,
+                hasEditCommitOrPrTitleChange,
+                hasEditPrBodyChange,
+            ) { isOpen, pathOrContentChanged, commitOrPrTitleChanged, prBodyChanged ->
+                isOpen && (pathOrContentChanged || commitOrPrTitleChanged || prBodyChanged)
             }.distinctUntilChanged()
                 .stateIn(
                     scope = scope,
                     started = draftSharingStarted,
                     initialValue = false,
                 )
-
-        internal val editDraftFlows: FileEditDraftFlows =
-            FileEditDraftFlows(
-                path = editPath,
-                content = editContent,
-                commitMessage = editCommitMessage,
-                newBranchName = editNewBranchName,
-                prTitle = editPrTitle,
-                prBody = editPrBody,
-                hasUnsavedChanges = hasUnsavedEditChanges,
-            )
 
         private var treeLoadJob: Job? = null
         private var codeSearchJob: Job? = null
@@ -372,64 +366,20 @@ class RepoCodePowerViewModel
 
         // --- B3: Quick File Create / Edit / Delete + Commit / PR ---
 
-        private data class FileEditDraftSeed(
-            val path: String = "",
-            val content: String = "",
-            val commitMessage: String = "",
-            val newBranchName: String = "",
-            val prTitle: String = "",
-            val prBody: String = "",
-        )
-
-        private fun setEditDraftFlows(seed: FileEditDraftSeed) {
-            editInitialPath.value = seed.path
-            editInitialContent.value = seed.content
-            editInitialCommitMessage.value = seed.commitMessage
-            editInitialPrTitle.value = seed.prTitle
-            editInitialPrBody.value = seed.prBody
-            mutableEditPath.value = seed.path
-            mutableEditContent.value = seed.content
-            mutableEditCommitMessage.value = seed.commitMessage
-            mutableEditNewBranchName.value = seed.newBranchName
-            mutableEditPrTitle.value = seed.prTitle
-            mutableEditPrBody.value = seed.prBody
-        }
-
-        private fun resetEditDraftFlows() {
-            setEditDraftFlows(FileEditDraftSeed())
-        }
-
-        private fun computeHasUnsavedEditChanges(): Boolean =
-            mutableUiState.value.editSheet.isOpen &&
-                (
-                    mutableEditPath.value != editInitialPath.value ||
-                        mutableEditContent.value != editInitialContent.value ||
-                        mutableEditCommitMessage.value != editInitialCommitMessage.value ||
-                        mutableEditPrTitle.value != editInitialPrTitle.value ||
-                        mutableEditPrBody.value != editInitialPrBody.value
-                )
-
-        private fun clearEditSheetErrorIfPresent() {
-            if (mutableUiState.value.editSheet.errorMessage != null) {
-                mutableUiState.update { state ->
-                    if (state.editSheet.errorMessage != null) {
-                        state.copy(editSheet = state.editSheet.copy(errorMessage = null))
-                    } else {
-                        state
-                    }
-                }
-            }
-        }
-
         internal fun openCreateFileSheet(currentDirectory: String) {
             val prefix = currentDirectory.trim().trim('/').let { if (it.isEmpty()) "" else "$it/" }
             val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
-            setEditDraftFlows(
-                FileEditDraftSeed(
-                    path = prefix,
-                    newBranchName = "patch-$suffix",
-                ),
-            )
+            editInitialPath.value = prefix
+            editInitialContent.value = ""
+            editInitialCommitMessage.value = ""
+            editInitialPrTitle.value = ""
+            editInitialPrBody.value = ""
+            mutableEditPath.value = prefix
+            mutableEditContent.value = ""
+            mutableEditCommitMessage.value = ""
+            mutableEditNewBranchName.value = "patch-$suffix"
+            mutableEditPrTitle.value = ""
+            mutableEditPrBody.value = ""
             mutableUiState.update {
                 it.copy(
                     editSheet =
@@ -454,15 +404,17 @@ class RepoCodePowerViewModel
             val fileName = path.substringAfterLast('/')
             val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
             val defaultMessage = "Update $fileName"
-            setEditDraftFlows(
-                FileEditDraftSeed(
-                    path = path,
-                    content = content,
-                    commitMessage = defaultMessage,
-                    newBranchName = "patch-$suffix",
-                    prTitle = defaultMessage,
-                ),
-            )
+            editInitialPath.value = path
+            editInitialContent.value = content
+            editInitialCommitMessage.value = defaultMessage
+            editInitialPrTitle.value = defaultMessage
+            editInitialPrBody.value = ""
+            mutableEditPath.value = path
+            mutableEditContent.value = content
+            mutableEditCommitMessage.value = defaultMessage
+            mutableEditNewBranchName.value = "patch-$suffix"
+            mutableEditPrTitle.value = defaultMessage
+            mutableEditPrBody.value = ""
             mutableUiState.update {
                 it.copy(
                     editSheet =
@@ -486,14 +438,17 @@ class RepoCodePowerViewModel
             val fileName = path.substringAfterLast('/')
             val suffix = (System.currentTimeMillis() % 10_000L).toString().padStart(4, '0')
             val defaultMessage = "Delete $fileName"
-            setEditDraftFlows(
-                FileEditDraftSeed(
-                    path = path,
-                    commitMessage = defaultMessage,
-                    newBranchName = "patch-$suffix",
-                    prTitle = defaultMessage,
-                ),
-            )
+            editInitialPath.value = path
+            editInitialContent.value = ""
+            editInitialCommitMessage.value = defaultMessage
+            editInitialPrTitle.value = defaultMessage
+            editInitialPrBody.value = ""
+            mutableEditPath.value = path
+            mutableEditContent.value = ""
+            mutableEditCommitMessage.value = defaultMessage
+            mutableEditNewBranchName.value = "patch-$suffix"
+            mutableEditPrTitle.value = defaultMessage
+            mutableEditPrBody.value = ""
             mutableUiState.update {
                 it.copy(
                     editSheet =
@@ -510,10 +465,40 @@ class RepoCodePowerViewModel
             }
         }
 
+        private fun hasUnsavedEditDraftChanges(): Boolean =
+            mutableUiState.value.editSheet.isOpen &&
+                (
+                    mutableEditPath.value != editInitialPath.value ||
+                        mutableEditContent.value != editInitialContent.value ||
+                        mutableEditCommitMessage.value != editInitialCommitMessage.value ||
+                        mutableEditPrTitle.value != editInitialPrTitle.value ||
+                        mutableEditPrBody.value != editInitialPrBody.value
+                )
+
+        private fun resetEditDrafts() {
+            mutableEditPath.value = ""
+            mutableEditContent.value = ""
+            mutableEditCommitMessage.value = ""
+            mutableEditNewBranchName.value = ""
+            mutableEditPrTitle.value = ""
+            mutableEditPrBody.value = ""
+            editInitialPath.value = ""
+            editInitialContent.value = ""
+            editInitialCommitMessage.value = ""
+            editInitialPrTitle.value = ""
+            editInitialPrBody.value = ""
+        }
+
+        private fun clearEditSheetErrorIfNeeded() {
+            if (mutableUiState.value.editSheet.errorMessage != null) {
+                mutableUiState.update { it.copy(editSheet = it.editSheet.copy(errorMessage = null)) }
+            }
+        }
+
         internal fun requestDismissEditSheet() {
             val sheet = mutableUiState.value.editSheet
             if (!sheet.isOpen || sheet.isSubmitting) return
-            if (computeHasUnsavedEditChanges()) {
+            if (hasUnsavedEditDraftChanges()) {
                 mutableUiState.update {
                     it.copy(editSheet = it.editSheet.copy(showDiscardDialog = true))
                 }
@@ -533,14 +518,13 @@ class RepoCodePowerViewModel
             mutableUiState.update {
                 it.copy(editSheet = FileEditSheetState())
             }
-            resetEditDraftFlows()
+            resetEditDrafts()
         }
 
         internal fun updateEditPath(path: String) {
             val mode = mutableUiState.value.editSheet.mode
-            val currentCommitMessage = mutableEditCommitMessage.value
-            val currentPrTitle = mutableEditPrTitle.value
             val cleanName = path.trim().substringAfterLast('/')
+            val currentCommitMessage = mutableEditCommitMessage.value
             val autoMsg =
                 if (mode == FileEditMode.CREATE &&
                     (currentCommitMessage.isBlank() || currentCommitMessage.startsWith("Create "))
@@ -549,6 +533,7 @@ class RepoCodePowerViewModel
                 } else {
                     currentCommitMessage
                 }
+            val currentPrTitle = mutableEditPrTitle.value
             val autoPrTitle =
                 if (mode == FileEditMode.CREATE &&
                     (currentPrTitle.isBlank() || currentPrTitle.startsWith("Create "))
@@ -560,17 +545,17 @@ class RepoCodePowerViewModel
             mutableEditPath.value = path
             mutableEditCommitMessage.value = autoMsg
             mutableEditPrTitle.value = autoPrTitle
-            clearEditSheetErrorIfPresent()
+            clearEditSheetErrorIfNeeded()
         }
 
         internal fun updateEditContent(content: String) {
             mutableEditContent.value = content
-            clearEditSheetErrorIfPresent()
+            clearEditSheetErrorIfNeeded()
         }
 
         internal fun updateEditCommitMessage(message: String) {
             mutableEditCommitMessage.value = message
-            clearEditSheetErrorIfPresent()
+            clearEditSheetErrorIfNeeded()
         }
 
         internal fun updateEditCommitTarget(target: FileCommitTarget) {
@@ -581,17 +566,17 @@ class RepoCodePowerViewModel
 
         internal fun updateEditNewBranchName(branchName: String) {
             mutableEditNewBranchName.value = branchName
-            clearEditSheetErrorIfPresent()
+            clearEditSheetErrorIfNeeded()
         }
 
         internal fun updateEditPrTitle(title: String) {
             mutableEditPrTitle.value = title
-            clearEditSheetErrorIfPresent()
+            clearEditSheetErrorIfNeeded()
         }
 
         internal fun updateEditPrBody(body: String) {
             mutableEditPrBody.value = body
-            clearEditSheetErrorIfPresent()
+            clearEditSheetErrorIfNeeded()
         }
 
         internal fun submitFileEdit(
@@ -603,7 +588,14 @@ class RepoCodePowerViewModel
             val sheet = mutableUiState.value.editSheet
             if (sheet.isSubmitting) return
 
-            val cleanPath = mutableEditPath.value.trim().trimStart('/')
+            val rawPath = mutableEditPath.value
+            val editContentSnapshot = mutableEditContent.value
+            val rawCommitMessage = mutableEditCommitMessage.value
+            val rawNewBranchName = mutableEditNewBranchName.value
+            val rawPrTitle = mutableEditPrTitle.value
+            val rawPrBody = mutableEditPrBody.value
+
+            val cleanPath = rawPath.trim().trimStart('/')
             if (cleanPath.isBlank() || cleanPath.endsWith("/")) {
                 mutableUiState.update {
                     it.copy(
@@ -617,7 +609,7 @@ class RepoCodePowerViewModel
             }
             val fileName = cleanPath.substringAfterLast('/')
             val commitMessage =
-                mutableEditCommitMessage.value.trim().ifBlank {
+                rawCommitMessage.trim().ifBlank {
                     when (sheet.mode) {
                         FileEditMode.CREATE -> "Create $fileName"
                         FileEditMode.EDIT -> "Update $fileName"
@@ -627,13 +619,10 @@ class RepoCodePowerViewModel
             val createPr = sheet.commitTarget == FileCommitTarget.NEW_BRANCH_PR
             val targetBranch =
                 if (createPr) {
-                    mutableEditNewBranchName.value.trim().removePrefix("refs/heads/")
+                    rawNewBranchName.trim().removePrefix("refs/heads/")
                 } else {
                     baseBranch.trim()
                 }
-            val contentSnapshot = mutableEditContent.value
-            val prTitleSnapshot = mutableEditPrTitle.value
-            val prBodySnapshot = mutableEditPrBody.value
             if (createPr && targetBranch.isBlank()) {
                 mutableUiState.update {
                     it.copy(
@@ -734,7 +723,7 @@ class RepoCodePowerViewModel
                                     owner = owner,
                                     repo = repo,
                                     path = cleanPath,
-                                    contentUtf8 = contentSnapshot,
+                                    contentUtf8 = editContentSnapshot,
                                     commitMessage = commitMessage,
                                     branch = targetBranch,
                                     sha = resolvedSha,
@@ -770,8 +759,8 @@ class RepoCodePowerViewModel
                 var feedbackMessage: String? = null
                 var feedbackError: GitHubError? = null
                 if (createPr) {
-                    val prTitle = prTitleSnapshot.trim().ifBlank { commitMessage }
-                    val prBody = prBodySnapshot.trim().ifBlank { null }
+                    val prTitle = rawPrTitle.trim().ifBlank { commitMessage }
+                    val prBody = rawPrBody.trim().ifBlank { null }
                     val prResult =
                         repository.createPullRequest(
                             owner = owner,
@@ -806,7 +795,7 @@ class RepoCodePowerViewModel
                         actionError = feedbackError,
                     )
                 }
-                resetEditDraftFlows()
+                resetEditDrafts()
                 onCompleted(sheet.mode, cleanPath, !createPr)
             }
         }
@@ -1004,13 +993,7 @@ class RepoCodePowerViewModel
         internal fun updateCommitCommentDraft(draft: String) {
             mutableCommitCommentDraft.value = draft
             if (mutableUiState.value.commitCommentError != null) {
-                mutableUiState.update { state ->
-                    if (state.commitCommentError != null) {
-                        state.copy(commitCommentError = null)
-                    } else {
-                        state
-                    }
-                }
+                mutableUiState.update { it.copy(commitCommentError = null) }
             }
         }
 
@@ -1038,15 +1021,19 @@ class RepoCodePowerViewModel
                         sha = sha,
                         body = body,
                     ).onSuccess { created ->
-                        if (mutableUiState.value.commitCommentsKey != key) return@onSuccess
+                        var matched = false
                         mutableUiState.update { state ->
+                            if (state.commitCommentsKey != key) return@update state
+                            matched = true
                             state.copy(
                                 commitComments = (state.commitComments + created).toImmutableList(),
                                 isPostingCommitComment = false,
                                 commitCommentError = null,
                             )
                         }
-                        mutableCommitCommentDraft.value = ""
+                        if (matched) {
+                            mutableCommitCommentDraft.value = ""
+                        }
                     }.onFailure { error ->
                         if (mutableUiState.value.commitCommentsKey != key) return@onFailure
                         mutableUiState.update {
