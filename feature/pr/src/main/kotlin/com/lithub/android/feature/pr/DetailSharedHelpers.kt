@@ -197,12 +197,7 @@ internal fun rememberDetailScreenChromeState(
     onBack: () -> Unit,
 ): DetailScreenChromeState {
     val zenMode = LitHubTheme.zenMode
-    val context = LocalContext.current
-    val haptics = rememberLitHubHaptics()
-    val coroutineScope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
-    val copiedValueFormat = stringResource(DesignSystemR.string.designsystem_clipboard_copied_value)
-    val copyFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_failed)
+    val feedback = rememberDetailChromeFeedback()
     val commentFocusRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
     val explicitImmersiveState = rememberSaveable(repoFullName, entityNumber) { mutableStateOf(false) }
@@ -215,15 +210,14 @@ internal fun rememberDetailScreenChromeState(
     val scrollChromeState = rememberZenScrollChromeState(enabled = zenMode.isImmersiveReadingActive)
     SyncZenChromeAtTop(listState = listState, chromeState = scrollChromeState)
 
-    val isExplicitImmersive = explicitImmersiveState.value
-    val explicitImmersiveActive = zenMode.isImmersiveReadingActive && isExplicitImmersive
-    val hideTopChrome =
-        zenMode.isImmersiveReadingActive && (isExplicitImmersive || !scrollChromeState.isChromeVisible)
-    val isAtBottom by remember(listState) { derivedStateOf { !listState.canScrollForward } }
-    val hideBottomChrome =
-        zenMode.isImmersiveReadingActive &&
-            !hasCommentDraft &&
-            (isExplicitImmersive || (!scrollChromeState.isChromeVisible && !isAtBottom))
+    val visibility =
+        rememberDetailChromeVisibility(
+            isImmersiveReadingActive = zenMode.isImmersiveReadingActive,
+            isExplicitImmersive = explicitImmersiveState.value,
+            hasCommentDraft = hasCommentDraft,
+            listState = listState,
+            scrollChromeState = scrollChromeState,
+        )
 
     LaunchedEffect(zenMode.isImmersiveReadingActive) {
         if (!zenMode.isImmersiveReadingActive) {
@@ -240,11 +234,11 @@ internal fun rememberDetailScreenChromeState(
                 onClearCommentDraft()
                 onBack()
             },
-            interceptSystemBack = !explicitImmersiveActive,
+            interceptSystemBack = !visibility.explicitImmersiveActive,
         )
 
     LitHubBackHandler(
-        enabled = explicitImmersiveActive,
+        enabled = visibility.explicitImmersiveActive,
         onBack = { explicitImmersiveState.value = false },
     )
 
@@ -253,15 +247,7 @@ internal fun rememberDetailScreenChromeState(
         listState = listState,
         scrollChromeState = scrollChromeState,
         commentDraftGuard = commentDraftGuard,
-        feedback =
-            DetailChromeFeedback(
-                snackbarHostState = snackbarHostState,
-                haptics = haptics,
-                context = context,
-                coroutineScope = coroutineScope,
-                copiedValueFormat = copiedValueFormat,
-                copyFailedMessage = copyFailedMessage,
-            ),
+        feedback = feedback,
         states =
             DetailChromeStates(
                 explicitImmersiveState = explicitImmersiveState,
@@ -269,13 +255,38 @@ internal fun rememberDetailScreenChromeState(
                 timelineEventsExpandedState = timelineEventsExpandedState,
                 hasScrolledToTargetCommentState = hasScrolledToTargetCommentState,
                 highlightedCommentIdState = highlightedCommentIdState,
-                visibility =
-                    DetailChromeVisibility(
-                        explicitImmersiveActive = explicitImmersiveActive,
-                        hideTopChrome = hideTopChrome,
-                        hideBottomChrome = hideBottomChrome,
-                    ),
+                visibility = visibility,
             ),
+    )
+}
+
+@Composable
+private fun rememberDetailChromeFeedback(): DetailChromeFeedback =
+    DetailChromeFeedback(
+        snackbarHostState = remember { SnackbarHostState() },
+        haptics = rememberLitHubHaptics(),
+        context = LocalContext.current,
+        coroutineScope = rememberCoroutineScope(),
+        copiedValueFormat = stringResource(DesignSystemR.string.designsystem_clipboard_copied_value),
+        copyFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_failed),
+    )
+
+@Composable
+private fun rememberDetailChromeVisibility(
+    isImmersiveReadingActive: Boolean,
+    isExplicitImmersive: Boolean,
+    hasCommentDraft: Boolean,
+    listState: LazyListState,
+    scrollChromeState: ZenScrollChromeState,
+): DetailChromeVisibility {
+    val isAtBottom by remember(listState) { derivedStateOf { !listState.canScrollForward } }
+    return DetailChromeVisibility(
+        explicitImmersiveActive = isImmersiveReadingActive && isExplicitImmersive,
+        hideTopChrome = isImmersiveReadingActive && (isExplicitImmersive || !scrollChromeState.isChromeVisible),
+        hideBottomChrome =
+            isImmersiveReadingActive &&
+                !hasCommentDraft &&
+                (isExplicitImmersive || (!scrollChromeState.isChromeVisible && !isAtBottom)),
     )
 }
 
