@@ -39,7 +39,9 @@ class Pan2dPullToRefreshBridgeTest {
             source: NestedScrollSource,
         ): Offset {
             preScrollCalls++
-            if (source != NestedScrollSource.UserInput || available.y >= 0f || isRefreshing || pullOffsetPx <= 0f) {
+            val isEligibleSource = source == NestedScrollSource.UserInput && !isRefreshing
+            val hasCollapsiblePull = available.y < 0f && pullOffsetPx > 0f
+            if (!isEligibleSource || !hasCollapsiblePull) {
                 return Offset.Zero
             }
             val consumed = available.y.coerceAtLeast(-pullOffsetPx)
