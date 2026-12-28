@@ -225,7 +225,7 @@ class NotificationRoutingTest {
     }
 
     @Test
-    fun `discussion notification falls back to repository when number missing or invalid`() {
+    fun `discussion notification routes to discussions list when number missing or invalid`() {
         val missingNumber =
             resolveNotificationDestination(
                 notification(
@@ -235,12 +235,14 @@ class NotificationRoutingTest {
                 ),
             )
         assertEquals(
-            NotificationDestination.Repository(
+            NotificationDestination.Discussion(
                 owner = "xihale",
                 repo = "easytier-android",
+                number = null,
             ),
             missingNumber,
         )
+        assertEquals("https://github.com/xihale/easytier-android/discussions", missingNumber?.toDeepLinkUri())
 
         val zeroNumber =
             resolveNotificationDestination(
@@ -251,12 +253,14 @@ class NotificationRoutingTest {
                 ),
             )
         assertEquals(
-            NotificationDestination.Repository(
+            NotificationDestination.Discussion(
                 owner = "xihale",
                 repo = "easytier-android",
+                number = null,
             ),
             zeroNumber,
         )
+        assertEquals("https://github.com/xihale/easytier-android/discussions", zeroNumber?.toDeepLinkUri())
     }
 
     @Test

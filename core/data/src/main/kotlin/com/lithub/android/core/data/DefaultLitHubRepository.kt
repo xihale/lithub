@@ -8731,6 +8731,7 @@ query(${'$'}owner: String!, ${'$'}repo: String!) {
       nodes {
         id
         name
+        slug
         emoji
         description
         isAnswerable
@@ -8798,6 +8799,7 @@ query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
         totalCount
         nodes {
           id
+          databaseId
           body
           createdAt
           isAnswer
@@ -8809,6 +8811,7 @@ query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
           replies(first: 25) {
             nodes {
               id
+              databaseId
               body
               createdAt
               isAnswer

@@ -133,6 +133,11 @@ sealed interface LitHubRoute : NavKey {
         val owner: String,
         val repo: String,
         val discussionNumber: Int? = null,
+        val categorySlug: String? = null,
+        val openComposer: Boolean = false,
+        val initialTitle: String? = null,
+        val initialBody: String? = null,
+        val targetCommentId: Long? = null,
     ) : LitHubRoute
 
     @Serializable

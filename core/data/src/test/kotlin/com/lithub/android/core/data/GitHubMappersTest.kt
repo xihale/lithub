@@ -1418,4 +1418,79 @@ class GitHubMappersTest {
             normalizeGitHubCommitUrl("https://api.github.com/repos/octocat/hello-world/commits/abcdef123"),
         )
     }
+
+    @Test
+    fun `parseDiscussionCategoryNode populates slug and defaults missing slug to empty string`() {
+        val withSlug =
+            Json.parseToJsonElement(
+                """
+                {
+                  "id": "DIC_kwDO1",
+                  "name": "Q&A",
+                  "slug": "q-a",
+                  "emoji": ":pray:",
+                  "description": "Ask the community",
+                  "isAnswerable": true
+                }
+                """.trimIndent(),
+            ) as kotlinx.serialization.json.JsonObject
+        val parsed = withSlug.parseDiscussionCategoryNode()!!
+        assertEquals("DIC_kwDO1", parsed.id)
+        assertEquals("Q&A", parsed.name)
+        assertEquals("q-a", parsed.slug)
+        assertEquals(":pray:", parsed.emoji)
+        assertEquals(true, parsed.isAnswerable)
+
+        val withoutSlug =
+            Json.parseToJsonElement(
+                """
+                {
+                  "id": "DIC_kwDO2",
+                  "name": "General"
+                }
+                """.trimIndent(),
+            ) as kotlinx.serialization.json.JsonObject
+        val parsedWithoutSlug = withoutSlug.parseDiscussionCategoryNode()!!
+        assertEquals("", parsedWithoutSlug.slug)
+    }
+
+    @Test
+    fun `parseDiscussionCommentNode populates databaseId on comments and nested replies`() {
+        val node =
+            Json.parseToJsonElement(
+                """
+                {
+                  "id": "DC_1",
+                  "databaseId": 1001,
+                  "body": "Parent comment",
+                  "createdAt": "2026-04-01T12:00:00Z",
+                  "isAnswer": true,
+                  "upvoteCount": 4,
+                  "author": { "login": "octocat", "avatarUrl": "https://avatars.example/octocat.png" },
+                  "replies": {
+                    "nodes": [
+                      {
+                        "id": "DC_1_1",
+                        "databaseId": 1002,
+                        "body": "Nested reply",
+                        "createdAt": "2026-04-01T12:05:00Z",
+                        "author": { "login": "hubot", "avatarUrl": "" }
+                      },
+                      {
+                        "id": "DC_1_2",
+                        "databaseId": 0,
+                        "body": "Invalid id reply"
+                      }
+                    ]
+                  }
+                }
+                """.trimIndent(),
+            ) as kotlinx.serialization.json.JsonObject
+        val parsed = node.parseDiscussionCommentNode()!!
+        assertEquals("DC_1", parsed.id)
+        assertEquals(1001L, parsed.databaseId)
+        assertEquals(2, parsed.replies.size)
+        assertEquals(1002L, parsed.replies[0].databaseId)
+        assertEquals(null, parsed.replies[1].databaseId)
+    }
 }
