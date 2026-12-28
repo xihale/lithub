@@ -1,6 +1,7 @@
 package com.lithub.android.feature.search
 
 import androidx.compose.runtime.Immutable
+import com.lithub.android.core.model.IssuePrStateFilter
 import com.lithub.android.core.model.SearchScope
 
 @Immutable
@@ -48,6 +49,39 @@ data class SearchSuggestionItem(
     val language: String? = null,
     val isQualifierKey: Boolean = false,
 )
+
+@Immutable
+data class IncompleteQualifierPrompt(
+    val token: String,
+    val canonicalKey: String,
+    val description: String,
+    val example: String,
+    val fullExample: String,
+)
+
+sealed interface InlineIssuePrStateMatch {
+    data object Absent : InlineIssuePrStateMatch
+
+    data class Mapped(
+        val filter: IssuePrStateFilter,
+    ) : InlineIssuePrStateMatch
+
+    data class Unmappable(
+        val rawQualifier: String,
+    ) : InlineIssuePrStateMatch
+}
+
+sealed interface InlineUserTypeMatch {
+    data object Absent : InlineUserTypeMatch
+
+    data class Mapped(
+        val organizationsOnly: Boolean,
+    ) : InlineUserTypeMatch
+
+    data class Unmappable(
+        val rawQualifier: String,
+    ) : InlineUserTypeMatch
+}
 
 object SearchQueryParser {
     val qualifierSpecs: List<SearchQualifierSpec> =
@@ -246,6 +280,12 @@ object SearchQueryParser {
 
     private val validTypeValues = setOf("org", "user", "repo", "issue", "pr")
 
+    private val issuePrStateValues = setOf("open", "closed", "merged", "unmerged")
+
+    private val mappableIssuePrStateValues = setOf("open", "closed")
+
+    private val mappableUserTypeValues = setOf("org", "user")
+
     private val validInValues =
         setOf(
             "name",
@@ -393,20 +433,153 @@ object SearchQueryParser {
     }
 
     /**
+     * Resolves an incomplete trailing qualifier prefix (e.g. `"user:"`, `"aaa user:"`,
+     * `"aaa user："`, `"@"`, `"#"`, `"*."`) into a prompt with its spec description and example.
+     */
+    fun resolveIncompleteTrailingQualifier(rawQuery: String): IncompleteQualifierPrompt? {
+        val trimmed = rawQuery.trim()
+        val last = if (trimmed.isEmpty()) null else tokenize(trimmed).lastOrNull()?.text
+        if (last == null) return null
+
+        val unsigned = last.removePrefix("-")
+        val shorthandKey =
+            when (unsigned) {
+                "@" -> "user"
+                "#" -> "topic"
+                "*." -> "extension"
+                else -> null
+            }
+        val spec =
+            if (shorthandKey != null) {
+                aliasToSpec[shorthandKey]
+            } else {
+                val colonIdx = findColonIndex(last)
+                if (colonIdx > 0 && colonIdx == last.lastIndex) {
+                    val cleanKey = last.substring(0, colonIdx).removePrefix("-").lowercase()
+                    aliasToSpec[cleanKey]
+                } else {
+                    null
+                }
+            }
+        return spec?.let { resolved ->
+            val examplePrefix = if (shorthandKey != null) last else last.replace('：', ':')
+            IncompleteQualifierPrompt(
+                token = last,
+                canonicalKey = resolved.canonicalKey,
+                description = resolved.description,
+                example = resolved.example,
+                fullExample = "$examplePrefix${resolved.example}",
+            )
+        }
+    }
+
+    /**
      * Returns true when the last token is an incomplete qualifier prefix (e.g. `"user:"`,
      * `"aaa user:"`, `"aaa user："`, `"@"`, `"#"`, `"*."`).
      */
-    fun hasIncompleteTrailingQualifier(rawQuery: String): Boolean {
-        val trimmed = rawQuery.trim()
-        if (trimmed.isEmpty()) return false
-        val tokens = tokenize(trimmed)
-        val last = tokens.lastOrNull()?.text ?: return false
-        val unsigned = last.removePrefix("-")
-        if (unsigned == "@" || unsigned == "#" || unsigned == "*.") return true
-        val colonIdx = findColonIndex(last)
-        if (colonIdx <= 0 || colonIdx != last.lastIndex) return false
-        val cleanKey = last.substring(0, colonIdx).removePrefix("-").lowercase()
-        return cleanKey in aliasToSpec
+    fun hasIncompleteTrailingQualifier(rawQuery: String): Boolean = resolveIncompleteTrailingQualifier(rawQuery) != null
+
+    /**
+     * Inspects inline `is:` / `state:` qualifiers that control issue/PR state filtering.
+     */
+    fun resolveInlineIssuePrState(rawQuery: String): InlineIssuePrStateMatch {
+        val matching = parse(rawQuery).qualifiers.filter(::isIssuePrStateQualifier)
+        val unmappable =
+            matching.firstOrNull { qualifier ->
+                qualifier.negated || qualifier.value.lowercase() !in mappableIssuePrStateValues
+            }
+        val distinctValues = matching.map { it.value.lowercase() }.distinct()
+        return when {
+            matching.isEmpty() -> InlineIssuePrStateMatch.Absent
+            unmappable != null -> InlineIssuePrStateMatch.Unmappable(unmappable.rawText)
+            distinctValues.size > 1 ->
+                InlineIssuePrStateMatch.Unmappable(matching.joinToString(" ") { it.rawText })
+            distinctValues.single() == "open" ->
+                InlineIssuePrStateMatch.Mapped(IssuePrStateFilter.OPEN)
+            else ->
+                InlineIssuePrStateMatch.Mapped(IssuePrStateFilter.CLOSED)
+        }
+    }
+
+    /**
+     * Rewrites or removes inline `is:` / `state:` qualifiers when the user selects a state filter chip.
+     */
+    fun rewriteInlineIssuePrState(
+        rawQuery: String,
+        targetFilter: IssuePrStateFilter,
+    ): String {
+        val matching = parse(rawQuery).qualifiers.filter(::isIssuePrStateQualifier)
+        if (matching.isEmpty()) return rawQuery
+        return rewriteQualifiers(rawQuery = rawQuery, qualifiers = matching, replacement = targetFilter.qualifier)
+    }
+
+    /**
+     * Inspects inline `type:` qualifiers that control user/organization filtering.
+     */
+    fun resolveInlineUserType(rawQuery: String): InlineUserTypeMatch {
+        val matching = parse(rawQuery).qualifiers.filter { it.key == "type" }
+        val unmappable =
+            matching.firstOrNull { qualifier ->
+                qualifier.negated || qualifier.value.lowercase() !in mappableUserTypeValues
+            }
+        val distinctValues = matching.map { it.value.lowercase() }.distinct()
+        return when {
+            matching.isEmpty() -> InlineUserTypeMatch.Absent
+            unmappable != null -> InlineUserTypeMatch.Unmappable(unmappable.rawText)
+            distinctValues.size > 1 ->
+                InlineUserTypeMatch.Unmappable(matching.joinToString(" ") { it.rawText })
+            distinctValues.single() == "org" ->
+                InlineUserTypeMatch.Mapped(organizationsOnly = true)
+            else ->
+                InlineUserTypeMatch.Mapped(organizationsOnly = false)
+        }
+    }
+
+    /**
+     * Rewrites or removes inline `type:` qualifiers when the user toggles the Organizations chip.
+     */
+    fun rewriteInlineUserType(
+        rawQuery: String,
+        organizationsOnly: Boolean,
+    ): String {
+        val matching = parse(rawQuery).qualifiers.filter { it.key == "type" }
+        if (matching.isEmpty()) return rawQuery
+        val replacement = if (organizationsOnly) "type:org" else null
+        return rewriteQualifiers(rawQuery = rawQuery, qualifiers = matching, replacement = replacement)
+    }
+
+    private fun isIssuePrStateQualifier(qualifier: ParsedSearchQualifier): Boolean =
+        qualifier.key == "is" &&
+            (
+                qualifier.value.lowercase() in issuePrStateValues ||
+                    qualifier.rawText
+                        .removePrefix("-")
+                        .lowercase()
+                        .startsWith("state")
+            )
+
+    private fun rewriteQualifiers(
+        rawQuery: String,
+        qualifiers: List<ParsedSearchQualifier>,
+        replacement: String?,
+    ): String {
+        val ordered = qualifiers.sortedBy { it.startIndex }
+        var updated = rawQuery
+        for (index in ordered.lastIndex downTo 1) {
+            updated = removeQualifier(updated, ordered[index])
+        }
+        val first = ordered.first()
+        return if (replacement == null) {
+            removeQualifier(updated, first)
+        } else {
+            val safeStart = first.startIndex.coerceIn(0, updated.length)
+            val safeEnd = first.endIndex.coerceIn(safeStart, updated.length)
+            val before = updated.substring(0, safeStart).trimEnd()
+            val after = updated.substring(safeEnd).trimStart()
+            listOf(before, replacement, after)
+                .filter { it.isNotEmpty() }
+                .joinToString(" ")
+        }
     }
 
     /**
