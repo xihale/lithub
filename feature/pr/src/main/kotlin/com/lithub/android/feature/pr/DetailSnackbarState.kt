@@ -32,3 +32,32 @@ sealed interface IssueSnackbarUndoAction {
         val mutationVersion: Long,
     ) : IssueSnackbarUndoAction
 }
+
+internal class DetailSnackbarController {
+    private var counter: Long = 0L
+
+    fun <T> plain(message: String): DetailSnackbarState<T> =
+        DetailSnackbarState(
+            id = ++counter,
+            message = message,
+        )
+
+    fun <T> withUndo(
+        message: String,
+        undoAction: T,
+        actionLabel: String = "Undo",
+    ): DetailSnackbarState<T> =
+        DetailSnackbarState(
+            id = ++counter,
+            message = message,
+            actionLabel = actionLabel,
+            undoAction = undoAction,
+        )
+}
+
+internal fun <T> DetailSnackbarState<T>?.clearIfMatching(expectedId: Long?): DetailSnackbarState<T>? =
+    if (expectedId == null || this?.id == expectedId) {
+        null
+    } else {
+        this
+    }
