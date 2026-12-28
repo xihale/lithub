@@ -50,6 +50,7 @@ import java.lang.reflect.Proxy
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.system.measureTimeMillis
 
@@ -1301,11 +1302,11 @@ class OfflinePendingActionReplayTest {
                     ),
                 )
 
-            // Single retry resets status to PENDING, schedules sync, and immediately replays when online
+            // Single retry resets status to PENDING and replays online without redundant background sync
             val retriedSingle = repo.retryFailedAction(failed1).getOrThrow()
             assertEquals(1, retriedSingle)
             assertTrue(dao.items.value.none { it.id == failed1 })
-            assertEquals(1, trigger.triggerCount)
+            assertEquals(0, trigger.triggerCount)
 
             // Insert a pending row and discard it explicitly
             val pendingToDiscard =
@@ -1324,7 +1325,7 @@ class OfflinePendingActionReplayTest {
             assertTrue(dao.items.value.none { it.id == pendingToDiscard })
 
             // Retry all failed actions (scoped to active account only) -> replays failed2,
-            // leaves otherAccountFailed untouched
+            // leaves otherAccountFailed untouched, and does not schedule redundant background sync
             val retriedCount = repo.retryAllFailedActions().getOrThrow()
             assertEquals(1, retriedCount)
             assertTrue(dao.items.value.none { it.id == failed2 })
@@ -1334,7 +1335,7 @@ class OfflinePendingActionReplayTest {
                     .first { it.id == otherAccountFailed }
                     .status,
             )
-            assertEquals(2, trigger.triggerCount)
+            assertEquals(0, trigger.triggerCount)
 
             // Re-insert a failed row for active account and discard all failed actions for active account
             dao.insert(
@@ -1466,16 +1467,119 @@ class OfflinePendingActionReplayTest {
                 )
 
             assertEquals(1, repo.retryFailedAction(failedSingle).getOrThrow())
-            assertEquals(1, trigger.triggerCount)
-            assertEquals(0, withTimeout(5_000L) { workerJobs.first().await() })
+            assertEquals(0, trigger.triggerCount)
+            assertTrue(workerJobs.isEmpty())
 
             assertEquals(2, repo.retryAllFailedActions().getOrThrow())
-            assertEquals(2, trigger.triggerCount)
-            assertEquals(0, withTimeout(5_000L) { workerJobs.last().await() })
+            assertEquals(0, trigger.triggerCount)
+            assertTrue(workerJobs.isEmpty())
 
             assertEquals(setOf("single retry", "batch retry 1", "batch retry 2"), postedBodies.toSet())
             assertEquals(3, postedBodies.size)
             assertTrue(dao.items.value.none { it.id in setOf(failedSingle, failedBatch1, failedBatch2) })
+        }
+
+    @Test
+    fun `retry methods trigger immediate sync only when pending actions remain for active account`() =
+        runBlocking {
+            val dao = RecordingOfflinePendingActionDao()
+            val shouldFailApi = AtomicBoolean(true)
+            val api =
+                suspendingApi(
+                    onCreateIssueComment = { _, _, _, body ->
+                        if (shouldFailApi.get()) {
+                            throw IOException("still offline")
+                        }
+                        testIssueCommentDto(id = 1L, body = body)
+                    },
+                )
+            val trigger = RecordingSyncTrigger()
+            val repo =
+                DefaultLitHubRepository(
+                    repoDao = StubRepoDao(),
+                    notificationDao = StubNotificationDao(),
+                    preferences = FakePreferences(activeLogin = "octocat"),
+                    apiService = api,
+                    offlinePendingActionDao = dao,
+                    offlineSyncTrigger = trigger,
+                )
+
+            val otherAccountPending =
+                dao.insert(
+                    issueCommentAction("acme/app#77", "other account", createdAtMs = 1L).copy(
+                        accountLogin = "other-user",
+                    ),
+                )
+            val failedSingle =
+                dao.insert(
+                    issueCommentAction("acme/app#20", "retry single", OfflinePendingAction.STATUS_FAILED, 5, 2L),
+                )
+
+            // Transient failure leaves row PENDING for active account -> triggers immediate sync once
+            assertEquals(0, repo.retryFailedAction(failedSingle).getOrThrow())
+            assertEquals(1, trigger.triggerCount)
+            assertEquals(
+                OfflinePendingAction.STATUS_PENDING,
+                dao.items.value
+                    .first { it.id == failedSingle }
+                    .status,
+            )
+
+            // Once online, draining active-account pending rows does not trigger sync for other accounts
+            shouldFailApi.set(false)
+            assertEquals(1, repo.retryFailedAction(failedSingle).getOrThrow())
+            assertEquals(1, trigger.triggerCount)
+            assertTrue(dao.items.value.none { it.id == failedSingle })
+            assertTrue(dao.items.value.any { it.id == otherAccountPending })
+
+            // Batch retry with transient failure leaves rows PENDING -> triggers immediate sync once
+            shouldFailApi.set(true)
+            val failedBatch =
+                dao.insert(
+                    issueCommentAction("acme/app#21", "retry batch", OfflinePendingAction.STATUS_FAILED, 5, 3L),
+                )
+            assertEquals(0, repo.retryAllFailedActions().getOrThrow())
+            assertEquals(2, trigger.triggerCount)
+            assertEquals(
+                OfflinePendingAction.STATUS_PENDING,
+                dao.items.value
+                    .first { it.id == failedBatch }
+                    .status,
+            )
+        }
+
+    @Test
+    fun `retryFailedAction triggers immediate sync fallback when replay fails`() =
+        runBlocking {
+            val dao = RecordingOfflinePendingActionDao()
+            val failingDao =
+                object : OfflinePendingActionDao by dao {
+                    override suspend fun getByAccountLoginsAndStatus(
+                        accountLogins: List<String>,
+                        status: String,
+                    ): List<OfflinePendingActionEntity> {
+                        if (status == OfflinePendingAction.STATUS_PENDING) {
+                            error("Simulated replay DB error")
+                        }
+                        return dao.getByAccountLoginsAndStatus(accountLogins, status)
+                    }
+                }
+            val trigger = RecordingSyncTrigger()
+            val repo =
+                DefaultLitHubRepository(
+                    repoDao = StubRepoDao(),
+                    notificationDao = StubNotificationDao(),
+                    preferences = FakePreferences(activeLogin = "octocat"),
+                    apiService = suspendingApi(),
+                    offlinePendingActionDao = failingDao,
+                    offlineSyncTrigger = trigger,
+                )
+            val failedForError =
+                dao.insert(
+                    issueCommentAction("acme/app#22", "db failure", OfflinePendingAction.STATUS_FAILED, 5, 4L),
+                )
+            assertTrue(repo.retryFailedAction(failedForError).isFailure)
+            assertEquals(1, trigger.triggerCount)
         }
 
     @Test
