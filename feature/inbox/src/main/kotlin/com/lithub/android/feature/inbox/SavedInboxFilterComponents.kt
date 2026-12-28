@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
@@ -220,28 +221,16 @@ internal fun ManageInboxFiltersSheet(
 
     val pendingDelete = savedFilters.firstOrNull { it.id == pendingDeletePresetId }
     if (pendingDelete != null) {
-        LitHubAlertDialog(
-            onDismissRequest = { pendingDeletePresetId = null },
-            title = { Text(stringResource(R.string.inbox_filter_delete_dialog_title)) },
-            text = { Text(stringResource(R.string.inbox_filter_delete_dialog_message, pendingDelete.name)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingDeletePresetId = null
-                        onDeletePreset(pendingDelete.id)
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.inbox_action_delete),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+        LitHubDestructiveConfirmDialog(
+            title = stringResource(R.string.inbox_filter_delete_dialog_title),
+            message = stringResource(R.string.inbox_filter_delete_dialog_message, pendingDelete.name),
+            confirmLabel = stringResource(R.string.inbox_action_delete),
+            dismissLabel = stringResource(R.string.inbox_action_cancel),
+            onConfirm = {
+                pendingDeletePresetId = null
+                onDeletePreset(pendingDelete.id)
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDeletePresetId = null }) {
-                    Text(stringResource(R.string.inbox_action_cancel))
-                }
-            },
+            onDismiss = { pendingDeletePresetId = null },
         )
     }
 }

@@ -89,9 +89,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
@@ -1717,6 +1717,7 @@ internal fun SearchFocusPane(
 ) {
     val extended = LitHubTheme.extendedColors
     var pendingDeleteSavedSearchId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showClearHistoryDialog by rememberSaveable { mutableStateOf(false) }
     val visibleHistory = remember(searchHistory) { searchHistory.take(MAX_VISIBLE_SEARCH_HISTORY) }
     val shortOperators =
         remember {
@@ -1771,7 +1772,7 @@ internal fun SearchFocusPane(
                     modifier = Modifier.padding(top = if (savedSearches.isNotEmpty()) 6.dp else 0.dp),
                     trailing = {
                         LitHubTouchTarget(
-                            onClick = onClearHistory,
+                            onClick = { showClearHistoryDialog = true },
                             role = Role.Button,
                         ) {
                             Text(
@@ -2024,6 +2025,20 @@ internal fun SearchFocusPane(
                 pendingDeleteSavedSearchId = null
                 onDeleteSavedSearch(pendingDelete.id)
             },
+        )
+    }
+
+    if (showClearHistoryDialog) {
+        LitHubDestructiveConfirmDialog(
+            title = stringResource(R.string.search_clear_history_dialog_title),
+            message = stringResource(R.string.search_clear_history_dialog_message),
+            confirmLabel = stringResource(R.string.search_clear_all),
+            dismissLabel = stringResource(R.string.search_action_cancel),
+            onConfirm = {
+                showClearHistoryDialog = false
+                onClearHistory()
+            },
+            onDismiss = { showClearHistoryDialog = false },
         )
     }
 }
@@ -3869,23 +3884,13 @@ private fun ConfirmDeleteSavedSearchDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    LitHubAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.search_saved_delete_dialog_title)) },
-        text = { Text(stringResource(R.string.search_saved_delete_dialog_message, name)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(
-                    text = stringResource(R.string.search_action_delete),
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.search_action_cancel))
-            }
-        },
+    LitHubDestructiveConfirmDialog(
+        title = stringResource(R.string.search_saved_delete_dialog_title),
+        message = stringResource(R.string.search_saved_delete_dialog_message, name),
+        confirmLabel = stringResource(R.string.search_action_delete),
+        dismissLabel = stringResource(R.string.search_action_cancel),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
     )
 }
 

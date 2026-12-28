@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
@@ -2651,7 +2652,7 @@ private enum class MuteEntryKind(
 }
 
 @Composable
-private fun FollowingFeedFilterSheetContent(
+internal fun FollowingFeedFilterSheetContent(
     preferences: FollowingFeedPreferences,
     onToggleHideStarForkNoise: (Boolean) -> Unit,
     onToggleCollapseRepeated: (Boolean) -> Unit,
@@ -2667,6 +2668,7 @@ private fun FollowingFeedFilterSheetContent(
     val extended = LitHubTheme.extendedColors
     var selectedKind by remember { mutableStateOf(MuteEntryKind.ORG) }
     var draftValue by remember { mutableStateOf("") }
+    var showClearAllMutesDialog by rememberSaveable { mutableStateOf(false) }
 
     LitHubFullScreenSheetScaffold(
         title = stringResource(R.string.today_following_filters_title),
@@ -2845,7 +2847,7 @@ private fun FollowingFeedFilterSheetContent(
                         text = stringResource(R.string.today_muted_count, preferences.activeMuteCount),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     )
-                    TextButton(onClick = onClearAllMutes) {
+                    TextButton(onClick = { showClearAllMutesDialog = true }) {
                         Text(stringResource(R.string.today_clear_all))
                     }
                 }
@@ -2879,6 +2881,20 @@ private fun FollowingFeedFilterSheetContent(
                 )
             }
         }
+    }
+
+    if (showClearAllMutesDialog) {
+        LitHubDestructiveConfirmDialog(
+            title = stringResource(R.string.today_mutes_clear_all_dialog_title),
+            message = stringResource(R.string.today_mutes_clear_all_dialog_message),
+            confirmLabel = stringResource(R.string.today_clear_all),
+            dismissLabel = stringResource(R.string.today_action_cancel),
+            onConfirm = {
+                showClearAllMutesDialog = false
+                onClearAllMutes()
+            },
+            onDismiss = { showClearAllMutesDialog = false },
+        )
     }
 }
 
@@ -3018,7 +3034,7 @@ private fun MuteActionRow(
 }
 
 @Composable
-private fun PinnedReposSheetContent(
+internal fun PinnedReposSheetContent(
     pinnedRepos: List<RepoSummary>,
     allRepos: List<RepoSummary>,
     onPinRepo: (String) -> Unit,
@@ -3030,6 +3046,7 @@ private fun PinnedReposSheetContent(
 ) {
     val extended = LitHubTheme.extendedColors
     var searchQuery by remember { mutableStateOf("") }
+    var showClearAllDialog by rememberSaveable { mutableStateOf(false) }
     val pinnedIds = remember(pinnedRepos) { pinnedRepos.mapTo(HashSet(pinnedRepos.size)) { it.id } }
     val availableRepos =
         remember(allRepos, pinnedIds, searchQuery) {
@@ -3104,7 +3121,7 @@ private fun PinnedReposSheetContent(
                     color = extended.textTertiary,
                 )
                 if (pinnedRepos.isNotEmpty()) {
-                    PinnedReposClearAllAction(onClick = onClearAll)
+                    PinnedReposClearAllAction(onClick = { showClearAllDialog = true })
                 }
             }
 
@@ -3261,10 +3278,24 @@ private fun PinnedReposSheetContent(
             }
         }
     }
+
+    if (showClearAllDialog) {
+        LitHubDestructiveConfirmDialog(
+            title = stringResource(R.string.today_pinned_clear_all_dialog_title),
+            message = stringResource(R.string.today_pinned_clear_all_dialog_message),
+            confirmLabel = stringResource(R.string.today_clear_all),
+            dismissLabel = stringResource(R.string.today_action_cancel),
+            onConfirm = {
+                showClearAllDialog = false
+                onClearAll()
+            },
+            onDismiss = { showClearAllDialog = false },
+        )
+    }
 }
 
 @Composable
-private fun TrackedMaintainedReposSheet(
+internal fun TrackedMaintainedReposSheet(
     watchedRepos: List<String>,
     maintainedRepos: List<RepoSummary>,
     isLoading: Boolean,
@@ -3279,6 +3310,7 @@ private fun TrackedMaintainedReposSheet(
     var customInput by remember { mutableStateOf("") }
     var customInputError by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+    var showResetToAutoDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         onLoadMaintainedRepos(false)
@@ -3418,7 +3450,7 @@ private fun TrackedMaintainedReposSheet(
                         modifier =
                             Modifier
                                 .clip(RoundedCornerShape(0.dp))
-                                .clickable(onClick = onResetToAuto)
+                                .clickable(onClick = { showResetToAutoDialog = true })
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
@@ -3674,6 +3706,20 @@ private fun TrackedMaintainedReposSheet(
                 }
             }
         }
+    }
+
+    if (showResetToAutoDialog) {
+        LitHubDestructiveConfirmDialog(
+            title = stringResource(R.string.today_watched_reset_dialog_title),
+            message = stringResource(R.string.today_watched_reset_dialog_message),
+            confirmLabel = stringResource(R.string.today_reset_to_auto),
+            dismissLabel = stringResource(R.string.today_action_cancel),
+            onConfirm = {
+                showResetToAutoDialog = false
+                onResetToAuto()
+            },
+            onDismiss = { showResetToAutoDialog = false },
+        )
     }
 }
 
