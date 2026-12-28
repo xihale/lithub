@@ -1017,6 +1017,137 @@ class LitHubWidgetLogicTest {
         )
     }
 
+    @Test
+    fun loadWidgetSnapshot_returnsLoadedSnapshotWhenSignedIn() =
+        runBlocking {
+            var preloaded = false
+            val result =
+                loadWidgetSnapshot(
+                    awaitPreload = { preloaded = true },
+                    readWebBaseUrl = { "https://ghe.example.com" },
+                    readThemeMode = { ThemeMode.DARK },
+                    readUserLogin = { "octocat" },
+                    onSignedOut = { _, _ -> fail("should not invoke onSignedOut") },
+                    onError = { _, _ -> fail("should not invoke onError") },
+                    load = { userLogin, themeMode, webBaseUrl ->
+                        "$userLogin|$themeMode|$webBaseUrl"
+                    },
+                )
+
+            assertTrue(preloaded)
+            assertEquals("octocat|DARK|https://ghe.example.com", result)
+        }
+
+    @Test
+    fun loadWidgetSnapshot_returnsSignedOutOnNullOrBlankLogin() =
+        runBlocking {
+            var loadCalls = 0
+            val blankResult =
+                loadWidgetSnapshot(
+                    awaitPreload = {},
+                    readWebBaseUrl = { "https://ghe.example.com" },
+                    readThemeMode = { ThemeMode.LIGHT },
+                    readUserLogin = { "   " },
+                    onSignedOut = { themeMode, webBaseUrl -> "signed-out|$themeMode|$webBaseUrl" },
+                    onError = { _, _ -> fail("should not invoke onError") },
+                    load = { _, _, _ ->
+                        loadCalls += 1
+                        "loaded"
+                    },
+                )
+            val nullResult =
+                loadWidgetSnapshot(
+                    awaitPreload = {},
+                    readWebBaseUrl = { "https://github.com" },
+                    readThemeMode = { ThemeMode.DARK },
+                    readUserLogin = { null },
+                    onSignedOut = { themeMode, webBaseUrl -> "signed-out|$themeMode|$webBaseUrl" },
+                    onError = { _, _ -> fail("should not invoke onError") },
+                    load = { _, _, _ ->
+                        loadCalls += 1
+                        "loaded"
+                    },
+                )
+
+            assertEquals("signed-out|LIGHT|https://ghe.example.com", blankResult)
+            assertEquals("signed-out|DARK|https://github.com", nullResult)
+            assertEquals(0, loadCalls)
+        }
+
+    @Test
+    fun loadWidgetSnapshot_returnsErrorWithResolvedStateOnThrowable() =
+        runBlocking {
+            val preloadError =
+                loadWidgetSnapshot(
+                    awaitPreload = { error("preload failed") },
+                    readWebBaseUrl = { "https://github.com" },
+                    readThemeMode = { ThemeMode.DARK },
+                    readUserLogin = { "octocat" },
+                    onSignedOut = { _, _ -> fail("should not invoke onSignedOut") },
+                    onError = { isSignedIn, themeMode -> "error|$isSignedIn|$themeMode" },
+                    load = { _, _, _ -> fail("should not invoke load") },
+                )
+            assertEquals("error|false|SYSTEM", preloadError)
+
+            val loginReadError =
+                loadWidgetSnapshot(
+                    awaitPreload = {},
+                    readWebBaseUrl = { "https://github.com" },
+                    readThemeMode = { ThemeMode.LIGHT },
+                    readUserLogin = { error("user flow failed") },
+                    onSignedOut = { _, _ -> fail("should not invoke onSignedOut") },
+                    onError = { isSignedIn, themeMode -> "error|$isSignedIn|$themeMode" },
+                    load = { _, _, _ -> fail("should not invoke load") },
+                )
+            assertEquals("error|false|LIGHT", loginReadError)
+
+            val loadError =
+                loadWidgetSnapshot(
+                    awaitPreload = {},
+                    readWebBaseUrl = { "https://github.com" },
+                    readThemeMode = { ThemeMode.DARK },
+                    readUserLogin = { "octocat" },
+                    onSignedOut = { _, _ -> fail("should not invoke onSignedOut") },
+                    onError = { isSignedIn, themeMode -> "error|$isSignedIn|$themeMode" },
+                    load = { _, _, _ -> error("load failed") },
+                )
+            assertEquals("error|true|DARK", loadError)
+        }
+
+    @Test
+    fun loadWidgetSnapshot_propagatesCancellationException() =
+        runBlocking {
+            try {
+                loadWidgetSnapshot(
+                    awaitPreload = { throw CancellationException("preload cancelled") },
+                    readWebBaseUrl = { "https://github.com" },
+                    readThemeMode = { ThemeMode.SYSTEM },
+                    readUserLogin = { "octocat" },
+                    onSignedOut = { _, _ -> "signed-out" },
+                    onError = { _, _ -> "error" },
+                    load = { _, _, _ -> "loaded" },
+                )
+                fail("Expected CancellationException from preload to propagate")
+            } catch (expected: CancellationException) {
+                assertEquals("preload cancelled", expected.message)
+            }
+
+            try {
+                loadWidgetSnapshot(
+                    awaitPreload = {},
+                    readWebBaseUrl = { "https://github.com" },
+                    readThemeMode = { ThemeMode.DARK },
+                    readUserLogin = { "octocat" },
+                    onSignedOut = { _, _ -> "signed-out" },
+                    onError = { _, _ -> "error" },
+                    load = { _, _, _ -> throw CancellationException("load cancelled") },
+                )
+                fail("Expected CancellationException from load to propagate")
+            } catch (expected: CancellationException) {
+                assertEquals("load cancelled", expected.message)
+            }
+        }
+
     private fun fakeRepo(
         owner: String,
         name: String,

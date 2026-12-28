@@ -25,8 +25,6 @@ import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.resolveNotificationDestination
-import dagger.hilt.android.EntryPointAccessors
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
 
 private enum class FocusDotKind {
@@ -72,31 +70,19 @@ class LitHubSummaryWidget : GlanceAppWidget() {
         }
     }
 
-    private suspend fun loadSnapshot(context: Context): WidgetSummarySnapshot {
-        var resolvedThemeMode = ThemeMode.SYSTEM
-        var resolvedSignedIn = false
-        return try {
-            val entryPoint =
-                EntryPointAccessors.fromApplication(
-                    context.applicationContext,
-                    LitHubWidgetEntryPoint::class.java,
-                )
-            val repo = entryPoint.repository()
-            val prefs = entryPoint.preferences()
-            prefs.awaitPreload()
-            val activeWebBaseUrl = prefs.webBaseUrl
+    private suspend fun loadSnapshot(context: Context): WidgetSummarySnapshot =
+        loadWidgetSnapshot(
+            context = context,
+            onSignedOut = { themeMode, _ -> WidgetSummarySnapshot(isSignedIn = false, themeMode = themeMode) },
+            onError = { isSignedIn, themeMode ->
+                WidgetSummarySnapshot(isSignedIn = isSignedIn, loadError = true, themeMode = themeMode)
+            },
+        ) { bootstrap ->
+            val repo = bootstrap.repository
+            val activeWebBaseUrl = bootstrap.webBaseUrl
             val normalizedWebBase =
                 com.lithub.android.core.model.GitHubUrlBuilder
                     .normalizeWebBaseUrl(activeWebBaseUrl)
-            resolvedThemeMode = prefs.themeMode.firstOrNull() ?: ThemeMode.SYSTEM
-            val user = prefs.cachedUserFlow.firstOrNull()
-            if (user == null || user.login.isBlank()) {
-                return WidgetSummarySnapshot(
-                    isSignedIn = false,
-                    themeMode = resolvedThemeMode,
-                )
-            }
-            resolvedSignedIn = true
 
             val notifications = repo.observeNotifications().firstOrNull().orEmpty()
             val unread = notifications.filter { it.isUnread && !it.isDone }
@@ -168,21 +154,12 @@ class LitHubSummaryWidget : GlanceAppWidget() {
 
             WidgetSummarySnapshot(
                 isSignedIn = true,
-                userLogin = user.login,
-                themeMode = resolvedThemeMode,
+                userLogin = bootstrap.userLogin,
+                themeMode = bootstrap.themeMode,
                 totalFocusCount = unread.size + extraPrCount,
                 focusItems = items,
             )
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (_: Throwable) {
-            WidgetSummarySnapshot(
-                isSignedIn = resolvedSignedIn,
-                loadError = true,
-                themeMode = resolvedThemeMode,
-            )
         }
-    }
 }
 
 @Composable
@@ -194,26 +171,15 @@ private fun LitHubSummaryContent(
     val isCompact = size.width < 200.dp
     val isTall = size.height >= 160.dp
     val palette = LitHubWidgetColors.paletteFor(snapshot.themeMode)
+    val showError = snapshot.loadError && snapshot.focusItems.isEmpty()
+    if (showError || !snapshot.isSignedIn) {
+        EditorialStatusCard(context, snapshot.themeMode, palette, isError = showError)
+        return
+    }
+
     val openToday = actionStartActivity(tabIntent(context, "today"))
 
     EditorialWidgetCard(themeMode = snapshot.themeMode) {
-        if (snapshot.loadError && snapshot.focusItems.isEmpty()) {
-            EditorialErrorState(
-                context = context,
-                palette = palette,
-                onRetry = actionRunCallback<RefreshAllWidgetsAction>(),
-            )
-            return@EditorialWidgetCard
-        }
-        if (!snapshot.isSignedIn) {
-            EditorialSignedOutState(
-                context = context,
-                palette = palette,
-                onOpenApp = openToday,
-            )
-            return@EditorialWidgetCard
-        }
-
         // Minimal editorial header
         EditorialListHeader(
             context = context,

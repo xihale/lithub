@@ -42,8 +42,6 @@ import com.lithub.android.R
 import com.lithub.android.core.database.WidgetSpotlightCacheEntry
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.ThemeMode
-import dagger.hilt.android.EntryPointAccessors
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
 
 private data class RepoSpotlightSnapshot(
@@ -81,42 +79,26 @@ class RepoSpotlightWidget : GlanceAppWidget() {
         glanceId: GlanceId,
     ) {
         super.onDelete(context, glanceId)
-        runCatching {
-            val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(glanceId)
-            val entryPoint =
-                EntryPointAccessors.fromApplication(
-                    context.applicationContext,
-                    LitHubWidgetEntryPoint::class.java,
-                )
-            entryPoint.preferences().clearWidgetRepo(appWidgetId)
-        }.getOrElse { }
+        cleanupWidgetConfig(context, glanceId) { prefs, appWidgetId ->
+            prefs.clearWidgetRepo(appWidgetId)
+        }
     }
 
     private suspend fun loadSnapshot(
         context: Context,
         id: GlanceId,
-    ): RepoSpotlightSnapshot {
-        var resolvedThemeMode = ThemeMode.SYSTEM
-        var resolvedSignedIn = false
-        return try {
-            val entryPoint =
-                EntryPointAccessors.fromApplication(
-                    context.applicationContext,
-                    LitHubWidgetEntryPoint::class.java,
-                )
-            val repo = entryPoint.repository()
-            val prefs = entryPoint.preferences()
-            prefs.awaitPreload()
-            val activeWebBaseUrl = prefs.webBaseUrl
-            resolvedThemeMode = prefs.themeMode.firstOrNull() ?: ThemeMode.SYSTEM
-            val user = prefs.cachedUserFlow.firstOrNull()
-            if (user == null || user.login.isBlank()) {
-                return RepoSpotlightSnapshot(
-                    isSignedIn = false,
-                    themeMode = resolvedThemeMode,
-                )
-            }
-            resolvedSignedIn = true
+    ): RepoSpotlightSnapshot =
+        loadWidgetSnapshot(
+            context = context,
+            onSignedOut = { themeMode, webBaseUrl ->
+                RepoSpotlightSnapshot(isSignedIn = false, themeMode = themeMode, webBaseUrl = webBaseUrl)
+            },
+            onError = { isSignedIn, themeMode ->
+                RepoSpotlightSnapshot(isSignedIn = isSignedIn, loadError = true, themeMode = themeMode)
+            },
+        ) { bootstrap ->
+            val repo = bootstrap.repository
+            val prefs = bootstrap.preferences
 
             val all = repo.observeAllRepos().firstOrNull().orEmpty()
             val pinnedIds = repo.observePinnedRepoIds().firstOrNull().orEmpty()
@@ -124,13 +106,13 @@ class RepoSpotlightWidget : GlanceAppWidget() {
 
             val appWidgetId =
                 runCatching {
-                    GlanceAppWidgetManager(context).getAppWidgetId(id)
+                    GlanceAppWidgetManager(bootstrap.appContext).getAppWidgetId(id)
                 }.getOrNull()
             val rawConfigured = appWidgetId?.let { prefs.getWidgetRepo(it) }
             val normalizedConfigured = rawConfigured?.let(LitHubWidgetLogic::normalizeOwnerRepo)
 
             if (!normalizedConfigured.isNullOrBlank()) {
-                val accountKey = resolveWidgetAccountKey(prefs, user.login)
+                val accountKey = resolveWidgetAccountKey(prefs, bootstrap.userLogin)
                 val cachedSpotlight =
                     prefs
                         .getWidgetSpotlightCache(appWidgetId, accountKey)
@@ -173,10 +155,10 @@ class RepoSpotlightWidget : GlanceAppWidget() {
                             it.fullName.equals(normalizedConfigured, ignoreCase = true)
                         }.take(2)
 
-                return RepoSpotlightSnapshot(
+                return@loadWidgetSnapshot RepoSpotlightSnapshot(
                     isSignedIn = true,
-                    themeMode = resolvedThemeMode,
-                    webBaseUrl = activeWebBaseUrl,
+                    themeMode = bootstrap.themeMode,
+                    webBaseUrl = bootstrap.webBaseUrl,
                     primaryRepo = primary,
                     unresolvedRepoFullName = if (primary == null) normalizedConfigured else null,
                     runnerUpRepos = runnerUps,
@@ -194,22 +176,13 @@ class RepoSpotlightWidget : GlanceAppWidget() {
 
             RepoSpotlightSnapshot(
                 isSignedIn = true,
-                themeMode = resolvedThemeMode,
-                webBaseUrl = activeWebBaseUrl,
+                themeMode = bootstrap.themeMode,
+                webBaseUrl = bootstrap.webBaseUrl,
                 primaryRepo = primary,
                 runnerUpRepos = runnerUps,
                 canCycle = runnerUps.isNotEmpty(),
             )
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (_: Throwable) {
-            RepoSpotlightSnapshot(
-                isSignedIn = resolvedSignedIn,
-                loadError = true,
-                themeMode = resolvedThemeMode,
-            )
         }
-    }
 }
 
 @Composable
@@ -220,27 +193,15 @@ private fun RepoSpotlightContent(
     val size = LocalSize.current
     val isWide = size.width >= 200.dp
     val palette = LitHubWidgetColors.paletteFor(snapshot.themeMode)
-    val openToday = actionStartActivity(tabIntent(context, "today"))
+    val showError = snapshot.loadError && snapshot.primaryRepo == null && snapshot.unresolvedRepoFullName == null
+    if (showError || !snapshot.isSignedIn) {
+        EditorialStatusCard(context, snapshot.themeMode, palette, isError = showError)
+        return
+    }
+
     val openExplore = actionStartActivity(tabIntent(context, "explore"))
 
     EditorialWidgetCard(themeMode = snapshot.themeMode) {
-        if (snapshot.loadError && snapshot.primaryRepo == null && snapshot.unresolvedRepoFullName == null) {
-            EditorialErrorState(
-                context = context,
-                palette = palette,
-                onRetry = actionRunCallback<RefreshAllWidgetsAction>(),
-            )
-            return@EditorialWidgetCard
-        }
-        if (!snapshot.isSignedIn) {
-            EditorialSignedOutState(
-                context = context,
-                palette = palette,
-                onOpenApp = openToday,
-            )
-            return@EditorialWidgetCard
-        }
-
         val primary = snapshot.primaryRepo
         val unresolvedFullName = snapshot.unresolvedRepoFullName
         if (primary == null && unresolvedFullName != null) {
