@@ -148,6 +148,66 @@ class EventTargetDispatchTest {
     }
 
     @Test
+    fun `dispatches inline PR review comments to review callback and falls back cleanly`() {
+        val routed = mutableListOf<String>()
+        val reviewTarget =
+            EventTarget.PullRequest(
+                number = 42,
+                commentId = 9001L,
+                commentKind = NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT,
+            )
+        val conversationTarget =
+            EventTarget.PullRequest(
+                number = 42,
+                commentId = 9002L,
+                commentKind = NotificationCommentKind.ISSUE_COMMENT,
+            )
+        val legacyTarget = EventTarget.PullRequest(number = 42, commentId = 9003L)
+
+        listOf(reviewTarget, conversationTarget, legacyTarget).forEach { target ->
+            eventWith(target).dispatchTarget(
+                onOpenRepo = { o, r -> routed += "repo:$o/$r" },
+                onOpenPr = { full, num, cId -> routed += "pr:$full#$num:$cId" },
+                onOpenPrReviewComment = { full, num, rId -> routed += "pr-review:$full#$num:$rId" },
+            )
+        }
+        activityWith(reviewTarget).dispatchTarget(
+            onOpenRepo = { o, r -> routed += "repo:$o/$r" },
+            onOpenPr = { full, num, cId -> routed += "pr:$full#$num:$cId" },
+            onOpenPrReviewComment = { full, num, rId -> routed += "pr-review:$full#$num:$rId" },
+        )
+        // Missing review callback falls back to PR conversation screen
+        eventWith(reviewTarget).dispatchTarget(
+            onOpenRepo = { o, r -> routed += "repo:$o/$r" },
+            onOpenPr = { full, num, cId -> routed += "pr:$full#$num:$cId" },
+        )
+        // Review kind with non-positive comment ID falls back to PR conversation screen
+        eventWith(
+            EventTarget.PullRequest(
+                number = 42,
+                commentId = 0L,
+                commentKind = NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT,
+            ),
+        ).dispatchTarget(
+            onOpenRepo = { o, r -> routed += "repo:$o/$r" },
+            onOpenPr = { full, num, cId -> routed += "pr:$full#$num:$cId" },
+            onOpenPrReviewComment = { full, num, rId -> routed += "pr-review:$full#$num:$rId" },
+        )
+
+        assertEquals(
+            listOf(
+                "pr-review:octocat/hello-world#42:9001",
+                "pr:octocat/hello-world#42:9002",
+                "pr:octocat/hello-world#42:9003",
+                "pr-review:octocat/hello-world#42:9001",
+                "pr:octocat/hello-world#42:9001",
+                "pr:octocat/hello-world#42:0",
+            ),
+            routed,
+        )
+    }
+
+    @Test
     fun `ignores malformed repoFullName without crashing`() {
         val routed = mutableListOf<String>()
         listOf("", "noslash", "/onlyrepo", "onlyowner/", " / ", "a/b/c").forEach { badRepo ->

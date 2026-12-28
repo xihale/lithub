@@ -169,8 +169,22 @@ class LitHubRoutesTest {
             """{"type":"com.lithub.android.navigation.LitHubRoute.WorkflowRunDetail",""" +
                 """"owner":"xihale","repo":"lithub","runId":123456}"""
         assertEquals(
-            LitHubRoute.WorkflowRunDetail(owner = "xihale", repo = "lithub", runId = 123456L, jobId = null),
+            LitHubRoute.WorkflowRunDetail(
+                owner = "xihale",
+                repo = "lithub",
+                runId = 123456L,
+                jobId = null,
+                attemptNumber = null,
+            ),
             Json.decodeFromString<LitHubRoute>(legacyWorkflowRunJson),
+        )
+
+        val legacySecurityJson =
+            """{"type":"com.lithub.android.navigation.LitHubRoute.RepoSecurity",""" +
+                """"owner":"xihale","repo":"lithub"}"""
+        assertEquals(
+            LitHubRoute.RepoSecurity(owner = "xihale", repo = "lithub", alertNumber = null),
+            Json.decodeFromString<LitHubRoute>(legacySecurityJson),
         )
 
         val legacyActionsJson =
@@ -263,6 +277,7 @@ class LitHubRoutesTest {
             LitHubRoute.RepoReleases(owner = "xihale", repo = "lithub", selectLatest = true),
             LitHubRoute.RepoReleases(owner = "xihale", repo = "lithub", tag = "v1.2.3"),
             LitHubRoute.RepoSecurity(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoSecurity(owner = "xihale", repo = "lithub", alertNumber = 42),
             LitHubRoute.RepoSettings(owner = "xihale", repo = "lithub"),
             LitHubRoute.RepoForks(owner = "xihale", repo = "lithub"),
             LitHubRoute.RepoPeople(owner = "xihale", repo = "lithub", initialTab = 0),
@@ -273,6 +288,19 @@ class LitHubRoutesTest {
         listOf(
             LitHubRoute.WorkflowRunDetail(owner = "xihale", repo = "lithub", runId = 123456L),
             LitHubRoute.WorkflowRunDetail(owner = "xihale", repo = "lithub", runId = 123456L, jobId = 67890L),
+            LitHubRoute.WorkflowRunDetail(
+                owner = "xihale",
+                repo = "lithub",
+                runId = 123456L,
+                attemptNumber = 2,
+            ),
+            LitHubRoute.WorkflowRunDetail(
+                owner = "xihale",
+                repo = "lithub",
+                runId = 123456L,
+                jobId = 67890L,
+                attemptNumber = 2,
+            ),
             LitHubRoute.RepoActions(owner = "xihale", repo = "lithub"),
             LitHubRoute.RepoActions(owner = "xihale", repo = "lithub", workflowFile = "ci.yml"),
             LitHubRoute.RepoIssues(owner = "xihale", repo = "lithub"),

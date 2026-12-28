@@ -200,14 +200,15 @@ object GitHubDeepLinkParser {
 
         // /{owner}
         if (segments.size == 1) {
-            val tab = extractQueryParam(uri.rawQuery, "tab")?.trim()?.lowercase()
+            val tab = extractQueryParam(uri.rawQuery, "tab")?.trim()?.lowercase(Locale.ROOT)
             val (initialTab, initialSocialSegment) =
                 when (tab) {
+                    null, "", "overview" -> UserProfileTab.OVERVIEW.ordinal to UserSocialSegment.FOLLOWERS.ordinal
                     "repositories" -> UserProfileTab.REPOSITORIES.ordinal to UserSocialSegment.FOLLOWERS.ordinal
                     "stars" -> UserProfileTab.STARRED.ordinal to UserSocialSegment.FOLLOWERS.ordinal
                     "followers" -> UserProfileTab.SOCIAL.ordinal to UserSocialSegment.FOLLOWERS.ordinal
                     "following" -> UserProfileTab.SOCIAL.ordinal to UserSocialSegment.FOLLOWING.ordinal
-                    else -> UserProfileTab.OVERVIEW.ordinal to UserSocialSegment.FOLLOWERS.ordinal
+                    else -> return null
                 }
             return UserProfileRoute(
                 username = first,
@@ -231,7 +232,7 @@ object GitHubDeepLinkParser {
         val repoFullName = "$owner/$repo"
 
         return when (section) {
-            "issues" -> parseIssuesPath(owner, repo, segments, uri, ::parseCommentId)
+            "issues" -> parseIssuesPath(owner, repo, segments, uri, DeepLinkAnchors::parseCommentId)
 
             "pull", "pulls" -> {
                 if (section == "pulls" && segments.size == 3) {
@@ -239,11 +240,12 @@ object GitHubDeepLinkParser {
                 }
                 val number = segments.getOrNull(3)?.toIntOrNull()
                 if (number == null || number <= 0) return null
-                val commentAnchor = parseCommentAnchor(uri.fragment)
+                val commentAnchor = DeepLinkAnchors.parseCommentAnchor(uri.fragment)
                 val reviewCommentId =
                     commentAnchor
                         ?.takeIf { it.kind == NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT }
                         ?.id
+                val targetCommentId = commentAnchor?.id ?: DeepLinkAnchors.parsePullRequestReviewId(uri.fragment)
                 when {
                     segments.size == 4 ->
                         if (reviewCommentId != null) {
@@ -256,7 +258,7 @@ object GitHubDeepLinkParser {
                             LitHubRoute.PrDetail(
                                 repoFullName = repoFullName,
                                 number = number,
-                                targetCommentId = commentAnchor?.id,
+                                targetCommentId = targetCommentId,
                             )
                         }
                     segments.size == 5 && segments[4].equals("commits", ignoreCase = true) ->
@@ -431,14 +433,7 @@ object GitHubDeepLinkParser {
                 }
             }
 
-            "security" -> {
-                when {
-                    segments.size == 3 -> LitHubRoute.RepoSecurity(owner = owner, repo = repo)
-                    segments.size == 4 && segments[3].equals("dependabot", ignoreCase = true) ->
-                        LitHubRoute.RepoSecurity(owner = owner, repo = repo)
-                    else -> null
-                }
-            }
+            "security" -> parseSecurityPath(owner, repo, segments)
 
             "settings" -> {
                 if (segments.size == 3) {
@@ -471,32 +466,6 @@ object GitHubDeepLinkParser {
             else -> null
         }
     }
-
-    private fun parseCommentAnchor(rawFragment: String?): NotificationCommentAnchor? {
-        val fragment = rawFragment?.trim()?.takeIf { it.isNotEmpty() }
-        val kindAndIdPart =
-            when {
-                fragment == null -> null
-                fragment.startsWith("issuecomment-", ignoreCase = true) ->
-                    NotificationCommentKind.ISSUE_COMMENT to fragment.substring("issuecomment-".length)
-                fragment.startsWith("discussion_r", ignoreCase = true) ->
-                    NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT to fragment.substring("discussion_r".length)
-                else -> null
-            }
-        val id =
-            kindAndIdPart
-                ?.second
-                ?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
-                ?.toLongOrNull()
-                ?.takeIf { it > 0L }
-        return if (kindAndIdPart != null && id != null) {
-            NotificationCommentAnchor(id = id, kind = kindAndIdPart.first)
-        } else {
-            null
-        }
-    }
-
-    private fun parseCommentId(rawFragment: String?): Long? = parseCommentAnchor(rawFragment)?.id
 
     private val LINE_ANCHOR_REGEX = Regex("^L(\\d+)(?:-L(\\d+))?$", RegexOption.IGNORE_CASE)
 
@@ -864,4 +833,40 @@ private fun isAllowedDeepLinkHostPort(
 ): Boolean {
     val allowedPort = resolveAllowedFallbackPort(host, defaultHosts, configuredWebBaseUrl) ?: return false
     return isAllowedFallbackPort(uri, scheme, allowedPort)
+}
+
+private object DeepLinkAnchors {
+    private fun parsePositiveAnchorId(rawId: String?): Long? =
+        rawId
+            ?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+            ?.toLongOrNull()
+            ?.takeIf { it > 0L }
+
+    fun parsePullRequestReviewId(rawFragment: String?): Long? =
+        rawFragment
+            ?.trim()
+            ?.takeIf { it.startsWith("pullrequestreview-", ignoreCase = true) }
+            ?.substring("pullrequestreview-".length)
+            ?.let(::parsePositiveAnchorId)
+
+    fun parseCommentAnchor(rawFragment: String?): NotificationCommentAnchor? {
+        val fragment = rawFragment?.trim()?.takeIf { it.isNotEmpty() }
+        val kindAndIdPart =
+            when {
+                fragment == null -> null
+                fragment.startsWith("issuecomment-", ignoreCase = true) ->
+                    NotificationCommentKind.ISSUE_COMMENT to fragment.substring("issuecomment-".length)
+                fragment.startsWith("discussion_r", ignoreCase = true) ->
+                    NotificationCommentKind.PULL_REQUEST_REVIEW_COMMENT to fragment.substring("discussion_r".length)
+                else -> null
+            }
+        val id = parsePositiveAnchorId(kindAndIdPart?.second)
+        return if (kindAndIdPart != null && id != null) {
+            NotificationCommentAnchor(id = id, kind = kindAndIdPart.first)
+        } else {
+            null
+        }
+    }
+
+    fun parseCommentId(rawFragment: String?): Long? = parseCommentAnchor(rawFragment)?.id
 }

@@ -164,6 +164,7 @@ sealed interface RepoInitialDestination {
     data class Actions(
         val runId: Long? = null,
         val jobId: Long? = null,
+        val attemptNumber: Int? = null,
         val workflowFile: String? = null,
     ) : RepoInitialDestination
 
@@ -196,7 +197,9 @@ sealed interface RepoInitialDestination {
         val discussionNumber: Int? = null,
     ) : RepoInitialDestination
 
-    data object Security : RepoInitialDestination
+    data class Security(
+        val alertNumber: Int? = null,
+    ) : RepoInitialDestination
 
     data object Settings : RepoInitialDestination
 
@@ -1852,6 +1855,7 @@ private fun RepoSubpageHost(
     val isDirectForks = initialDestination is RepoInitialDestination.Forks
     val isDirectSettings = initialDestination is RepoInitialDestination.Settings
     val isDirectSecurity = initialDestination is RepoInitialDestination.Security
+    val directSecurityAlertNumber = (initialDestination as? RepoInitialDestination.Security)?.alertNumber
     val activeSubpage =
         when {
             rawActiveSubpage == RepoActiveSubpage.COMMITS &&
@@ -2208,6 +2212,7 @@ private fun RepoSubpageHost(
                         RepoSecuritySheet(
                             owner = resolvedOwner,
                             repo = resolvedName,
+                            targetAlertNumber = directSecurityAlertNumber,
                             onDismiss = {
                                 if (isDirectSecurity) onBack() else viewModel.dismissSecurityPage()
                             },

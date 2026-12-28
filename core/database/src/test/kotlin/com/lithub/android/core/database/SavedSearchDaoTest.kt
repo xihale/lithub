@@ -5,8 +5,13 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -311,6 +316,87 @@ class SavedSearchDaoTest {
             } finally {
                 migratedDb.close()
                 context.deleteDatabase(dbName)
+            }
+        }
+
+    private suspend fun seedPinnedEntities(
+        dao: SavedSearchDao,
+        count: Int,
+    ): List<Long> =
+        (1..count).map { index ->
+            dao.upsert(
+                SavedSearchEntity(
+                    name = "Pinned $index",
+                    query = "topic:item$index",
+                    scope = "REPOSITORIES",
+                    issuePrStateFilter = null,
+                    issuePrSort = null,
+                    pinnedToHome = true,
+                    sortOrder = index - 1,
+                    lastMatchCount = null,
+                    lastCountUpdatedAtMs = null,
+                    createdAtMs = 1_000L,
+                    updatedAtMs = 1_000L,
+                ),
+            )
+        }
+
+    @Test
+    fun `updateMatchCounts updates multiple rows in one transaction with one observer emission`() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val db =
+                Room
+                    .inMemoryDatabaseBuilder(context, LitHubDatabase::class.java)
+                    .allowMainThreadQueries()
+                    .build()
+            try {
+                val savedSearchDao = db.savedSearchDao()
+                val ids = seedPinnedEntities(savedSearchDao, count = 6)
+
+                val allEmissions = Channel<List<SavedSearchEntity>>(Channel.UNLIMITED)
+                val pinnedEmissions = Channel<List<SavedSearchEntity>>(Channel.UNLIMITED)
+                val allJob = launch(Dispatchers.IO) { savedSearchDao.observeAll().collect { allEmissions.send(it) } }
+                val pinnedJob =
+                    launch(Dispatchers.IO) { savedSearchDao.observePinnedToHome().collect { pinnedEmissions.send(it) } }
+                try {
+                    assertEquals(6, withTimeout(5_000L) { allEmissions.receive() }.size)
+                    assertEquals(6, withTimeout(5_000L) { pinnedEmissions.receive() }.size)
+
+                    // Empty batch triggers zero updates and zero observer emissions
+                    savedSearchDao.updateMatchCounts(countsById = emptyMap(), lastCountUpdatedAtMs = 1_500L)
+                    delay(100L)
+                    assertNull(allEmissions.tryReceive().getOrNull())
+                    assertNull(pinnedEmissions.tryReceive().getOrNull())
+
+                    // Batched update for N = 6 rows triggers exactly 1 emission on both observers
+                    val batchCounts = ids.mapIndexed { index, id -> id to (index + 1) * 10 }.toMap()
+                    savedSearchDao.updateMatchCounts(countsById = batchCounts, lastCountUpdatedAtMs = 2_000L)
+
+                    val batchAll = withTimeout(5_000L) { allEmissions.receive() }
+                    val batchPinned = withTimeout(5_000L) { pinnedEmissions.receive() }
+                    delay(100L)
+                    assertNull(allEmissions.tryReceive().getOrNull())
+                    assertNull(pinnedEmissions.tryReceive().getOrNull())
+                    assertEquals(listOf(10, 20, 30, 40, 50, 60), batchAll.map { it.lastMatchCount })
+                    assertEquals(listOf(10, 20, 30, 40, 50, 60), batchPinned.map { it.lastMatchCount })
+                    assertTrue(batchAll.all { it.lastCountUpdatedAtMs == 2_000L })
+
+                    // Baseline comparison: 6 individual updateMatchCount calls produce 6 emissions
+                    var unbatchedEmissions = 0
+                    ids.forEachIndexed { index, id ->
+                        savedSearchDao.updateMatchCount(id, (index + 1) * 100, 3_000L + index)
+                        withTimeout(5_000L) { allEmissions.receive() }
+                        withTimeout(5_000L) { pinnedEmissions.receive() }
+                        unbatchedEmissions++
+                    }
+                    assertEquals(6, unbatchedEmissions)
+                } finally {
+                    allJob.cancel()
+                    pinnedJob.cancel()
+                }
+            } finally {
+                db.close()
             }
         }
 }

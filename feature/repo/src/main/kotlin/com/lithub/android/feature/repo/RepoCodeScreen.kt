@@ -31,8 +31,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,7 +62,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,14 +74,12 @@ import com.lithub.android.core.designsystem.component.LitHubDetailExternalAction
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
-import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
@@ -128,7 +123,6 @@ import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.RepoContentItem
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1597,353 +1591,8 @@ private fun CodeFileViewer(
     }
 }
 
-private const val CODE_FINDER_FILTER_DEBOUNCE_MS = 120L
-
 @Composable
-private fun CodeFinderSheet(
-    owner: String,
-    repoName: String,
-    branch: String,
-    state: RepoCodePowerUiState,
-    onSelectMode: (CodeFinderMode) -> Unit,
-    onFileQueryChange: (String) -> Unit,
-    onCodeQueryChange: (String) -> Unit,
-    onSubmitCodeSearch: () -> Unit,
-    onRetryTree: () -> Unit,
-    onOpenFilePath: (String, Int?) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val extended = LitHubTheme.extendedColors
-    val shouldFilterSync = state.indexedFilePaths.size <= 200 || state.fileQuery.isBlank()
-    val syncFilteredPaths =
-        remember(state.indexedFilePaths, state.fileQuery, shouldFilterSync) {
-            if (shouldFilterSync) {
-                filterAndRankFilePaths(state.indexedFilePaths, state.fileQuery)
-            } else {
-                emptyList()
-            }
-        }
-    val filteredPaths by produceState(
-        initialValue = syncFilteredPaths,
-        state.indexedFilePaths,
-        state.fileQuery,
-        shouldFilterSync,
-    ) {
-        if (shouldFilterSync) {
-            value = syncFilteredPaths
-            return@produceState
-        }
-        delay(CODE_FINDER_FILTER_DEBOUNCE_MS)
-        value =
-            withContext(Dispatchers.Default) {
-                filterAndRankFilePaths(state.indexedFilePaths, state.fileQuery)
-            }
-    }
-
-    LitHubFullScreenSheetScaffold(
-        title = stringResource(R.string.repo_code_find_in_repo, repoName),
-        subtitle = "$owner/$repoName · $branch",
-        onBack = onDismiss,
-        navigationContentDescription = stringResource(R.string.repo_back_cd),
-    ) { innerPadding ->
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .navigationBarsPadding()
-                    .imePadding(),
-        ) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                LitHubFilterChip(
-                    selected = state.finderMode == CodeFinderMode.FILES,
-                    onClick = { onSelectMode(CodeFinderMode.FILES) },
-                    label = { Text(stringResource(R.string.repo_code_jump_to_file)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LitHubIcons.Description,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                )
-                LitHubFilterChip(
-                    selected = state.finderMode == CodeFinderMode.CODE_SEARCH,
-                    onClick = { onSelectMode(CodeFinderMode.CODE_SEARCH) },
-                    label = { Text(stringResource(R.string.repo_code_search_code)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LitHubIcons.Code,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                )
-            }
-
-            if (state.finderMode == CodeFinderMode.FILES) {
-                LitHubOutlinedTextField(
-                    value = state.fileQuery,
-                    onValueChange = onFileQueryChange,
-                    singleLine = true,
-                    placeholder = { Text(stringResource(R.string.repo_code_filter_paths_placeholder)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LitHubIcons.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    trailingIcon = {
-                        if (state.fileQuery.isNotEmpty()) {
-                            IconButton(onClick = { onFileQueryChange("") }) {
-                                Icon(
-                                    imageVector = LitHubIcons.Close,
-                                    contentDescription = stringResource(R.string.repo_code_clear_query_cd),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            } else {
-                LitHubOutlinedTextField(
-                    value = state.codeQuery,
-                    onValueChange = onCodeQueryChange,
-                    singleLine = true,
-                    placeholder = { Text(stringResource(R.string.repo_code_search_placeholder, owner, repoName)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LitHubIcons.Code,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    trailingIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (state.codeQuery.isNotEmpty()) {
-                                IconButton(onClick = { onCodeQueryChange("") }) {
-                                    Icon(
-                                        imageVector = LitHubIcons.Close,
-                                        contentDescription = stringResource(R.string.repo_code_clear_query_cd),
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = onSubmitCodeSearch,
-                                enabled = state.codeQuery.isNotBlank() && !state.isSearchingCode,
-                            ) {
-                                Icon(
-                                    imageVector = LitHubIcons.Search,
-                                    contentDescription = stringResource(R.string.repo_code_search_code),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSubmitCodeSearch() }),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            if (state.finderMode == CodeFinderMode.FILES) {
-                when {
-                    state.isLoadingTree -> LitHubListSkeleton(itemCount = 6)
-                    state.treeError != null ->
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                        ) {
-                            LitHubErrorState(error = state.treeError, onRetry = onRetryTree)
-                        }
-                    filteredPaths.isEmpty() ->
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                        ) {
-                            LitHubEmptyState(
-                                title =
-                                    if (state.fileQuery.isBlank()) {
-                                        stringResource(R.string.repo_code_no_files_in_tree)
-                                    } else {
-                                        stringResource(R.string.repo_code_no_matching_files)
-                                    },
-                                subtitle =
-                                    if (state.fileQuery.isBlank()) {
-                                        stringResource(R.string.repo_code_no_files_in_tree_subtitle, branch)
-                                    } else {
-                                        stringResource(R.string.repo_code_no_matching_files_subtitle, state.fileQuery)
-                                    },
-                                icon = LitHubIcons.Search,
-                            )
-                        }
-                    else -> {
-                        LazyColumn(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                            contentPadding = PaddingValues(bottom = 16.dp),
-                        ) {
-                            itemsIndexed(
-                                items = filteredPaths,
-                                key = { _, path -> path },
-                                contentType = { _, _ -> "finder_file_path" },
-                            ) { index, path ->
-                                val fileName = path.substringAfterLast('/')
-                                val parentDir = path.substringBeforeLast('/', missingDelimiterValue = "")
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onOpenFilePath(path, null) }
-                                            .padding(horizontal = 16.dp, vertical = 11.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.Description,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = fileName,
-                                            style =
-                                                MaterialTheme.typography.titleSmall.copy(
-                                                    fontWeight = FontWeight.Medium,
-                                                ),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (parentDir.isNotEmpty()) {
-                                            Text(
-                                                text = parentDir,
-                                                style = LitHubMonoMetaTextStyle,
-                                                color = extended.textTertiary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                    Icon(
-                                        imageVector = LitHubIcons.ChevronRight,
-                                        contentDescription = null,
-                                        tint = extended.textTertiary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                                if (index < filteredPaths.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                when {
-                    state.isSearchingCode -> LitHubListSkeleton(itemCount = 5)
-                    state.codeSearchError != null ->
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                        ) {
-                            LitHubErrorState(error = state.codeSearchError, onRetry = onSubmitCodeSearch)
-                        }
-                    !state.hasSearchedCode ->
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                        ) {
-                            LitHubEmptyState(
-                                title = stringResource(R.string.repo_code_search_empty_title),
-                                subtitle = stringResource(R.string.repo_code_search_empty_subtitle),
-                                icon = LitHubIcons.Code,
-                            )
-                        }
-                    state.codeMatches.isEmpty() ->
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                        ) {
-                            LitHubEmptyState(
-                                title = stringResource(R.string.repo_code_no_matches_title),
-                                subtitle =
-                                    stringResource(
-                                        R.string.repo_code_no_matches_subtitle,
-                                        state.codeQuery,
-                                        owner,
-                                        repoName,
-                                    ),
-                                icon = LitHubIcons.Search,
-                            )
-                        }
-                    else -> {
-                        LazyColumn(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                            contentPadding = PaddingValues(bottom = 16.dp),
-                        ) {
-                            itemsIndexed(
-                                items = state.codeMatches,
-                                key = { _, match -> match.id },
-                                contentType = { _, _ -> "code_search_match" },
-                            ) { index, match ->
-                                RepoCodeSearchResultRow(
-                                    match = match,
-                                    onClick = {
-                                        onOpenFilePath(
-                                            match.filePath,
-                                            match.lineNumber.takeIf { it > 0 },
-                                        )
-                                    },
-                                )
-                                if (index < state.codeMatches.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RepoCodeSearchResultRow(
+internal fun RepoCodeSearchResultRow(
     match: CodeSearchMatch,
     onClick: () -> Unit,
 ) {
@@ -1992,23 +1641,29 @@ private fun RepoCodeSearchResultRow(
             }
         }
         if (match.matchedLine.isNotBlank()) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(LitHubCodeShape)
-                        .background(extended.codeWell)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-            ) {
-                Text(
-                    text = match.matchedLine.trim(),
-                    style = LitHubCodeTextStyle,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            RepoCodeSearchMatchSnippet(matchedLine = match.matchedLine)
         }
+    }
+}
+
+@Composable
+private fun RepoCodeSearchMatchSnippet(matchedLine: String) {
+    val extended = LitHubTheme.extendedColors
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(LitHubCodeShape)
+                .background(extended.codeWell)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text = matchedLine.trim(),
+            style = LitHubCodeTextStyle,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

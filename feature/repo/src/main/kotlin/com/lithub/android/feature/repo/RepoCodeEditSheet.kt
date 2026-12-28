@@ -39,7 +39,6 @@ import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
-import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -119,7 +118,7 @@ internal fun RepoCodeEditSheet(
                         singleLine = true,
                         label = { Text(stringResource(R.string.repo_code_edit_file_path_label)) },
                         placeholder = { Text(stringResource(R.string.repo_code_edit_file_path_placeholder)) },
-                        textStyle = LitHubCodeTextStyle,
+                        textStyle = LitHubTheme.codeTextStyle,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
@@ -163,7 +162,7 @@ internal fun RepoCodeEditSheet(
                         enabled = !state.isSubmitting,
                         label = { Text(stringResource(R.string.repo_code_edit_file_content_label)) },
                         placeholder = { Text(stringResource(R.string.repo_code_edit_file_content_placeholder)) },
-                        textStyle = LitHubCodeTextStyle,
+                        textStyle = LitHubTheme.codeTextStyle,
                         minLines = 8,
                         maxLines = 18,
                         modifier =

@@ -146,6 +146,12 @@
     <string name="today_shortcuts_empty">暂无置顶快捷搜索。保存任意搜索并开启「置顶到今日」即可添加。</string>
     <string name="today_shortcuts_none_pinned_prompt">暂无置顶快捷搜索。点击「管理」以置顶已保存的搜索。</string>
     <string name="today_more_saved_searches">已保存的搜索</string>
+    <string name="today_pinned_clear_all_dialog_title">清除所有置顶仓库？</string>
+    <string name="today_pinned_clear_all_dialog_message">这将从「今日」中移除所有置顶仓库，并恢复显示最近访问的仓库。</string>
+    <string name="today_mutes_clear_all_dialog_title">清除所有屏蔽项？</string>
+    <string name="today_mutes_clear_all_dialog_message">这将移除关注动态中所有已屏蔽的组织、仓库和用户。</string>
+    <string name="today_watched_reset_dialog_title">重置关注的仓库？</string>
+    <string name="today_watched_reset_dialog_message">这将清除你自定义的关注仓库列表，并恢复为自动追踪前 8 个维护中的仓库。</string>
     <plurals name="today_shortcut_count_cd">
         <item quantity="other">%1$d 条结果</item>
     </plurals>

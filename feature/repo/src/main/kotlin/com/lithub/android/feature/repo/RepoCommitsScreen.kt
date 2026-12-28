@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,25 +18,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,20 +46,16 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
@@ -72,7 +68,6 @@ import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubFreePanInlineCodeViewport
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
@@ -87,7 +82,6 @@ import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
-import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.shareTextUrl
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -102,13 +96,10 @@ import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.tabularNumbers
-import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitDetail
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.DiffFile
-import com.lithub.android.core.model.DiffHunk
-import com.lithub.android.core.model.DiffLineType
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUrlBuilder
 import kotlinx.collections.immutable.ImmutableList
@@ -192,6 +183,9 @@ internal fun RepoCommitsScreen(
             }
         }
     val composerFocusRequester = remember(selectedSha) { FocusRequester() }
+    val defaultWordWrap = LocalCodeWordWrapDefault.current
+    var wrapLinesOverride by rememberSaveable(selectedSha) { mutableStateOf<Boolean?>(null) }
+    val wrapLines = wrapLinesOverride ?: defaultWordWrap
 
     LaunchedEffect(zenMode.isImmersiveReadingActive, selectedSha) {
         if (!zenMode.isImmersiveReadingActive) {
@@ -302,6 +296,30 @@ internal fun RepoCommitsScreen(
                                         selectedSha.take(7),
                                     )
                                 var overflowExpanded by remember(selectedSha) { mutableStateOf(false) }
+                                IconButton(
+                                    onClick = { wrapLinesOverride = !wrapLines },
+                                    colors =
+                                        if (wrapLines) {
+                                            IconButtonDefaults.iconButtonColors(
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.primary,
+                                            )
+                                        } else {
+                                            IconButtonDefaults.iconButtonColors(
+                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        },
+                                ) {
+                                    Icon(
+                                        imageVector = LitHubIcons.WrapText,
+                                        contentDescription =
+                                            if (wrapLines) {
+                                                stringResource(R.string.repo_code_disable_line_wrap_cd)
+                                            } else {
+                                                stringResource(R.string.repo_code_wrap_lines_cd)
+                                            },
+                                    )
+                                }
                                 if (commitUrl.isNotBlank()) {
                                     IconButton(
                                         onClick = {
@@ -525,6 +543,7 @@ internal fun RepoCommitsScreen(
                     baseWebUrl = commitBaseWebUrl,
                     pageWebUrl = pageWebUrl,
                     bottomPadding = 24.dp,
+                    wrapLines = wrapLines,
                     listState = detailListState,
                     modifier =
                         Modifier
@@ -738,7 +757,8 @@ private fun CommitDetailDiffView(
     onFocusComposer: (() -> Unit)?,
     baseWebUrl: String?,
     pageWebUrl: String? = null,
-    bottomPadding: androidx.compose.ui.unit.Dp,
+    bottomPadding: Dp,
+    wrapLines: Boolean = LocalCodeWordWrapDefault.current,
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
@@ -748,21 +768,11 @@ private fun CommitDetailDiffView(
     when {
         isLoading -> LitHubListSkeleton(itemCount = 6)
         errorMessage != null ->
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-            ) {
+            Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                 LitHubErrorState(error = errorMessage, onRetry = onRetry)
             }
         detail == null ->
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-            ) {
+            Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                 LitHubEmptyState(
                     title = stringResource(R.string.repo_commits_unavailable_title),
                     subtitle = stringResource(R.string.repo_commits_unavailable_subtitle, sha.take(7)),
@@ -776,176 +786,203 @@ private fun CommitDetailDiffView(
                 contentPadding = PaddingValues(bottom = bottomPadding),
             ) {
                 item(key = "commit_header") {
-                    val summary = detail.summary
-                    val displayAuthor = summary.authorLogin.ifBlank { summary.authorName }
-                    val relativeTime = rememberFormattedRelativeTime(summary.authoredAt)
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = summary.messageHeadline,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        if (summary.messageBody.isNotBlank()) {
-                            Text(
-                                text = summary.messageBody,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            LitHubAvatar(
-                                avatarUrl = summary.authorAvatarUrl,
-                                fallbackName = displayAuthor.ifBlank { "?" },
-                                size = 22.dp,
-                                onClick =
-                                    if (summary.authorLogin.isNotBlank()) {
-                                        { onUserClick(summary.authorLogin) }
-                                    } else {
-                                        null
-                                    },
-                            )
-                            Text(
-                                text =
-                                    listOf(displayAuthor, relativeTime)
-                                        .filter { it.isNotBlank() }
-                                        .joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "+${detail.additions}",
-                                style = LitHubNumericTextStyle,
-                                color = extended.emerald,
-                            )
-                            Text(
-                                text = "-${detail.deletions}",
-                                style = LitHubNumericTextStyle,
-                                color = extended.coral,
-                            )
-                        }
-                    }
+                    CommitDetailHeaderCard(detail = detail, onUserClick = onUserClick)
                 }
+                commitDetailDiffItems(
+                    detail = detail,
+                    wrapLines = wrapLines,
+                    codeWellColor = extended.codeWell,
+                    isDark = extended.isDark,
+                )
+                commitDetailCommentItems(
+                    section =
+                        CommitDetailCommentSection(
+                            comments = comments,
+                            isLoading = isLoadingComments,
+                            error = commentsError,
+                            onRetry = onRetryComments,
+                            onFocusComposer = onFocusComposer,
+                            baseWebUrl = baseWebUrl,
+                            pageWebUrl = pageWebUrl,
+                            onUserClick = onUserClick,
+                            onLinkClick =
+                                onOpenUrl ?: { url ->
+                                    runCatching { uriHandler.openUri(url) }.getOrElse {}
+                                },
+                        ),
+                )
+            }
+        }
+    }
+}
 
-                if (detail.files.isEmpty()) {
-                    item(key = "no_diff_files") {
-                        Box(modifier = Modifier.padding(16.dp)) {
-                            LitHubEmptyState(
-                                title = stringResource(R.string.repo_commits_no_diffs_title),
-                                subtitle = stringResource(R.string.repo_commits_no_diffs_subtitle),
-                                icon = LitHubIcons.Description,
-                            )
-                        }
-                    }
-                } else {
-                    detail.files.forEach { diffFile ->
-                        item(
-                            key = "diff_header_${diffFile.path}",
-                            contentType = "diff_file_header",
-                        ) {
-                            CommitDiffFileHeader(diffFile = diffFile)
-                        }
-                        if (diffFile.hunks.isNotEmpty()) {
-                            itemsIndexed(
-                                items = diffFile.hunks,
-                                key = { hunkIndex, _ -> "diff_hunk_${diffFile.path}_$hunkIndex" },
-                                contentType = { _, _ -> "diff_hunk" },
-                            ) { hunkIndex, hunk ->
-                                val inferredLanguage =
-                                    remember(diffFile.path) {
-                                        LitHubSyntaxHighlighter.inferLanguage(diffFile.path)
-                                    }
-                                val codeTheme = LocalCodeTheme.current
-                                Column(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .background(extended.codeWell),
-                                ) {
-                                    CommitDiffHunkBlock(
-                                        hunk = hunk,
-                                        inferredLanguage = inferredLanguage,
-                                        isDark = extended.isDark,
-                                        codeTheme = codeTheme,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+private data class CommitDetailCommentSection(
+    val comments: ImmutableList<CommitCommentItem>,
+    val isLoading: Boolean,
+    val error: GitHubError?,
+    val onRetry: () -> Unit,
+    val onFocusComposer: (() -> Unit)?,
+    val baseWebUrl: String?,
+    val pageWebUrl: String?,
+    val onUserClick: (String) -> Unit,
+    val onLinkClick: (String) -> Unit,
+)
 
-                // Commit comments section
-                item(key = "commit_comments_header") {
-                    LitHubCommentSectionHeader(
-                        title = stringResource(DesignSystemR.string.designsystem_comments_header),
-                        count = comments.size,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp),
+@Composable
+private fun CommitDetailHeaderCard(
+    detail: CommitDetail,
+    onUserClick: (String) -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val summary = detail.summary
+    val displayAuthor = summary.authorLogin.ifBlank { summary.authorName }
+    val relativeTime = rememberFormattedRelativeTime(summary.authoredAt)
+    val authorSubtitle = listOf(displayAuthor, relativeTime).filter { it.isNotBlank() }.joinToString(" · ")
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = summary.messageHeadline,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (summary.messageBody.isNotBlank()) {
+            Text(
+                text = summary.messageBody,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LitHubAvatar(
+                avatarUrl = summary.authorAvatarUrl,
+                fallbackName = displayAuthor.ifBlank { "?" },
+                size = 22.dp,
+                onClick = summary.authorLogin.takeIf { it.isNotBlank() }?.let { login -> { onUserClick(login) } },
+            )
+            Text(
+                text = authorSubtitle,
+                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(text = "+${detail.additions}", style = LitHubNumericTextStyle, color = extended.emerald)
+            Text(text = "-${detail.deletions}", style = LitHubNumericTextStyle, color = extended.coral)
+        }
+    }
+}
+
+private fun LazyListScope.commitDetailDiffItems(
+    detail: CommitDetail,
+    wrapLines: Boolean,
+    codeWellColor: Color,
+    isDark: Boolean,
+) {
+    if (detail.files.isEmpty()) {
+        item(key = "no_diff_files") {
+            Box(modifier = Modifier.padding(16.dp)) {
+                LitHubEmptyState(
+                    title = stringResource(R.string.repo_commits_no_diffs_title),
+                    subtitle = stringResource(R.string.repo_commits_no_diffs_subtitle),
+                    icon = LitHubIcons.Description,
+                )
+            }
+        }
+        return
+    }
+    detail.files.forEach { diffFile ->
+        item(
+            key = "diff_header_${diffFile.path}",
+            contentType = "diff_file_header",
+        ) {
+            CommitDiffFileHeader(diffFile = diffFile)
+        }
+        if (diffFile.hunks.isNotEmpty()) {
+            itemsIndexed(
+                items = diffFile.hunks,
+                key = { hunkIndex, _ -> "diff_hunk_${diffFile.path}_$hunkIndex" },
+                contentType = { _, _ -> "diff_hunk" },
+            ) { _, hunk ->
+                val inferredLanguage =
+                    remember(diffFile.path) {
+                        LitHubSyntaxHighlighter.inferLanguage(diffFile.path)
+                    }
+                val codeTheme = LocalCodeTheme.current
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .background(codeWellColor),
+                ) {
+                    CommitDiffHunkBlock(
+                        hunk = hunk,
+                        inferredLanguage = inferredLanguage,
+                        isDark = isDark,
+                        codeTheme = codeTheme,
+                        wrapLines = wrapLines,
                     )
-                }
-
-                when {
-                    isLoadingComments && comments.isEmpty() -> {
-                        item(key = "commit_comments_loading") {
-                            LitHubCommentLoadingCard()
-                        }
-                    }
-                    commentsError != null && comments.isEmpty() -> {
-                        item(key = "commit_comments_error") {
-                            LitHubCommentErrorCard(
-                                message = commentsError.asString(),
-                                onRetry = onRetryComments,
-                            )
-                        }
-                    }
-                    comments.isEmpty() -> {
-                        item(key = "commit_comments_empty") {
-                            LitHubCommentEmptyCard(
-                                title = stringResource(DesignSystemR.string.designsystem_comments_empty),
-                                subtitle = null,
-                                onClick = onFocusComposer,
-                            )
-                        }
-                    }
-                    else -> {
-                        itemsIndexed(
-                            items = comments,
-                            key = { _, comment -> "commit_comment_${comment.id}" },
-                            contentType = { _, _ -> "commit_comment" },
-                        ) { index, comment ->
-                            if (index > 0) {
-                                Spacer(modifier = Modifier.height(10.dp))
-                            }
-                            CommitCommentRow(
-                                comment = comment,
-                                baseWebUrl = baseWebUrl,
-                                pageWebUrl = pageWebUrl,
-                                onUserClick = onUserClick,
-                                onLinkClick =
-                                    onOpenUrl ?: { url ->
-                                        runCatching { uriHandler.openUri(url) }.getOrElse {}
-                                    },
-                            )
-                        }
-                    }
                 }
             }
         }
     }
 }
 
-private const val DIFF_HUNK_INITIAL_MAX_LINES = 200
+private fun LazyListScope.commitDetailCommentItems(section: CommitDetailCommentSection) {
+    item(key = "commit_comments_header") {
+        LitHubCommentSectionHeader(
+            title = stringResource(DesignSystemR.string.designsystem_comments_header),
+            count = section.comments.size,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp),
+        )
+    }
+    when {
+        section.isLoading && section.comments.isEmpty() -> {
+            item(key = "commit_comments_loading") { LitHubCommentLoadingCard() }
+        }
+        section.error != null && section.comments.isEmpty() -> {
+            item(key = "commit_comments_error") {
+                LitHubCommentErrorCard(
+                    message = section.error.asString(),
+                    onRetry = section.onRetry,
+                )
+            }
+        }
+        section.comments.isEmpty() -> {
+            item(key = "commit_comments_empty") {
+                LitHubCommentEmptyCard(
+                    title = stringResource(DesignSystemR.string.designsystem_comments_empty),
+                    subtitle = null,
+                    onClick = section.onFocusComposer,
+                )
+            }
+        }
+        else -> {
+            itemsIndexed(
+                items = section.comments,
+                key = { _, comment -> "commit_comment_${comment.id}" },
+                contentType = { _, _ -> "commit_comment" },
+            ) { index, comment ->
+                if (index > 0) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+                CommitCommentRow(
+                    comment = comment,
+                    baseWebUrl = section.baseWebUrl,
+                    pageWebUrl = section.pageWebUrl,
+                    onUserClick = section.onUserClick,
+                    onLinkClick = section.onLinkClick,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 internal fun CommitDiffFileHeader(diffFile: DiffFile) {
@@ -1001,230 +1038,6 @@ internal fun CommitDiffFileHeader(diffFile: DiffFile) {
                     text = "-${diffFile.deletions}",
                     style = LitHubMonoMetaTextStyle,
                     color = extended.coral,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun CommitDiffHunkBlock(
-    hunk: DiffHunk,
-    inferredLanguage: String,
-    isDark: Boolean,
-    codeTheme: CodeTheme,
-) {
-    val extended = LitHubTheme.extendedColors
-    var showAllLines by remember(hunk) { mutableStateOf(false) }
-    val hasMoreLines = !showAllLines && hunk.lines.size > DIFF_HUNK_INITIAL_MAX_LINES
-    val visibleLines =
-        remember(hunk.lines, showAllLines) {
-            if (showAllLines || hunk.lines.size <= DIFF_HUNK_INITIAL_MAX_LINES) {
-                hunk.lines
-            } else {
-                hunk.lines.take(DIFF_HUNK_INITIAL_MAX_LINES)
-            }
-        }
-    val normalizedLines =
-        remember(visibleLines) {
-            visibleLines.map {
-                it.content
-                    .replace("\t", "    ")
-                    .replace("\r\n", " ")
-                    .replace('\r', ' ')
-                    .replace('\n', ' ')
-            }
-        }
-    val highlightedLines =
-        rememberHighlightedCodeLines(
-            lines = normalizedLines,
-            languageOrFileName = inferredLanguage,
-            isDark = isDark,
-            codeTheme = codeTheme,
-        )
-
-    if (hunk.header.isNotBlank()) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-        ) {
-            Text(
-                text = hunk.header,
-                style = LitHubMonoMetaTextStyle.copy(fontSize = 11.sp),
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val minContentWidth = maxWidth
-        val textMeasurer = rememberTextMeasurer()
-        val density = LocalDensity.current
-        val wrapLines = LocalCodeWordWrapDefault.current
-        val codeTextStyle = LitHubTheme.codeTextStyle
-        val prefixTextStyle =
-            remember(codeTextStyle) {
-                codeTextStyle.copy(fontWeight = FontWeight.SemiBold)
-            }
-        val lineNumTextStyle =
-            remember(codeTextStyle) {
-                codeTextStyle.copy(
-                    fontSize = (codeTextStyle.fontSize.value - 1f).coerceAtLeast(10f).sp,
-                    lineHeight = codeTextStyle.lineHeight,
-                )
-            }
-        val measuredContentWidth =
-            remember(
-                visibleLines,
-                textMeasurer,
-                density,
-                minContentWidth,
-                codeTextStyle,
-                prefixTextStyle,
-                lineNumTextStyle,
-            ) {
-                val widestText =
-                    visibleLines
-                        .maxByOrNull { line ->
-                            var weight = 0
-                            val s = line.content
-                            for (i in s.indices) {
-                                weight += if (s[i].code > 0x7F) 2 else 1
-                            }
-                            weight
-                        }?.content
-                        .orEmpty()
-                val gutterPx =
-                    textMeasurer
-                        .measure(AnnotatedString("00000000"), style = lineNumTextStyle)
-                        .size.width +
-                        textMeasurer.measure(AnnotatedString("+"), style = prefixTextStyle).size.width
-                val textPx =
-                    if (widestText.isEmpty()) {
-                        0
-                    } else {
-                        textMeasurer
-                            .measure(AnnotatedString(widestText), style = codeTextStyle, softWrap = false)
-                            .size.width
-                    }
-                val totalDp = with(density) { (gutterPx + textPx).toDp() } + 36.dp
-                maxOf(minContentWidth, totalDp)
-            }
-
-        @Composable
-        fun CommitDiffLinesColumn(modifier: Modifier) {
-            Column(modifier = modifier) {
-                visibleLines.forEachIndexed { index, line ->
-                    val rowBg =
-                        when (line.type) {
-                            DiffLineType.ADD -> extended.diffAddBackground
-                            DiffLineType.DELETE -> extended.diffDeleteBackground
-                            DiffLineType.CONTEXT -> Color.Transparent
-                        }
-                    val prefix =
-                        when (line.type) {
-                            DiffLineType.ADD -> "+"
-                            DiffLineType.DELETE -> "-"
-                            DiffLineType.CONTEXT -> " "
-                        }
-                    val prefixColor =
-                        when (line.type) {
-                            DiffLineType.ADD -> extended.emerald
-                            DiffLineType.DELETE -> extended.coral
-                            DiffLineType.CONTEXT -> extended.textTertiary
-                        }
-                    val highlightedLine =
-                        highlightedLines.getOrElse(index) {
-                            AnnotatedString(normalizedLines[index])
-                        }
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .background(rowBg)
-                                .padding(horizontal = 8.dp, vertical = 1.5.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Text(
-                            text = line.oldLineNumber?.toString()?.padStart(4) ?: "    ",
-                            style = lineNumTextStyle,
-                            color = extended.textTertiary,
-                            maxLines = 1,
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = line.newLineNumber?.toString()?.padStart(4) ?: "    ",
-                            style = lineNumTextStyle,
-                            color = extended.textTertiary,
-                            maxLines = 1,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = prefix,
-                            style = prefixTextStyle,
-                            color = prefixColor,
-                            maxLines = 1,
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = highlightedLine,
-                            style = codeTextStyle,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            softWrap = wrapLines,
-                            modifier = if (wrapLines) Modifier.weight(1f) else Modifier,
-                        )
-                    }
-                }
-            }
-        }
-
-        if (wrapLines) {
-            CommitDiffLinesColumn(modifier = Modifier.fillMaxWidth())
-        } else {
-            LitHubFreePanInlineCodeViewport(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                CommitDiffLinesColumn(modifier = Modifier.width(measuredContentWidth))
-            }
-        }
-    }
-    if (hasMoreLines) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(extended.codeWell)
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text =
-                    pluralStringResource(
-                        R.plurals.repo_commits_showing_first_lines,
-                        hunk.lines.size,
-                        DIFF_HUNK_INITIAL_MAX_LINES,
-                        hunk.lines.size,
-                    ),
-                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TextButton(
-                onClick = { showAllLines = true },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text =
-                        pluralStringResource(
-                            R.plurals.repo_commits_show_all_lines,
-                            hunk.lines.size,
-                            hunk.lines.size,
-                        ),
-                    style = MaterialTheme.typography.labelMedium.tabularNumbers(),
                 )
             }
         }

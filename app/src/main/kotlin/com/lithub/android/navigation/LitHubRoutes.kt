@@ -86,6 +86,7 @@ sealed interface LitHubRoute : NavKey {
         val repo: String,
         val runId: Long,
         val jobId: Long? = null,
+        val attemptNumber: Int? = null,
     ) : LitHubRoute
 
     @Serializable
@@ -147,6 +148,7 @@ sealed interface LitHubRoute : NavKey {
     data class RepoSecurity(
         val owner: String,
         val repo: String,
+        val alertNumber: Int? = null,
     ) : LitHubRoute
 
     @Serializable

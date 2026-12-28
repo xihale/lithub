@@ -4,6 +4,7 @@ import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.DecayAnimationSpec
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.rememberSplineBasedDecay
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -32,6 +33,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -315,9 +317,7 @@ private fun FreePan2DCodeSurface(
         )
     val viewportWidthPxState = remember { mutableIntStateOf(0) }
     val scrollXState = remember { mutableFloatStateOf(0f) }
-    val coroutineScope = rememberCoroutineScope()
-    val splineDecay = rememberSplineBasedDecay<Float>()
-    val flingJobs = remember { FreePanFlingJobs() }
+    val freePanController = rememberFreePan2DController()
     val latestContentWidthPx = rememberUpdatedState(contentWidthPx)
     val latestGutterWidthPx = rememberUpdatedState(gutterWidthPx)
 
@@ -329,13 +329,19 @@ private fun FreePan2DCodeSurface(
         return if (raw.isFinite() && raw > 0f) raw else 0f
     }
 
+    val horizontalAdapter =
+        rememberFloatStateHorizontalScrollAdapter(
+            scrollXState = scrollXState,
+            maxScrollX = ::currentMaxScrollX,
+        )
+
     LaunchedEffect(contentWidthPx, gutterWidthPx) {
         scrollXState.floatValue = scrollXState.floatValue.coerceIn(0f, currentMaxScrollX())
     }
 
     LaunchedEffect(lines, resetScrollOnLinesChange) {
         if (resetScrollOnLinesChange) {
-            flingJobs.cancelAll()
+            freePanController.cancelFlings()
             scrollXState.floatValue = 0f
             listState.scrollToItem(0)
             if (showLineNumbers) {
@@ -347,7 +353,7 @@ private fun FreePan2DCodeSurface(
     LaunchedEffect(scrollToLineIndex, scrollToLineRequestId, lines.size) {
         val target = scrollToLineIndex ?: return@LaunchedEffect
         if (target in lines.indices) {
-            flingJobs.cancelAll()
+            freePanController.cancelFlings()
             val clampedTarget = (target - 2).coerceAtLeast(0)
             listState.scrollToItem(clampedTarget)
             if (showLineNumbers) {
@@ -360,57 +366,6 @@ private fun FreePan2DCodeSurface(
         val maxScroll = currentMaxScrollX()
         val current = scrollXState.floatValue
         scrollXState.floatValue = if (current.isFinite()) current.coerceIn(0f, maxScroll) else 0f
-    }
-
-    DisposableEffect(flingJobs) {
-        onDispose { flingJobs.cancelAll() }
-    }
-
-    fun applyDragDelta(delta: Offset) {
-        if (delta.x != 0f) {
-            scrollXState.floatValue =
-                clampHorizontalScrollStep(scrollXState.floatValue, delta.x, currentMaxScrollX()).nextScrollX
-        }
-        if (delta.y != 0f) {
-            val consumedY = listState.dispatchRawDelta(-delta.y)
-            if (showLineNumbers) {
-                gutterListState.dispatchRawDelta(consumedY)
-            }
-        }
-    }
-
-    fun launchIndependentFlings(velocity: Velocity) {
-        flingJobs.cancelAll()
-        if (velocity.y.isFinite() && abs(velocity.y) > MIN_FLING_VELOCITY_PX_PER_SEC) {
-            flingJobs.y =
-                coroutineScope.launch {
-                    var lastValue = 0f
-                    AnimationState(
-                        initialValue = 0f,
-                        initialVelocity = velocity.y,
-                    ).animateDecay(splineDecay) {
-                        val stepY = value - lastValue
-                        lastValue = value
-                        if (stepY != 0f) {
-                            val targetScrollY = -stepY
-                            val consumedY = listState.dispatchRawDelta(targetScrollY)
-                            if (showLineNumbers) {
-                                gutterListState.dispatchRawDelta(consumedY)
-                            }
-                            if (consumedY == 0f || abs(targetScrollY - consumedY) > FLING_STOP_EPSILON_PX) {
-                                cancelAnimation()
-                            }
-                        }
-                    }
-                }
-        }
-        flingJobs.x =
-            coroutineScope.launchHorizontalDecayFling(
-                velocityX = velocity.x,
-                splineDecay = splineDecay,
-                scrollXState = scrollXState,
-                currentMaxScrollX = ::currentMaxScrollX,
-            )
     }
 
     Box(
@@ -449,21 +404,15 @@ private fun FreePan2DCodeSurface(
                             )
                         }
                     }
-                }.freePanPointerInput(
-                    listState,
-                    splineDecay,
-                    onGestureStart = flingJobs::cancelAll,
-                    shouldCancelOnSlop = { accumulated ->
-                        shouldCancelFreePan2DOnSlop(
-                            accumulated = accumulated,
-                            canScrollBackwardY = listState.canScrollBackward,
-                            canScrollForwardY = listState.canScrollForward,
-                            scrollX = scrollXState.floatValue,
-                            maxScrollX = currentMaxScrollX(),
-                        )
+                }.litHubFreePan2DScroll(
+                    listState = listState,
+                    horizontalAdapter = horizontalAdapter,
+                    controller = freePanController,
+                    onVerticalScrollConsumed = { consumedY ->
+                        if (showLineNumbers) {
+                            gutterListState.dispatchRawDelta(consumedY)
+                        }
                     },
-                    onDragDelta = ::applyDragDelta,
-                    onFling = ::launchIndependentFlings,
                 ),
     ) {
         OptionalSelectionContainer(
@@ -576,6 +525,287 @@ private fun FreePan2DCodeSurface(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Horizontal scroll adapter for [litHubFreePan2DScroll], enabling callers to drive either a GPU
+ * `graphicsLayer` offset ([MutableFloatState]) or a Compose [ScrollState].
+ */
+interface FreePanHorizontalScrollAdapter {
+    val currentScrollX: Float
+    val maxScrollX: Float
+
+    /** Applies a finger-space horizontal delta and returns the signed finger-space delta consumed. */
+    fun applyDragDelta(deltaX: Float): Float
+
+    /** Applies a horizontal decay fling step and returns true when the fling should stop at an edge. */
+    fun applyFlingStep(stepX: Float): Boolean
+}
+
+/**
+ * Controller for cancelling active 2D free-pan decay flings during programmatic scroll resets.
+ */
+@Stable
+class FreePan2DController internal constructor() {
+    internal var xFlingJob: Job? = null
+    internal var yFlingJob: Job? = null
+
+    fun cancelFlings() {
+        xFlingJob?.cancel()
+        yFlingJob?.cancel()
+        xFlingJob = null
+        yFlingJob = null
+    }
+}
+
+@Composable
+fun rememberFreePan2DController(): FreePan2DController {
+    val controller = remember { FreePan2DController() }
+    DisposableEffect(controller) {
+        onDispose { controller.cancelFlings() }
+    }
+    return controller
+}
+
+@Composable
+fun rememberFloatStateHorizontalScrollAdapter(
+    scrollXState: MutableFloatState,
+    maxScrollX: () -> Float,
+): FreePanHorizontalScrollAdapter {
+    val latestMaxScrollX by rememberUpdatedState(maxScrollX)
+    return remember(scrollXState) {
+        object : FreePanHorizontalScrollAdapter {
+            override val currentScrollX: Float
+                get() = scrollXState.floatValue
+
+            override val maxScrollX: Float
+                get() = latestMaxScrollX()
+
+            override fun applyDragDelta(deltaX: Float): Float {
+                val step = clampHorizontalScrollStep(scrollXState.floatValue, deltaX, this.maxScrollX)
+                scrollXState.floatValue = step.nextScrollX
+                return step.consumedX
+            }
+
+            override fun applyFlingStep(stepX: Float): Boolean {
+                val step = clampHorizontalScrollStep(scrollXState.floatValue, stepX, this.maxScrollX)
+                scrollXState.floatValue = step.nextScrollX
+                return step.shouldStopFling
+            }
+        }
+    }
+}
+
+@Composable
+fun rememberScrollStateHorizontalScrollAdapter(scrollState: ScrollState): FreePanHorizontalScrollAdapter =
+    remember(scrollState) {
+        object : FreePanHorizontalScrollAdapter {
+            override val currentScrollX: Float
+                get() = scrollState.value.toFloat()
+
+            override val maxScrollX: Float
+                get() = if (scrollState.maxValue == Int.MAX_VALUE) 0f else scrollState.maxValue.toFloat()
+
+            override fun applyDragDelta(deltaX: Float): Float = -scrollState.dispatchRawDelta(-deltaX)
+
+            override fun applyFlingStep(stepX: Float): Boolean {
+                val targetScrollX = -stepX
+                val consumedScrollX = scrollState.dispatchRawDelta(targetScrollX)
+                return consumedScrollX == 0f || abs(targetScrollX - consumedScrollX) > FLING_STOP_EPSILON_PX
+            }
+        }
+    }
+
+/**
+ * Attaches 2D free-pan drag and independent X/Y spline decay flings to a container hosting a
+ * [LazyListState] with `userScrollEnabled = false`, while dispatching vertical pre/post scroll
+ * and pre/post fling through [NestedScrollDispatcher] so ancestor chrome (such as
+ * [ZenAutoHideHeader]) reacts 1:1 with user gestures.
+ */
+@Composable
+fun Modifier.litHubFreePan2DScroll(
+    listState: LazyListState,
+    horizontalScrollState: ScrollState,
+    enabled: Boolean = true,
+    controller: FreePan2DController = rememberFreePan2DController(),
+    onVerticalScrollConsumed: (Float) -> Unit = {},
+): Modifier {
+    val horizontalAdapter = rememberScrollStateHorizontalScrollAdapter(horizontalScrollState)
+    return litHubFreePan2DScroll(
+        listState = listState,
+        horizontalAdapter = horizontalAdapter,
+        enabled = enabled,
+        controller = controller,
+        onVerticalScrollConsumed = onVerticalScrollConsumed,
+    )
+}
+
+/**
+ * Attaches 2D free-pan drag and independent X/Y spline decay flings with a pluggable
+ * [FreePanHorizontalScrollAdapter] and full vertical [NestedScrollDispatcher] propagation.
+ */
+@Composable
+fun Modifier.litHubFreePan2DScroll(
+    listState: LazyListState,
+    horizontalAdapter: FreePanHorizontalScrollAdapter,
+    enabled: Boolean = true,
+    controller: FreePan2DController = rememberFreePan2DController(),
+    onVerticalScrollConsumed: (Float) -> Unit = {},
+): Modifier {
+    LaunchedEffect(enabled, controller) {
+        if (!enabled) {
+            controller.cancelFlings()
+        }
+    }
+    if (!enabled) return this
+
+    val coroutineScope = rememberCoroutineScope()
+    val splineDecay = rememberSplineBasedDecay<Float>()
+    val nestedScrollDispatcher = remember { NestedScrollDispatcher() }
+    val noopNestedScrollConnection = remember { object : NestedScrollConnection {} }
+    val latestOnVerticalScrollConsumed by rememberUpdatedState(onVerticalScrollConsumed)
+
+    val verticalTarget =
+        FreePanVerticalScrollTarget(
+            listState = listState,
+            nestedScrollDispatcher = nestedScrollDispatcher,
+            onVerticalScrollConsumed = latestOnVerticalScrollConsumed,
+        )
+
+    fun applyDragDelta(delta: Offset) {
+        val consumedX = if (delta.x != 0f) horizontalAdapter.applyDragDelta(delta.x) else 0f
+        if (delta.y != 0f) {
+            verticalTarget.dispatchScrollDelta(
+                deltaY = delta.y,
+                consumedX = consumedX,
+                source = NestedScrollSource.UserInput,
+            )
+        }
+    }
+
+    fun launchIndependentFlings(velocity: Velocity) {
+        controller.cancelFlings()
+        controller.yFlingJob =
+            coroutineScope.launchFreePanVerticalFling(
+                velocityY = velocity.y,
+                splineDecay = splineDecay,
+                target = verticalTarget,
+            )
+        controller.xFlingJob =
+            coroutineScope.launchFreePanHorizontalFling(
+                velocityX = velocity.x,
+                splineDecay = splineDecay,
+                horizontalAdapter = horizontalAdapter,
+            )
+    }
+
+    return this
+        .nestedScroll(noopNestedScrollConnection, nestedScrollDispatcher)
+        .freePanPointerInput(
+            listState,
+            horizontalAdapter,
+            splineDecay,
+            onGestureStart = controller::cancelFlings,
+            shouldCancelOnSlop = { accumulated ->
+                shouldCancelFreePan2DOnSlop(
+                    accumulated = accumulated,
+                    canScrollBackwardY = listState.canScrollBackward,
+                    canScrollForwardY = listState.canScrollForward,
+                    scrollX = horizontalAdapter.currentScrollX,
+                    maxScrollX = horizontalAdapter.maxScrollX,
+                )
+            },
+            onDragDelta = ::applyDragDelta,
+            onFling = ::launchIndependentFlings,
+        )
+}
+
+private class FreePanVerticalScrollTarget(
+    private val listState: LazyListState,
+    val nestedScrollDispatcher: NestedScrollDispatcher,
+    private val onVerticalScrollConsumed: (Float) -> Unit,
+) {
+    fun dispatchScrollDelta(
+        deltaY: Float,
+        consumedX: Float,
+        source: NestedScrollSource,
+    ): Float {
+        val preConsumed =
+            nestedScrollDispatcher.dispatchPreScroll(
+                available = Offset(0f, deltaY),
+                source = source,
+            )
+        val remainingY = deltaY - preConsumed.y
+        val consumedListScrollY =
+            if (remainingY != 0f) {
+                listState.dispatchRawDelta(-remainingY).also(onVerticalScrollConsumed)
+            } else {
+                0f
+            }
+        val totalConsumedY = preConsumed.y - consumedListScrollY
+        val unconsumedY = deltaY - totalConsumedY
+        nestedScrollDispatcher.dispatchPostScroll(
+            consumed = Offset(consumedX, totalConsumedY),
+            available = Offset(0f, unconsumedY),
+            source = source,
+        )
+        return unconsumedY
+    }
+}
+
+private fun CoroutineScope.launchFreePanVerticalFling(
+    velocityY: Float,
+    splineDecay: DecayAnimationSpec<Float>,
+    target: FreePanVerticalScrollTarget,
+): Job =
+    launch {
+        val initialVelocityY =
+            if (velocityY.isFinite() && abs(velocityY) > MIN_FLING_VELOCITY_PX_PER_SEC) velocityY else 0f
+        val verticalVelocity = Velocity(0f, initialVelocityY)
+        val preConsumed = target.nestedScrollDispatcher.dispatchPreFling(verticalVelocity)
+        val remainingVelocityY = verticalVelocity.y - preConsumed.y
+        var velocityLeftY = remainingVelocityY
+        if (remainingVelocityY.isFinite() && abs(remainingVelocityY) > MIN_FLING_VELOCITY_PX_PER_SEC) {
+            var lastValue = 0f
+            AnimationState(initialValue = 0f, initialVelocity = remainingVelocityY).animateDecay(splineDecay) {
+                val stepY = value - lastValue
+                lastValue = value
+                velocityLeftY = this.velocity
+                if (stepY != 0f) {
+                    val unconsumedY =
+                        target.dispatchScrollDelta(
+                            deltaY = stepY,
+                            consumedX = 0f,
+                            source = NestedScrollSource.SideEffect,
+                        )
+                    if (abs(unconsumedY) > FLING_STOP_EPSILON_PX) {
+                        cancelAnimation()
+                    }
+                }
+            }
+        }
+        target.nestedScrollDispatcher.dispatchPostFling(
+            consumed = Velocity(0f, verticalVelocity.y - velocityLeftY),
+            available = Velocity(0f, velocityLeftY),
+        )
+    }
+
+private fun CoroutineScope.launchFreePanHorizontalFling(
+    velocityX: Float,
+    splineDecay: DecayAnimationSpec<Float>,
+    horizontalAdapter: FreePanHorizontalScrollAdapter,
+): Job? {
+    if (!velocityX.isFinite() || abs(velocityX) <= MIN_FLING_VELOCITY_PX_PER_SEC) return null
+    return launch {
+        var lastValue = 0f
+        AnimationState(initialValue = 0f, initialVelocity = velocityX).animateDecay(splineDecay) {
+            val stepX = value - lastValue
+            lastValue = value
+            if (stepX != 0f && horizontalAdapter.applyFlingStep(stepX)) {
+                cancelAnimation()
             }
         }
     }
@@ -824,7 +1054,7 @@ internal fun calculateCodeGutterDigits(
 }
 
 @Composable
-internal fun rememberCodeGutterWidthDp(
+fun rememberCodeGutterWidthDp(
     lineCount: Int,
     lineNumbers: List<Int>? = null,
     horizontalPadding: Dp = 20.dp,

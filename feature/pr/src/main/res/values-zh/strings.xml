@@ -65,6 +65,7 @@
     <string name="pr_triage_reviewer">审阅者</string>
     <string name="pr_triage_reviewers">审阅者</string>
     <string name="pr_action_retry">重试</string>
+    <string name="pr_action_refresh">刷新</string>
     <string name="pr_edit_comment_title">编辑评论</string>
     <string name="pr_field_comment_md">评论（Markdown）</string>
     <string name="pr_delete_comment_title">删除评论？</string>
