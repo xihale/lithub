@@ -1628,31 +1628,25 @@ class DefaultLitHubRepositoryTest {
         }
 
     @Test
-    fun `getRepoEnvironments returns environment names and degrades to empty list on 403 and 404`() =
+    fun `getRepoEnvironments caches 200 responses and bypasses cache on withForceRefresh`() =
         runBlocking {
-            var nextStatus = 200
+            var environmentCalls = 0
             val api =
                 fakeApi { methodName, _ ->
                     when (methodName) {
-                        "getRepoEnvironments" ->
-                            when (nextStatus) {
-                                200 ->
-                                    Response.success(
-                                        GitHubEnvironmentsResponseDto(
-                                            totalCount = 2,
-                                            environments =
-                                                listOf(
-                                                    GitHubEnvironmentDto(id = 1L, name = "staging"),
-                                                    GitHubEnvironmentDto(id = 2L, name = "production"),
-                                                ),
+                        "getRepoEnvironments" -> {
+                            environmentCalls += 1
+                            Response.success(
+                                GitHubEnvironmentsResponseDto(
+                                    totalCount = 2,
+                                    environments =
+                                        listOf(
+                                            GitHubEnvironmentDto(id = 1L, name = "staging"),
+                                            GitHubEnvironmentDto(id = 2L, name = "production"),
                                         ),
-                                    )
-                                else ->
-                                    Response.error<GitHubEnvironmentsResponseDto>(
-                                        nextStatus,
-                                        "".toResponseBody("application/json".toMediaType()),
-                                    )
-                            }
+                                ),
+                            )
+                        }
                         else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
                     }
                 }
@@ -1668,16 +1662,106 @@ class DefaultLitHubRepositoryTest {
                 listOf("staging", "production"),
                 repository.getRepoEnvironments("square", "okhttp").getOrThrow(),
             )
-            nextStatus = 403
             assertEquals(
-                emptyList<String>(),
+                listOf("staging", "production"),
                 repository.getRepoEnvironments("square", "okhttp").getOrThrow(),
             )
-            nextStatus = 404
+            assertEquals(1, environmentCalls)
+
             assertEquals(
-                emptyList<String>(),
-                repository.getRepoEnvironments("square", "okhttp").getOrThrow(),
+                listOf("staging", "production"),
+                repository.withForceRefresh { repository.getRepoEnvironments("square", "okhttp") }.getOrThrow(),
             )
+            assertEquals(2, environmentCalls)
+        }
+
+    @Test
+    fun `getRepoEnvironments caches 403 and 404 empty responses and skips caching 5xx errors`() =
+        runBlocking {
+            val statusByRepo =
+                mapOf(
+                    "square/forbidden" to 403,
+                    "square/missing" to 404,
+                    "square/broken" to 500,
+                )
+            val callsByRepo = mutableMapOf<String, Int>()
+            val api =
+                fakeApi { methodName, args ->
+                    when (methodName) {
+                        "getRepoEnvironments" -> {
+                            val key = "${args?.get(0)}/${args?.get(1)}"
+                            callsByRepo[key] = (callsByRepo[key] ?: 0) + 1
+                            Response.error<GitHubEnvironmentsResponseDto>(
+                                statusByRepo.getValue(key),
+                                "".toResponseBody("application/json".toMediaType()),
+                            )
+                        }
+                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                    }
+                }
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            assertEquals(emptyList<String>(), repository.getRepoEnvironments("square", "forbidden").getOrThrow())
+            assertEquals(emptyList<String>(), repository.getRepoEnvironments("square", "forbidden").getOrThrow())
+            assertEquals(1, callsByRepo["square/forbidden"])
+
+            assertEquals(emptyList<String>(), repository.getRepoEnvironments("square", "missing").getOrThrow())
+            assertEquals(emptyList<String>(), repository.getRepoEnvironments("square", "missing").getOrThrow())
+            assertEquals(1, callsByRepo["square/missing"])
+
+            assertTrue(repository.getRepoEnvironments("square", "broken").isFailure)
+            assertTrue(repository.getRepoEnvironments("square", "broken").isFailure)
+            assertEquals(2, callsByRepo["square/broken"])
+        }
+
+    @Test
+    fun `getRepoWorkflows caches responses and bypasses cache on withForceRefresh`() =
+        runBlocking {
+            var workflowCalls = 0
+            val api =
+                fakeApi { methodName, _ ->
+                    when (methodName) {
+                        "getRepoWorkflows" -> {
+                            workflowCalls += 1
+                            GitHubWorkflowsResponseDto(
+                                totalCount = 1,
+                                workflows =
+                                    listOf(
+                                        GitHubWorkflowDto(
+                                            id = workflowCalls.toLong(),
+                                            name = "CI #$workflowCalls",
+                                            path = ".github/workflows/ci.yml",
+                                            state = "active",
+                                        ),
+                                    ),
+                            )
+                        }
+                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                    }
+                }
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            val first = repository.getRepoWorkflows("square", "okhttp").getOrThrow()
+            val second = repository.getRepoWorkflows("square", "okhttp").getOrThrow()
+            assertEquals(1, workflowCalls)
+            assertEquals("CI #1", first.single().name)
+            assertEquals("CI #1", second.single().name)
+
+            val refreshed = repository.withForceRefresh { repository.getRepoWorkflows("square", "okhttp") }.getOrThrow()
+            assertEquals(2, workflowCalls)
+            assertEquals("CI #2", refreshed.single().name)
         }
 
     @Test

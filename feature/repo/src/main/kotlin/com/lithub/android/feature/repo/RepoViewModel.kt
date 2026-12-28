@@ -5318,6 +5318,7 @@ class RepoViewModel internal constructor(
         if (initialBranches.isEmpty() && !currentActions.isLoadingDispatchBranches) {
             loadDispatchBranches()
         }
+        repoKey.value?.let(::loadDispatchEnvironments)
     }
 
     fun dismissDispatchWorkflowSheet() {
@@ -5327,7 +5328,11 @@ class RepoViewModel internal constructor(
         _actionsState.update {
             it.copy(
                 isDispatchSheetOpen = false,
-                dispatchInputsState = DispatchWorkflowInputsState(),
+                dispatchInputsState =
+                    DispatchWorkflowInputsState(
+                        environments = it.dispatchInputsState.environments,
+                        hasLoadedEnvironments = it.dispatchInputsState.hasLoadedEnvironments,
+                    ),
             )
         }
     }
@@ -5516,8 +5521,15 @@ class RepoViewModel internal constructor(
                     workflowsError = if (isRefresh) it.workflowsError else null,
                 )
             }
-            repository
-                .getRepoWorkflows(key.owner, key.name)
+            val result =
+                if (isRefresh) {
+                    repository.withForceRefresh {
+                        repository.getRepoWorkflows(key.owner, key.name)
+                    }
+                } else {
+                    repository.getRepoWorkflows(key.owner, key.name)
+                }
+            result
                 .onSuccess { workflows ->
                     if (repoKey.value != key) return@onSuccess
                     val activeFirst =
@@ -5621,7 +5633,11 @@ class RepoViewModel internal constructor(
                         it.copy(
                             isDispatchingWorkflow = false,
                             isDispatchSheetOpen = false,
-                            dispatchInputsState = DispatchWorkflowInputsState(),
+                            dispatchInputsState =
+                                DispatchWorkflowInputsState(
+                                    environments = it.dispatchInputsState.environments,
+                                    hasLoadedEnvironments = it.dispatchInputsState.hasLoadedEnvironments,
+                                ),
                         )
                     }
                     loadWorkflowRuns()
