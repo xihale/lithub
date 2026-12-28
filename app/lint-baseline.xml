@@ -179,17 +179,6 @@
 
     <issue
         id="NewerVersionAvailable"
-        message="A newer version of org.jetbrains.kotlin.android than 2.3.20 is available: 2.5.0"
-        errorLine1="kotlin = &quot;2.3.20&quot;"
-        errorLine2="         ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="4"
-            column="10"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
         message="A newer version of org.jetbrains.kotlin.jvm than 2.3.20 is available: 2.5.0"
         errorLine1="kotlin = &quot;2.3.20&quot;"
         errorLine2="         ~~~~~~~~">
@@ -273,17 +262,6 @@
         <location
             file="src/main/kotlin/com/lithub/android/feature/pr/IssueDetailScreen.kt"
             line="137"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="ModifierParameter"
-        message="Modifier parameter should be the first optional parameter"
-        errorLine1="    modifier: Modifier = Modifier,"
-        errorLine2="    ~~~~~~~~">
-        <location
-            file="src/main/kotlin/com/lithub/android/feature/pr/IssueDetailScreen.kt"
-            line="865"
             column="5"/>
     </issue>
 
