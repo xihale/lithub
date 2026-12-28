@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +53,8 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.WorkingHoursConfig
+import com.lithub.android.onboarding.OnboardingPermissionHelper
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -72,9 +75,13 @@ fun SettingsHubScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var activeWidgetCount by remember { mutableIntStateOf(0) }
+    var notificationsGranted by remember(context) {
+        mutableStateOf(OnboardingPermissionHelper.areNotificationsEffectivelyEnabled(context))
+    }
     val widgetCountRefreshJob = remember { mutableStateOf<Job?>(null) }
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        notificationsGranted = OnboardingPermissionHelper.areNotificationsEffectivelyEnabled(context)
         widgetCountRefreshJob.value?.cancel()
         widgetCountRefreshJob.value =
             scope.launch {
@@ -144,11 +151,18 @@ fun SettingsHubScreen(
                             val visual = categoryVisuals(category)
                             val rowTitle = stringResource(category.titleRes)
                             val rowSummary =
-                                categorySummary(
-                                    category = category,
-                                    state = state,
-                                    activeWidgetCount = activeWidgetCount,
-                                )
+                                if (category == SettingsCategory.NOTIFICATIONS) {
+                                    notificationsCategorySummary(
+                                        state = state,
+                                        notificationsGranted = notificationsGranted,
+                                    )
+                                } else {
+                                    categorySummary(
+                                        category = category,
+                                        state = state,
+                                        activeWidgetCount = activeWidgetCount,
+                                    )
+                                }
                             val rowBadge =
                                 if (category == SettingsCategory.WIDGETS) {
                                     activeWidgetCount.takeIf { it > 0 }?.toString()
@@ -313,54 +327,19 @@ private fun categoryVisuals(category: SettingsCategory): CategoryVisual {
     val scheme = MaterialTheme.colorScheme
     val extended = LitHubTheme.extendedColors
     return when (category) {
-        SettingsCategory.ZEN ->
-            CategoryVisual(
-                icon = LitHubIcons.Zen,
-                containerColor = scheme.primaryContainer,
-                iconTint = scheme.primary,
-            )
+        SettingsCategory.ZEN -> CategoryVisual(LitHubIcons.Zen, scheme.primaryContainer, scheme.primary)
         SettingsCategory.APPEARANCE_READING ->
-            CategoryVisual(
-                icon = LitHubIcons.WbSunny,
-                containerColor = scheme.primary.copy(alpha = 0.14f),
-                iconTint = scheme.primary,
-            )
-        SettingsCategory.WIDGETS ->
-            CategoryVisual(
-                icon = WidgetsGridIcon,
-                containerColor = extended.amberContainer,
-                iconTint = extended.amber,
-            )
+            CategoryVisual(LitHubIcons.WbSunny, scheme.primary.copy(alpha = 0.14f), scheme.primary)
+        SettingsCategory.WIDGETS -> CategoryVisual(WidgetsGridIcon, extended.amberContainer, extended.amber)
         SettingsCategory.ACCOUNTS ->
-            CategoryVisual(
-                icon = LitHubIcons.Person,
-                containerColor = scheme.secondaryContainer,
-                iconTint = scheme.onSecondaryContainer,
-            )
-        SettingsCategory.PRIVACY ->
-            CategoryVisual(
-                icon = LitHubIcons.Key,
-                containerColor = extended.coralContainer,
-                iconTint = extended.coral,
-            )
-        SettingsCategory.SYNC_STORAGE ->
-            CategoryVisual(
-                icon = LitHubIcons.Sync,
-                containerColor = scheme.primaryContainer,
-                iconTint = scheme.primary,
-            )
-        SettingsCategory.NETWORK ->
-            CategoryVisual(
-                icon = LitHubIcons.Language,
-                containerColor = extended.amberContainer,
-                iconTint = extended.amber,
-            )
+            CategoryVisual(LitHubIcons.Person, scheme.secondaryContainer, scheme.onSecondaryContainer)
+        SettingsCategory.PRIVACY -> CategoryVisual(LitHubIcons.Key, extended.coralContainer, extended.coral)
+        SettingsCategory.NOTIFICATIONS ->
+            CategoryVisual(LitHubIcons.NotificationsNone, extended.amberContainer, extended.amber)
+        SettingsCategory.SYNC_STORAGE -> CategoryVisual(LitHubIcons.Sync, scheme.primaryContainer, scheme.primary)
+        SettingsCategory.NETWORK -> CategoryVisual(LitHubIcons.Language, extended.amberContainer, extended.amber)
         SettingsCategory.ABOUT ->
-            CategoryVisual(
-                icon = LitHubIcons.Settings,
-                containerColor = scheme.surfaceContainerHighest,
-                iconTint = scheme.onSurfaceVariant,
-            )
+            CategoryVisual(LitHubIcons.Settings, scheme.surfaceContainerHighest, scheme.onSurfaceVariant)
     }
 }
 
@@ -402,6 +381,8 @@ private fun categorySummary(
             } else {
                 stringResource(R.string.settings_widgets_hub_summary_none)
             }
+        SettingsCategory.NOTIFICATIONS ->
+            notificationsCategorySummary(state = state, notificationsGranted = true)
         SettingsCategory.SYNC_STORAGE ->
             buildList {
                 if (state.backgroundSyncEnabled) {
@@ -497,3 +478,48 @@ private fun categoryBadge(
         SettingsCategory.ACCOUNTS -> if (state.accountCount > 1) "${state.accountCount}" else null
         else -> null
     }
+
+@Composable
+internal fun notificationsCategorySummary(
+    state: SettingsDisplayState,
+    notificationsGranted: Boolean,
+): String {
+    if (!notificationsGranted || !state.backgroundSyncEnabled) {
+        val parts =
+            buildList {
+                if (!notificationsGranted) {
+                    add(stringResource(R.string.settings_summary_notifications_permission_off))
+                }
+                if (!state.backgroundSyncEnabled) {
+                    add(stringResource(R.string.settings_summary_background_off))
+                }
+            }
+        return parts.joinToString(" · ")
+    }
+    val activeReasonCount =
+        WorkingHoursConfig.CONFIGURABLE_ALERT_REASONS.count { it in state.alertReasons }
+    val parts =
+        buildList {
+            if (activeReasonCount > 0) {
+                add(
+                    pluralStringResource(
+                        R.plurals.settings_summary_notifications_active_alerts,
+                        activeReasonCount,
+                        activeReasonCount,
+                    ),
+                )
+            } else {
+                add(stringResource(R.string.settings_summary_notifications_muted))
+            }
+            if (state.workingHours.enabled) {
+                if (state.workingHours.activeDays.isEmpty()) {
+                    add(stringResource(R.string.settings_summary_working_hours_paused))
+                } else {
+                    val startText = WorkingHoursConfig.formatMinuteOfDay(state.workingHours.startMinuteOfDay)
+                    val endText = WorkingHoursConfig.formatMinuteOfDay(state.workingHours.endMinuteOfDay)
+                    add(stringResource(R.string.settings_summary_working_hours_on, startText, endText))
+                }
+            }
+        }
+    return parts.joinToString(" · ")
+}

@@ -176,6 +176,12 @@ enum class SettingsCategory(
         titleRes = R.string.settings_cat_privacy_title,
         descriptionRes = R.string.settings_cat_privacy_desc,
     ),
+    NOTIFICATIONS(
+        title = "Notifications",
+        description = "Push permission, working hours & alert reasons",
+        titleRes = R.string.settings_cat_notifications_title,
+        descriptionRes = R.string.settings_cat_notifications_desc,
+    ),
     SYNC_STORAGE(
         title = "Sync & Storage",
         description = "Background refresh schedule, offline queue & local cache",
@@ -221,6 +227,7 @@ enum class SettingsGroup(
             listOf(
                 SettingsCategory.ACCOUNTS,
                 SettingsCategory.PRIVACY,
+                SettingsCategory.NOTIFICATIONS,
                 SettingsCategory.SYNC_STORAGE,
             ),
     ),
