@@ -344,7 +344,9 @@ data class RepoCompareSheetState(
     val isRefreshing: Boolean = false,
     val errorMessage: GitHubError? = null,
     val branches: ImmutableList<RepoBranchItem> = persistentListOf(),
+    val branchesError: GitHubError? = null,
     val tags: ImmutableList<RepoBranchItem> = persistentListOf(),
+    val tagsError: GitHubError? = null,
     val isLoadingRefs: Boolean = false,
     val returnSubpage: RepoActiveSubpage? = null,
 )
@@ -1195,6 +1197,10 @@ class RepoViewModel internal constructor(
                                 it.copy(
                                     baseRef = resolvedDefaultBranch,
                                     headRef = updatedHead,
+                                    comparison = null,
+                                    isLoading = true,
+                                    isRefreshing = false,
+                                    errorMessage = null,
                                 )
                             }
                             loadComparison(base = resolvedDefaultBranch, head = updatedHead)
@@ -4424,14 +4430,7 @@ class RepoViewModel internal constructor(
         headRef: String? = null,
         returnSubpage: RepoActiveSubpage? = null,
     ) {
-        val defaultBranch =
-            overviewState.value.repo
-                ?.defaultBranch
-                ?.ifBlank { "main" }
-                ?: localOverrides.value.loadedRepo
-                    ?.defaultBranch
-                    ?.ifBlank { "main" }
-                ?: "main"
+        val defaultBranch = resolveCompareDefaultBranch()
         val activeBranch = localOverrides.value.activeBranch?.ifBlank { null } ?: defaultBranch
         val cleanBase = baseRef?.trim()?.ifBlank { null }
         val cleanHead = headRef?.trim()?.ifBlank { null }
@@ -4439,48 +4438,56 @@ class RepoViewModel internal constructor(
 
         val resolvedBase = cleanBase ?: defaultBranch
         val resolvedHead = cleanHead ?: activeBranch
+        val cachedBranches = resolveCachedCompareBranches()
+        val cachedTags = _compareState.value.tags.ifEmpty { _branchSheetState.value.tags }
+        val resolvedReturnSubpage = resolveCompareReturnSubpage(returnSubpage)
 
-        val cachedBranches =
-            _compareState.value.branches.ifEmpty {
-                _branchSheetState.value.branches.ifEmpty {
-                    _pullRequestsState.value.branches
-                }
-            }
-        val cachedTags =
-            _compareState.value.tags.ifEmpty {
-                _branchSheetState.value.tags
-            }
-        val previousSubpage = _activeSubpage.value
-        val resolvedReturnSubpage =
-            returnSubpage ?: if (
-                previousSubpage != RepoActiveSubpage.COMPARE &&
-                previousSubpage != RepoActiveSubpage.NONE
-            ) {
-                previousSubpage
-            } else {
-                _compareState.value.returnSubpage
-            }
-
-        _branchSheetState.update {
-            it.copy(isOpen = false)
-        }
-        _compareState.update {
-            it.copy(
+        _branchSheetState.update { it.copy(isOpen = false) }
+        _compareState.update { current ->
+            val refsChanged = current.baseRef != resolvedBase || current.headRef != resolvedHead
+            current.copy(
                 baseRef = resolvedBase,
                 headRef = resolvedHead,
+                comparison = if (refsChanged) null else current.comparison,
+                isLoading = if (refsChanged) repoKey.value != null else current.isLoading,
+                isRefreshing = if (refsChanged) false else current.isRefreshing,
                 branches = cachedBranches,
                 tags = cachedTags,
                 errorMessage = null,
                 returnSubpage = resolvedReturnSubpage,
             )
         }
-        _activeSubpage.update {
-            RepoActiveSubpage.COMPARE
-        }
-        if (cachedBranches.isEmpty() && cachedTags.isEmpty()) {
+        _activeSubpage.update { RepoActiveSubpage.COMPARE }
+        if (shouldReloadCompareRefs(_compareState.value)) {
             loadCompareRefs()
         }
         loadComparison(base = resolvedBase, head = resolvedHead)
+    }
+
+    private fun resolveCompareDefaultBranch(): String =
+        overviewState.value.repo
+            ?.defaultBranch
+            ?.ifBlank { "main" }
+            ?: localOverrides.value.loadedRepo
+                ?.defaultBranch
+                ?.ifBlank { "main" }
+            ?: "main"
+
+    private fun resolveCachedCompareBranches(): ImmutableList<RepoBranchItem> =
+        _compareState.value.branches.ifEmpty {
+            _branchSheetState.value.branches.ifEmpty {
+                _pullRequestsState.value.branches
+            }
+        }
+
+    private fun resolveCompareReturnSubpage(explicitReturnSubpage: RepoActiveSubpage?): RepoActiveSubpage? {
+        if (explicitReturnSubpage != null) return explicitReturnSubpage
+        val previousSubpage = _activeSubpage.value
+        return if (previousSubpage != RepoActiveSubpage.COMPARE && previousSubpage != RepoActiveSubpage.NONE) {
+            previousSubpage
+        } else {
+            _compareState.value.returnSubpage
+        }
     }
 
     fun setCompareBase(ref: String) {
@@ -4488,10 +4495,14 @@ class RepoViewModel internal constructor(
         if (cleanRef.isEmpty()) return
         val current = _compareState.value
         if (current.baseRef == cleanRef && current.comparison != null) return
+        val refsChanged = current.baseRef != cleanRef
         compareBaseWasImplicit = false
         _compareState.update {
             it.copy(
                 baseRef = cleanRef,
+                comparison = if (refsChanged) null else it.comparison,
+                isLoading = repoKey.value != null,
+                isRefreshing = false,
                 errorMessage = null,
             )
         }
@@ -4503,9 +4514,13 @@ class RepoViewModel internal constructor(
         if (cleanRef.isEmpty()) return
         val current = _compareState.value
         if (current.headRef == cleanRef && current.comparison != null) return
+        val refsChanged = current.headRef != cleanRef
         _compareState.update {
             it.copy(
                 headRef = cleanRef,
+                comparison = if (refsChanged) null else it.comparison,
+                isLoading = repoKey.value != null,
+                isRefreshing = false,
                 errorMessage = null,
             )
         }
@@ -4517,11 +4532,16 @@ class RepoViewModel internal constructor(
         val nextBase = current.headRef
         val nextHead = current.baseRef
         if (nextBase.isBlank() || nextHead.isBlank()) return
+        val refsChanged = nextBase != current.baseRef || nextHead != current.headRef
+        if (!refsChanged && current.comparison != null) return
         compareBaseWasImplicit = false
         _compareState.update {
             it.copy(
                 baseRef = nextBase,
                 headRef = nextHead,
+                comparison = if (refsChanged) null else it.comparison,
+                isLoading = repoKey.value != null,
+                isRefreshing = false,
                 errorMessage = null,
             )
         }
@@ -4538,13 +4558,23 @@ class RepoViewModel internal constructor(
     fun refreshCompare() {
         val current = _compareState.value
         if (current.baseRef.isBlank() || current.headRef.isBlank()) return
+        if (shouldReloadCompareRefs(current)) {
+            loadCompareRefs()
+        }
         loadComparison(base = current.baseRef, head = current.headRef, isRefresh = true)
     }
 
     fun retryCompare() {
         val current = _compareState.value
         if (current.baseRef.isBlank() || current.headRef.isBlank()) return
+        if (shouldReloadCompareRefs(current)) {
+            loadCompareRefs()
+        }
         loadComparison(base = current.baseRef, head = current.headRef, isRefresh = false)
+    }
+
+    fun retryCompareRefs() {
+        loadCompareRefs()
     }
 
     fun dismissCompare() {
@@ -4560,11 +4590,20 @@ class RepoViewModel internal constructor(
         }
     }
 
+    private fun shouldReloadCompareRefs(state: RepoCompareSheetState): Boolean =
+        state.branchesError != null ||
+            state.tagsError != null ||
+            (state.branches.isEmpty() && state.tags.isEmpty())
+
     private fun loadCompareRefs() {
         val key = repoKey.value ?: return
         launchLatest("compareRefs") {
             _compareState.update {
-                it.copy(isLoadingRefs = true)
+                it.copy(
+                    isLoadingRefs = true,
+                    branchesError = null,
+                    tagsError = null,
+                )
             }
             coroutineScope {
                 val branchesDeferred = async { repository.getRepoBranches(key.owner, key.name) }
@@ -4581,7 +4620,9 @@ class RepoViewModel internal constructor(
                             ?: current.tags
                     current.copy(
                         branches = resolvedBranches,
+                        branchesError = branchesResult.exceptionOrNull()?.let(GitHubErrorFormatter::classify),
                         tags = resolvedTags,
+                        tagsError = tagsResult.exceptionOrNull()?.let(GitHubErrorFormatter::classify),
                         isLoadingRefs = false,
                     )
                 }
