@@ -407,7 +407,10 @@ internal fun WidgetConfigScaffold(
                     modifier =
                         Modifier.shadow(
                             elevation = if (previewDark) 8.dp else 12.dp,
-                            shape = RoundedCornerShape(24.dp),
+                            // Android home-screen widget preview shadow matches launcher 24dp corner radius.
+                            shape =
+                                @Suppress("NonZeroStructuralCornerRadius")
+                                RoundedCornerShape(24.dp),
                             ambientColor = Color.Black.copy(alpha = if (previewDark) 0.45f else 0.14f),
                             spotColor = Color.Black.copy(alpha = if (previewDark) 0.5f else 0.16f),
                         ),

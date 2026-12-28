@@ -105,6 +105,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
@@ -1000,19 +1001,10 @@ private fun MarkdownSectionView(
     }
 }
 
-private val DetailsCardCornerRadius = 6.dp
 private val DetailsCardNestedInset = 12.dp
-private val DetailsCardShape = RoundedCornerShape(DetailsCardCornerRadius)
-private val DetailsHeaderOpenShape =
-    RoundedCornerShape(
-        topStart = DetailsCardCornerRadius,
-        topEnd = DetailsCardCornerRadius,
-    )
-private val DetailsFooterShape =
-    RoundedCornerShape(
-        bottomStart = DetailsCardCornerRadius,
-        bottomEnd = DetailsCardCornerRadius,
-    )
+private val DetailsCardShape = LitHubCardShape
+private val DetailsHeaderOpenShape = LitHubCardShape
+private val DetailsFooterShape = LitHubCardShape
 private val AlertCardShape = RoundedCornerShape(0.dp)
 private val CheckboxShape = RoundedCornerShape(0.dp)
 
@@ -1059,14 +1051,11 @@ private fun Modifier.drawDetailsOpenTopBorder(hairline: Color): Modifier =
     drawWithCache {
         val strokePx = 0.5.dp.toPx()
         val halfStroke = strokePx / 2f
-        val r = DetailsCardCornerRadius.toPx()
         val path =
             Path().apply {
                 moveTo(halfStroke, size.height)
-                lineTo(halfStroke, r)
-                quadraticTo(halfStroke, halfStroke, r, halfStroke)
-                lineTo(size.width - r, halfStroke)
-                quadraticTo(size.width - halfStroke, halfStroke, size.width - halfStroke, r)
+                lineTo(halfStroke, halfStroke)
+                lineTo(size.width - halfStroke, halfStroke)
                 lineTo(size.width - halfStroke, size.height)
             }
         val stroke = Stroke(width = strokePx)
@@ -1083,14 +1072,11 @@ private fun Modifier.drawDetailsOpenBottomBorder(hairline: Color): Modifier =
     drawWithCache {
         val strokePx = 0.5.dp.toPx()
         val halfStroke = strokePx / 2f
-        val r = DetailsCardCornerRadius.toPx()
         val path =
             Path().apply {
                 moveTo(halfStroke, 0f)
-                lineTo(halfStroke, size.height - r)
-                quadraticTo(halfStroke, size.height - halfStroke, r, size.height - halfStroke)
-                lineTo(size.width - r, size.height - halfStroke)
-                quadraticTo(size.width - halfStroke, size.height - halfStroke, size.width - halfStroke, size.height - r)
+                lineTo(halfStroke, size.height - halfStroke)
+                lineTo(size.width - halfStroke, size.height - halfStroke)
                 lineTo(size.width - halfStroke, 0f)
             }
         val stroke = Stroke(width = strokePx)
@@ -1230,7 +1216,7 @@ private fun MarkdownTaskCheckbox(
                 Icon(
                     imageVector = LitHubIcons.Check,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(12.dp),
                 )
             }
