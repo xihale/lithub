@@ -76,6 +76,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -726,6 +727,33 @@ fun InboxScreen(
                         InboxFilter.SAVED -> stringResource(R.string.inbox_section_saved_device)
                         else -> stringResource(R.string.inbox_section_earlier)
                     }
+                val sectionConfig =
+                    NotificationGroupSectionConfig(
+                        hideUnreadCount = zenMode.isHideSocialMetricsActive,
+                        isMinimalistUi = zenMode.isMinimalistUiActive,
+                        isSelectionMode = uiState.isSelectionMode,
+                        selectedIds = uiState.selectedIds,
+                        onClick = openNotification,
+                        onLongClick = { item ->
+                            if (hapticFeedbackEnabled) {
+                                haptics.gestureActivate()
+                            }
+                            viewModel.enterSelectionMode(item.id)
+                        },
+                        onMarkRead = { viewModel.markRead(it.id) },
+                        onMarkUnread = { viewModel.markUnread(it.id) },
+                        onMarkDone = viewModel::requestMarkDone,
+                        onMoveToInbox = { viewModel.moveToInbox(it.id) },
+                        onMute = viewModel::muteThread,
+                        onUnsubscribe = viewModel::requestUnsubscribe,
+                        onToggleSaved = { item ->
+                            if (hapticFeedbackEnabled) {
+                                if (item.isSaved) haptics.toggleOff() else haptics.toggleOn()
+                            }
+                            viewModel.toggleSaved(item.id)
+                        },
+                        onEnterSelection = { viewModel.enterSelectionMode(it.id) },
+                    )
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -874,30 +902,7 @@ fun InboxScreen(
                                         sectionKey = "inbox-direct",
                                         title = directSectionTitle,
                                         notifications = directImmutable,
-                                        hideUnreadCount = zenMode.isHideSocialMetricsActive,
-                                        isMinimalistUi = zenMode.isMinimalistUiActive,
-                                        isSelectionMode = uiState.isSelectionMode,
-                                        selectedIds = uiState.selectedIds,
-                                        onClick = openNotification,
-                                        onLongClick = { item ->
-                                            if (hapticFeedbackEnabled) {
-                                                haptics.gestureActivate()
-                                            }
-                                            viewModel.enterSelectionMode(item.id)
-                                        },
-                                        onMarkRead = { viewModel.markRead(it.id) },
-                                        onMarkUnread = { viewModel.markUnread(it.id) },
-                                        onMarkDone = viewModel::requestMarkDone,
-                                        onMoveToInbox = { viewModel.moveToInbox(it.id) },
-                                        onMute = viewModel::muteThread,
-                                        onUnsubscribe = viewModel::requestUnsubscribe,
-                                        onToggleSaved = { item ->
-                                            if (hapticFeedbackEnabled) {
-                                                if (item.isSaved) haptics.toggleOff() else haptics.toggleOn()
-                                            }
-                                            viewModel.toggleSaved(item.id)
-                                        },
-                                        onEnterSelection = { viewModel.enterSelectionMode(it.id) },
+                                        config = sectionConfig,
                                     )
                                 } else if (otherImmutable.isNotEmpty()) {
                                     item(key = "inbox-direct-all-clear", contentType = "focus-all-clear") {
@@ -943,30 +948,7 @@ fun InboxScreen(
                                             sectionKey = "inbox-other",
                                             title = otherUpdatesSectionTitle,
                                             notifications = otherImmutable,
-                                            hideUnreadCount = zenMode.isHideSocialMetricsActive,
-                                            isMinimalistUi = zenMode.isMinimalistUiActive,
-                                            isSelectionMode = uiState.isSelectionMode,
-                                            selectedIds = uiState.selectedIds,
-                                            onClick = openNotification,
-                                            onLongClick = { item ->
-                                                if (hapticFeedbackEnabled) {
-                                                    haptics.gestureActivate()
-                                                }
-                                                viewModel.enterSelectionMode(item.id)
-                                            },
-                                            onMarkRead = { viewModel.markRead(it.id) },
-                                            onMarkUnread = { viewModel.markUnread(it.id) },
-                                            onMarkDone = viewModel::requestMarkDone,
-                                            onMoveToInbox = { viewModel.moveToInbox(it.id) },
-                                            onMute = viewModel::muteThread,
-                                            onUnsubscribe = viewModel::requestUnsubscribe,
-                                            onToggleSaved = { item ->
-                                                if (hapticFeedbackEnabled) {
-                                                    if (item.isSaved) haptics.toggleOff() else haptics.toggleOn()
-                                                }
-                                                viewModel.toggleSaved(item.id)
-                                            },
-                                            onEnterSelection = { viewModel.enterSelectionMode(it.id) },
+                                            config = sectionConfig,
                                         )
                                     }
                                 }
@@ -976,30 +958,7 @@ fun InboxScreen(
                                         sectionKey = "inbox-new",
                                         title = newSectionTitle,
                                         notifications = uiState.newNotifications,
-                                        hideUnreadCount = zenMode.isHideSocialMetricsActive,
-                                        isMinimalistUi = zenMode.isMinimalistUiActive,
-                                        isSelectionMode = uiState.isSelectionMode,
-                                        selectedIds = uiState.selectedIds,
-                                        onClick = openNotification,
-                                        onLongClick = { item ->
-                                            if (hapticFeedbackEnabled) {
-                                                haptics.gestureActivate()
-                                            }
-                                            viewModel.enterSelectionMode(item.id)
-                                        },
-                                        onMarkRead = { viewModel.markRead(it.id) },
-                                        onMarkUnread = { viewModel.markUnread(it.id) },
-                                        onMarkDone = viewModel::requestMarkDone,
-                                        onMoveToInbox = { viewModel.moveToInbox(it.id) },
-                                        onMute = viewModel::muteThread,
-                                        onUnsubscribe = viewModel::requestUnsubscribe,
-                                        onToggleSaved = { item ->
-                                            if (hapticFeedbackEnabled) {
-                                                if (item.isSaved) haptics.toggleOff() else haptics.toggleOn()
-                                            }
-                                            viewModel.toggleSaved(item.id)
-                                        },
-                                        onEnterSelection = { viewModel.enterSelectionMode(it.id) },
+                                        config = sectionConfig,
                                     )
                                 }
 
@@ -1008,30 +967,7 @@ fun InboxScreen(
                                         sectionKey = "inbox-earlier",
                                         title = earlierSectionTitle,
                                         notifications = uiState.earlierNotifications,
-                                        hideUnreadCount = zenMode.isHideSocialMetricsActive,
-                                        isMinimalistUi = zenMode.isMinimalistUiActive,
-                                        isSelectionMode = uiState.isSelectionMode,
-                                        selectedIds = uiState.selectedIds,
-                                        onClick = openNotification,
-                                        onLongClick = { item ->
-                                            if (hapticFeedbackEnabled) {
-                                                haptics.gestureActivate()
-                                            }
-                                            viewModel.enterSelectionMode(item.id)
-                                        },
-                                        onMarkRead = { viewModel.markRead(it.id) },
-                                        onMarkUnread = { viewModel.markUnread(it.id) },
-                                        onMarkDone = viewModel::requestMarkDone,
-                                        onMoveToInbox = { viewModel.moveToInbox(it.id) },
-                                        onMute = viewModel::muteThread,
-                                        onUnsubscribe = viewModel::requestUnsubscribe,
-                                        onToggleSaved = { item ->
-                                            if (hapticFeedbackEnabled) {
-                                                if (item.isSaved) haptics.toggleOff() else haptics.toggleOn()
-                                            }
-                                            viewModel.toggleSaved(item.id)
-                                        },
-                                        onEnterSelection = { viewModel.enterSelectionMode(it.id) },
+                                        config = sectionConfig,
                                     )
                                 }
                             }
@@ -1606,9 +1542,6 @@ private fun InboxSecondaryFilterRow(
     onClearAllFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var repoMenuExpanded by remember { mutableStateOf(false) }
-    var reasonMenuExpanded by remember { mutableStateOf(false) }
-
     Row(
         modifier =
             modifier
@@ -1619,147 +1552,18 @@ private fun InboxSecondaryFilterRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (availableRepos.isNotEmpty() || selectedRepo != null) {
-            Box {
-                LitHubFilterChip(
-                    selected = selectedRepo != null,
-                    onClick = { repoMenuExpanded = true },
-                    label = {
-                        Text(
-                            text =
-                                selectedRepo?.substringAfter('/')
-                                    ?: stringResource(R.string.inbox_filter_repository),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 160.dp),
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LitHubIcons.Folder,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                    trailingIcon = {
-                        Icon(
-                            imageVector = LitHubIcons.KeyboardArrowDown,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                )
-                LitHubDropdownMenu(
-                    expanded = repoMenuExpanded,
-                    onDismissRequest = { repoMenuExpanded = false },
-                ) {
-                    LitHubDropdownMenuItem(
-                        text = stringResource(R.string.inbox_filter_all_repositories),
-                        onClick = {
-                            repoMenuExpanded = false
-                            onSelectRepo(null)
-                        },
-                        trailingIcon =
-                            if (selectedRepo == null) {
-                                {
-                                    Icon(
-                                        imageVector = LitHubIcons.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                    )
-                    availableRepos.forEach { repo ->
-                        LitHubDropdownMenuItem(
-                            text = repo,
-                            onClick = {
-                                repoMenuExpanded = false
-                                onSelectRepo(repo)
-                            },
-                            trailingIcon =
-                                if (selectedRepo == repo) {
-                                    {
-                                        Icon(
-                                            imageVector = LitHubIcons.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                        )
-                    }
-                }
-            }
+            InboxRepositoryFilterChip(
+                availableRepos = availableRepos,
+                selectedRepo = selectedRepo,
+                onSelectRepo = onSelectRepo,
+                maxLabelWidth = 160.dp,
+            )
         }
 
-        Box {
-            LitHubFilterChip(
-                selected = selectedReason != null,
-                onClick = { reasonMenuExpanded = true },
-                label = {
-                    Text(
-                        text = selectedReason?.localizedFilterLabel() ?: stringResource(R.string.inbox_filter_reason),
-                        maxLines = 1,
-                    )
-                },
-                trailingIcon = {
-                    Icon(
-                        imageVector = LitHubIcons.KeyboardArrowDown,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-            )
-            LitHubDropdownMenu(
-                expanded = reasonMenuExpanded,
-                onDismissRequest = { reasonMenuExpanded = false },
-            ) {
-                LitHubDropdownMenuItem(
-                    text = stringResource(R.string.inbox_filter_all_reasons),
-                    onClick = {
-                        reasonMenuExpanded = false
-                        onSelectReason(null)
-                    },
-                    trailingIcon =
-                        if (selectedReason == null) {
-                            {
-                                Icon(
-                                    imageVector = LitHubIcons.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                )
-                NotificationReason.entries.forEach { reason ->
-                    LitHubDropdownMenuItem(
-                        text = reason.localizedFilterLabel(),
-                        onClick = {
-                            reasonMenuExpanded = false
-                            onSelectReason(reason)
-                        },
-                        trailingIcon =
-                            if (selectedReason == reason) {
-                                {
-                                    Icon(
-                                        imageVector = LitHubIcons.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                    )
-                }
-            }
-        }
+        InboxReasonFilterChip(
+            selectedReason = selectedReason,
+            onSelectReason = onSelectReason,
+        )
 
         if (canSaveFilter) {
             LitHubFilterChip(
@@ -1971,24 +1775,29 @@ private fun LocalSavedNoticeBanner(modifier: Modifier = Modifier) {
     }
 }
 
+@Immutable
+private data class NotificationGroupSectionConfig(
+    val hideUnreadCount: Boolean = false,
+    val isMinimalistUi: Boolean = false,
+    val isSelectionMode: Boolean,
+    val selectedIds: ImmutableSet<String>,
+    val onClick: (NotificationItem) -> Unit,
+    val onLongClick: (NotificationItem) -> Unit,
+    val onMarkRead: (NotificationItem) -> Unit,
+    val onMarkUnread: (NotificationItem) -> Unit,
+    val onMarkDone: (NotificationItem) -> Unit,
+    val onMoveToInbox: (NotificationItem) -> Unit,
+    val onMute: (NotificationItem) -> Unit,
+    val onUnsubscribe: (NotificationItem) -> Unit,
+    val onToggleSaved: (NotificationItem) -> Unit,
+    val onEnterSelection: (NotificationItem) -> Unit,
+)
+
 private fun LazyListScope.notificationGroupSection(
     sectionKey: String,
     title: String,
     notifications: ImmutableList<NotificationItem>,
-    hideUnreadCount: Boolean = false,
-    isMinimalistUi: Boolean = false,
-    isSelectionMode: Boolean,
-    selectedIds: ImmutableSet<String>,
-    onClick: (NotificationItem) -> Unit,
-    onLongClick: (NotificationItem) -> Unit,
-    onMarkRead: (NotificationItem) -> Unit,
-    onMarkUnread: (NotificationItem) -> Unit,
-    onMarkDone: (NotificationItem) -> Unit,
-    onMoveToInbox: (NotificationItem) -> Unit,
-    onMute: (NotificationItem) -> Unit,
-    onUnsubscribe: (NotificationItem) -> Unit,
-    onToggleSaved: (NotificationItem) -> Unit,
-    onEnterSelection: (NotificationItem) -> Unit,
+    config: NotificationGroupSectionConfig,
 ) {
     val sectionUnread = notifications.count { it.isUnread }
 
@@ -2004,7 +1813,7 @@ private fun LazyListScope.notificationGroupSection(
                         fadeOutSpec = LitHubMotion.ListItemFadeSpec,
                     ),
             trailing =
-                if (sectionUnread > 0 && !hideUnreadCount) {
+                if (sectionUnread > 0 && !config.hideUnreadCount) {
                     {
                         Text(
                             text =
@@ -2028,45 +1837,56 @@ private fun LazyListScope.notificationGroupSection(
         key = { _, item -> "$sectionKey-${item.id}" },
         contentType = { _, _ -> "notification-row" },
     ) { index, item ->
-        val onItemClick = remember(item, onClick) { { onClick(item) } }
-        val onItemLongClick = remember(item, onLongClick) { { onLongClick(item) } }
-        val onItemMarkRead = remember(item, onMarkRead) { { onMarkRead(item) } }
-        val onItemMarkUnread = remember(item, onMarkUnread) { { onMarkUnread(item) } }
-        val onItemSwipeDone = remember(item, onMarkDone) { { onMarkDone(item) } }
-        val onItemMoveToInbox = remember(item, onMoveToInbox) { { onMoveToInbox(item) } }
-        val onItemSwipeMute = remember(item, onMute) { { onMute(item) } }
-        val onItemUnsubscribe = remember(item, onUnsubscribe) { { onUnsubscribe(item) } }
-        val onItemToggleSaved = remember(item, onToggleSaved) { { onToggleSaved(item) } }
-        val onItemEnterSelection = remember(item, onEnterSelection) { { onEnterSelection(item) } }
-        Column(
+        NotificationGroupRow(
+            item = item,
+            showDivider = index < notifications.lastIndex,
+            config = config,
             modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .animateItem(
-                        fadeInSpec = null,
-                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                    ),
-        ) {
-            SwipeableNotificationRow(
-                item = item,
-                isMinimalistUi = isMinimalistUi,
-                isSelectionMode = isSelectionMode,
-                isSelected = item.id in selectedIds,
-                onClick = onItemClick,
-                onLongClick = onItemLongClick,
-                onMarkRead = onItemMarkRead,
-                onMarkUnread = onItemMarkUnread,
-                onSwipeDone = onItemSwipeDone,
-                onMoveToInbox = onItemMoveToInbox,
-                onSwipeMute = onItemSwipeMute,
-                onUnsubscribe = onItemUnsubscribe,
-                onToggleSaved = onItemToggleSaved,
-                onEnterSelection = onItemEnterSelection,
-            )
-            if (index < notifications.lastIndex) {
-                LitHubHairlineDivider(startIndent = 50.dp, endIndent = 16.dp)
-            }
+                Modifier.animateItem(
+                    fadeInSpec = null,
+                    placementSpec = LitHubMotion.ListItemPlacementSpec,
+                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
+                ),
+        )
+    }
+}
+
+@Composable
+private fun NotificationGroupRow(
+    item: NotificationItem,
+    showDivider: Boolean,
+    config: NotificationGroupSectionConfig,
+    modifier: Modifier = Modifier,
+) {
+    val onItemClick = remember(item, config.onClick) { { config.onClick(item) } }
+    val onItemLongClick = remember(item, config.onLongClick) { { config.onLongClick(item) } }
+    val onItemMarkRead = remember(item, config.onMarkRead) { { config.onMarkRead(item) } }
+    val onItemMarkUnread = remember(item, config.onMarkUnread) { { config.onMarkUnread(item) } }
+    val onItemSwipeDone = remember(item, config.onMarkDone) { { config.onMarkDone(item) } }
+    val onItemMoveToInbox = remember(item, config.onMoveToInbox) { { config.onMoveToInbox(item) } }
+    val onItemSwipeMute = remember(item, config.onMute) { { config.onMute(item) } }
+    val onItemUnsubscribe = remember(item, config.onUnsubscribe) { { config.onUnsubscribe(item) } }
+    val onItemToggleSaved = remember(item, config.onToggleSaved) { { config.onToggleSaved(item) } }
+    val onItemEnterSelection = remember(item, config.onEnterSelection) { { config.onEnterSelection(item) } }
+    Column(modifier = modifier.fillMaxWidth()) {
+        SwipeableNotificationRow(
+            item = item,
+            isMinimalistUi = config.isMinimalistUi,
+            isSelectionMode = config.isSelectionMode,
+            isSelected = item.id in config.selectedIds,
+            onClick = onItemClick,
+            onLongClick = onItemLongClick,
+            onMarkRead = onItemMarkRead,
+            onMarkUnread = onItemMarkUnread,
+            onSwipeDone = onItemSwipeDone,
+            onMoveToInbox = onItemMoveToInbox,
+            onSwipeMute = onItemSwipeMute,
+            onUnsubscribe = onItemUnsubscribe,
+            onToggleSaved = onItemToggleSaved,
+            onEnterSelection = onItemEnterSelection,
+        )
+        if (showDivider) {
+            LitHubHairlineDivider(startIndent = 50.dp, endIndent = 16.dp)
         }
     }
 }

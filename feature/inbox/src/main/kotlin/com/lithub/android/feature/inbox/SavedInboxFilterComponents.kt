@@ -3,7 +3,6 @@ package com.lithub.android.feature.inbox
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -41,8 +39,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
-import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
-import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
@@ -53,6 +49,7 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.SavedInboxFilter
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 
 internal data class InboxFilterEditorDraft(
     val editingId: Long = 0L,
@@ -268,8 +265,6 @@ internal fun SaveInboxFilterDialog(
     var selectedRepo by remember(draft.editingId, draft.repoFullName) { mutableStateOf(draft.repoFullName) }
     var selectedReason by remember(draft.editingId, draft.reason) { mutableStateOf(draft.reason) }
     var searchQuery by rememberSaveable(draft.editingId, draft.searchQuery) { mutableStateOf(draft.searchQuery) }
-    var repoMenuExpanded by remember { mutableStateOf(false) }
-    var reasonMenuExpanded by remember { mutableStateOf(false) }
 
     val repoOptions =
         remember(availableRepos, selectedRepo) {
@@ -279,7 +274,7 @@ internal fun SaveInboxFilterDialog(
                 if (!current.isNullOrBlank() && current !in this) {
                     add(current)
                 }
-            }
+            }.toImmutableList()
         }
 
     val normalizedName = SavedInboxFilter.normalizeName(name)
@@ -384,96 +379,19 @@ internal fun SaveInboxFilterDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (repoOptions.isNotEmpty()) {
-                        Box {
-                            LitHubFilterChip(
-                                selected = selectedRepo != null,
-                                onClick = { repoMenuExpanded = true },
-                                label = {
-                                    Text(
-                                        text =
-                                            selectedRepo?.substringAfter('/')
-                                                ?: stringResource(R.string.inbox_filter_repository),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.widthIn(max = 120.dp),
-                                    )
-                                },
-                                trailingIcon = {
-                                    Icon(
-                                        imageVector = LitHubIcons.KeyboardArrowDown,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                },
-                            )
-                            LitHubDropdownMenu(
-                                expanded = repoMenuExpanded,
-                                onDismissRequest = { repoMenuExpanded = false },
-                            ) {
-                                LitHubDropdownMenuItem(
-                                    text = stringResource(R.string.inbox_filter_all_repositories),
-                                    onClick = {
-                                        repoMenuExpanded = false
-                                        selectedRepo = null
-                                    },
-                                )
-                                repoOptions.forEach { repo ->
-                                    LitHubDropdownMenuItem(
-                                        text = repo,
-                                        onClick = {
-                                            repoMenuExpanded = false
-                                            selectedRepo = repo
-                                        },
-                                    )
-                                }
-                            }
-                        }
+                        InboxRepositoryFilterChip(
+                            availableRepos = repoOptions,
+                            selectedRepo = selectedRepo,
+                            onSelectRepo = { selectedRepo = it },
+                            maxLabelWidth = 120.dp,
+                        )
                     }
 
-                    Box {
-                        LitHubFilterChip(
-                            selected = selectedReason != null,
-                            onClick = { reasonMenuExpanded = true },
-                            label = {
-                                Text(
-                                    text =
-                                        selectedReason?.localizedFilterLabel()
-                                            ?: stringResource(R.string.inbox_filter_reason),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.widthIn(max = 120.dp),
-                                )
-                            },
-                            trailingIcon = {
-                                Icon(
-                                    imageVector = LitHubIcons.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                        )
-                        LitHubDropdownMenu(
-                            expanded = reasonMenuExpanded,
-                            onDismissRequest = { reasonMenuExpanded = false },
-                        ) {
-                            LitHubDropdownMenuItem(
-                                text = stringResource(R.string.inbox_filter_all_reasons),
-                                onClick = {
-                                    reasonMenuExpanded = false
-                                    selectedReason = null
-                                },
-                            )
-                            NotificationReason.entries.forEach { reason ->
-                                LitHubDropdownMenuItem(
-                                    text = reason.localizedFilterLabel(),
-                                    onClick = {
-                                        reasonMenuExpanded = false
-                                        selectedReason = reason
-                                    },
-                                )
-                            }
-                        }
-                    }
+                    InboxReasonFilterChip(
+                        selectedReason = selectedReason,
+                        onSelectReason = { selectedReason = it },
+                        maxLabelWidth = 120.dp,
+                    )
                 }
 
                 val searchQueryState =
