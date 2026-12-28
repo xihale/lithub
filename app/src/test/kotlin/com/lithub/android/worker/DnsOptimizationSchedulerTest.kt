@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
+@Config(sdk = [35], application = Application::class)
 class DnsOptimizationSchedulerTest {
     private lateinit var context: Context
     private lateinit var workManager: WorkManager
@@ -226,7 +226,7 @@ class DnsOptimizationSchedulerTest {
     fun `offloaded caller-thread handoff avoids synchronous WorkManager latency`() {
         val executor = Executors.newSingleThreadExecutor()
         try {
-            val simulatedInitDelayMs = 30L
+            val simulatedInitDelayMs = 100L
             val completed = CountDownLatch(1)
             val scheduler =
                 DnsOptimizationScheduler(
