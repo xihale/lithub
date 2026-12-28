@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -105,6 +106,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
+import com.lithub.android.core.designsystem.theme.scrollToItemRespectingMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
@@ -2645,6 +2647,7 @@ internal fun DetailCommentDeepLinkEffect(
     onHighlightedCommentChange: (Long?) -> Unit,
     getHighlightedCommentId: () -> Long?,
 ) {
+    val currentReducedMotion by rememberUpdatedState(LitHubTheme.reducedMotion)
     LaunchedEffect(targetCommentId, targetOffsetFromEnd, hasScrolledToTargetComment) {
         val target = targetCommentId ?: return@LaunchedEffect
         val offsetFromEnd = targetOffsetFromEnd ?: return@LaunchedEffect
@@ -2652,7 +2655,7 @@ internal fun DetailCommentDeepLinkEffect(
         val totalItems = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
         val targetIndex = (totalItems - offsetFromEnd).coerceIn(0, totalItems - 1)
         onMarkScrolled()
-        listState.animateScrollToItem(targetIndex)
+        listState.scrollToItemRespectingMotion(targetIndex, currentReducedMotion)
         onHighlightedCommentChange(target)
         delay(2400L)
         if (getHighlightedCommentId() == target) {

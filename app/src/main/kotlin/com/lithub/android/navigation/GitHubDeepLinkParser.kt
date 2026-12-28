@@ -161,7 +161,9 @@ object GitHubDeepLinkParser {
 
         if (segments.isEmpty()) return null
 
-        if (host == GIST_HOST) {
+        val configuredHost = extractAllowedWebHostPort(configuredWebBaseUrl)
+        val configuredGistHost = enterpriseGistHost(configuredHost, SUPPORTED_HOSTS)
+        if (host == GIST_HOST || host == configuredGistHost) {
             return parseGistPath(segments)
         }
 
@@ -187,6 +189,11 @@ object GitHubDeepLinkParser {
         // /explore
         if (firstLower == "explore") {
             return if (segments.size == 1) LitHubRoute.Explore else null
+        }
+
+        // GHES path-based Gist URLs: https://<ghes-host>/gist/...
+        if (firstLower == "gist" && isEnterpriseHost(host, configuredHost, SUPPORTED_HOSTS)) {
+            return if (segments.size > 1) parseGistPath(segments.drop(1)) else null
         }
 
         // Exclude reserved GitHub top-level paths
@@ -507,30 +514,32 @@ object GitHubDeepLinkParser {
     }
 
     private fun parseGistPath(segments: List<String>): LitHubRoute? {
-        val first = segments[0]
+        val first = segments.firstOrNull() ?: return null
         val firstLower = first.lowercase(Locale.ROOT)
-        if (firstLower in RESERVED_GIST_PATHS) return null
-
-        return when (segments.size) {
-            1 ->
-                when {
-                    isValidGistId(first) -> GistDetailRoute(gistId = first, owner = null)
-                    isValidOwner(first) ->
-                        UserProfileRoute(
-                            username = first,
-                            initialTab = UserProfileTab.GISTS.ordinal,
-                        )
-                    else -> null
+        return if (firstLower in RESERVED_GIST_PATHS) {
+            null
+        } else {
+            when (segments.size) {
+                1 ->
+                    when {
+                        isValidGistId(first) -> GistDetailRoute(gistId = first, owner = null)
+                        isValidOwner(first) ->
+                            UserProfileRoute(
+                                username = first,
+                                initialTab = UserProfileTab.GISTS.ordinal,
+                            )
+                        else -> null
+                    }
+                2 -> {
+                    val second = segments[1]
+                    if (isValidOwner(first) && isValidGistId(second)) {
+                        GistDetailRoute(gistId = second, owner = first)
+                    } else {
+                        null
+                    }
                 }
-            2 -> {
-                val second = segments[1]
-                if (isValidOwner(first) && isValidGistId(second)) {
-                    GistDetailRoute(gistId = second, owner = first)
-                } else {
-                    null
-                }
+                else -> null
             }
-            else -> null
         }
     }
 
@@ -805,14 +814,32 @@ private fun extractAllowedWebHostPort(webBaseUrl: String?): AllowedHostPort? =
             AllowedHostPort(host = parsed.host.lowercase(Locale.ROOT), port = normalizedPort)
         }
 
+private const val GIST_SUBDOMAIN_PREFIX = "gist."
+
+private fun enterpriseGistHost(
+    configured: AllowedHostPort?,
+    defaultHosts: Set<String>,
+): String? =
+    configured
+        ?.host
+        ?.takeIf { it !in defaultHosts && !it.startsWith(GIST_SUBDOMAIN_PREFIX) }
+        ?.let { "$GIST_SUBDOMAIN_PREFIX$it" }
+
+private fun isEnterpriseHost(
+    host: String,
+    configured: AllowedHostPort?,
+    defaultHosts: Set<String>,
+): Boolean = configured != null && host == configured.host && host !in defaultHosts
+
 private fun resolveAllowedFallbackPort(
     host: String,
     defaultHosts: Set<String>,
     configuredWebBaseUrl: String?,
 ): Int? {
     val configured = extractAllowedWebHostPort(configuredWebBaseUrl)
+    val configuredGistHost = enterpriseGistHost(configured, defaultHosts)
     return when {
-        configured != null && host == configured.host -> configured.port
+        configured != null && (host == configured.host || host == configuredGistHost) -> configured.port
         host in defaultHosts -> -1
         else -> null
     }

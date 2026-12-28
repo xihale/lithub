@@ -73,4 +73,10 @@
     <string name="search_saved_error_generic">无法保存搜索。</string>
     <string name="search_clear_history_dialog_title">清除搜索历史？</string>
     <string name="search_clear_history_dialog_message">这将清除此设备上的所有最近搜索记录，已保存的搜索不受影响。</string>
+    <string name="search_incomplete_qualifier_prompt_title">补全 %1$s</string>
+    <string name="search_incomplete_qualifier_example">示例：%1$s</string>
+    <string name="search_incomplete_qualifier_empty_subtitle">%1$s。示例：%2$s</string>
+    <string name="search_guided_empty_title">请继续完善搜索条件</string>
+    <string name="search_guided_empty_subtitle">输入关键词或筛选值即可查看结果。</string>
+    <string name="search_inline_filter_override_note">已启用查询筛选：%1$s · 点击标签可替换</string>
 </resources>

@@ -6,14 +6,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateDecay
-import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -143,6 +143,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.LocalReducedMotion
+import com.lithub.android.core.designsystem.theme.scrollToItemRespectingMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
@@ -160,12 +161,12 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.hypot
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.hypot
 
 private const val REVIEW_COMMENT_HIGHLIGHT_DURATION_MS = 2400L
 private const val DIFF_LINE_NUMBER_FONT_DELTA_SP = 1.5f
@@ -409,16 +410,15 @@ fun DiffReviewScreen(
                 )
             }
 
-            val staleDiffState = uiState.loadState as? LoadState.StaleContent
-            if (staleDiffState != null) {
-                val staleReason = staleDiffState.githubErrorOrNull?.asString() ?: staleDiffState.errorMessage
-                LitHubInlineStatusPill(
-                    message = stringResource(R.string.pr_diff_cached_pill, staleReason),
-                    onRetry = viewModel::retry,
-                )
-            }
-
             val currentFile = uiState.currentFile
+            DiffTopStatusPill(
+                loadState = uiState.loadState,
+                hasVisibleDiffContent = currentFile != null,
+                metadataErrors = uiState.metadataErrors,
+                onRetryDiff = viewModel::retry,
+                onRetryMetadata = viewModel::retryFailedMetadata,
+            )
+
             val contentTargetKey =
                 when {
                     currentFile != null -> "file:${currentFile.path}"
@@ -550,6 +550,7 @@ fun DiffReviewScreen(
                             sharedHorizontalScroll.scrollTo(0)
                             scrollChromeState.show()
                         }
+                        val currentReducedMotion by rememberUpdatedState(LitHubTheme.reducedMotion)
                         LaunchedEffect(targetKey, pendingTargetScrollIndex) {
                             val targetId = uiState.targetReviewCommentId ?: return@LaunchedEffect
                             val targetIndex = pendingTargetScrollIndex ?: return@LaunchedEffect
@@ -559,7 +560,7 @@ fun DiffReviewScreen(
                             scrollChromeState.show()
                             val totalItems = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
                             val clampedIndex = targetIndex.coerceIn(0, totalItems - 1)
-                            listState.animateScrollToItem(clampedIndex)
+                            listState.scrollToItemRespectingMotion(clampedIndex, currentReducedMotion)
                             highlightedReviewCommentId = targetId
                             viewModel.markTargetReviewCommentFocused(targetId)
                         }
@@ -3395,4 +3396,55 @@ private fun smartTruncatePath(path: String): String {
     val parts = trimmed.split('/')
     if (parts.size <= 2) return trimmed
     return "…/${parts[parts.lastIndex - 1]}/${parts.last()}"
+}
+
+@Composable
+internal fun DiffTopStatusPill(
+    loadState: LoadState<ImmutableList<DiffFile>>,
+    hasVisibleDiffContent: Boolean,
+    metadataErrors: DiffMetadataErrors,
+    onRetryDiff: () -> Unit,
+    onRetryMetadata: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val retryLabel = stringResource(R.string.pr_action_retry)
+    val staleDiffState = loadState as? LoadState.StaleContent
+    if (staleDiffState != null) {
+        val staleReason = staleDiffState.githubErrorOrNull?.asString() ?: staleDiffState.errorMessage
+        LitHubInlineStatusPill(
+            message = stringResource(R.string.pr_diff_cached_pill, staleReason),
+            retryLabel = retryLabel,
+            onRetry = onRetryDiff,
+            modifier = modifier,
+        )
+    } else if (hasVisibleDiffContent && metadataErrors.hasAny) {
+        val primaryError = metadataErrors.primaryError ?: return
+        val failedCategories =
+            buildList {
+                if (metadataErrors.reviewThreadsError != null) {
+                    add(stringResource(R.string.pr_diff_metadata_review_comments))
+                }
+                if (metadataErrors.pendingReviewError != null) {
+                    add(stringResource(R.string.pr_diff_metadata_pending_review))
+                }
+                if (metadataErrors.commitsError != null) {
+                    add(stringResource(R.string.pr_diff_metadata_commits))
+                }
+            }
+        val categoriesSummary =
+            failedCategories.joinToString(
+                separator = stringResource(R.string.pr_diff_metadata_list_separator),
+            )
+        LitHubInlineStatusPill(
+            message =
+                stringResource(
+                    R.string.pr_diff_metadata_error_pill,
+                    categoriesSummary,
+                    primaryError.asString(),
+                ),
+            retryLabel = retryLabel,
+            onRetry = onRetryMetadata,
+            modifier = modifier,
+        )
+    }
 }
