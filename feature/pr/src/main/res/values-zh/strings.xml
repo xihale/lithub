@@ -165,6 +165,11 @@
     <string name="pr_merge_commit_message_label">提交信息</string>
     <string name="pr_merge_commit_message_placeholder">添加可选的详细描述…</string>
     <string name="pr_diff_cached_pill">显示缓存的差异 · %1$s</string>
+    <string name="pr_diff_metadata_review_comments">审阅评论</string>
+    <string name="pr_diff_metadata_pending_review">待提交审阅</string>
+    <string name="pr_diff_metadata_commits">提交信息</string>
+    <string name="pr_diff_metadata_list_separator">、</string>
+    <string name="pr_diff_metadata_error_pill">无法加载%1$s · %2$s</string>
     <string name="pr_diff_load_error_title">无法加载差异</string>
     <string name="pr_diff_no_files">没有可用的差异文件。</string>
     <string name="pr_diff_outdated_conversations">已过时及其他文件会话（%1$d）</string>

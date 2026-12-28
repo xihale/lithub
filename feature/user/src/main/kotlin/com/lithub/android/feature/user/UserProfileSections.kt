@@ -3046,8 +3046,11 @@ private fun GistQuoteContextBanner(
                     Modifier
                         .width(2.dp)
                         .height(26.dp)
-                        .clip(RoundedCornerShape(1.dp))
-                        .background(MaterialTheme.colorScheme.primary),
+                        // Decorative 2dp quote accent bar uses a 1dp capsule end-cap.
+                        .clip(
+                            @Suppress("NonZeroStructuralCornerRadius")
+                            RoundedCornerShape(1.dp),
+                        ).background(MaterialTheme.colorScheme.primary),
             )
             Column(
                 modifier = Modifier.weight(1f),

@@ -262,12 +262,16 @@ data class PrSearchItem(
 @Immutable
 data class SearchUiState(
     val hasQuery: Boolean = false,
+    val isSearchableQuery: Boolean = false,
+    val incompleteQualifierPrompt: IncompleteQualifierPrompt? = null,
     val lastExecutedQuery: String = "",
     val activeScope: SearchScope = SearchScope.REPOSITORIES,
     val repoSort: RepoSortOption = RepoSortOption.BEST_MATCH,
     val issuePrStateFilter: IssuePrStateFilter = IssuePrStateFilter.ALL,
+    val issuePrStateInlineOverride: String? = null,
     val issuePrSort: IssuePrSortOption = IssuePrSortOption.BEST_MATCH,
     val organizationsOnly: Boolean = false,
+    val userTypeInlineOverride: String? = null,
     val isLoading: Boolean = false,
     val error: GitHubError? = null,
     val hasSearched: Boolean = false,
@@ -358,6 +362,8 @@ class SearchViewModel private constructor(
     private var topicCatalogPage: Int = 1
     private var lastFailedTopicsAppend: Boolean = false
     private var discoveryStarted: Boolean = false
+    private var hasInlineIssuePrStateQualifier: Boolean = false
+    private var hasInlineUserTypeQualifier: Boolean = false
     private var cachedFeaturedTopics: ImmutableList<ExploreTopic> = ExploreTopicsCatalog.featured.toImmutableList()
     private var cachedFeaturedHasNext: Boolean = false
     private val trendingCache =
@@ -391,18 +397,26 @@ class SearchViewModel private constructor(
         _query.value = newQuery
         _uiState.update { state ->
             if (newQuery.isBlank()) {
+                val resetIssuePr = hasInlineIssuePrStateQualifier
+                val resetUserType = hasInlineUserTypeQualifier
+                hasInlineIssuePrStateQualifier = false
+                hasInlineUserTypeQualifier = false
                 state.copy(
                     hasQuery = false,
+                    isSearchableQuery = false,
+                    incompleteQualifierPrompt = null,
                     lastExecutedQuery = "",
+                    issuePrStateFilter = if (resetIssuePr) IssuePrStateFilter.ALL else state.issuePrStateFilter,
+                    issuePrStateInlineOverride = null,
+                    organizationsOnly = if (resetUserType) false else state.organizationsOnly,
+                    userTypeInlineOverride = null,
                     isLoading = false,
                     error = null,
                     hasSearched = false,
                     paginationByScope = persistentMapOf(),
                 )
-            } else if (state.hasQuery && state.error == null) {
-                state
             } else {
-                state.copy(hasQuery = true, error = null)
+                syncQueryDrivenState(state = state, rawQuery = newQuery)
             }
         }
         scheduleSearch(debounceMs = searchDebounceMs)
@@ -426,10 +440,9 @@ class SearchViewModel private constructor(
             }
         _query.value = trimmed
         _uiState.update { state ->
-            state.copy(
-                hasQuery = true,
-                activeScope = resolvedScope,
-                error = null,
+            syncQueryDrivenState(
+                state = state.copy(activeScope = resolvedScope),
+                rawQuery = trimmed,
             )
         }
         scheduleSearch(debounceMs = 0L, recordHistory = true)
@@ -479,23 +492,24 @@ class SearchViewModel private constructor(
         _uiState.update { state ->
             val resolvedScope = scope ?: state.activeScope
             val supportsIssuePr = SavedSearch.supportsIssuePrFilters(resolvedScope)
-            state.copy(
-                hasQuery = true,
-                activeScope = resolvedScope,
-                issuePrStateFilter =
-                    if (supportsIssuePr) {
-                        issuePrStateFilter ?: IssuePrStateFilter.ALL
-                    } else {
-                        state.issuePrStateFilter
-                    },
-                issuePrSort =
-                    if (supportsIssuePr) {
-                        issuePrSort ?: IssuePrSortOption.BEST_MATCH
-                    } else {
-                        state.issuePrSort
-                    },
-                error = null,
-            )
+            val baseState =
+                state.copy(
+                    activeScope = resolvedScope,
+                    issuePrStateFilter =
+                        if (supportsIssuePr) {
+                            issuePrStateFilter ?: IssuePrStateFilter.ALL
+                        } else {
+                            state.issuePrStateFilter
+                        },
+                    issuePrSort =
+                        if (supportsIssuePr) {
+                            issuePrSort ?: IssuePrSortOption.BEST_MATCH
+                        } else {
+                            state.issuePrSort
+                        },
+                    error = null,
+                )
+            syncQueryDrivenState(state = baseState, rawQuery = trimmed)
         }
         scheduleSearch(debounceMs = 0L, recordHistory = true)
     }
@@ -558,10 +572,20 @@ class SearchViewModel private constructor(
         searchJob?.cancel()
         loadMoreJob?.cancel()
         _query.value = ""
+        val resetIssuePr = hasInlineIssuePrStateQualifier
+        val resetUserType = hasInlineUserTypeQualifier
+        hasInlineIssuePrStateQualifier = false
+        hasInlineUserTypeQualifier = false
         _uiState.update {
             it.copy(
                 hasQuery = false,
+                isSearchableQuery = false,
+                incompleteQualifierPrompt = null,
                 lastExecutedQuery = "",
+                issuePrStateFilter = if (resetIssuePr) IssuePrStateFilter.ALL else it.issuePrStateFilter,
+                issuePrStateInlineOverride = null,
+                organizationsOnly = if (resetUserType) false else it.organizationsOnly,
+                userTypeInlineOverride = null,
                 isLoading = false,
                 error = null,
                 hasSearched = false,
@@ -815,13 +839,49 @@ class SearchViewModel private constructor(
     }
 
     fun selectIssuePrStateFilter(filter: IssuePrStateFilter) {
-        if (_uiState.value.issuePrStateFilter == filter) return
+        if (_uiState.value.issuePrStateFilter == filter && _uiState.value.issuePrStateInlineOverride == null) return
         loadMoreJob?.cancel()
-        _uiState.update { it.copy(issuePrStateFilter = filter, error = null) }
+        val currentQuery = _query.value
+        val rewrittenQuery = SearchQueryParser.rewriteInlineIssuePrState(currentQuery, filter)
+        if (rewrittenQuery != currentQuery) {
+            _query.value = rewrittenQuery
+        }
+        val trimmed = rewrittenQuery.trim()
+        if (trimmed.isEmpty()) {
+            searchJob?.cancel()
+            hasInlineIssuePrStateQualifier = false
+            _uiState.update {
+                it.copy(
+                    hasQuery = false,
+                    isSearchableQuery = false,
+                    incompleteQualifierPrompt = null,
+                    lastExecutedQuery = "",
+                    issuePrStateFilter = filter,
+                    issuePrStateInlineOverride = null,
+                    isLoading = false,
+                    error = null,
+                    hasSearched = false,
+                    paginationByScope = persistentMapOf(),
+                )
+            }
+            return
+        }
+        hasInlineIssuePrStateQualifier =
+            SearchQueryParser.resolveInlineIssuePrState(trimmed) !is InlineIssuePrStateMatch.Absent
+        val searchable = isSearchableQuery(trimmed)
+        val prompt = SearchQueryParser.resolveIncompleteTrailingQualifier(trimmed)
+        _uiState.update {
+            it.copy(
+                hasQuery = true,
+                isSearchableQuery = searchable,
+                incompleteQualifierPrompt = prompt,
+                issuePrStateFilter = filter,
+                issuePrStateInlineOverride = null,
+                error = null,
+            )
+        }
         val active = _uiState.value.activeScope
-        if ((active == SearchScope.ISSUES || active == SearchScope.PULL_REQUESTS) &&
-            _query.value.isNotBlank()
-        ) {
+        if ((active == SearchScope.ISSUES || active == SearchScope.PULL_REQUESTS) && searchable) {
             scheduleSearch(debounceMs = 0L)
         }
     }
@@ -840,8 +900,53 @@ class SearchViewModel private constructor(
 
     fun toggleOrganizationsOnly() {
         loadMoreJob?.cancel()
-        _uiState.update { it.copy(organizationsOnly = !it.organizationsOnly, error = null) }
-        if (_uiState.value.activeScope == SearchScope.USERS && _query.value.isNotBlank()) {
+        val currentState = _uiState.value
+        val nextOrganizationsOnly =
+            if (currentState.userTypeInlineOverride != null) {
+                true
+            } else {
+                !currentState.organizationsOnly
+            }
+        val currentQuery = _query.value
+        val rewrittenQuery = SearchQueryParser.rewriteInlineUserType(currentQuery, nextOrganizationsOnly)
+        if (rewrittenQuery != currentQuery) {
+            _query.value = rewrittenQuery
+        }
+        val trimmed = rewrittenQuery.trim()
+        if (trimmed.isEmpty()) {
+            searchJob?.cancel()
+            hasInlineUserTypeQualifier = false
+            _uiState.update {
+                it.copy(
+                    hasQuery = false,
+                    isSearchableQuery = false,
+                    incompleteQualifierPrompt = null,
+                    lastExecutedQuery = "",
+                    organizationsOnly = nextOrganizationsOnly,
+                    userTypeInlineOverride = null,
+                    isLoading = false,
+                    error = null,
+                    hasSearched = false,
+                    paginationByScope = persistentMapOf(),
+                )
+            }
+            return
+        }
+        hasInlineUserTypeQualifier =
+            SearchQueryParser.resolveInlineUserType(trimmed) !is InlineUserTypeMatch.Absent
+        val searchable = isSearchableQuery(trimmed)
+        val prompt = SearchQueryParser.resolveIncompleteTrailingQualifier(trimmed)
+        _uiState.update {
+            it.copy(
+                hasQuery = true,
+                isSearchableQuery = searchable,
+                incompleteQualifierPrompt = prompt,
+                organizationsOnly = nextOrganizationsOnly,
+                userTypeInlineOverride = null,
+                error = null,
+            )
+        }
+        if (_uiState.value.activeScope == SearchScope.USERS && searchable) {
             scheduleSearch(debounceMs = 0L)
         }
     }
@@ -1084,6 +1189,69 @@ class SearchViewModel private constructor(
                 }
             }
     }
+
+    private fun syncQueryDrivenState(
+        state: SearchUiState,
+        rawQuery: String,
+    ): SearchUiState {
+        val trimmed = rawQuery.trim()
+        val searchable = isSearchableQuery(trimmed)
+        val prompt = SearchQueryParser.resolveIncompleteTrailingQualifier(trimmed)
+        val (nextIssuePrFilter, nextIssuePrOverride) = resolveIssuePrSync(state.issuePrStateFilter, trimmed)
+        val (nextOrgsOnly, nextUserTypeOverride) = resolveUserTypeSync(state.organizationsOnly, trimmed)
+        val nextState =
+            state.copy(
+                hasQuery = true,
+                isSearchableQuery = searchable,
+                incompleteQualifierPrompt = prompt,
+                issuePrStateFilter = nextIssuePrFilter,
+                issuePrStateInlineOverride = nextIssuePrOverride,
+                organizationsOnly = nextOrgsOnly,
+                userTypeInlineOverride = nextUserTypeOverride,
+                error = null,
+            )
+        return if (nextState == state) state else nextState
+    }
+
+    private fun resolveIssuePrSync(
+        currentFilter: IssuePrStateFilter,
+        trimmed: String,
+    ): Pair<IssuePrStateFilter, String?> =
+        when (val match = SearchQueryParser.resolveInlineIssuePrState(trimmed)) {
+            is InlineIssuePrStateMatch.Mapped -> {
+                hasInlineIssuePrStateQualifier = true
+                match.filter to null
+            }
+            is InlineIssuePrStateMatch.Unmappable -> {
+                hasInlineIssuePrStateQualifier = true
+                IssuePrStateFilter.ALL to match.rawQualifier
+            }
+            InlineIssuePrStateMatch.Absent -> {
+                val resetToAll = hasInlineIssuePrStateQualifier
+                hasInlineIssuePrStateQualifier = false
+                (if (resetToAll) IssuePrStateFilter.ALL else currentFilter) to null
+            }
+        }
+
+    private fun resolveUserTypeSync(
+        currentOrganizationsOnly: Boolean,
+        trimmed: String,
+    ): Pair<Boolean, String?> =
+        when (val match = SearchQueryParser.resolveInlineUserType(trimmed)) {
+            is InlineUserTypeMatch.Mapped -> {
+                hasInlineUserTypeQualifier = true
+                match.organizationsOnly to null
+            }
+            is InlineUserTypeMatch.Unmappable -> {
+                hasInlineUserTypeQualifier = true
+                false to match.rawQualifier
+            }
+            InlineUserTypeMatch.Absent -> {
+                val reset = hasInlineUserTypeQualifier
+                hasInlineUserTypeQualifier = false
+                (if (reset) false else currentOrganizationsOnly) to null
+            }
+        }
 
     internal fun isSearchableQuery(trimmed: String): Boolean {
         if (trimmed.isEmpty()) return false

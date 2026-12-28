@@ -4032,7 +4032,7 @@ private fun ShortcutMatchCountPill(count: Int) {
     val countCd = pluralStringResource(R.plurals.today_shortcut_count_cd, count, count)
     Surface(
         color = extended.subtlePill,
-        shape = RoundedCornerShape(999.dp),
+        shape = RoundedCornerShape(percent = 50),
         modifier = Modifier.semantics { contentDescription = countCd },
     ) {
         Text(

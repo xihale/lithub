@@ -107,6 +107,36 @@ class LitHubDatabaseMigrationAndPrefsTest {
         }
 
     @Test
+    fun `UserPreferencesDataStore lastSecurityNotifiedTimestampMs defaults, persists, clamps, and stays independent`() =
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val dataStore =
+                    PreferenceDataStoreFactory.create(
+                        scope = scope,
+                        produceFile = { File(tempFolder.root, "security_watermark_prefs.preferences_pb") },
+                    )
+                val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
+
+                assertEquals(0L, store.getLastSecurityNotifiedTimestampMs())
+                assertEquals(0L, store.lastSecurityNotifiedTimestampMs.first())
+
+                store.setLastNotifiedTimestampMs(1_700_000_000_000L)
+                store.setLastSecurityNotifiedTimestampMs(1_700_000_900_000L)
+
+                assertEquals(1_700_000_000_000L, store.getLastNotifiedTimestampMs())
+                assertEquals(1_700_000_900_000L, store.getLastSecurityNotifiedTimestampMs())
+                assertEquals(1_700_000_900_000L, store.lastSecurityNotifiedTimestampMs.first())
+
+                store.setLastSecurityNotifiedTimestampMs(-42L)
+                assertEquals(0L, store.getLastSecurityNotifiedTimestampMs())
+                assertEquals(1_700_000_000_000L, store.getLastNotifiedTimestampMs())
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
     fun `UserPreferencesDataStore inbox notification prompt dismissal persists independently`() =
         runBlocking {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

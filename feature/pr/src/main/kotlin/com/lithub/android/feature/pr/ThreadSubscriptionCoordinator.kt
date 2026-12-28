@@ -2,10 +2,11 @@ package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.PullRequestDetailExtras
-import com.lithub.android.core.data.PullRequestDiffReviewMetadata
 import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
+import com.lithub.android.core.model.PendingPullRequestReview
+import com.lithub.android.core.model.PullRequestReviewThread
 import com.lithub.android.core.model.ThreadSubscriptionState
 import com.lithub.android.core.model.ThreadSubscriptionStatus
 import com.lithub.android.core.model.TrackedItemKey
@@ -282,21 +283,43 @@ internal suspend fun LitHubRepository.getPullRequestDetailExtrasCompat(
         },
     )
 
-internal suspend fun LitHubRepository.getPullRequestDiffReviewMetadataCompat(
+internal data class DiffReviewMetadataLoadOutcome(
+    val reviewThreadsResult: Result<List<PullRequestReviewThread>>,
+    val pendingReviewResult: Result<PendingPullRequestReview?>,
+)
+
+internal suspend fun LitHubRepository.getPullRequestDiffReviewMetadataOutcomeCompat(
     owner: String,
     repo: String,
     number: Int,
-): Result<PullRequestDiffReviewMetadata> =
+): DiffReviewMetadataLoadOutcome =
     runWithUnimplementedFallback(
-        primary = { getPullRequestDiffReviewMetadata(owner, repo, number) },
+        primary = {
+            getPullRequestDiffReviewMetadata(owner, repo, number).fold(
+                onSuccess = { metadata ->
+                    DiffReviewMetadataLoadOutcome(
+                        reviewThreadsResult = Result.success(metadata.reviewThreads),
+                        pendingReviewResult = Result.success(metadata.pendingReview),
+                    )
+                },
+                onFailure = { error ->
+                    DiffReviewMetadataLoadOutcome(
+                        reviewThreadsResult = Result.failure(error),
+                        pendingReviewResult = Result.failure(error),
+                    )
+                },
+            )
+        },
         fallback = {
             val threadsResult = getPullRequestReviewThreads(owner, repo, number)
-            val pendingResult = runOptionalResult { getPendingPullRequestReview(owner, repo, number) }
-            threadsResult.map { threads ->
-                PullRequestDiffReviewMetadata(
-                    reviewThreads = threads,
-                    pendingReview = pendingResult.getOrNull(),
+            val pendingResult =
+                runWithUnimplementedFallback(
+                    primary = { getPendingPullRequestReview(owner, repo, number) },
+                    fallback = { Result.success(null) },
                 )
-            }
+            DiffReviewMetadataLoadOutcome(
+                reviewThreadsResult = threadsResult,
+                pendingReviewResult = pendingResult,
+            )
         },
     )

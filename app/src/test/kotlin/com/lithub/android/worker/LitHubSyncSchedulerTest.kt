@@ -39,6 +39,10 @@ class LitHubSyncSchedulerTest {
                 Configuration
                     .Builder()
                     .setMinimumLoggingLevel(Log.DEBUG)
+                    // Never execute workers: these tests assert on ENQUEUED WorkInfo records,
+                    // and WorkManager may start them concurrently on a background executor,
+                    // transiently moving work to RUNNING and racing the record queries.
+                    .setExecutor { _ -> }
                     .build()
             WorkManager.initialize(context, config)
         }

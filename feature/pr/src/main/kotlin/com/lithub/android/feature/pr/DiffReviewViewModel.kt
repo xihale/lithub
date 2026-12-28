@@ -77,6 +77,19 @@ internal fun PullRequestReviewThread.matchesReviewCommentId(targetCommentId: Lon
         )
 
 @Immutable
+data class DiffMetadataErrors(
+    val commitsError: GitHubError? = null,
+    val reviewThreadsError: GitHubError? = null,
+    val pendingReviewError: GitHubError? = null,
+) {
+    val hasAny: Boolean
+        get() = commitsError != null || reviewThreadsError != null || pendingReviewError != null
+
+    val primaryError: GitHubError?
+        get() = reviewThreadsError ?: pendingReviewError ?: commitsError
+}
+
+@Immutable
 data class DiffReviewUiState(
     val repoFullName: String = "",
     val prNumber: Int = 0,
@@ -109,6 +122,7 @@ data class DiffReviewUiState(
     val snackbarError: GitHubError? = null,
     val isLoading: Boolean = true,
     val loadState: LoadState<ImmutableList<DiffFile>> = LoadState.Loading,
+    val metadataErrors: DiffMetadataErrors = DiffMetadataErrors(),
     val hasMoreFiles: Boolean = false,
     val isLoadingMoreFiles: Boolean = false,
     val loadMoreFilesError: GitHubError? = null,
@@ -248,6 +262,7 @@ private data class DiffLocalState(
     val snackbar: DetailSnackbarState<DiffSnackbarAction>? = null,
     val errorMessage: String? = null,
     val loadError: GitHubError? = null,
+    val metadataErrors: DiffMetadataErrors = DiffMetadataErrors(),
     val snackbarError: GitHubError? = null,
     val isLoading: Boolean = true,
     val loadedFilesKey: DiffKey? = null,
@@ -358,6 +373,7 @@ class DiffReviewViewModel
         private var filesMetadataJob: Job? = null
         private var commitsMetadataJob: Job? = null
         private var threadsMetadataJob: Job? = null
+        private var pendingReviewJob: Job? = null
         private var pendingReviewObserveJob: Job? = null
         private val diffSnapshots = mutableMapOf<DiffKey, DiffSnapshot>()
 
@@ -567,6 +583,7 @@ class DiffReviewViewModel
                     snackbarError = local.snackbarError,
                     isLoading = isLoading,
                     loadState = loadState,
+                    metadataErrors = local.metadataErrors,
                     hasMoreFiles = local.hasMoreFiles,
                     isLoadingMoreFiles = local.isLoadingMoreFiles,
                     loadMoreFilesError = local.loadMoreFilesError,
@@ -600,6 +617,7 @@ class DiffReviewViewModel
                 filesMetadataJob?.cancel()
                 commitsMetadataJob?.cancel()
                 threadsMetadataJob?.cancel()
+                pendingReviewJob?.cancel()
                 pendingReviewObserveJob?.cancel()
                 val snapshot = diffSnapshots[next]
                 val seededFiles = snapshot?.files.orEmpty()
@@ -616,6 +634,8 @@ class DiffReviewViewModel
                         wrapLinesOverride = null,
                         isLoading = !hasCachedFiles,
                         errorMessage = null,
+                        loadError = null,
+                        metadataErrors = DiffMetadataErrors(),
                         loadedFilesKey = if (hasCachedFiles) next else null,
                         loadedFiles = seededFiles,
                         addedInlineComments = emptyMap(),
@@ -683,6 +703,8 @@ class DiffReviewViewModel
                 it.copy(
                     isLoading = true,
                     errorMessage = null,
+                    loadError = null,
+                    metadataErrors = DiffMetadataErrors(),
                     filesPage = 1,
                     hasMoreFiles = false,
                     isLoadingMoreFiles = false,
@@ -697,6 +719,27 @@ class DiffReviewViewModel
                 )
             }
             loadDiffMetadata(key.repoFullName, key.prNumber, key.baseSha, key.headSha, isRetry = true)
+        }
+
+        fun retryFailedMetadata() {
+            val key = diffKey.value ?: return
+            val errors = localState.value.metadataErrors
+            if (!errors.hasAny) return
+
+            if (errors.commitsError != null) {
+                loadDiffCommits(key.repoFullName, key.prNumber, key, isRetry = true)
+            }
+            when {
+                errors.reviewThreadsError != null && errors.pendingReviewError != null -> {
+                    loadDiffThreadsAndPending(key.repoFullName, key.prNumber, key, isRetry = true)
+                }
+                errors.reviewThreadsError != null -> {
+                    refreshReviewThreads(key, isRetry = true)
+                }
+                errors.pendingReviewError != null -> {
+                    loadPendingReviewOnly(key.repoFullName, key.prNumber, key, isRetry = true)
+                }
+            }
         }
 
         fun markTargetReviewCommentFocused(targetCommentId: Long) {
@@ -739,21 +782,52 @@ class DiffReviewViewModel
         ) {
             val expectedKey = DiffKey(repoFullName, prNumber, baseSha, headSha)
             loadDiffFiles(repoFullName, prNumber, baseSha, headSha, expectedKey)
+            loadDiffCommits(repoFullName, prNumber, expectedKey, isRetry)
+            loadDiffThreadsAndPending(repoFullName, prNumber, expectedKey, isRetry)
+        }
+
+        private fun loadDiffCommits(
+            repoFullName: String,
+            prNumber: Int,
+            expectedKey: DiffKey,
+            isRetry: Boolean,
+        ) {
             commitsMetadataJob?.cancel()
+            localState.update { state ->
+                state.copy(metadataErrors = state.metadataErrors.copy(commitsError = null))
+            }
             commitsMetadataJob =
                 scope.launch {
-                    repository
-                        .getPullRequestCommits(repoFullName, prNumber)
+                    val commitsResult =
+                        if (isRetry) {
+                            repository.withForceRefreshCompat {
+                                repository.getPullRequestCommits(repoFullName, prNumber)
+                            }
+                        } else {
+                            repository.getPullRequestCommits(repoFullName, prNumber)
+                        }
+                    commitsResult
                         .onSuccess { commits ->
                             if (diffKey.value != expectedKey) return@launch
                             val resolvedHeadSha = commits.lastOrNull()?.sha?.takeIf { it.isNotBlank() }
+                            localState.update { state ->
+                                state.copy(
+                                    headCommitSha = resolvedHeadSha ?: state.headCommitSha,
+                                    metadataErrors = state.metadataErrors.copy(commitsError = null),
+                                )
+                            }
                             if (resolvedHeadSha != null) {
-                                localState.update { it.copy(headCommitSha = resolvedHeadSha) }
                                 rememberDiffSnapshot(expectedKey)
+                            }
+                        }.onFailure { error ->
+                            if (error is CancellationException) throw error
+                            if (diffKey.value != expectedKey) return@launch
+                            val classified = GitHubErrorFormatter.classify(error)
+                            localState.update { state ->
+                                state.copy(metadataErrors = state.metadataErrors.copy(commitsError = classified))
                             }
                         }
                 }
-            loadDiffThreadsAndPending(repoFullName, prNumber, expectedKey, isRetry)
         }
 
         private fun loadDiffFiles(
@@ -815,42 +889,122 @@ class DiffReviewViewModel
         ) {
             val parts = repoFullName.split("/")
             threadsMetadataJob?.cancel()
+            pendingReviewJob?.cancel()
+            localState.update { state ->
+                state.copy(
+                    metadataErrors =
+                        state.metadataErrors.copy(
+                            reviewThreadsError = null,
+                            pendingReviewError = null,
+                        ),
+                )
+            }
             if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
                 threadsMetadataJob =
                     scope.launch {
-                        val metadataResult =
+                        val outcome =
                             if (isRetry) {
                                 repository.withForceRefreshCompat {
-                                    repository.getPullRequestDiffReviewMetadataCompat(parts[0], parts[1], prNumber)
-                                }
-                            } else {
-                                repository.getPullRequestDiffReviewMetadataCompat(parts[0], parts[1], prNumber)
-                            }
-                        metadataResult
-                            .onSuccess { metadata ->
-                                if (diffKey.value != expectedKey) return@launch
-                                reviewCoordinator.prefillSummaryDraftIfBlank(metadata.pendingReview?.body)
-                                localState.update { state ->
-                                    state.copy(
-                                        reviewThreads = metadata.reviewThreads,
-                                        reviewThreadsLoaded = true,
-                                        pendingReview = metadata.pendingReview,
+                                    repository.getPullRequestDiffReviewMetadataOutcomeCompat(
+                                        parts[0],
+                                        parts[1],
+                                        prNumber,
                                     )
                                 }
-                                rememberDiffSnapshot(expectedKey)
-                                resolveTargetReviewComment()
-                            }.onFailure {
-                                if (diffKey.value != expectedKey) return@launch
-                                localState.update { state ->
-                                    state.copy(reviewThreadsLoaded = true)
-                                }
-                                resolveTargetReviewComment()
+                            } else {
+                                repository.getPullRequestDiffReviewMetadataOutcomeCompat(parts[0], parts[1], prNumber)
                             }
+                        applyDiffReviewMetadataOutcome(expectedKey, outcome)
                     }
             } else {
                 localState.update { it.copy(reviewThreadsLoaded = true) }
                 resolveTargetReviewComment()
             }
+        }
+
+        private fun applyDiffReviewMetadataOutcome(
+            expectedKey: DiffKey,
+            outcome: DiffReviewMetadataLoadOutcome,
+        ) {
+            val threadsFailure = outcome.reviewThreadsResult.exceptionOrNull()
+            if (threadsFailure is CancellationException) throw threadsFailure
+            val pendingFailure = outcome.pendingReviewResult.exceptionOrNull()
+            if (pendingFailure is CancellationException) throw pendingFailure
+            if (diffKey.value != expectedKey) return
+
+            val loadedThreads = outcome.reviewThreadsResult.getOrNull()
+            val pendingSucceeded = outcome.pendingReviewResult.isSuccess
+            val loadedPending = outcome.pendingReviewResult.getOrNull()
+            if (pendingSucceeded) {
+                reviewCoordinator.prefillSummaryDraftIfBlank(loadedPending?.body)
+            }
+            val threadsError = threadsFailure?.let(GitHubErrorFormatter::classify)
+            val pendingError = pendingFailure?.let(GitHubErrorFormatter::classify)
+
+            localState.update { state ->
+                state.copy(
+                    reviewThreads = loadedThreads ?: state.reviewThreads,
+                    reviewThreadsLoaded = loadedThreads != null,
+                    pendingReview = if (pendingSucceeded) loadedPending else state.pendingReview,
+                    metadataErrors =
+                        state.metadataErrors.copy(
+                            reviewThreadsError = threadsError,
+                            pendingReviewError = pendingError,
+                        ),
+                )
+            }
+            if (loadedThreads != null || pendingSucceeded) {
+                rememberDiffSnapshot(expectedKey)
+            }
+            if (loadedThreads != null) {
+                resolveTargetReviewComment()
+            }
+        }
+
+        private fun loadPendingReviewOnly(
+            repoFullName: String,
+            prNumber: Int,
+            expectedKey: DiffKey,
+            isRetry: Boolean,
+        ) {
+            val parts = repoFullName.split("/")
+            if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) return
+            pendingReviewJob?.cancel()
+            localState.update { state ->
+                state.copy(metadataErrors = state.metadataErrors.copy(pendingReviewError = null))
+            }
+            pendingReviewJob =
+                scope.launch {
+                    val result =
+                        if (isRetry) {
+                            repository.withForceRefreshCompat {
+                                repository.getPendingPullRequestReview(parts[0], parts[1], prNumber)
+                            }
+                        } else {
+                            repository.getPendingPullRequestReview(parts[0], parts[1], prNumber)
+                        }
+                    result
+                        .onSuccess { pending ->
+                            if (diffKey.value != expectedKey) return@launch
+                            reviewCoordinator.prefillSummaryDraftIfBlank(pending?.body)
+                            localState.update { state ->
+                                state.copy(
+                                    pendingReview = pending,
+                                    metadataErrors = state.metadataErrors.copy(pendingReviewError = null),
+                                )
+                            }
+                            rememberDiffSnapshot(expectedKey)
+                        }.onFailure { error ->
+                            if (error is CancellationException) throw error
+                            if (diffKey.value != expectedKey) return@launch
+                            val classified = GitHubErrorFormatter.classify(error)
+                            localState.update { state ->
+                                state.copy(
+                                    metadataErrors = state.metadataErrors.copy(pendingReviewError = classified),
+                                )
+                            }
+                        }
+                }
         }
 
         private suspend fun loadFullPrFiles(
@@ -1143,8 +1297,12 @@ class DiffReviewViewModel
                 } else {
                     handleUnloadedTargetFile(state, paginationFailed)
                 }
-            } else if (state.reviewThreadsLoaded && state.initialFilesLoaded && !state.isLoadingMoreFiles) {
-                localState.update { it.copy(targetReviewCommentNotFound = true) }
+            } else {
+                val hasCleanThreadsLoaded =
+                    state.reviewThreadsLoaded && state.metadataErrors.reviewThreadsError == null
+                if (hasCleanThreadsLoaded && state.initialFilesLoaded && !state.isLoadingMoreFiles) {
+                    localState.update { it.copy(targetReviewCommentNotFound = true) }
+                }
             }
         }
 
@@ -1949,18 +2107,47 @@ class DiffReviewViewModel
             )
         }
 
-        private fun refreshReviewThreads(expectedKey: DiffKey) {
+        private fun refreshReviewThreads(
+            expectedKey: DiffKey,
+            isRetry: Boolean = false,
+        ) {
             val parts = expectedKey.repoFullName.split("/")
             if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) return
             threadsMetadataJob?.cancel()
+            localState.update { state ->
+                state.copy(metadataErrors = state.metadataErrors.copy(reviewThreadsError = null))
+            }
             threadsMetadataJob =
                 scope.launch {
-                    repository
-                        .getPullRequestReviewThreads(parts[0], parts[1], expectedKey.prNumber)
+                    val result =
+                        if (isRetry) {
+                            repository.withForceRefreshCompat {
+                                repository.getPullRequestReviewThreads(parts[0], parts[1], expectedKey.prNumber)
+                            }
+                        } else {
+                            repository.getPullRequestReviewThreads(parts[0], parts[1], expectedKey.prNumber)
+                        }
+                    result
                         .onSuccess { threads ->
                             if (diffKey.value != expectedKey) return@launch
-                            localState.update { it.copy(reviewThreads = threads) }
+                            localState.update { state ->
+                                state.copy(
+                                    reviewThreads = threads,
+                                    reviewThreadsLoaded = true,
+                                    metadataErrors = state.metadataErrors.copy(reviewThreadsError = null),
+                                )
+                            }
                             rememberDiffSnapshot(expectedKey)
+                            resolveTargetReviewComment()
+                        }.onFailure { error ->
+                            if (error is CancellationException) throw error
+                            if (diffKey.value != expectedKey) return@launch
+                            val classified = GitHubErrorFormatter.classify(error)
+                            localState.update { state ->
+                                state.copy(
+                                    metadataErrors = state.metadataErrors.copy(reviewThreadsError = classified),
+                                )
+                            }
                         }
                 }
         }

@@ -501,6 +501,8 @@ interface UserPreferencesStore : AuthSessionStore {
         get() = kotlinx.coroutines.flow.flowOf(30)
     val lastNotifiedTimestampMs: Flow<Long>
         get() = kotlinx.coroutines.flow.flowOf(0L)
+    val lastSecurityNotifiedTimestampMs: Flow<Long>
+        get() = kotlinx.coroutines.flow.flowOf(0L)
     val biometricLockEnabled: Flow<Boolean>
         get() = kotlinx.coroutines.flow.flowOf(false)
     val biometricLockTimeoutSeconds: Flow<Int>
@@ -548,6 +550,10 @@ interface UserPreferencesStore : AuthSessionStore {
     suspend fun getLastNotifiedTimestampMs(): Long = 0L
 
     suspend fun setLastNotifiedTimestampMs(timestampMs: Long) {}
+
+    suspend fun getLastSecurityNotifiedTimestampMs(): Long = 0L
+
+    suspend fun setLastSecurityNotifiedTimestampMs(timestampMs: Long) {}
 
     suspend fun setBiometricLockEnabled(enabled: Boolean) {}
 
