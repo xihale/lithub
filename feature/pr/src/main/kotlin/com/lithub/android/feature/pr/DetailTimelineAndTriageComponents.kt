@@ -91,7 +91,6 @@ internal data class DetailTimelineKeys(
     val loadingContentType: String,
     val errorContentType: String,
     val emptyCommentsContentType: Any? = null,
-    val commentStateKeyPrefix: String,
     val commentHighlightLabel: String,
 )
 
@@ -110,7 +109,6 @@ internal val IssueDetailTimelineKeys =
         loadingContentType = "issue_timeline_loading",
         errorContentType = "issue_timeline_error",
         emptyCommentsContentType = null,
-        commentStateKeyPrefix = "issue-comment",
         commentHighlightLabel = "issueCommentHighlight",
     )
 
@@ -129,7 +127,6 @@ internal val PrDetailTimelineKeys =
         loadingContentType = "timeline-loading",
         errorContentType = "timeline-error",
         emptyCommentsContentType = "comments-empty",
-        commentStateKeyPrefix = "pr-comment",
         commentHighlightLabel = "prCommentHighlight",
     )
 
@@ -229,7 +226,6 @@ private fun DetailTimelineCommentRow(
         baseRawImageUrl = thread.urls.baseRawImageUrl,
         baseWebUrl = thread.urls.baseWebUrl,
         pageWebUrl = thread.urls.pageWebUrl,
-        stateKeyPrefix = display.keys.commentStateKeyPrefix,
         highlightLabel = display.keys.commentHighlightLabel,
         surfaceColor = slabColor,
         isHighlighted =

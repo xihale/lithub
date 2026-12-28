@@ -874,10 +874,8 @@ fun PrDetailScreen(
 
     if (uiState.isClosePrDialogOpen) {
         LitHubDestructiveConfirmDialog(
-            title = "Close pull request #$effectiveNumber?",
-            message =
-                "Close PR #$effectiveNumber? Participants will be notified " +
-                    "and this pull request will no longer be open.",
+            title = stringResource(R.string.pr_close_dialog_title, effectiveNumber),
+            message = stringResource(R.string.pr_close_dialog_message, effectiveNumber),
             confirmLabel = stringResource(R.string.pr_close_pr),
             dismissLabel = stringResource(R.string.pr_action_cancel),
             isLoading = uiState.isUpdatingState,
@@ -891,8 +889,8 @@ fun PrDetailScreen(
         if (branchToDelete.isNotEmpty()) {
             val branchRepo = pr?.repoFullName ?: effectiveRepo
             LitHubDestructiveConfirmDialog(
-                title = "Delete branch?",
-                message = "Delete \"$branchToDelete\" from $branchRepo? This removes the branch from GitHub.",
+                title = stringResource(R.string.pr_delete_branch_dialog_title),
+                message = stringResource(R.string.pr_delete_branch_dialog_message, branchToDelete, branchRepo),
                 confirmLabel = stringResource(R.string.pr_action_delete),
                 dismissLabel = stringResource(R.string.pr_action_cancel),
                 isLoading = uiState.isDeletingHeadBranch,
@@ -1371,7 +1369,7 @@ private fun PrHeaderBlock(
                                     modifier = Modifier.size(13.dp),
                                 )
                                 Text(
-                                    text = "Branch deleted",
+                                    text = stringResource(R.string.pr_branch_deleted),
                                     style = LitHubMetaTextStyle,
                                     color = extended.textTertiary,
                                     maxLines = 1,
@@ -2084,7 +2082,7 @@ private fun PrMergeBottomSheet(
                             color = extended.purple,
                         )
                         Text(
-                            text = "Checking repository merge rules…",
+                            text = stringResource(R.string.pr_checking_merge_rules),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -2143,8 +2141,8 @@ private fun PrMergeBottomSheet(
                         onValueChange = onCommitTitleChange,
                         enabled = !isMerging,
                         singleLine = true,
-                        label = { Text("Commit title") },
-                        placeholder = { Text("Default GitHub commit title") },
+                        label = { Text(stringResource(R.string.pr_merge_commit_title_label)) },
+                        placeholder = { Text(stringResource(R.string.pr_merge_commit_title_placeholder)) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     LitHubOutlinedTextField(
@@ -2153,8 +2151,8 @@ private fun PrMergeBottomSheet(
                         enabled = !isMerging,
                         minLines = 3,
                         maxLines = 6,
-                        label = { Text("Commit message") },
-                        placeholder = { Text("Add an optional extended description…") },
+                        label = { Text(stringResource(R.string.pr_merge_commit_message_label)) },
+                        placeholder = { Text(stringResource(R.string.pr_merge_commit_message_placeholder)) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

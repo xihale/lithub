@@ -515,6 +515,7 @@
     <string name="repo_snackbar_created_issue">Created issue #%1$d</string>
     <string name="repo_snackbar_created_pr">Created PR #%1$d</string>
     <string name="repo_clipboard_commit_sha_label">Commit SHA</string>
+    <string name="repo_clipboard_commit_url_label">Commit URL</string>
     <string name="repo_snackbar_copied_commit">Copied commit %1$s</string>
     <string name="repo_snackbar_copy_logs_failed">Failed to copy job logs</string>
     <string name="repo_snackbar_copy_logs_truncated">Copied job logs (truncated to 256 KB)</string>

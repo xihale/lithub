@@ -2464,7 +2464,16 @@ internal fun RepoPullRequestsSubpageHost(
                     onUserClick = onUserClick,
                     onCreatePullRequest = { title, body, head, base, draft ->
                         viewModel.createPullRequest(title, body, head, base, draft) { result ->
-                            showPrCreationResultSnackbar(result, context, snackbarHostState, coroutineScope)
+                            coroutineScope.launch {
+                                result
+                                    .onSuccess { createdPr ->
+                                        snackbarHostState.showSnackbar(
+                                            resources.getString(R.string.repo_snackbar_created_pr, createdPr.number),
+                                        )
+                                    }.onFailure { error ->
+                                        snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
+                                    }
+                            }
                         }
                     },
                     onDismiss = {
@@ -2480,22 +2489,6 @@ internal fun RepoPullRequestsSubpageHost(
                 )
             }
         }
-    }
-}
-
-private fun showPrCreationResultSnackbar(
-    result: Result<com.lithub.android.core.model.PullRequestDetail>,
-    context: android.content.Context,
-    snackbarHostState: SnackbarHostState,
-    coroutineScope: CoroutineScope,
-) {
-    coroutineScope.launch {
-        result
-            .onSuccess { createdPr ->
-                snackbarHostState.showSnackbar("Created PR #${createdPr.number}")
-            }.onFailure { error ->
-                snackbarHostState.showSnackbar(error.toLocalizedErrorMessage(context))
-            }
     }
 }
 
@@ -2579,7 +2572,11 @@ private fun RepoCommitsSubpageHost(
                     onCopyCommitUrl = { url ->
                         copyTextWithFeedback(
                             context = context,
-                            request = ClipboardCopyRequest(label = "Commit URL", text = url),
+                            request =
+                                ClipboardCopyRequest(
+                                    label = resources.getString(R.string.repo_clipboard_commit_url_label),
+                                    text = url,
+                                ),
                             messages =
                                 ClipboardFeedbackMessages(
                                     copied = String.format(copiedValueFormat, url),

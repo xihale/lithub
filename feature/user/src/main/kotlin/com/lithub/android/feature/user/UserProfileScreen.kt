@@ -623,7 +623,6 @@ fun UserProfileScreen(
                 }
             }
         }
-
     }
 
     if (uiState.isCreateGistDialogVisible) {

@@ -1621,25 +1621,6 @@ private fun LitHubAppShell(
                 }
             }
         }
-    val onOpenCodeFile =
-        remember(pushDetail) {
-            { owner: String, repo: String, path: String, lineNumber: Int? ->
-                val cleanPath = path.trim().trim('/')
-                if (owner.isNotBlank() && repo.isNotBlank() && cleanPath.isNotEmpty()) {
-                    val targetLine = lineNumber?.takeIf { it > 0 }
-                    pushDetail(
-                        LitHubRoute.CodeViewer(
-                            owner = owner,
-                            repo = repo,
-                            ref = "",
-                            path = cleanPath,
-                            startLine = targetLine,
-                            endLine = targetLine,
-                        ),
-                    )
-                }
-            }
-        }
     val baseLabelSmall = MaterialTheme.typography.labelSmall
     val navLabelStyle =
         remember(baseLabelSmall) {
@@ -1944,7 +1925,6 @@ private fun LitHubAppShell(
                                             onIssueClick = onOpenIssue,
                                             onOpenCommit = onOpenCommit,
                                             onOpenCodeViewer = onOpenCodeViewer,
-                                            onOpenCodeFile = onOpenCodeFile,
                                         )
                                     TopLevelTab.PROFILE ->
                                         ProfileScreen(
@@ -2370,7 +2350,6 @@ private fun LitHubAppShell(
                                                         onIssueClick = onOpenIssue,
                                                         onOpenCommit = onOpenCommit,
                                                         onOpenCodeViewer = onOpenCodeViewer,
-                                                        onOpenCodeFile = onOpenCodeFile,
                                                         modifier =
                                                             Modifier
                                                                 .fillMaxSize()

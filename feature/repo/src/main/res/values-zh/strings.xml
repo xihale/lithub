@@ -503,6 +503,7 @@
     <string name="repo_snackbar_created_issue">已创建议题 #%1$d</string>
     <string name="repo_snackbar_created_pr">已创建拉取请求 #%1$d</string>
     <string name="repo_clipboard_commit_sha_label">提交 SHA</string>
+    <string name="repo_clipboard_commit_url_label">提交 URL</string>
     <string name="repo_snackbar_copied_commit">已复制提交 %1$s</string>
     <string name="repo_snackbar_copy_logs_failed">复制任务日志失败</string>
     <string name="repo_snackbar_copy_logs_truncated">已复制任务日志（已截断至 256 KB）</string>
