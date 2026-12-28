@@ -2,6 +2,7 @@ package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.data.PullRequestDetailExtras
 import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
@@ -213,6 +214,186 @@ class ThreadSubscriptionViewModelTest {
         }
     }
 
+    @Test
+    fun prDetail_bindAndRefreshIssueSingleCombinedExtrasRequestAndSkipWhenSignedOut() {
+        val repo =
+            FakeCombinedPrDetailRepo(
+                subscription =
+                    ThreadSubscriptionStatus(
+                        state = ThreadSubscriptionState.SUBSCRIBED,
+                        viewerCanSubscribe = true,
+                    ),
+                pendingReview =
+                    PendingPullRequestReview(
+                        reviewId = "PRR_1",
+                        body = "Draft summary",
+                        commentCount = 2,
+                    ),
+            )
+        val auth = FakeAuthRepo(signedInLogin = null)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm =
+            PrDetailViewModel(
+                repository = repo,
+                authRepository = auth,
+                externalScope = scope,
+                computeDispatcher = Dispatchers.Unconfined,
+            )
+
+        try {
+            // Signed-out bind issues 0 combined or individual PR GraphQL metadata calls
+            vm.bind("xihale/lithub", 42)
+            assertEquals(0, repo.combinedExtrasCalls)
+            assertEquals(0, repo.separateSubscriptionCalls)
+            assertEquals(0, repo.separatePendingReviewCalls)
+
+            // Signing in issues 1 combined call (not 2 separate calls)
+            auth.setSignedIn("octocat")
+            assertEquals(1, repo.combinedExtrasCalls)
+            assertEquals(0, repo.separateSubscriptionCalls)
+            assertEquals(0, repo.separatePendingReviewCalls)
+            assertEquals(ThreadSubscriptionState.SUBSCRIBED, vm.uiState.value.subscriptionState)
+            assertEquals(
+                "PRR_1",
+                vm.uiState.value.pendingReview
+                    ?.reviewId,
+            )
+
+            // Pull-to-refresh wraps the single combined call in withForceRefresh
+            vm.refresh()
+            assertEquals(2, repo.combinedExtrasCalls)
+            assertEquals(1, repo.forceRefreshExtrasCalls)
+            assertEquals(0, repo.separateSubscriptionCalls)
+            assertEquals(0, repo.separatePendingReviewCalls)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private class FakeCombinedPrDetailRepo(
+        private val subscription: ThreadSubscriptionStatus,
+        private val pendingReview: PendingPullRequestReview?,
+    ) : LitHubRepository by FakeSubscriptionRepo.unimplementedRepo {
+        var combinedExtrasCalls: Int = 0
+        var forceRefreshExtrasCalls: Int = 0
+        var separateSubscriptionCalls: Int = 0
+        var separatePendingReviewCalls: Int = 0
+        private var forceRefreshActive: Boolean = false
+
+        override suspend fun <T> withForceRefresh(block: suspend () -> T): T {
+            val previous = forceRefreshActive
+            forceRefreshActive = true
+            return try {
+                block()
+            } finally {
+                forceRefreshActive = previous
+            }
+        }
+
+        override fun observeSavedReplies(): Flow<List<SavedReply>> = flowOf(emptyList())
+
+        override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = flowOf(emptyList())
+
+        override fun observePullRequest(
+            repoFullName: String,
+            number: Int,
+        ): Flow<PullRequestDetail?> = flowOf(samplePr(repoFullName, number))
+
+        override suspend fun getPullRequestDetail(
+            repoFullName: String,
+            number: Int,
+        ): PullRequestDetail = samplePr(repoFullName, number)
+
+        override suspend fun getPullRequestDetailResult(
+            repoFullName: String,
+            number: Int,
+        ): Result<PullRequestDetail> = Result.success(samplePr(repoFullName, number))
+
+        override suspend fun getIssueTimelinePaged(
+            owner: String,
+            repo: String,
+            number: Int,
+            page: Int,
+        ): Result<PagedResult<PrTimelineEvent>> = Result.success(PagedResult(emptyList(), page, false, 1))
+
+        override suspend fun getIssueReactions(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<List<CommentReaction>> = Result.success(emptyList())
+
+        override suspend fun getPullRequestReviews(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<List<PrReviewSummary>> = Result.success(emptyList())
+
+        override fun observePendingPullRequestReview(
+            repoFullName: String,
+            prNumber: Int,
+        ): Flow<PendingPullRequestReview?> = flowOf(pendingReview)
+
+        override suspend fun getRepoSettings(
+            owner: String,
+            repo: String,
+        ): Result<RepoSettings> = Result.success(RepoSettings(owner = owner, name = repo))
+
+        override suspend fun getPullRequestDetailExtras(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<PullRequestDetailExtras> {
+            combinedExtrasCalls++
+            if (forceRefreshActive) forceRefreshExtrasCalls++
+            return Result.success(
+                PullRequestDetailExtras(
+                    subscription = subscription,
+                    pendingReview = pendingReview,
+                ),
+            )
+        }
+
+        override suspend fun getThreadSubscription(
+            owner: String,
+            repo: String,
+            number: Int,
+            isPullRequest: Boolean,
+        ): Result<ThreadSubscriptionStatus> {
+            separateSubscriptionCalls++
+            return Result.success(subscription)
+        }
+
+        override suspend fun getPendingPullRequestReview(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<PendingPullRequestReview?> {
+            separatePendingReviewCalls++
+            return Result.success(pendingReview)
+        }
+
+        private fun samplePr(
+            repoFullName: String,
+            number: Int,
+        ) = PullRequestDetail(
+            id = "pr-$number",
+            repoFullName = repoFullName,
+            number = number,
+            title = "PR #$number",
+            body = "Body",
+            authorLogin = "octocat",
+            state = PrState.OPEN,
+            sourceBranch = "feat",
+            targetBranch = "main",
+            createdAtRelative = "1h ago",
+            additions = 10,
+            deletions = 2,
+            changedFilesCount = 1,
+            checks = PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PASSING),
+            nodeId = "PR_kwDO$number",
+        )
+    }
+
     private class FakeAuthRepo(
         signedInLogin: String?,
     ) : AuthRepository {
@@ -380,7 +561,7 @@ class ThreadSubscriptionViewModelTest {
         )
 
         companion object {
-            private val unimplementedRepo: LitHubRepository =
+            internal val unimplementedRepo: LitHubRepository =
                 Proxy.newProxyInstance(
                     LitHubRepository::class.java.classLoader,
                     arrayOf(LitHubRepository::class.java),

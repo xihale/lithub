@@ -343,7 +343,6 @@ class DiffReviewViewModel
         private var filesMetadataJob: Job? = null
         private var commitsMetadataJob: Job? = null
         private var threadsMetadataJob: Job? = null
-        private var pendingReviewJob: Job? = null
         private var pendingReviewObserveJob: Job? = null
         private val diffSnapshots = mutableMapOf<DiffKey, DiffSnapshot>()
 
@@ -586,7 +585,6 @@ class DiffReviewViewModel
                 filesMetadataJob?.cancel()
                 commitsMetadataJob?.cancel()
                 threadsMetadataJob?.cancel()
-                pendingReviewJob?.cancel()
                 pendingReviewObserveJob?.cancel()
                 val snapshot = diffSnapshots[next]
                 val seededFiles = snapshot?.files.orEmpty()
@@ -683,7 +681,7 @@ class DiffReviewViewModel
                     targetAutoPaginationPagesLoaded = 0,
                 )
             }
-            loadDiffMetadata(key.repoFullName, key.prNumber, key.baseSha, key.headSha)
+            loadDiffMetadata(key.repoFullName, key.prNumber, key.baseSha, key.headSha, isRetry = true)
         }
 
         fun markTargetReviewCommentFocused(targetCommentId: Long) {
@@ -722,8 +720,34 @@ class DiffReviewViewModel
             prNumber: Int,
             baseSha: String? = null,
             headSha: String? = null,
+            isRetry: Boolean = false,
         ) {
             val expectedKey = DiffKey(repoFullName, prNumber, baseSha, headSha)
+            loadDiffFiles(repoFullName, prNumber, baseSha, headSha, expectedKey)
+            commitsMetadataJob?.cancel()
+            commitsMetadataJob =
+                scope.launch {
+                    repository
+                        .getPullRequestCommits(repoFullName, prNumber)
+                        .onSuccess { commits ->
+                            if (diffKey.value != expectedKey) return@launch
+                            val resolvedHeadSha = commits.lastOrNull()?.sha?.takeIf { it.isNotBlank() }
+                            if (resolvedHeadSha != null) {
+                                localState.update { it.copy(headCommitSha = resolvedHeadSha) }
+                                rememberDiffSnapshot(expectedKey)
+                            }
+                        }
+                }
+            loadDiffThreadsAndPending(repoFullName, prNumber, expectedKey, isRetry)
+        }
+
+        private fun loadDiffFiles(
+            repoFullName: String,
+            prNumber: Int,
+            baseSha: String?,
+            headSha: String?,
+            expectedKey: DiffKey,
+        ) {
             filesMetadataJob?.cancel()
             filesMetadataJob =
                 scope.launch {
@@ -763,34 +787,36 @@ class DiffReviewViewModel
                         loadFullPrFiles(expectedKey, repoFullName, prNumber)
                     }
                 }
-            commitsMetadataJob?.cancel()
-            commitsMetadataJob =
-                scope.launch {
-                    repository
-                        .getPullRequestCommits(repoFullName, prNumber)
-                        .onSuccess { commits ->
-                            if (diffKey.value != expectedKey) return@launch
-                            val headSha = commits.lastOrNull()?.sha?.takeIf { it.isNotBlank() }
-                            if (headSha != null) {
-                                localState.update { it.copy(headCommitSha = headSha) }
-                                rememberDiffSnapshot(expectedKey)
-                            }
-                        }
-                }
+        }
+
+        private fun loadDiffThreadsAndPending(
+            repoFullName: String,
+            prNumber: Int,
+            expectedKey: DiffKey,
+            isRetry: Boolean,
+        ) {
             val parts = repoFullName.split("/")
             threadsMetadataJob?.cancel()
-            pendingReviewJob?.cancel()
             if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
                 threadsMetadataJob =
                     scope.launch {
-                        repository
-                            .getPullRequestReviewThreads(parts[0], parts[1], prNumber)
-                            .onSuccess { threads ->
+                        val metadataResult =
+                            if (isRetry) {
+                                repository.withForceRefreshCompat {
+                                    repository.getPullRequestDiffReviewMetadataCompat(parts[0], parts[1], prNumber)
+                                }
+                            } else {
+                                repository.getPullRequestDiffReviewMetadataCompat(parts[0], parts[1], prNumber)
+                            }
+                        metadataResult
+                            .onSuccess { metadata ->
                                 if (diffKey.value != expectedKey) return@launch
+                                reviewCoordinator.prefillSummaryDraftIfBlank(metadata.pendingReview?.body)
                                 localState.update { state ->
                                     state.copy(
-                                        reviewThreads = threads,
+                                        reviewThreads = metadata.reviewThreads,
                                         reviewThreadsLoaded = true,
+                                        pendingReview = metadata.pendingReview,
                                     )
                                 }
                                 rememberDiffSnapshot(expectedKey)
@@ -801,19 +827,6 @@ class DiffReviewViewModel
                                     state.copy(reviewThreadsLoaded = true)
                                 }
                                 resolveTargetReviewComment()
-                            }
-                    }
-                pendingReviewJob =
-                    scope.launch {
-                        repository
-                            .getPendingPullRequestReview(parts[0], parts[1], prNumber)
-                            .onSuccess { pending ->
-                                if (diffKey.value != expectedKey) return@launch
-                                reviewCoordinator.prefillSummaryDraftIfBlank(pending?.body)
-                                localState.update { state ->
-                                    state.copy(pendingReview = pending)
-                                }
-                                rememberDiffSnapshot(expectedKey)
                             }
                     }
             } else {
@@ -1636,7 +1649,10 @@ class DiffReviewViewModel
                         rememberDiffSnapshot(key)
                     }.onFailure { error ->
                         if (addToReview && activePending != null) {
-                            val refreshed = repository.getPendingPullRequestReview(owner, repo, key.prNumber)
+                            val refreshed =
+                                repository.withForceRefreshCompat {
+                                    repository.getPendingPullRequestReview(owner, repo, key.prNumber)
+                                }
                             if (refreshed.isSuccess && refreshed.getOrNull() == null) {
                                 localState.update {
                                     it.copy(

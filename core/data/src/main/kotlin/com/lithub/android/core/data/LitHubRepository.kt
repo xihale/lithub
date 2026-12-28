@@ -1320,7 +1320,61 @@ interface LitHubRepository {
         state: ThreadSubscriptionState,
     ): Result<ThreadSubscriptionState> =
         Result.failure(UnsupportedOperationException("Thread subscription update not supported"))
+
+    suspend fun getPullRequestDetailExtras(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<PullRequestDetailExtras> {
+        val subscriptionResult =
+            getThreadSubscription(
+                owner = owner,
+                repo = repo,
+                number = number,
+                isPullRequest = true,
+            )
+        val pendingResult = getPendingPullRequestReview(owner, repo, number)
+        if (subscriptionResult.isFailure && pendingResult.isFailure) {
+            return Result.failure(
+                subscriptionResult.exceptionOrNull()
+                    ?: pendingResult.exceptionOrNull()
+                    ?: IllegalStateException("Failed to fetch pull request extras"),
+            )
+        }
+        return Result.success(
+            PullRequestDetailExtras(
+                subscription = subscriptionResult.getOrNull(),
+                pendingReview = pendingResult.getOrNull(),
+            ),
+        )
+    }
+
+    suspend fun getPullRequestDiffReviewMetadata(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<PullRequestDiffReviewMetadata> {
+        val threadsResult = getPullRequestReviewThreads(owner, repo, number)
+        val pendingResult = getPendingPullRequestReview(owner, repo, number)
+        val threads = threadsResult.getOrElse { return Result.failure(it) }
+        return Result.success(
+            PullRequestDiffReviewMetadata(
+                reviewThreads = threads,
+                pendingReview = pendingResult.getOrNull(),
+            ),
+        )
+    }
 }
+
+data class PullRequestDetailExtras(
+    val subscription: ThreadSubscriptionStatus?,
+    val pendingReview: PendingPullRequestReview?,
+)
+
+data class PullRequestDiffReviewMetadata(
+    val reviewThreads: List<PullRequestReviewThread>,
+    val pendingReview: PendingPullRequestReview?,
+)
 
 private fun unsupportedNotificationBatch(
     ids: List<String>,

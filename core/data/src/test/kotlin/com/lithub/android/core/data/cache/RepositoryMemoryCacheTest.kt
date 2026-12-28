@@ -4,7 +4,11 @@ import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.PagedResult
+import com.lithub.android.core.model.PendingPullRequestReview
+import com.lithub.android.core.model.PullRequestReviewThread
 import com.lithub.android.core.model.PullRequestTemplate
+import com.lithub.android.core.model.ThreadSubscriptionState
+import com.lithub.android.core.model.ThreadSubscriptionStatus
 import com.lithub.android.core.model.WorkflowSummary
 import com.lithub.android.core.network.GitHubOwnerDto
 import com.lithub.android.core.network.GitHubRepoDto
@@ -488,5 +492,52 @@ class RepositoryMemoryCacheTest {
         memoryCache.clearAll()
         assertEquals(0, memoryCache.repoWorkflows.size())
         assertEquals(0, memoryCache.repoEnvironments.size())
+    }
+
+    @Test
+    fun `PR metadata caches respect TTL, invalidateWhere, trimMemory, and clearAll`() {
+        var now = 1_000L
+        val memoryCache = RepositoryMemoryCache(clock = { now })
+        val sub = ThreadSubscriptionStatus(state = ThreadSubscriptionState.SUBSCRIBED, viewerCanSubscribe = true)
+        val pending = CachedPendingPullRequestReview(PendingPullRequestReview(reviewId = "PRR_1", commentCount = 2))
+        val emptyPending = CachedPendingPullRequestReview(null)
+        val threadOne = PullRequestReviewThread(threadId = "PRRT_1", isResolved = false, path = "a.kt", line = 1)
+        val threadTwo = PullRequestReviewThread(threadId = "PRRT_2", isResolved = false, path = "b.kt", line = 2)
+
+        memoryCache.prThreadSubscriptions.put("octocat/hello#1", sub)
+        memoryCache.prPendingReviews.put("octocat/hello#1", pending)
+        memoryCache.prPendingReviews.put("octocat/hello#2", emptyPending)
+        memoryCache.prReviewThreads.put("octocat/hello#1", listOf(threadOne))
+        memoryCache.prReviewThreads.put("octocat/hello#2", listOf(threadTwo))
+
+        assertEquals(sub, memoryCache.prThreadSubscriptions.getFresh("octocat/hello#1"))
+        assertEquals(pending, memoryCache.prPendingReviews.getFresh("octocat/hello#1"))
+        assertEquals(emptyPending, memoryCache.prPendingReviews.getFresh("octocat/hello#2"))
+        assertEquals(listOf(threadOne), memoryCache.prReviewThreads.getFresh("octocat/hello#1"))
+        assertEquals(5, memoryCache.totalEntryCount())
+
+        // invalidateWhere evicts only the PR containing the matching threadId
+        val removed =
+            memoryCache.prReviewThreads.invalidateWhere { _, threads ->
+                threads.any { it.threadId == "PRRT_1" }
+            }
+        assertEquals(listOf("octocat/hello#1"), removed)
+        assertNull(memoryCache.prReviewThreads.getStale("octocat/hello#1"))
+        assertEquals(listOf(threadTwo), memoryCache.prReviewThreads.getFresh("octocat/hello#2"))
+
+        // Advance past 1-minute TTL for pending reviews & review threads; 2-minute subscription stays fresh
+        now += 65_000L
+        assertNull(memoryCache.prPendingReviews.getFresh("octocat/hello#1"))
+        assertNull(memoryCache.prReviewThreads.getFresh("octocat/hello#2"))
+        assertEquals(sub, memoryCache.prThreadSubscriptions.getFresh("octocat/hello#1"))
+
+        // trimMemory(TRIM_MEMORY_COMPLETE) and clearAll clear all three PR partitions
+        memoryCache.prPendingReviews.put("octocat/hello#1", pending)
+        memoryCache.prReviewThreads.put("octocat/hello#1", listOf(threadOne))
+        memoryCache.trimMemory(RepositoryMemoryCache.TRIM_MEMORY_COMPLETE)
+        assertEquals(0, memoryCache.totalEntryCount())
+        assertNull(memoryCache.prThreadSubscriptions.getStale("octocat/hello#1"))
+        assertNull(memoryCache.prPendingReviews.getStale("octocat/hello#1"))
+        assertNull(memoryCache.prReviewThreads.getStale("octocat/hello#1"))
     }
 }

@@ -14,6 +14,8 @@ import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PagedResult
+import com.lithub.android.core.model.PendingPullRequestReview
+import com.lithub.android.core.model.PullRequestReviewThread
 import com.lithub.android.core.model.PullRequestTemplate
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoContentItem
@@ -22,6 +24,7 @@ import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SimpleUser
+import com.lithub.android.core.model.ThreadSubscriptionStatus
 import com.lithub.android.core.model.TrackedItemSummary
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
@@ -74,6 +77,13 @@ data class CachedRepoOverview(
 data class ConditionalFetchResult<V : Any>(
     val value: V,
     val cacheable: Boolean,
+)
+
+/**
+ * Non-null cache wrapper for a nullable [PendingPullRequestReview] because [TtlLruCache] requires `V : Any`.
+ */
+data class CachedPendingPullRequestReview(
+    val review: PendingPullRequestReview?,
 )
 
 /**
@@ -153,6 +163,12 @@ class RepositoryMemoryCache internal constructor(
         TtlLruCache<String, List<RepoContributor>>(maxSize = 30, ttlMs = 30 * MINUTE_MS, clock = clock)
     val maintainedRepos = TtlLruCache<String, List<RepoSummary>>(maxSize = 4, ttlMs = 10 * MINUTE_MS, clock = clock)
     val trackedItems = TtlLruCache<String, List<TrackedItemSummary>>(maxSize = 24, ttlMs = 2 * MINUTE_MS, clock = clock)
+    val prThreadSubscriptions =
+        TtlLruCache<String, ThreadSubscriptionStatus>(maxSize = 60, ttlMs = 2 * MINUTE_MS, clock = clock)
+    val prPendingReviews =
+        TtlLruCache<String, CachedPendingPullRequestReview>(maxSize = 40, ttlMs = MINUTE_MS, clock = clock)
+    val prReviewThreads =
+        TtlLruCache<String, List<PullRequestReviewThread>>(maxSize = 40, ttlMs = MINUTE_MS, clock = clock)
 
     private val allCaches: List<TtlLruCache<*, *>> =
         listOf(
@@ -191,7 +207,19 @@ class RepositoryMemoryCache internal constructor(
             repoContributorStats,
             maintainedRepos,
             trackedItems,
+            prThreadSubscriptions,
+            prPendingReviews,
+            prReviewThreads,
         )
+
+    internal val currentGeneration: Long
+        get() = generation.get()
+
+    internal suspend fun <V : Any> runSingleFlight(
+        namespace: String,
+        key: String,
+        block: suspend () -> V,
+    ): V = singleFlight.run("${generation.get()}:$namespace:$key", block)
 
     /**
      * Fetches a [Result]-wrapped resource with TTL memory cache, SingleFlight deduplication,
@@ -322,6 +350,9 @@ class RepositoryMemoryCache internal constructor(
         repoDiscussions.invalidateIf(matcher)
         repoWorkflows.invalidateIf(matcher)
         repoEnvironments.invalidateIf(matcher)
+        prThreadSubscriptions.invalidateIf(matcher)
+        prPendingReviews.invalidateIf(matcher)
+        prReviewThreads.invalidateIf(matcher)
     }
 
     fun invalidateUser(username: String) {
