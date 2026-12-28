@@ -5868,6 +5868,33 @@ private val ISSUE_AUTOLINK_TOKEN_REGEX =
         """(?<![A-Za-z0-9_./:@-])([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)/([A-Za-z0-9._-]{1,100})#([1-9]\d{0,8})(?![A-Za-z0-9_])|(?<![A-Za-z0-9_/-])([Gg][Hh]-([1-9]\d{0,8}))(?![A-Za-z0-9_])|(?<![A-Za-z0-9_/#&])#([1-9]\d{0,8})(?![A-Za-z0-9_])""",
     )
 
+private const val GH_ISSUE_PREFIX = "gh-"
+private const val GH_ISSUE_PREFIX_LENGTH = GH_ISSUE_PREFIX.length
+private const val HTTPS_SCHEME_PREFIX = "https://"
+private const val HTTP_SCHEME_PREFIX = "http://"
+
+private fun hasIssueAutolinkCandidate(input: String): Boolean {
+    val len = input.length
+    var i = 0
+    while (i < len) {
+        val c = input[i]
+        val isHashCandidate = c == '#' && i + 1 < len && input[i + 1] in '1'..'9'
+        val isGhCandidate = (c == 'g' || c == 'G') && isGhIssueCandidateAt(input, i)
+        if (isHashCandidate || isGhCandidate) return true
+        i++
+    }
+    return false
+}
+
+private fun isGhIssueCandidateAt(
+    input: String,
+    index: Int,
+): Boolean {
+    if (index + GH_ISSUE_PREFIX_LENGTH >= input.length) return false
+    return input[index + GH_ISSUE_PREFIX_LENGTH] in '1'..'9' &&
+        input.regionMatches(index, GH_ISSUE_PREFIX, 0, GH_ISSUE_PREFIX_LENGTH, ignoreCase = true)
+}
+
 /**
  * Rewrites GitHub issue/PR references (`owner/repo#123`, `GH-123`, and repo-local `#123`) into
  * Markdown links pointing to `<webBaseUrl>/<owner>/<repo>/issues/<number>`, while skipping
@@ -5878,7 +5905,7 @@ internal fun autolinkGitHubIssueReferences(
     repoContext: Pair<String, String>?,
     webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
 ): String {
-    if (!input.contains('#') && !input.contains("gh-", ignoreCase = true)) return input
+    if (!hasIssueAutolinkCandidate(input)) return input
     val normalizedBase =
         com.lithub.android.core.model.GitHubUrlBuilder
             .normalizeWebBaseUrl(webBaseUrl)
@@ -5909,7 +5936,7 @@ private fun replaceIssueReferencesInSegment(
     repoContext: Pair<String, String>?,
     normalizedBase: String,
 ): String {
-    if (!segment.contains('#') && !segment.contains("gh-", ignoreCase = true)) return segment
+    if (!hasIssueAutolinkCandidate(segment)) return segment
     return ISSUE_AUTOLINK_TOKEN_REGEX.replace(segment) { match ->
         val crossOwner = match.groupValues[1]
         val crossRepo = match.groupValues[2]
@@ -5938,88 +5965,170 @@ private fun replaceIssueReferencesInSegment(
     }
 }
 
+private class LineBracketIndex(
+    val lineStart: Int,
+    val closingBracket: IntArray,
+    val closingParen: IntArray,
+)
+
 private fun findProtectedAutolinkRanges(input: String): List<IntRange> {
     val ranges = mutableListOf<IntRange>()
     val len = input.length
-    var i = 0
-    while (i < len) {
-        val c = input[i]
+    var lineStart = 0
+    while (lineStart < len) {
+        val newlineIndex = input.indexOf('\n', lineStart)
+        val lineEnd = if (newlineIndex == -1) len else newlineIndex
+        scanLineProtectedAutolinkRanges(input, lineStart, lineEnd, ranges)
+        lineStart = lineEnd + 1
+    }
+    return ranges
+}
+
+private fun scanLineProtectedAutolinkRanges(
+    input: String,
+    lineStart: Int,
+    lineEnd: Int,
+    ranges: MutableList<IntRange>,
+) {
+    var lineBrackets: LineBracketIndex? = null
+    var noCloseAngleOnLine = false
+    var i = lineStart
+    while (i < lineEnd) {
         // 1. Markdown link or image: [label](url) or ![alt](url) or [![alt](img)](url)
-        if (c == '[' || (c == '!' && i + 1 < len && input[i + 1] == '[')) {
-            val start = i
-            val openBracket = if (c == '!') i + 1 else i
-            var depth = 0
-            var j = openBracket
-            var closedBracket = -1
-            while (j < len && input[j] != '\n') {
-                when (input[j]) {
-                    '\\' -> j++
-                    '[' -> depth++
-                    ']' -> {
-                        depth--
-                        if (depth == 0) {
-                            closedBracket = j
-                            break
-                        }
-                    }
-                }
-                j++
-            }
-            if (closedBracket != -1 && closedBracket + 1 < len && input[closedBracket + 1] == '(') {
-                var parenDepth = 0
-                var k = closedBracket + 1
-                var closedParen = -1
-                while (k < len && input[k] != '\n') {
-                    when (input[k]) {
-                        '\\' -> k++
-                        '(' -> parenDepth++
-                        ')' -> {
-                            parenDepth--
-                            if (parenDepth == 0) {
-                                closedParen = k
-                                break
-                            }
-                        }
-                    }
-                    k++
-                }
-                if (closedParen != -1) {
-                    ranges += start..closedParen
-                    i = closedParen + 1
-                    continue
-                }
-            }
-        }
-
-        // 2. Bare HTTP(S) URLs
-        if ((c == 'h' || c == 'H') &&
-            (
-                input.regionMatches(i, "https://", 0, 8, ignoreCase = true) ||
-                    input.regionMatches(i, "http://", 0, 7, ignoreCase = true)
-            )
-        ) {
-            val start = i
-            var k = i
-            while (k < len && !input[k].isWhitespace() && input[k] != ')' && input[k] != '>' && input[k] != ']') {
-                k++
-            }
-            ranges += start until k
-            i = k
-            continue
-        }
-
-        // 3. Angle-bracket autolinks or residual HTML tags <...>
-        if (c == '<') {
-            val close = input.indexOf('>', i + 1)
-            val newline = input.indexOf('\n', i + 1)
-            if (close != -1 && (newline == -1 || close < newline)) {
-                ranges += i..close
-                i = close + 1
+        if (isMarkdownLinkStart(input, i, lineEnd)) {
+            val brackets = lineBrackets ?: indexLineBrackets(input, lineStart, lineEnd).also { lineBrackets = it }
+            val closedParen = findMarkdownLinkEnd(input, i, lineEnd, brackets)
+            if (closedParen != -1) {
+                ranges += i..closedParen
+                i = closedParen + 1
                 continue
             }
         }
 
+        // 2. Bare HTTP(S) URLs
+        if (startsBareHttpUrl(input, i)) {
+            val urlEnd = findBareHttpUrlEnd(input, i, lineEnd)
+            ranges += i until urlEnd
+            i = urlEnd
+            continue
+        }
+
+        // 3. Angle-bracket autolinks or residual HTML tags <...>
+        if (input[i] == '<' && !noCloseAngleOnLine) {
+            val close = findClosingAngleOnLine(input, i + 1, lineEnd)
+            if (close != -1) {
+                ranges += i..close
+                i = close + 1
+                continue
+            }
+            noCloseAngleOnLine = true
+        }
+
         i++
     }
-    return ranges
+}
+
+private fun isMarkdownLinkStart(
+    input: String,
+    index: Int,
+    lineEnd: Int,
+): Boolean {
+    if (input[index] == '[') return true
+    return input[index] == '!' && index + 1 < lineEnd && input[index + 1] == '['
+}
+
+private fun indexLineBrackets(
+    input: String,
+    lineStart: Int,
+    lineEnd: Int,
+): LineBracketIndex {
+    val lineLen = lineEnd - lineStart
+    val closingBracket = IntArray(lineLen).apply { fill(-1) }
+    val closingParen = IntArray(lineLen).apply { fill(-1) }
+    val bracketStack = IntArray(lineLen)
+    var bracketTop = 0
+    val parenStack = IntArray(lineLen)
+    var parenTop = 0
+
+    var j = lineStart
+    while (j < lineEnd) {
+        when (input[j]) {
+            '\\' -> j++
+            '[' -> bracketStack[bracketTop++] = j
+            ']' -> {
+                if (bracketTop > 0) {
+                    val open = bracketStack[--bracketTop]
+                    closingBracket[open - lineStart] = j
+                }
+            }
+            '(' -> parenStack[parenTop++] = j
+            ')' -> {
+                if (parenTop > 0) {
+                    val open = parenStack[--parenTop]
+                    closingParen[open - lineStart] = j
+                }
+            }
+        }
+        j++
+    }
+    return LineBracketIndex(
+        lineStart = lineStart,
+        closingBracket = closingBracket,
+        closingParen = closingParen,
+    )
+}
+
+private fun findMarkdownLinkEnd(
+    input: String,
+    start: Int,
+    lineEnd: Int,
+    brackets: LineBracketIndex,
+): Int {
+    val openBracket = if (input[start] == '!') start + 1 else start
+    val closedBracket = brackets.closingBracket[openBracket - brackets.lineStart]
+    if (closedBracket == -1 || closedBracket + 1 >= lineEnd || input[closedBracket + 1] != '(') {
+        return -1
+    }
+    return brackets.closingParen[closedBracket + 1 - brackets.lineStart]
+}
+
+private fun startsBareHttpUrl(
+    input: String,
+    index: Int,
+): Boolean {
+    val c = input[index]
+    if (c != 'h' && c != 'H') return false
+    return input.regionMatches(index, HTTPS_SCHEME_PREFIX, 0, HTTPS_SCHEME_PREFIX.length, ignoreCase = true) ||
+        input.regionMatches(index, HTTP_SCHEME_PREFIX, 0, HTTP_SCHEME_PREFIX.length, ignoreCase = true)
+}
+
+private fun findBareHttpUrlEnd(
+    input: String,
+    start: Int,
+    lineEnd: Int,
+): Int {
+    var k = start
+    while (k < lineEnd && !isBareUrlTerminator(input[k])) {
+        k++
+    }
+    return k
+}
+
+private fun isBareUrlTerminator(c: Char): Boolean =
+    when (c) {
+        ')', '>', ']' -> true
+        else -> c.isWhitespace()
+    }
+
+private fun findClosingAngleOnLine(
+    input: String,
+    fromIndex: Int,
+    lineEnd: Int,
+): Int {
+    var k = fromIndex
+    while (k < lineEnd) {
+        if (input[k] == '>') return k
+        k++
+    }
+    return -1
 }

@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -2162,5 +2163,101 @@ class LitHubMarkdownParserTest {
         assertTrue(content.markdown.contains("[#42](https://git.corp.example/acme/service/issues/42)"))
         assertTrue(content.markdown.contains("[acme/other#7](https://git.corp.example/acme/other/issues/7)"))
         assertTrue(content.markdown.contains("[guide](https://git.corp.example/acme/service/blob/main/docs/guide.md)"))
+    }
+
+    @Test
+    fun `autolinkGitHubIssueReferences returns early without scanning when no issue candidate exists`() {
+        val repoContext = "xihale" to "lithub"
+        val headingOnly = "# Heading\n## Subheading\n### Section with gh-pages, #0, gh-0, and #abc"
+        assertSame(headingOnly, autolinkGitHubIssueReferences(headingOnly, repoContext))
+
+        val adversarialHeadingOnly = "# Heading\n" + "<\n".repeat(10_000) + "[".repeat(10_000)
+        val startNs = System.nanoTime()
+        val result = autolinkGitHubIssueReferences(adversarialHeadingOnly, repoContext)
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
+        assertSame(adversarialHeadingOnly, result)
+        assertTrue("Heading-only early exit took ${elapsedMs}ms (expected < 50ms)", elapsedMs < 50.0)
+    }
+
+    @Test
+    fun `autolinkGitHubIssueReferences preserves nested, broken, escaped links, urls, and angle tags`() {
+        val repoContext = "xihale" to "lithub"
+        val issue12 = "[#12](https://github.com/xihale/lithub/issues/12)"
+        val issue34 = "[#34](https://github.com/xihale/lithub/issues/34)"
+        val issue45 = "[#45](https://github.com/xihale/lithub/issues/45)"
+        val issue56 = "[#56](https://github.com/xihale/lithub/issues/56)"
+
+        assertEquals(
+            "[outer $issue12 [inner #34](https://example.com)",
+            autolinkGitHubIssueReferences("[outer #12 [inner #34](https://example.com)", repoContext),
+        )
+
+        val nestedValid = "[outer #12 [inner #34](https://example.com)](https://example.org)"
+        assertEquals(nestedValid, autolinkGitHubIssueReferences(nestedValid, repoContext))
+
+        val badgeLink = "[![alt #12](https://img.example/a.png)](https://example.com/#34)"
+        assertEquals(badgeLink, autolinkGitHubIssueReferences(badgeLink, repoContext))
+
+        assertEquals(
+            "[a $issue12]([b #34](https://example.com)",
+            autolinkGitHubIssueReferences("[a #12]([b #34](https://example.com)", repoContext),
+        )
+        assertEquals(
+            "![outer $issue12 ![inner #34](https://example.com/img.png)",
+            autolinkGitHubIssueReferences("![outer #12 ![inner #34](https://example.com/img.png)", repoContext),
+        )
+        assertEquals(
+            "[foo \\[#12\\]](https://example.com) and $issue34",
+            autolinkGitHubIssueReferences("[foo \\[#12\\]](https://example.com) and #34", repoContext),
+        )
+        assertEquals(
+            "[foo #12](https://example.com/a\\)b) and $issue34",
+            autolinkGitHubIssueReferences("[foo #12](https://example.com/a\\)b) and #34", repoContext),
+        )
+        assertEquals(
+            """<a href="#123">See $issue45</a>""",
+            autolinkGitHubIssueReferences("""<a href="#123">See #45</a>""", repoContext),
+        )
+        assertEquals(
+            "a < $issue12\nb < $issue34",
+            autolinkGitHubIssueReferences("a < #12\nb < #34", repoContext),
+        )
+        assertEquals(
+            "(http://example.com/#12) [HTTPS://example.com/#34] $issue56",
+            autolinkGitHubIssueReferences("(http://example.com/#12) [HTTPS://example.com/#34] #56", repoContext),
+        )
+    }
+
+    @Test
+    fun `autolinkGitHubIssueReferences scales linearly on adversarial unclosed brackets`() {
+        val repoContext = "xihale" to "lithub"
+        val expectedLink = "[#42](https://github.com/xihale/lithub/issues/42)"
+
+        repeat(20) {
+            autolinkGitHubIssueReferences("<\n".repeat(64) + "[".repeat(64) + "[a](".repeat(32) + " #42", repoContext)
+        }
+
+        fun measureMedianMs(input: String): Double {
+            val samplesNs =
+                LongArray(5) {
+                    val startNs = System.nanoTime()
+                    val result = autolinkGitHubIssueReferences(input, repoContext)
+                    val elapsedNs = System.nanoTime() - startNs
+                    assertTrue(result.endsWith(expectedLink))
+                    elapsedNs
+                }
+            samplesNs.sort()
+            return samplesNs[samplesNs.size / 2] / 1_000_000.0
+        }
+
+        val anglesMultiline10kMs = measureMedianMs("<\n".repeat(10_000) + "#42")
+        val anglesSingleLine10kMs = measureMedianMs("<".repeat(10_000) + " #42")
+        val brackets10kMs = measureMedianMs("[".repeat(10_000) + " #42")
+        val brokenLinks10kMs = measureMedianMs("[a](".repeat(2_500) + " #42")
+
+        assertTrue("10k unclosed '<' across lines took ${anglesMultiline10kMs}ms", anglesMultiline10kMs < 100.0)
+        assertTrue("10k unclosed '<' on one line took ${anglesSingleLine10kMs}ms", anglesSingleLine10kMs < 100.0)
+        assertTrue("10k unclosed '[' on one line took ${brackets10kMs}ms", brackets10kMs < 100.0)
+        assertTrue("10k unclosed '[a](' on one line took ${brokenLinks10kMs}ms", brokenLinks10kMs < 100.0)
     }
 }
