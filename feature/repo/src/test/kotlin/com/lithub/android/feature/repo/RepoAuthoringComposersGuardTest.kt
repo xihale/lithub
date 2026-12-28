@@ -192,10 +192,14 @@ class RepoAuthoringComposersGuardTest {
     fun repoCodeEditSheet_usesCloseChromeAndGuardsDirtyAndSubmittingExit() {
         var confirmDiscardCount = 0
         var parentBackCount = 0
-        var sheetState by mutableStateOf(FileEditSheetState(isOpen = true, mode = FileEditMode.EDIT))
-
-        setDirtyRepoCodeEditSheetContent(
-            sheetState = { sheetState },
+        var sheetState by mutableStateOf(
+            FileEditSheetState(
+                isOpen = true,
+                mode = FileEditMode.EDIT,
+            ),
+        )
+        setRepoCodeEditSheetContent(
+            stateProvider = { sheetState },
             onParentBack = { parentBackCount++ },
             onConfirmDiscard = { confirmDiscardCount++ },
         )
@@ -221,48 +225,6 @@ class RepoAuthoringComposersGuardTest {
         composeRule.onNodeWithText("Discard").performClick()
         composeRule.waitForIdle()
         assertEquals(1, confirmDiscardCount)
-    }
-
-    private fun setDirtyRepoCodeEditSheetContent(
-        sheetState: () -> FileEditSheetState,
-        onParentBack: () -> Unit,
-        onConfirmDiscard: () -> Unit,
-    ) {
-        val pathFlow = MutableStateFlow("README.md")
-        val contentFlow = MutableStateFlow("new")
-        val commitMessageFlow = MutableStateFlow("")
-        val newBranchNameFlow = MutableStateFlow("")
-        val prTitleFlow = MutableStateFlow("")
-        val prBodyFlow = MutableStateFlow("")
-        val hasUnsavedChangesFlow = MutableStateFlow(true)
-
-        composeRule.setContent {
-            LitHubTheme {
-                LitHubBackHandler(enabled = true, onBack = onParentBack)
-                RepoCodeEditSheet(
-                    baseBranch = "main",
-                    state = sheetState(),
-                    pathFlow = pathFlow,
-                    contentFlow = contentFlow,
-                    commitMessageFlow = commitMessageFlow,
-                    newBranchNameFlow = newBranchNameFlow,
-                    prTitleFlow = prTitleFlow,
-                    prBodyFlow = prBodyFlow,
-                    hasUnsavedChangesFlow = hasUnsavedChangesFlow,
-                    onPathChange = {},
-                    onContentChange = {},
-                    onCommitMessageChange = {},
-                    onCommitTargetChange = {},
-                    onNewBranchNameChange = {},
-                    onPrTitleChange = {},
-                    onPrBodyChange = {},
-                    onSubmit = {},
-                    onDismiss = {},
-                    onKeepEditing = {},
-                    onConfirmDiscard = onConfirmDiscard,
-                )
-            }
-        }
     }
 
     @Test
@@ -328,5 +290,47 @@ class RepoAuthoringComposersGuardTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Comment draft").assertIsDisplayed()
         assertTrue(hasCommentDraft)
+    }
+
+    private fun setRepoCodeEditSheetContent(
+        stateProvider: () -> FileEditSheetState,
+        onParentBack: () -> Unit,
+        onConfirmDiscard: () -> Unit,
+    ) {
+        val pathFlow = MutableStateFlow("README.md")
+        val contentFlow = MutableStateFlow("new")
+        val commitMessageFlow = MutableStateFlow("")
+        val newBranchNameFlow = MutableStateFlow("")
+        val prTitleFlow = MutableStateFlow("")
+        val prBodyFlow = MutableStateFlow("")
+        val hasUnsavedChangesFlow = MutableStateFlow(true)
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubBackHandler(enabled = true, onBack = onParentBack)
+                RepoCodeEditSheet(
+                    baseBranch = "main",
+                    state = stateProvider(),
+                    pathFlow = pathFlow,
+                    contentFlow = contentFlow,
+                    commitMessageFlow = commitMessageFlow,
+                    newBranchNameFlow = newBranchNameFlow,
+                    prTitleFlow = prTitleFlow,
+                    prBodyFlow = prBodyFlow,
+                    hasUnsavedChangesFlow = hasUnsavedChangesFlow,
+                    onPathChange = {},
+                    onContentChange = {},
+                    onCommitMessageChange = {},
+                    onCommitTargetChange = {},
+                    onNewBranchNameChange = {},
+                    onPrTitleChange = {},
+                    onPrBodyChange = {},
+                    onSubmit = {},
+                    onDismiss = {},
+                    onKeepEditing = {},
+                    onConfirmDiscard = onConfirmDiscard,
+                )
+            }
+        }
     }
 }
