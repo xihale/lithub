@@ -62,8 +62,11 @@ class RepoViewModelDeepLinkTest {
         var workflowsResult: Result<List<WorkflowSummary>> = Result.success(emptyList())
         var workflowJobsResult: Result<List<WorkflowJobItem>> = Result.success(emptyList())
         var jobLogsResult: Result<String> = Result.success("Step 1: passed")
+        var readmeResult: Result<String?> = Result.success("# Hydrated README")
         val requestedWorkflowFilterIds = mutableListOf<Long?>()
         val requestedJobLogIds = mutableListOf<Long>()
+        val overviewIncludeReadmeCalls = mutableListOf<Boolean>()
+        val readmeCalls = mutableListOf<String?>()
 
         private fun unboxResult(result: Result<*>): Any? {
             val valueField = Result::class.java.getDeclaredField("value")
@@ -95,7 +98,28 @@ class RepoViewModelDeepLinkTest {
                 override suspend fun getRepoOverview(
                     owner: String,
                     name: String,
-                ): RepoSummary = repoSummary
+                ): RepoSummary {
+                    overviewIncludeReadmeCalls += true
+                    return repoSummary
+                }
+
+                override suspend fun getRepoOverview(
+                    owner: String,
+                    name: String,
+                    includeReadme: Boolean,
+                ): RepoSummary {
+                    overviewIncludeReadmeCalls += includeReadme
+                    return if (includeReadme) repoSummary else repoSummary.copy(readmePreview = "")
+                }
+
+                override suspend fun getRepoReadme(
+                    owner: String,
+                    name: String,
+                    ref: String?,
+                ): Result<String?> {
+                    readmeCalls += ref
+                    return readmeResult
+                }
 
                 override fun observeSavedReplies(): Flow<List<SavedReply>> = flowOf(emptyList())
 
@@ -398,6 +422,44 @@ class RepoViewModelDeepLinkTest {
                 assertNull(dismissed.composerInitialTitle)
                 assertNull(dismissed.composerInitialBody)
                 assertTrue(dismissed.composerInitialLabels.isEmpty())
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `non-overview deep link defers README until subpage is dismissed back to overview`() =
+        runBlocking {
+            val harness = DeepLinkHarness()
+            try {
+                harness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination = RepoInitialDestination.Issues(),
+                )
+
+                repeat(80) {
+                    if (harness.overviewIncludeReadmeCalls.isNotEmpty()) return@repeat
+                    delay(15)
+                }
+
+                assertEquals(RepoActiveSubpage.ISSUES, harness.viewModel.activeSubpage.value)
+                assertEquals(listOf(false), harness.overviewIncludeReadmeCalls)
+                assertTrue(harness.readmeCalls.isEmpty())
+
+                harness.viewModel.dismissIssuesSheet()
+                repeat(80) {
+                    if (harness.readmeCalls.isNotEmpty()) return@repeat
+                    delay(15)
+                }
+
+                assertEquals(RepoActiveSubpage.NONE, harness.viewModel.activeSubpage.value)
+                assertEquals(listOf("main"), harness.readmeCalls)
+
+                harness.viewModel.openIssuesSheet()
+                harness.viewModel.dismissIssuesSheet()
+                delay(50)
+                assertEquals(listOf("main"), harness.readmeCalls)
             } finally {
                 harness.close()
             }

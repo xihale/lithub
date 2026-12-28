@@ -805,6 +805,13 @@ class RepoViewModel internal constructor(
                     }
                 }
         }
+        viewModelScope.launch {
+            _activeSubpage.collect { subpage ->
+                if (subpage == RepoActiveSubpage.NONE) {
+                    hydratePendingDefaultBranchReadmeIfNeeded()
+                }
+            }
+        }
     }
 
     private fun formatQueuedStarMessage(isTimeout: Boolean): String =
@@ -1107,6 +1114,7 @@ class RepoViewModel internal constructor(
     )
 
     private var appliedInitialDestination: Pair<RepoKey, RepoInitialDestination>? = null
+    private var pendingDefaultBranchReadmeKey: RepoKey? = null
     private var starMutationVersion: Long = 0L
     private var pendingUnstarUndo: PendingUnstarUndo? = null
 
@@ -1117,8 +1125,10 @@ class RepoViewModel internal constructor(
     ) {
         if (owner.isBlank() || name.isBlank()) return
         val next = RepoKey(owner = owner.trim(), name = name.trim())
+        val includeReadme = initialDestination == RepoInitialDestination.Overview
+        val isNewRepo = repoKey.value != next
         autocompleteController.bindRepo(next.owner, next.name)
-        if (repoKey.value != next) {
+        if (isNewRepo) {
             loadRepoJob?.cancel()
             issuesLoadJob?.cancel()
             pullRequestsLoadJob?.cancel()
@@ -1130,6 +1140,7 @@ class RepoViewModel internal constructor(
             forksCache.clear()
             isFetching.value = true
             appliedInitialDestination = null
+            pendingDefaultBranchReadmeKey = null
             compareBaseWasImplicit = false
             starMutationVersion++
             pendingUnstarUndo = null
@@ -1138,7 +1149,12 @@ class RepoViewModel internal constructor(
             repoKey.value = next
             loadRepoJob =
                 viewModelScope.launch {
-                    val loaded = repository.getRepoOverview(next.owner, next.name)
+                    val loaded =
+                        if (includeReadme) {
+                            repository.getRepoOverview(next.owner, next.name)
+                        } else {
+                            repository.getRepoOverview(next.owner, next.name, includeReadme = false)
+                        }
                     if (repoKey.value != next) return@launch
                     if (loaded == null) {
                         localOverrides.update { it.copy(errorMessage = GitHubError.Unknown) }
@@ -1184,6 +1200,7 @@ class RepoViewModel internal constructor(
                         }
                     }
                     isFetching.value = false
+                    hydratePendingDefaultBranchReadmeIfNeeded()
                 }
         }
 
@@ -1192,6 +1209,28 @@ class RepoViewModel internal constructor(
         ) {
             appliedInitialDestination = next to initialDestination
             applyInitialDestination(initialDestination)
+        }
+        if (isNewRepo && !includeReadme) {
+            pendingDefaultBranchReadmeKey = next
+        }
+        hydratePendingDefaultBranchReadmeIfNeeded()
+    }
+
+    private fun hydratePendingDefaultBranchReadmeIfNeeded() {
+        val key = repoKey.value ?: return
+        val isPendingOnOverview =
+            pendingDefaultBranchReadmeKey == key && _activeSubpage.value == RepoActiveSubpage.NONE
+        val repo = overviewState.value.repo ?: localOverrides.value.loadedRepo
+        val isReady = isPendingOnOverview && (repo != null || !isFetching.value)
+        if (isReady) {
+            val defaultBranch = repo?.defaultBranch?.ifBlank { "main" } ?: "main"
+            val activeBranch = localOverrides.value.activeBranch
+            if (activeBranch == null || activeBranch == defaultBranch) {
+                pendingDefaultBranchReadmeKey = null
+                launchLatest("readme") {
+                    refreshReadmeForBranch(key.owner, key.name, defaultBranch)
+                }
+            }
         }
     }
 
@@ -1354,6 +1393,7 @@ class RepoViewModel internal constructor(
                     } else {
                         val overview = repository.getRepoOverview(key.owner, key.name)
                         if (repoKey.value == key && overview != null) {
+                            pendingDefaultBranchReadmeKey = null
                             val currentActiveBranch = localOverrides.value.activeBranch
                             val resolvedDefaultBranch = overview.defaultBranch.ifBlank { "main" }
                             if (currentActiveBranch != null && currentActiveBranch != resolvedDefaultBranch) {
@@ -2203,10 +2243,14 @@ class RepoViewModel internal constructor(
             )
         }
         if (trimmed != defaultBranch ||
+            pendingDefaultBranchReadmeKey == key ||
             overviewState.value.repo
                 ?.readmePreview
                 .isNullOrBlank()
         ) {
+            if (trimmed == defaultBranch) {
+                pendingDefaultBranchReadmeKey = null
+            }
             launchLatest("readme") {
                 refreshReadmeForBranch(key.owner, key.name, trimmed)
             }
@@ -2360,7 +2404,12 @@ class RepoViewModel internal constructor(
             )
         }
         val result = repository.getRepoReadme(owner, repo, ref = branch)
-        val currentBranch = localOverrides.value.activeBranch ?: overviewState.value.activeBranch
+        val currentBranch =
+            localOverrides.value.activeBranch
+                ?: localOverrides.value.loadedRepo
+                    ?.defaultBranch
+                    ?.ifBlank { "main" }
+                ?: overviewState.value.activeBranch
         if (repoKey.value != key || currentBranch != branch) return
         result
             .onSuccess { readmeContent ->

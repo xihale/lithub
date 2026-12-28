@@ -134,7 +134,7 @@ class RepoSpotlightWidget : GlanceAppWidget() {
                         val fetched =
                             runCatching {
                                 val parts = normalizedConfigured.split('/')
-                                repo.getRepoOverview(parts[0], parts[1])
+                                repo.getRepoMetadataSummary(parts[0], parts[1])
                             }.getOrNull()
                         if (fetched != null) {
                             runCatching { prefs.saveWidgetSpotlightCache(appWidgetId, accountKey, fetched) }

@@ -265,6 +265,11 @@ interface LitHubRepository {
         includeReadme: Boolean,
     ): RepoSummary? = getRepoOverview(owner, name)
 
+    suspend fun getRepoMetadataSummary(
+        owner: String,
+        name: String,
+    ): RepoSummary? = getRepoOverview(owner, name, includeReadme = false)
+
     suspend fun getRepoReadme(
         owner: String,
         name: String,

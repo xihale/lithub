@@ -5196,6 +5196,165 @@ class DefaultLitHubRepositoryTest {
             assertEquals(listOf(500, 151), pinCalls.map { it.size })
             assertEquals(mapOf("r-1" to true, "r-2" to false), repoState.value.associate { it.id to it.isPinned })
         }
+
+    @Test
+    fun `getRepoMetadataSummary calls only getRepo and preserves cached Room readmePreview`() =
+        runBlocking {
+            val repoDao = InMemoryRepoDao()
+            repoDao.upsertAll(
+                listOf(
+                    RepoEntity(
+                        id = "200",
+                        owner = "square",
+                        name = "okhttp",
+                        description = "HTTP client",
+                        primaryLanguage = "Kotlin",
+                        languageColorHex = 0xFFA97BFF,
+                        starsCount = 42,
+                        forksCount = 10,
+                        openIssuesCount = 3,
+                        openPrsCount = 0,
+                        defaultBranch = "main",
+                        isStarred = true,
+                        isPinned = true,
+                        isPrivate = false,
+                        updatedAtRelative = "1d ago",
+                        readmePreview = "# Cached Default README",
+                    ),
+                ),
+            )
+            val callCounts = mutableMapOf<String, Int>()
+            val api =
+                fakeApi { methodName, _ ->
+                    callCounts[methodName] = (callCounts[methodName] ?: 0) + 1
+                    when (methodName) {
+                        "getRepo" -> sampleRepoDto(id = 200L, owner = "square", name = "okhttp", stars = 123)
+                        else -> error("Unexpected API call: $methodName")
+                    }
+                }
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = repoDao,
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(token = "token-123"),
+                    apiService = api,
+                )
+
+            val summary = repository.getRepoMetadataSummary("square", "okhttp")
+            assertNotNull(summary)
+            assertEquals(1, callCounts["getRepo"])
+            assertEquals(0, callCounts["getRepoReadme"] ?: 0)
+            assertEquals(0, callCounts["getRepoSubscription"] ?: 0)
+            assertEquals(0, callCounts["isRepoStarred"] ?: 0)
+            assertEquals(123, summary!!.starsCount)
+            assertTrue(summary.isPinned)
+            assertTrue(summary.isStarred)
+            assertEquals("# Cached Default README", summary.readmePreview)
+
+            val persisted = repoDao.getByFullName("square", "okhttp")
+            assertNotNull(persisted)
+            assertEquals(123, persisted!!.starsCount)
+            assertTrue(persisted.isPinned)
+            assertTrue(persisted.isStarred)
+            assertEquals("# Cached Default README", persisted.readmePreview)
+        }
+
+    @Test
+    fun `getRepoOverview includeReadme true upgrades non-hydrated cache with README call only`() =
+        runBlocking {
+            val repoDao = InMemoryRepoDao()
+            val callCounts = mutableMapOf<String, Int>()
+            val encodedReadme =
+                java.util.Base64
+                    .getEncoder()
+                    .encodeToString("# Hydrated README".toByteArray())
+            val api =
+                fakeApi { methodName, _ ->
+                    callCounts[methodName] = (callCounts[methodName] ?: 0) + 1
+                    when (methodName) {
+                        "getRepo" -> sampleRepoDto(id = 201L, owner = "square", name = "retrofit", stars = 500)
+                        "getRepoReadme" -> GitHubReadmeDto(content = encodedReadme, encoding = "base64")
+                        "getRepoSubscription" -> Response.success(GitHubRepoSubscriptionDto(subscribed = true))
+                        "isRepoStarred" -> Response.success(204, Unit)
+                        else -> error("Unexpected API call: $methodName")
+                    }
+                }
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = repoDao,
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(token = "token-123"),
+                    apiService = api,
+                )
+
+            val nonHydrated = repository.getRepoOverview("square", "retrofit", includeReadme = false)
+            assertNotNull(nonHydrated)
+            assertEquals("", nonHydrated!!.readmePreview)
+            assertEquals(1, callCounts["getRepo"])
+            assertEquals(0, callCounts["getRepoReadme"] ?: 0)
+            assertEquals(1, callCounts["getRepoSubscription"])
+            assertEquals(1, callCounts["isRepoStarred"])
+
+            val hydrated = repository.getRepoOverview("square", "retrofit", includeReadme = true)
+            assertNotNull(hydrated)
+            assertEquals("# Hydrated README", hydrated!!.readmePreview)
+            assertTrue(hydrated.isStarred)
+            assertEquals(RepoWatchState.WATCHING, hydrated.watchState)
+            assertEquals(1, callCounts["getRepo"])
+            assertEquals(1, callCounts["getRepoReadme"])
+            assertEquals(1, callCounts["getRepoSubscription"])
+            assertEquals(1, callCounts["isRepoStarred"])
+            assertEquals("# Hydrated README", repoDao.getByFullName("square", "retrofit")?.readmePreview)
+
+            val cachedAgain = repository.getRepoOverview("square", "retrofit", includeReadme = true)
+            assertEquals("# Hydrated README", cachedAgain?.readmePreview)
+            assertEquals(1, callCounts["getRepoReadme"])
+        }
+
+    @Test
+    fun `call counts drop from 4 to 1 for widget metadata fetch and 0 README calls for subpage fetch`() =
+        runBlocking {
+            val encodedReadme =
+                java.util.Base64
+                    .getEncoder()
+                    .encodeToString("# Full README".toByteArray())
+            val calls = mutableListOf<String>()
+            val api =
+                fakeApi { methodName, _ ->
+                    calls += methodName
+                    when (methodName) {
+                        "getRepo" -> sampleRepoDto(id = 202L, owner = "xihale", name = "lithub", stars = 88)
+                        "getRepoReadme" -> GitHubReadmeDto(content = encodedReadme, encoding = "base64")
+                        "getRepoSubscription" -> Response.success(GitHubRepoSubscriptionDto(subscribed = false))
+                        "isRepoStarred" -> Response.success(204, Unit)
+                        else -> error("Unexpected API call: $methodName")
+                    }
+                }
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(token = "token-123"),
+                    apiService = api,
+                )
+
+            repository.getRepoOverview("xihale", "lithub")
+            assertEquals(4, calls.size)
+            assertEquals(1, calls.count { it == "getRepoReadme" })
+
+            calls.clear()
+            repository.withForceRefresh {
+                repository.getRepoMetadataSummary("xihale", "lithub")
+            }
+            assertEquals(listOf("getRepo"), calls)
+
+            calls.clear()
+            repository.withForceRefresh {
+                repository.getRepoOverview("xihale", "lithub", includeReadme = false)
+            }
+            assertEquals(3, calls.size)
+            assertEquals(0, calls.count { it == "getRepoReadme" })
+        }
 }
 
 internal fun RepoEntity.toSummaryProjection(): RepoSummaryProjection =
