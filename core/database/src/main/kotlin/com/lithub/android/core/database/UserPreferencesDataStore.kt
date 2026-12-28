@@ -789,18 +789,6 @@ class UserPreferencesDataStore internal constructor(
         }
     }
 
-    val zenModeConfig: Flow<ZenModeConfig> =
-        dataStore.data
-            .map { prefs ->
-                ZenModeConfig(
-                    enabled = prefs[Keys.ZEN_MODE_ENABLED] ?: true,
-                    hideSocialMetrics = prefs[Keys.ZEN_HIDE_SOCIAL_METRICS] ?: true,
-                    minimalistUi = prefs[Keys.ZEN_MINIMALIST_UI] ?: true,
-                    immersiveReading = prefs[Keys.ZEN_IMMERSIVE_READING] ?: true,
-                    focusFiltering = prefs[Keys.ZEN_FOCUS_FILTERING] ?: true,
-                )
-            }.distinctUntilChanged()
-
     override suspend fun setZenModeConfig(config: ZenModeConfig) {
         dataStore.edit { prefs ->
             prefs[Keys.ZEN_MODE_ENABLED] = config.enabled
@@ -943,8 +931,6 @@ class UserPreferencesDataStore internal constructor(
                 prefs[Keys.INBOX_LAST_SELECTED_FILTER]?.trim()?.takeIf(String::isNotBlank)
             }.distinctUntilChanged()
 
-    override suspend fun getInboxLastSelectedFilter(): String? = inboxLastSelectedFilter.first()
-
     override suspend fun setInboxLastSelectedFilter(selection: String?) {
         val clean = selection?.trim()?.takeIf(String::isNotBlank)
         dataStore.edit { prefs ->
@@ -986,8 +972,6 @@ class UserPreferencesDataStore internal constructor(
                 extractWorkingHoursConfig(prefs)
             }.distinctUntilChanged()
 
-    override fun observeWorkingHoursConfig(): Flow<WorkingHoursConfig> = workingHoursConfig
-
     override suspend fun getWorkingHoursConfig(): WorkingHoursConfig = workingHoursConfig.first()
 
     override suspend fun setWorkingHoursConfig(config: WorkingHoursConfig) {
@@ -1007,8 +991,6 @@ class UserPreferencesDataStore internal constructor(
             .map { prefs ->
                 extractAlertReasons(prefs)
             }.distinctUntilChanged()
-
-    override fun observeAlertReasons(): Flow<Set<NotificationReason>> = alertReasons
 
     override suspend fun getAlertReasons(): Set<NotificationReason> = alertReasons.first()
 

@@ -69,8 +69,6 @@ class OfflinePendingActionReplayTest {
 
         override fun observeAll(): Flow<List<OfflinePendingActionEntity>> = items
 
-        override fun observeCount(): Flow<Int> = items.map { it.size }
-
         override suspend fun getByStatus(status: String): List<OfflinePendingActionEntity> {
             getByStatusCalls++
             return items.value
@@ -235,8 +233,6 @@ class OfflinePendingActionReplayTest {
         override suspend fun upsertAll(notifications: List<NotificationEntity>) {
             state.value = notifications
         }
-
-        override suspend fun markDone(id: String) = Unit
 
         override suspend fun unmarkDone(id: String) = Unit
 

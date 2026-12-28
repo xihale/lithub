@@ -12,7 +12,6 @@ class LoadStateTest {
         val state: LoadState<List<String>> = LoadState.Loading
         assertTrue(state.isLoading)
         assertFalse(state.isRefreshing)
-        assertFalse(state.hasData)
         assertNull(state.dataOrNull)
         assertNull(state.errorMessageOrNull)
     }
@@ -21,13 +20,11 @@ class LoadStateTest {
     fun loadStateOfSuccess_distinguishesContentAndEmpty() {
         val nonEmpty = loadStateOfSuccess(listOf("a", "b")) { it.isEmpty() }
         assertEquals(LoadState.Content(listOf("a", "b"), isRefreshing = false), nonEmpty)
-        assertTrue(nonEmpty.hasData)
         assertEquals(listOf("a", "b"), nonEmpty.dataOrNull)
         assertNull(nonEmpty.errorMessageOrNull)
 
         val empty = loadStateOfSuccess(emptyList<String>()) { it.isEmpty() }
         assertEquals(LoadState.Empty, empty)
-        assertFalse(empty.hasData)
         assertNull(empty.dataOrNull)
         assertNull(empty.errorMessageOrNull)
     }
@@ -51,7 +48,6 @@ class LoadStateTest {
             ),
             stale,
         )
-        assertTrue(stale.hasData)
         assertEquals(cached, stale.dataOrNull)
         assertEquals("No internet connection.", stale.errorMessageOrNull)
     }

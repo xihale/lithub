@@ -818,8 +818,6 @@ class TrackedItemsTest {
 
         override suspend fun upsertAll(notifications: List<NotificationEntity>) {}
 
-        override suspend fun markDone(id: String) {}
-
         override suspend fun unmarkDone(id: String) {}
 
         override suspend fun toggleSaved(id: String) {}

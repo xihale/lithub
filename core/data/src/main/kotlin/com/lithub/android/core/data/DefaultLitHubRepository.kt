@@ -6921,10 +6921,6 @@ class DefaultLitHubRepository private constructor(
         }.distinctUntilChanged()
     }
 
-    override fun observePendingActionCount(): Flow<Int> =
-        offlinePendingActionDao?.observeCount()?.distinctUntilChanged()
-            ?: flowOf(0)
-
     override suspend fun retryFailedAction(actionId: Long): Result<Int> {
         val dao = offlinePendingActionDao ?: return Result.success(0)
         return try {

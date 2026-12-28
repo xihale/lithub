@@ -62,9 +62,6 @@ sealed interface LoadState<out T> {
 
     val isRefreshing: Boolean
         get() = false
-
-    val hasData: Boolean
-        get() = dataOrNull != null
 }
 
 /**

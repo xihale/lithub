@@ -117,7 +117,6 @@ data class RepoSummary(
     val isArchived: Boolean = false,
 ) {
     val fullName: String get() = "$owner/$name"
-    val isWatching: Boolean get() = watchState == RepoWatchState.WATCHING
 }
 
 @Serializable

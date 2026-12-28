@@ -1300,8 +1300,6 @@ interface LitHubRepository {
 
     fun observeOfflineActionQueuedEvents(): Flow<OfflineActionQueuedEvent> = emptyFlow()
 
-    fun observePendingActionCount(): Flow<Int> = observePendingActions().map { it.size }.distinctUntilChanged()
-
     suspend fun replayPendingActions(): Result<Int> = Result.success(0)
 
     suspend fun retryFailedAction(actionId: Long): Result<Int> = Result.success(0)

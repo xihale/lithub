@@ -126,7 +126,6 @@ class ProfileViewModelTest {
         val topActivePrsFlow = MutableStateFlow<List<PullRequestDetail>>(emptyList())
         val unreadNotificationCountFlow = MutableStateFlow(0)
         val topReposFlow = MutableStateFlow<List<RepoSummary>>(emptyList())
-        val pendingActionCountFlow = MutableStateFlow(0)
         val requestedTopRepoLimits = mutableListOf<Int>()
         val requestedTopPrLimits = mutableListOf<Int>()
 
@@ -151,8 +150,6 @@ class ProfileViewModelTest {
         }
 
         override fun observeUnreadNotificationCount(): Flow<Int> = unreadNotificationCountFlow
-
-        override fun observePendingActionCount(): Flow<Int> = pendingActionCountFlow
 
         override suspend fun refreshAll(): Result<Unit> = refreshAllProvider()
 
@@ -354,7 +351,6 @@ class ProfileViewModelTest {
                 repoCountFlow.value = 42
                 activePrCountFlow.value = 11
                 unreadNotificationCountFlow.value = 7
-                pendingActionCountFlow.value = 4
                 topReposFlow.value =
                     List(5) { idx ->
                         RepoSummary(

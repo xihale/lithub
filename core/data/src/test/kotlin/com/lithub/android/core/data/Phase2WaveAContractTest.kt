@@ -119,8 +119,6 @@ class Phase2WaveAContractTest {
             state.value = notifications
         }
 
-        override suspend fun markDone(id: String) = Unit
-
         override suspend fun unmarkDone(id: String) = Unit
 
         override suspend fun toggleSaved(id: String) = Unit

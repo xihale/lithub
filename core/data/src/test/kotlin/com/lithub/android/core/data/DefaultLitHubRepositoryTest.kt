@@ -202,11 +202,6 @@ class DefaultLitHubRepositoryTest {
             state.value = map.values.toList()
         }
 
-        override suspend fun markDone(id: String) {
-            singleRowWriteCount++
-            state.value = state.value.map { if (it.id == id) it.copy(isDone = true, isUnread = false) else it }
-        }
-
         override suspend fun unmarkDone(id: String) {
             state.value = state.value.map { if (it.id == id) it.copy(isDone = false) else it }
         }
@@ -648,7 +643,6 @@ class DefaultLitHubRepositoryTest {
             val watchingSummary = repository.getRepoOverview("square", "okhttp")
             assertNotNull(watchingSummary)
             assertEquals(RepoWatchState.WATCHING, watchingSummary!!.watchState)
-            assertTrue(watchingSummary.isWatching)
             assertEquals(123, watchingSummary.watchersCount)
 
             subscriptionResponse = Response.success(GitHubRepoSubscriptionDto(subscribed = false, ignored = true))
@@ -658,7 +652,6 @@ class DefaultLitHubRepositoryTest {
                 }
             assertNotNull(ignoringSummary)
             assertEquals(RepoWatchState.IGNORING, ignoringSummary!!.watchState)
-            assertFalse(ignoringSummary.isWatching)
             assertEquals(123, ignoringSummary.watchersCount)
 
             subscriptionResponse = Response.error(404, "".toResponseBody("application/json".toMediaType()))
@@ -668,7 +661,6 @@ class DefaultLitHubRepositoryTest {
                 }
             assertNotNull(notWatchingSummary)
             assertEquals(RepoWatchState.NOT_WATCHING, notWatchingSummary!!.watchState)
-            assertFalse(notWatchingSummary.isWatching)
         }
 
     @Test
@@ -3048,7 +3040,6 @@ class DefaultLitHubRepositoryTest {
             var prTopCalls = 0
             var notifUnreadCountCalls = 0
             var savedReplyCountCalls = 0
-            var pendingActionCountCalls = 0
 
             val strictRepoDao =
                 object : RepoDao {
@@ -3199,8 +3190,6 @@ class DefaultLitHubRepositoryTest {
                         notificationState.value = notifications
                     }
 
-                    override suspend fun markDone(id: String) = Unit
-
                     override suspend fun unmarkDone(id: String) = Unit
 
                     override suspend fun toggleSaved(id: String) = Unit
@@ -3249,11 +3238,6 @@ class DefaultLitHubRepositoryTest {
                 object : OfflinePendingActionDao {
                     override fun observeAll(): Flow<List<OfflinePendingActionEntity>> =
                         throw AssertionError("Must not call OfflinePendingActionDao.observeAll()")
-
-                    override fun observeCount(): Flow<Int> {
-                        pendingActionCountCalls += 1
-                        return pendingActionState.map { it.size }
-                    }
 
                     override suspend fun getByStatus(status: String): List<OfflinePendingActionEntity> = emptyList()
 
@@ -3307,7 +3291,6 @@ class DefaultLitHubRepositoryTest {
             assertEquals(6, repository.observeActivePullRequestCount().first())
             assertEquals(1, repository.observeUnreadNotificationCount().first())
             assertEquals(1, repository.observeSavedReplyCount().first())
-            assertEquals(1, repository.observePendingActionCount().first())
 
             val topRepos = repository.observeTopRepos(5).first()
             assertEquals(5, topRepos.size)
@@ -3326,7 +3309,6 @@ class DefaultLitHubRepositoryTest {
             assertEquals(1, prTopCalls)
             assertEquals(1, notifUnreadCountCalls)
             assertEquals(1, savedReplyCountCalls)
-            assertEquals(1, pendingActionCountCalls)
 
             // Verify distinctUntilChanged() suppresses redundant emissions when count does not change
             val emittedUnreadCounts = mutableListOf<Int>()
@@ -3361,7 +3343,6 @@ class DefaultLitHubRepositoryTest {
             assertEquals(0, fallbackRepository.observeActivePullRequestCount().first())
             assertEquals(emptyList<Any>(), fallbackRepository.observeTopActivePullRequests(3).first())
             assertEquals(0, fallbackRepository.observeSavedReplyCount().first())
-            assertEquals(0, fallbackRepository.observePendingActionCount().first())
         }
 
     @Test
@@ -4816,8 +4797,6 @@ class DefaultLitHubRepositoryTest {
                         notifications.forEach { map[it.id] = it }
                         state.value = map.values.toList()
                     }
-
-                    override suspend fun markDone(id: String) = Unit
 
                     override suspend fun unmarkDone(id: String) = Unit
 

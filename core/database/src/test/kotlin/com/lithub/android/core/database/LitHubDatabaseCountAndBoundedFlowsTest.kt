@@ -113,7 +113,6 @@ class LitHubDatabaseCountAndBoundedFlowsTest {
             val allPrs = homeCacheDao.observeActivePrSummaries().first()
             val allNotifications = notificationDao.observeAll().first()
             val allSavedReplies = savedReplyDao.observeAll().first()
-            val allPendingActions = offlinePendingActionDao.observeAll().first()
 
             assertEquals(allRepos.size, repoDao.observeCount().first())
             assertEquals(allPrs.size, homeCacheDao.observeActivePrCount().first())
@@ -123,7 +122,6 @@ class LitHubDatabaseCountAndBoundedFlowsTest {
             )
             assertEquals(2, notificationDao.observeUnreadCount().first())
             assertEquals(allSavedReplies.size, savedReplyDao.observeCount().first())
-            assertEquals(allPendingActions.size, offlinePendingActionDao.observeCount().first())
 
             // Sort parity for top-5 repos (isPinned DESC, starsCount DESC)
             val topRepos = repoDao.observeTopSummaries(5).first()
@@ -141,7 +139,7 @@ class LitHubDatabaseCountAndBoundedFlowsTest {
             // Verify unread count updates accurately on notification mutations
             notificationDao.markRead("n-unread-open-1")
             assertEquals(1, notificationDao.observeUnreadCount().first())
-            notificationDao.markDone("n-unread-open-2")
+            notificationDao.markDoneBatch(listOf("n-unread-open-2"))
             assertEquals(0, notificationDao.observeUnreadCount().first())
         }
 
@@ -281,7 +279,6 @@ class LitHubDatabaseCountAndBoundedFlowsTest {
                 savedReplyDao.observeAll().first()
                 savedReplyDao.observeCount().first()
                 offlinePendingActionDao.observeAll().first()
-                offlinePendingActionDao.observeCount().first()
             }
 
             val iterations = 30

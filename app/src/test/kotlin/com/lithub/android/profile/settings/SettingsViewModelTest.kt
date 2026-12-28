@@ -112,8 +112,6 @@ class SettingsViewModelTest {
 
         override fun observeSavedReplyCount(): Flow<Int> = MutableStateFlow(0)
 
-        override fun observePendingActionCount(): Flow<Int> = MutableStateFlow(0)
-
         override fun observePendingActions(): Flow<List<OfflinePendingAction>> = offlineActionsFlow
 
         override suspend fun refreshAll(): Result<Unit> = refreshResult

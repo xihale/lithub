@@ -75,9 +75,6 @@ data class DownloadTask(
 
     val isActive: Boolean
         get() = status == DownloadStatus.QUEUED || status == DownloadStatus.RUNNING
-
-    val isTerminal: Boolean
-        get() = status == DownloadStatus.COMPLETED || status == DownloadStatus.CANCELLED
 }
 
 sealed interface DownloadEnqueueResult {

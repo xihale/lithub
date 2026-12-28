@@ -583,15 +583,13 @@ class LitHubDatabaseMigrationAndPrefsTest {
                     )
                 val store = UserPreferencesDataStore(dataStore, TokenCrypto(TestKeyProvider()))
 
-                assertNull(store.getInboxLastSelectedFilter())
+                assertNull(store.inboxLastSelectedFilter.first())
 
                 store.setInboxLastSelectedFilter("PRESET:7")
                 assertEquals("PRESET:7", store.inboxLastSelectedFilter.first())
-                assertEquals("PRESET:7", store.getInboxLastSelectedFilter())
 
                 store.clearTransientDataStoreCaches()
                 assertNull(store.inboxLastSelectedFilter.first())
-                assertNull(store.getInboxLastSelectedFilter())
             } finally {
                 scope.cancel()
             }
