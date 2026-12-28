@@ -729,7 +729,8 @@ class RepoViewModelBranchAndCommitRoutingTest {
                     initialDestination = RepoInitialDestination.Commits(refAndPath = "main/README.md"),
                 )
                 harness.awaitState {
-                    it.commitsSheet.loadedBranch == "main" &&
+                    it.repo != null &&
+                        it.commitsSheet.loadedBranch == "main" &&
                         it.commitsSheet.pathFilter == "README.md" &&
                         it.commitsSheet.commits.isNotEmpty()
                 }
@@ -745,11 +746,9 @@ class RepoViewModelBranchAndCommitRoutingTest {
     fun `path-scoped commits resolve slashed branch, paginate, and clear filter`() =
         runBlocking {
             val branches =
-                listOf(
-                    RepoBranchItem(name = "main", sha = "1111111"),
-                    RepoBranchItem(name = "feature", sha = "2222222"),
-                    RepoBranchItem(name = "feature/auth", sha = "3333333"),
-                )
+                listOf("main", "feature", "feature/auth").mapIndexed { index, name ->
+                    RepoBranchItem(name = name, sha = "${index + 1}".repeat(7))
+                }
             val harness =
                 TestHarness(
                     commitsHandler = { branch ->
@@ -762,13 +761,8 @@ class RepoViewModelBranchAndCommitRoutingTest {
                     branchesHandler = { Result.success(branches) },
                 ).apply {
                     fileCommitsHandler = { path, ref, page ->
-                        Result.success(
-                            PagedResult(
-                                listOf(sampleCommit("sha_p$page", "$path@$ref#$page")),
-                                page,
-                                page == 1,
-                            ),
-                        )
+                        val commit = sampleCommit("sha_p$page", "$path@$ref#$page")
+                        Result.success(PagedResult(listOf(commit), page, page == 1))
                     }
                 }
             try {
@@ -778,7 +772,9 @@ class RepoViewModelBranchAndCommitRoutingTest {
                     initialDestination = RepoInitialDestination.Commits(refAndPath = "feature/auth/src/App.kt"),
                 )
                 harness.awaitState {
-                    it.commitsSheet.loadedBranch == "feature/auth" &&
+                    it.repo != null &&
+                        it.activeBranch == "feature/auth" &&
+                        it.commitsSheet.loadedBranch == "feature/auth" &&
                         it.commitsSheet.pathFilter == "src/App.kt" &&
                         it.commitsSheet.hasMore
                 }
@@ -790,7 +786,8 @@ class RepoViewModelBranchAndCommitRoutingTest {
                 )
                 harness.viewModel.clearCommitsPathFilter()
                 harness.awaitState {
-                    it.commitsSheet.pathFilter == null &&
+                    it.activeBranch == "feature/auth" &&
+                        it.commitsSheet.pathFilter == null &&
                         it.commitsSheet.commits
                             .firstOrNull()
                             ?.sha == "fullbranch001"
@@ -817,7 +814,9 @@ class RepoViewModelBranchAndCommitRoutingTest {
                     initialDestination = RepoInitialDestination.Commits(refAndPath = "deadbeef/src/App.kt"),
                 )
                 shaHarness.awaitState {
-                    it.commitsSheet.loadedBranch == "deadbeef" && it.commitsSheet.pathFilter == "src/App.kt"
+                    it.repo != null &&
+                        it.commitsSheet.loadedBranch == "deadbeef" &&
+                        it.commitsSheet.pathFilter == "src/App.kt"
                 }
                 assertEquals("main", shaHarness.viewModel.uiState.value.activeBranch)
                 assertEquals(listOf(Triple("src/App.kt", "deadbeef", 1)), shaHarness.fileCommitsCalls)
@@ -836,7 +835,9 @@ class RepoViewModelBranchAndCommitRoutingTest {
                     name = "lithub",
                     initialDestination = RepoInitialDestination.Commits(refAndPath = "deleted/design spec #2.md"),
                 )
-                fallbackHarness.awaitState { it.commitsSheet.fallbackExternalUrl != null }
+                fallbackHarness.awaitState {
+                    it.repo != null && it.commitsSheet.fallbackExternalUrl != null
+                }
                 assertEquals("main", fallbackHarness.viewModel.uiState.value.activeBranch)
                 assertEquals(
                     "https://github.com/xihale/lithub/commits/deleted/design%20spec%20%232.md",
