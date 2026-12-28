@@ -30,18 +30,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import okhttp3.Call
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.Interceptor
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import timber.log.Timber
-import java.io.IOException
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -120,8 +116,14 @@ class LitHubApplication :
                 interceptors().clear()
                 addInterceptor(sniFallbackInterceptor.get())
                 addInterceptor(AvatarSizeInterceptor())
-                addInterceptor(InFlightImageCoalescerInterceptor())
             }.build()
+    }
+
+    private val imageCallFactory: Call.Factory by lazy {
+        InFlightImageCoalescerCallFactory(
+            delegate = imageOkHttpClient,
+            followerTimeoutMs = imageOkHttpClient.readTimeoutMillis.toLong(),
+        )
     }
 
     override fun onCreate() {
@@ -275,126 +277,9 @@ class LitHubApplication :
         call.execute().close()
     }
 
-    private data class CoalescedImage(
-        val code: Int,
-        val message: String,
-        val protocol: okhttp3.Protocol,
-        val headers: okhttp3.Headers,
-        val bytes: ByteArray,
-    ) {
-        fun toResponse(request: Request): Response =
-            Response
-                .Builder()
-                .request(request)
-                .protocol(protocol)
-                .code(code)
-                .message(message)
-                .headers(headers)
-                .body(bytes.toResponseBody(headers["Content-Type"]?.toMediaTypeOrNull()))
-                .build()
-    }
-
-    /**
-     * Collapses concurrent unauth GET image fetches for the same normalized URL into a single
-     * network call. Only small successful (200, <=256KB) bodies are broadcast to followers.
-     */
-    internal class InFlightImageCoalescerInterceptor : Interceptor {
-        private val inFlight = ConcurrentHashMap<String, CompletableFuture<CoalescedImage?>>()
-
-        internal fun inFlightCount(): Int = inFlight.size
-
-        override fun intercept(chain: Interceptor.Chain): Response {
-            val request = chain.request()
-            if (request.method != "GET" || request.header("Authorization") != null) {
-                return chain.proceed(request)
-            }
-            val key = request.url.toString()
-            val promise = CompletableFuture<CoalescedImage?>()
-            val existing = inFlight.putIfAbsent(key, promise)
-            if (existing == null) {
-                try {
-                    val response = chain.proceed(request)
-                    if (response.code == 200) {
-                        shareBodyIfSmall(response, promise)
-                    } else {
-                        promise.complete(null)
-                    }
-                    return response
-                } catch (t: Throwable) {
-                    promise.complete(null)
-                    throw t
-                } finally {
-                    promise.complete(null)
-                    inFlight.remove(key, promise)
-                }
-            }
-            if (chain.call().isCanceled()) {
-                throw IOException("Canceled")
-            }
-            val shared =
-                try {
-                    val readTimeoutMs = chain.readTimeoutMillis().toLong()
-                    if (readTimeoutMs > 0L) {
-                        existing.get(readTimeoutMs, TimeUnit.MILLISECONDS)
-                    } else {
-                        existing.get()
-                    }
-                } catch (_: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    null
-                } catch (_: Throwable) {
-                    null
-                }
-            if (chain.call().isCanceled()) {
-                throw IOException("Canceled")
-            }
-            return shared?.toResponse(request) ?: chain.proceed(request)
-        }
-
-        private fun shareBodyIfSmall(
-            response: Response,
-            promise: CompletableFuture<CoalescedImage?>,
-        ) {
-            try {
-                if (response.body.contentLength() > MAX_SHARED_IMAGE_BYTES) {
-                    promise.complete(null)
-                    return
-                }
-                val bytes = response.peekBody((MAX_SHARED_IMAGE_BYTES + 1).toLong()).bytes()
-                if (bytes.size > MAX_SHARED_IMAGE_BYTES) {
-                    promise.complete(null)
-                    return
-                }
-                promise.complete(
-                    CoalescedImage(
-                        code = response.code,
-                        message = response.message,
-                        protocol = response.protocol,
-                        headers = response.headers,
-                        bytes = bytes,
-                    ),
-                )
-            } catch (_: Throwable) {
-                promise.complete(null)
-            }
-        }
-    }
-
     private class AvatarSizeInterceptor : Interceptor {
-        override fun intercept(chain: Interceptor.Chain): Response {
-            val request = chain.request()
-            val url = request.url
-            if (request.method == "GET" &&
-                url.host == AVATAR_HOST &&
-                url.encodedPath.startsWith("/u/") &&
-                url.queryParameter("s") == null &&
-                url.queryParameter("size") == null
-            ) {
-                val resizedUrl = url.newBuilder().addQueryParameter("s", AVATAR_DEFAULT_SIZE).build()
-                return chain.proceed(request.newBuilder().url(resizedUrl).build())
-            }
-            return chain.proceed(request)
-        }
+        override fun intercept(chain: Interceptor.Chain): Response =
+            chain.proceed(InFlightImageCoalescerCallFactory.normalizeAvatarRequest(chain.request()))
     }
 
     override fun onTrimMemory(level: Int) {
@@ -453,7 +338,7 @@ class LitHubApplication :
                 add(DarkModeSvgDecoder.Factory(scaleToDensity = true))
                 add(
                     OkHttpNetworkFetcherFactory(
-                        callFactory = { imageOkHttpClient },
+                        callFactory = { imageCallFactory },
                     ),
                 )
             }.build()
@@ -471,8 +356,7 @@ class LitHubApplication :
         private const val POST_STARTUP_SYNC_DELAY_MS = 5_000L
         private const val PRECONNECT_TIMEOUT_SECONDS = 5L
         private const val AVATAR_HOST = "avatars.githubusercontent.com"
-        private const val AVATAR_DEFAULT_SIZE = "160"
-        internal const val MAX_SHARED_IMAGE_BYTES = 256 * 1024
+        internal const val MAX_SHARED_IMAGE_BYTES = InFlightImageCoalescerCallFactory.MAX_SHARED_IMAGE_BYTES
         private const val FOREGROUND_PRECONNECT_MIN_BACKGROUND_MS = 30_000L
         private val PRECONNECT_HOSTS =
             listOf(
