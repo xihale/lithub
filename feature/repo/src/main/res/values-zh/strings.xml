@@ -82,6 +82,7 @@
     <string name="repo_security_unavailable_title">Dependabot 警报不可用</string>
     <string name="repo_security_vulnerable_label">受影响版本：</string>
     <string name="repo_security_patched_in_label">修复版本：</string>
+    <string name="repo_security_alert_not_on_page">当前页面未找到警报 #%1$s。</string>
 
     <!-- RepoCommitsScreen -->
     <string name="repo_commits_title">提交</string>

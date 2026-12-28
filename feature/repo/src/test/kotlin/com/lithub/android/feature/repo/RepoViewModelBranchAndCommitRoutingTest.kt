@@ -738,7 +738,7 @@ class RepoViewModelBranchAndCommitRoutingTest {
         runBlocking {
             val cases =
                 listOf(
-                    RepoInitialDestination.Security to RepoActiveSubpage.SECURITY,
+                    RepoInitialDestination.Security() to RepoActiveSubpage.SECURITY,
                     RepoInitialDestination.Settings to RepoActiveSubpage.SETTINGS,
                     RepoInitialDestination.Forks to RepoActiveSubpage.FORKS,
                     RepoInitialDestination.People(initialTab = 1) to RepoActiveSubpage.PEOPLE,

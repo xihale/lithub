@@ -1054,10 +1054,15 @@ internal fun shareableGitHubUrlFor(
             )
         is LitHubRoute.WorkflowRunDetail -> {
             val repoUrl = GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)
+            val attemptSegment =
+                key.attemptNumber
+                    ?.takeIf { it > 0 }
+                    ?.let { "/attempts/$it" }
+                    .orEmpty()
             if (key.jobId != null && key.jobId > 0L) {
-                "$repoUrl/actions/runs/${key.runId}/job/${key.jobId}"
+                "$repoUrl/actions/runs/${key.runId}$attemptSegment/job/${key.jobId}"
             } else {
-                "$repoUrl/actions/runs/${key.runId}"
+                "$repoUrl/actions/runs/${key.runId}$attemptSegment"
             }
         }
         is LitHubRoute.RepoActions -> shareableRepoActionsUrl(key, webBaseUrl)
@@ -1101,8 +1106,14 @@ internal fun shareableGitHubUrlFor(
                 else -> "$repoUrl/releases"
             }
         }
-        is LitHubRoute.RepoSecurity ->
-            "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/security"
+        is LitHubRoute.RepoSecurity -> {
+            val repoUrl = GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)
+            if (key.alertNumber != null && key.alertNumber > 0) {
+                "$repoUrl/security/dependabot/${key.alertNumber}"
+            } else {
+                "$repoUrl/security"
+            }
+        }
         is LitHubRoute.RepoSettings ->
             "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/settings"
         is LitHubRoute.RepoForks ->
@@ -2087,6 +2098,7 @@ private fun LitHubAppShell(
                                                         RepoInitialDestination.Actions(
                                                             runId = route.runId,
                                                             jobId = route.jobId,
+                                                            attemptNumber = route.attemptNumber,
                                                         ),
                                                 )
                                             }
@@ -2184,7 +2196,10 @@ private fun LitHubAppShell(
                                                     owner = route.owner,
                                                     name = route.repo,
                                                     callbacks = repoRouteCallbacks,
-                                                    initialDestination = RepoInitialDestination.Security,
+                                                    initialDestination =
+                                                        RepoInitialDestination.Security(
+                                                            alertNumber = route.alertNumber,
+                                                        ),
                                                 )
                                             }
                                             entry<LitHubRoute.RepoSettings> { route ->

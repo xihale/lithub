@@ -5,6 +5,7 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.download.FileDownloadController
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.DownloadTask
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.PagedResult
@@ -61,9 +62,12 @@ class RepoViewModelDeepLinkTest {
 
         var workflowsResult: Result<List<WorkflowSummary>> = Result.success(emptyList())
         var workflowJobsResult: Result<List<WorkflowJobItem>> = Result.success(emptyList())
+        var workflowAttemptJobsResult: Result<List<WorkflowJobItem>> = Result.success(emptyList())
         var jobLogsResult: Result<String> = Result.success("Step 1: passed")
         var readmeResult: Result<String?> = Result.success("# Hydrated README")
         val requestedWorkflowFilterIds = mutableListOf<Long?>()
+        val requestedLatestJobRunIds = mutableListOf<Long>()
+        val requestedAttemptJobsCalls = mutableListOf<Pair<Long, Int>>()
         val requestedJobLogIds = mutableListOf<Long>()
         val overviewIncludeReadmeCalls = mutableListOf<Boolean>()
         val readmeCalls = mutableListOf<String?>()
@@ -149,7 +153,20 @@ class RepoViewModelDeepLinkTest {
                     owner: String,
                     name: String,
                     runId: Long,
-                ): Result<List<WorkflowJobItem>> = workflowJobsResult
+                ): Result<List<WorkflowJobItem>> {
+                    requestedLatestJobRunIds.add(runId)
+                    return workflowJobsResult
+                }
+
+                override suspend fun getWorkflowRunAttemptJobs(
+                    owner: String,
+                    name: String,
+                    runId: Long,
+                    attemptNumber: Int,
+                ): Result<List<WorkflowJobItem>> {
+                    requestedAttemptJobsCalls.add(runId to attemptNumber)
+                    return workflowAttemptJobsResult
+                }
 
                 override suspend fun getWorkflowRunArtifacts(
                     owner: String,
@@ -383,6 +400,87 @@ class RepoViewModelDeepLinkTest {
                 )
                 assertNull(harness.viewModel.actionsState.value.selectedJob)
                 assertTrue(harness.requestedJobLogIds.isEmpty())
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `attemptNumber deep link fetches attempt-specific jobs and opens matching job logs`() =
+        runBlocking {
+            val harness = DeepLinkHarness()
+            try {
+                val attemptJob =
+                    WorkflowJobItem(
+                        id = 77777L,
+                        name = "Attempt 2 Tests",
+                        status = "completed",
+                        conclusion = "success",
+                    )
+                harness.workflowAttemptJobsResult = Result.success(listOf(attemptJob))
+                harness.jobLogsResult = Result.success("Attempt 2 log output")
+
+                harness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination =
+                        RepoInitialDestination.Actions(
+                            runId = 9876543210L,
+                            jobId = 77777L,
+                            attemptNumber = 2,
+                        ),
+                )
+
+                harness.awaitActions {
+                    it.selectedJob?.id == 77777L && !it.isLoadingLogs && it.jobLogs == "Attempt 2 log output"
+                }
+
+                assertEquals(listOf(9876543210L to 2), harness.requestedAttemptJobsCalls)
+                assertTrue(harness.requestedLatestJobRunIds.isEmpty())
+                assertEquals(2, harness.viewModel.actionsState.value.selectedAttemptNumber)
+                assertEquals(listOf(77777L), harness.requestedJobLogIds)
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `attemptNumber 404 surfaces jobsError state and retryJobs preserves attemptNumber`() =
+        runBlocking {
+            val harness = DeepLinkHarness()
+            try {
+                harness.workflowAttemptJobsResult = Result.failure(IllegalStateException("HTTP 404 Not Found"))
+
+                harness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination =
+                        RepoInitialDestination.Actions(
+                            runId = 9876543210L,
+                            attemptNumber = 99,
+                        ),
+                )
+
+                harness.awaitActions { !it.isLoadingJobs && it.jobsError != null }
+
+                assertEquals(GitHubError.NotFound, harness.viewModel.actionsState.value.jobsError)
+                assertEquals(listOf(9876543210L to 99), harness.requestedAttemptJobsCalls)
+                assertTrue(harness.requestedLatestJobRunIds.isEmpty())
+
+                harness.workflowAttemptJobsResult =
+                    Result.success(
+                        listOf(
+                            WorkflowJobItem(id = 42L, name = "Recovered", status = "completed", conclusion = "success"),
+                        ),
+                    )
+                harness.viewModel.retryJobs()
+                harness.awaitActions { !it.isLoadingJobs && it.jobs.size == 1 && it.jobsError == null }
+
+                assertEquals(
+                    listOf(9876543210L to 99, 9876543210L to 99),
+                    harness.requestedAttemptJobsCalls,
+                )
+                assertTrue(harness.requestedLatestJobRunIds.isEmpty())
             } finally {
                 harness.close()
             }

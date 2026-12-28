@@ -83,6 +83,7 @@
     <string name="repo_security_unavailable_title">Dependabot alerts unavailable</string>
     <string name="repo_security_vulnerable_label">Vulnerable:</string>
     <string name="repo_security_patched_in_label">Patched in:</string>
+    <string name="repo_security_alert_not_on_page">Alert #%1$s wasn\'t found on this page.</string>
 
     <!-- RepoCommitsScreen -->
     <string name="repo_commits_title">Commits</string>

@@ -431,14 +431,7 @@ object GitHubDeepLinkParser {
                 }
             }
 
-            "security" -> {
-                when {
-                    segments.size == 3 -> LitHubRoute.RepoSecurity(owner = owner, repo = repo)
-                    segments.size == 4 && segments[3].equals("dependabot", ignoreCase = true) ->
-                        LitHubRoute.RepoSecurity(owner = owner, repo = repo)
-                    else -> null
-                }
-            }
+            "security" -> parseSecurityPath(owner, repo, segments)
 
             "settings" -> {
                 if (segments.size == 3) {

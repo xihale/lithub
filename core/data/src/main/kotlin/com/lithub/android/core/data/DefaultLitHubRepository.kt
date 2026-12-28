@@ -3132,6 +3132,28 @@ class DefaultLitHubRepository private constructor(
                 .map { it.toWorkflowJobItem() }
         }
 
+    override suspend fun getWorkflowRunAttemptJobs(
+        owner: String,
+        name: String,
+        runId: Long,
+        attemptNumber: Int,
+    ): Result<List<WorkflowJobItem>> =
+        runCatchingLogged(
+            "Failed to fetch workflow run jobs for run %d attempt %d",
+            runId,
+            attemptNumber,
+        ) {
+            apiService
+                .getWorkflowRunAttemptJobs(
+                    owner = owner,
+                    repo = name,
+                    runId = runId,
+                    attemptNumber = attemptNumber,
+                    perPage = 50,
+                ).jobs
+                .map { it.toWorkflowJobItem() }
+        }
+
     override suspend fun getWorkflowJobLogs(
         owner: String,
         name: String,
