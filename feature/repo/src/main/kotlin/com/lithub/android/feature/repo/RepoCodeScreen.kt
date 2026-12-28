@@ -129,6 +129,7 @@ import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.RepoContentItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -902,6 +903,8 @@ internal fun CodeBrowserScreen(
                 repoName = repoName,
                 branch = branch,
                 state = powerState,
+                fileQueryFlow = powerViewModel.fileQuery,
+                codeQueryFlow = powerViewModel.codeQuery,
                 onSelectMode = { mode ->
                     powerViewModel.setFinderMode(mode = mode, owner = owner, repo = repoName, ref = branch)
                 },
@@ -924,6 +927,13 @@ internal fun CodeBrowserScreen(
             RepoCodeEditSheet(
                 baseBranch = branch,
                 state = powerState.editSheet,
+                pathFlow = powerViewModel.editPath,
+                contentFlow = powerViewModel.editContent,
+                commitMessageFlow = powerViewModel.editCommitMessage,
+                newBranchNameFlow = powerViewModel.editNewBranchName,
+                prTitleFlow = powerViewModel.editPrTitle,
+                prBodyFlow = powerViewModel.editPrBody,
+                hasUnsavedChangesFlow = powerViewModel.hasUnsavedEditChanges,
                 onPathChange = powerViewModel::updateEditPath,
                 onContentChange = powerViewModel::updateEditContent,
                 onCommitMessageChange = powerViewModel::updateEditCommitMessage,
@@ -1605,6 +1615,8 @@ private fun CodeFinderSheet(
     repoName: String,
     branch: String,
     state: RepoCodePowerUiState,
+    fileQueryFlow: StateFlow<String>,
+    codeQueryFlow: StateFlow<String>,
     onSelectMode: (CodeFinderMode) -> Unit,
     onFileQueryChange: (String) -> Unit,
     onCodeQueryChange: (String) -> Unit,
@@ -1613,12 +1625,14 @@ private fun CodeFinderSheet(
     onOpenFilePath: (String, Int?) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val fileQuery by fileQueryFlow.collectAsStateWithLifecycle()
+    val codeQuery by codeQueryFlow.collectAsStateWithLifecycle()
     val extended = LitHubTheme.extendedColors
-    val shouldFilterSync = state.indexedFilePaths.size <= 200 || state.fileQuery.isBlank()
+    val shouldFilterSync = state.indexedFilePaths.size <= 200 || fileQuery.isBlank()
     val syncFilteredPaths =
-        remember(state.indexedFilePaths, state.fileQuery, shouldFilterSync) {
+        remember(state.indexedFilePaths, fileQuery, shouldFilterSync) {
             if (shouldFilterSync) {
-                filterAndRankFilePaths(state.indexedFilePaths, state.fileQuery)
+                filterAndRankFilePaths(state.indexedFilePaths, fileQuery)
             } else {
                 emptyList()
             }
@@ -1626,7 +1640,7 @@ private fun CodeFinderSheet(
     val filteredPaths by produceState(
         initialValue = syncFilteredPaths,
         state.indexedFilePaths,
-        state.fileQuery,
+        fileQuery,
         shouldFilterSync,
     ) {
         if (shouldFilterSync) {
@@ -1636,7 +1650,7 @@ private fun CodeFinderSheet(
         delay(CODE_FINDER_FILTER_DEBOUNCE_MS)
         value =
             withContext(Dispatchers.Default) {
-                filterAndRankFilePaths(state.indexedFilePaths, state.fileQuery)
+                filterAndRankFilePaths(state.indexedFilePaths, fileQuery)
             }
     }
 
@@ -1689,7 +1703,7 @@ private fun CodeFinderSheet(
 
             if (state.finderMode == CodeFinderMode.FILES) {
                 LitHubOutlinedTextField(
-                    value = state.fileQuery,
+                    value = fileQuery,
                     onValueChange = onFileQueryChange,
                     singleLine = true,
                     placeholder = { Text(stringResource(R.string.repo_code_filter_paths_placeholder)) },
@@ -1701,7 +1715,7 @@ private fun CodeFinderSheet(
                         )
                     },
                     trailingIcon = {
-                        if (state.fileQuery.isNotEmpty()) {
+                        if (fileQuery.isNotEmpty()) {
                             IconButton(onClick = { onFileQueryChange("") }) {
                                 Icon(
                                     imageVector = LitHubIcons.Close,
@@ -1718,7 +1732,7 @@ private fun CodeFinderSheet(
                 )
             } else {
                 LitHubOutlinedTextField(
-                    value = state.codeQuery,
+                    value = codeQuery,
                     onValueChange = onCodeQueryChange,
                     singleLine = true,
                     placeholder = { Text(stringResource(R.string.repo_code_search_placeholder, owner, repoName)) },
@@ -1731,7 +1745,7 @@ private fun CodeFinderSheet(
                     },
                     trailingIcon = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (state.codeQuery.isNotEmpty()) {
+                            if (codeQuery.isNotEmpty()) {
                                 IconButton(onClick = { onCodeQueryChange("") }) {
                                     Icon(
                                         imageVector = LitHubIcons.Close,
@@ -1742,7 +1756,7 @@ private fun CodeFinderSheet(
                             }
                             IconButton(
                                 onClick = onSubmitCodeSearch,
-                                enabled = state.codeQuery.isNotBlank() && !state.isSearchingCode,
+                                enabled = codeQuery.isNotBlank() && !state.isSearchingCode,
                             ) {
                                 Icon(
                                     imageVector = LitHubIcons.Search,
@@ -1785,16 +1799,16 @@ private fun CodeFinderSheet(
                         ) {
                             LitHubEmptyState(
                                 title =
-                                    if (state.fileQuery.isBlank()) {
+                                    if (fileQuery.isBlank()) {
                                         stringResource(R.string.repo_code_no_files_in_tree)
                                     } else {
                                         stringResource(R.string.repo_code_no_matching_files)
                                     },
                                 subtitle =
-                                    if (state.fileQuery.isBlank()) {
+                                    if (fileQuery.isBlank()) {
                                         stringResource(R.string.repo_code_no_files_in_tree_subtitle, branch)
                                     } else {
-                                        stringResource(R.string.repo_code_no_matching_files_subtitle, state.fileQuery)
+                                        stringResource(R.string.repo_code_no_matching_files_subtitle, fileQuery)
                                     },
                                 icon = LitHubIcons.Search,
                             )
@@ -1901,7 +1915,7 @@ private fun CodeFinderSheet(
                                 subtitle =
                                     stringResource(
                                         R.string.repo_code_no_matches_subtitle,
-                                        state.codeQuery,
+                                        codeQuery,
                                         owner,
                                         repoName,
                                     ),
