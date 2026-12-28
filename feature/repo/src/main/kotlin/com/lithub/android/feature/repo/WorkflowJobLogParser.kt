@@ -59,10 +59,11 @@ internal fun parseJobLog(rawLogs: String): ParsedJobLog {
     val parsedLines = ArrayList<ParsedLogLine>(rawLines.size)
     val errorLineIndices = ArrayList<Int>()
     val openGroupStack = ArrayDeque<OpenGroupBuilder>()
+    var currentEnclosingGroupIds: List<Int> = emptyList()
     val completedGroups = LinkedHashMap<Int, LogGroupInfo>()
 
     rawLines.forEachIndexed { index, rawLine ->
-        val cleanLine = ANSI_ESCAPE_REGEX.replace(rawLine, "").replace("\t", "    ")
+        val cleanLine = sanitizeLogLine(rawLine)
         val tsMatch = LOG_TIMESTAMP_REGEX.find(cleanLine)
         val timestampEndIndex = if (tsMatch != null) tsMatch.range.last + 1 else 0
         val content = if (timestampEndIndex > 0) cleanLine.substring(timestampEndIndex) else cleanLine
@@ -79,7 +80,7 @@ internal fun parseJobLog(rawLogs: String): ParsedJobLog {
 
         when {
             isGroupStart -> {
-                val enclosing = openGroupStack.map { it.groupId }
+                val enclosing = currentEnclosingGroupIds
                 val title = content.removePrefix("##[group]").trim().ifEmpty { "Group" }
                 openGroupStack.forEach { it.childCount++ }
                 openGroupStack.addLast(
@@ -89,6 +90,7 @@ internal fun parseJobLog(rawLogs: String): ParsedJobLog {
                         title = title,
                     ),
                 )
+                currentEnclosingGroupIds = openGroupStack.map { it.groupId }
                 parsedLines.add(
                     ParsedLogLine(
                         originalIndex = index,
@@ -105,7 +107,7 @@ internal fun parseJobLog(rawLogs: String): ParsedJobLog {
             }
 
             isGroupEnd -> {
-                val enclosing = openGroupStack.map { it.groupId }
+                val enclosing = currentEnclosingGroupIds
                 val closed = if (openGroupStack.isNotEmpty()) openGroupStack.removeLast() else null
                 if (closed != null) {
                     completedGroups[closed.groupId] =
@@ -115,6 +117,8 @@ internal fun parseJobLog(rawLogs: String): ParsedJobLog {
                             title = closed.title,
                             childLineCount = closed.childCount,
                         )
+                    currentEnclosingGroupIds =
+                        if (openGroupStack.isEmpty()) emptyList() else openGroupStack.map { it.groupId }
                 }
                 parsedLines.add(
                     ParsedLogLine(
@@ -132,7 +136,6 @@ internal fun parseJobLog(rawLogs: String): ParsedJobLog {
             }
 
             else -> {
-                val enclosing = if (openGroupStack.isEmpty()) emptyList() else openGroupStack.map { it.groupId }
                 openGroupStack.forEach { it.childCount++ }
                 parsedLines.add(
                     ParsedLogLine(
@@ -144,7 +147,7 @@ internal fun parseJobLog(rawLogs: String): ParsedJobLog {
                         isWarning = isWarning,
                         groupStartId = null,
                         isGroupEnd = false,
-                        enclosingGroupIds = enclosing,
+                        enclosingGroupIds = currentEnclosingGroupIds,
                     ),
                 )
             }
@@ -168,6 +171,11 @@ internal fun parseJobLog(rawLogs: String): ParsedJobLog {
         groups = completedGroups,
         errorLineIndices = errorLineIndices,
     )
+}
+
+private fun sanitizeLogLine(rawLine: String): String {
+    val withoutAnsi = if (rawLine.indexOf('\u001B') >= 0) ANSI_ESCAPE_REGEX.replace(rawLine, "") else rawLine
+    return if (withoutAnsi.indexOf('\t') >= 0) withoutAnsi.replace("\t", "    ") else withoutAnsi
 }
 
 internal fun isLogErrorContent(content: String): Boolean =

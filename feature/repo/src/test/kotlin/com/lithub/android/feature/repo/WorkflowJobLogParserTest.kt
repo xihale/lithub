@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -449,6 +450,230 @@ class WorkflowJobLogParserTest {
             optimizedNs < baselineNs,
         )
     }
+
+    @Test
+    fun parseJobLog_reusesImmutableEnclosingGroupSnapshotsAcrossGroupTransitions() {
+        val raw =
+            listOf(
+                "Top level line 1",
+                "##[group]Outer",
+                "Outer child 1",
+                "Outer child 2",
+                "##[group]Inner",
+                "Inner child 1",
+                "Inner child 2",
+                "##[endgroup]",
+                "Outer child 3",
+                "Outer child 4",
+                "##[endgroup]",
+                "Top level line 2",
+                "##[endgroup]",
+                "##[group]Unclosed",
+                "Unclosed child 1",
+                "Unclosed child 2",
+            ).joinToString("\n")
+
+        val parsed = parseJobLog(raw)
+
+        // Top-level lines share emptyList()
+        assertTrue(parsed.lines[0].enclosingGroupIds.isEmpty())
+        assertSame(parsed.lines[0].enclosingGroupIds, parsed.lines[1].enclosingGroupIds)
+        assertSame(parsed.lines[0].enclosingGroupIds, parsed.lines[11].enclosingGroupIds)
+        assertSame(parsed.lines[0].enclosingGroupIds, parsed.lines[12].enclosingGroupIds)
+        assertFalse(parsed.lines[12].isGroupEnd)
+
+        // Consecutive lines inside Outer share the same snapshot, including the Inner header
+        assertEquals(listOf(1), parsed.lines[2].enclosingGroupIds)
+        assertSame(parsed.lines[2].enclosingGroupIds, parsed.lines[3].enclosingGroupIds)
+        assertSame(parsed.lines[2].enclosingGroupIds, parsed.lines[4].enclosingGroupIds)
+
+        // Consecutive lines inside Inner share a distinct [1, 4] snapshot, including its endgroup
+        assertEquals(listOf(1, 4), parsed.lines[5].enclosingGroupIds)
+        assertNotSame(parsed.lines[2].enclosingGroupIds, parsed.lines[5].enclosingGroupIds)
+        assertSame(parsed.lines[5].enclosingGroupIds, parsed.lines[6].enclosingGroupIds)
+        assertSame(parsed.lines[5].enclosingGroupIds, parsed.lines[7].enclosingGroupIds)
+
+        // After popping Inner, lines receive an updated [1] snapshot shared across consecutive lines
+        assertEquals(listOf(1), parsed.lines[8].enclosingGroupIds)
+        assertSame(parsed.lines[8].enclosingGroupIds, parsed.lines[9].enclosingGroupIds)
+        assertSame(parsed.lines[8].enclosingGroupIds, parsed.lines[10].enclosingGroupIds)
+
+        // Unclosed group at EOF shares snapshot for its children and still records LogGroupInfo
+        assertEquals(listOf(13), parsed.lines[14].enclosingGroupIds)
+        assertSame(parsed.lines[14].enclosingGroupIds, parsed.lines[15].enclosingGroupIds)
+        assertEquals(2, parsed.groups[13]?.childLineCount)
+    }
+
+    @Test
+    fun parseJobLog_sanitizesAnsiAndTabsWithFastPathEquivalence() {
+        val raw =
+            listOf(
+                "2026-01-01T00:00:01Z Clean line without escape or tab",
+                "2026-01-01T00:00:02Z \u001B[32mGreen ANSI only\u001B[0m",
+                "2026-01-01T00:00:03Z Indented\twith\ttabs only",
+                "\tLeading tab without timestamp",
+                "2026-01-01T00:00:04Z \u001B[31m##[error]ANSI\tand tab combined\u001B[0m",
+                "2026-01-01T00:00:05Z ##[group]Build\tStage",
+                "2026-01-01T00:00:06Z \u001B[33mWarning:\tcheck deprecation\u001B[0m",
+                "2026-01-01T00:00:07Z ##[endgroup]",
+            ).joinToString("\r\n") + "\r\n"
+
+        val actual = parseJobLog(raw)
+        val expected = parseJobLogUnguardedBaseline(raw)
+
+        assertEquals(expected, actual)
+        assertEquals("Clean line without escape or tab", actual.lines[0].content)
+        assertEquals("Green ANSI only", actual.lines[1].content)
+        assertEquals("Indented    with    tabs only", actual.lines[2].content)
+        assertEquals("    Leading tab without timestamp", actual.lines[3].cleanLine)
+        assertEquals("##[error]ANSI    and tab combined", actual.lines[4].content)
+        assertEquals("Build    Stage", actual.groups[5]?.title)
+        assertTrue(actual.lines[4].isError)
+        assertTrue(actual.lines[6].isWarning)
+    }
+
+    @Test
+    fun benchmark_tenThousandLineGroupedLogParseBeatsUnguardedBaseline() {
+        val raw = buildGroupedBenchmarkLogText(groupCount = 50, linesPerGroup = 200)
+
+        // Warm up JIT for both implementations
+        repeat(3) {
+            parseJobLogUnguardedBaseline(raw)
+            parseJobLog(raw)
+        }
+
+        val iterations = 5
+        var baselineParsed = ParsedJobLog.EMPTY
+        val baselineStartNs = System.nanoTime()
+        repeat(iterations) {
+            baselineParsed = parseJobLogUnguardedBaseline(raw)
+        }
+        val baselineNs = System.nanoTime() - baselineStartNs
+
+        var optimizedParsed = ParsedJobLog.EMPTY
+        val optimizedStartNs = System.nanoTime()
+        repeat(iterations) {
+            optimizedParsed = parseJobLog(raw)
+        }
+        val optimizedNs = System.nanoTime() - optimizedStartNs
+
+        assertEquals(baselineParsed, optimizedParsed)
+        assertTrue(
+            "Expected optimized parseJobLog ($optimizedNs ns) to beat unguarded baseline ($baselineNs ns)",
+            optimizedNs < baselineNs,
+        )
+    }
+
+    private fun buildGroupedBenchmarkLogText(
+        groupCount: Int,
+        linesPerGroup: Int,
+    ): String =
+        buildString(groupCount * linesPerGroup * 72) {
+            for (g in 0 until groupCount) {
+                append("2026-01-01T00:00:01Z ##[group]Build step $g\n")
+                append("2026-01-01T00:00:01Z ##[group]Subtask $g\n")
+                for (i in 0 until linesPerGroup - 4) {
+                    if (i == linesPerGroup / 2) {
+                        append("2026-01-01T00:00:01Z Warning: deprecation notice at step $g line $i\n")
+                    } else {
+                        append("2026-01-01T00:00:01Z Executing task $g line $i successfully\n")
+                    }
+                }
+                append("2026-01-01T00:00:01Z ##[endgroup]\n")
+                append("2026-01-01T00:00:01Z ##[endgroup]\n")
+            }
+        }
+
+    private fun parseJobLogUnguardedBaseline(rawLogs: String): ParsedJobLog = UnguardedBaselineParser().parse(rawLogs)
+
+    private class UnguardedBaselineParser {
+        private val openGroups = ArrayDeque<BaselineGroup>()
+        private val completedGroups = LinkedHashMap<Int, LogGroupInfo>()
+        private val errorLineIndices = ArrayList<Int>()
+
+        fun parse(rawLogs: String): ParsedJobLog {
+            val rawLines =
+                rawLogs.replace("\r\n", "\n").replace("\r", "\n").split("\n").let { split ->
+                    if (split.size > 1 && split.last().isEmpty()) split.dropLast(1) else split
+                }
+            val parsedLines = ArrayList<ParsedLogLine>(rawLines.size)
+            rawLines.forEachIndexed { index, rawLine ->
+                parsedLines.add(parseLine(index, rawLine))
+            }
+            while (openGroups.isNotEmpty()) {
+                val open = openGroups.removeLast()
+                completedGroups[open.groupId] =
+                    LogGroupInfo(open.groupId, open.headerLineIndex, open.title, open.childCount)
+            }
+            return ParsedJobLog(parsedLines, completedGroups, errorLineIndices)
+        }
+
+        private fun parseLine(
+            index: Int,
+            rawLine: String,
+        ): ParsedLogLine {
+            val cleanLine = BASELINE_ANSI_REGEX.replace(rawLine, "").replace("\t", "    ")
+            val tsEnd = BASELINE_TS_REGEX.find(cleanLine)?.let { it.range.last + 1 } ?: 0
+            val content = if (tsEnd > 0) cleanLine.substring(tsEnd) else cleanLine
+            val isStart = content.startsWith("##[group]")
+            val isEnd = !isStart && content.startsWith("##[endgroup]")
+            val isError = !isStart && !isEnd && isLogErrorContent(content)
+            val isWarning = !isStart && !isEnd && !isError && isLogWarningContent(content)
+            if (isError) errorLineIndices.add(index)
+            val enclosing = openGroups.map { it.groupId }
+            val closedEnd = updateGroups(index, content, isStart, isEnd)
+            return ParsedLogLine(
+                originalIndex = index,
+                cleanLine = cleanLine,
+                timestampEndIndex = tsEnd,
+                content = content,
+                isError = isError,
+                isWarning = isWarning,
+                groupStartId = if (isStart) index else null,
+                isGroupEnd = closedEnd,
+                enclosingGroupIds = enclosing,
+            )
+        }
+
+        private fun updateGroups(
+            index: Int,
+            content: String,
+            isStart: Boolean,
+            isEnd: Boolean,
+        ): Boolean =
+            when {
+                isStart -> {
+                    val title = content.removePrefix("##[group]").trim().ifEmpty { "Group" }
+                    openGroups.forEach { it.childCount++ }
+                    openGroups.addLast(BaselineGroup(index, index, title))
+                    false
+                }
+                isEnd -> {
+                    val closed = if (openGroups.isNotEmpty()) openGroups.removeLast() else null
+                    if (closed != null) {
+                        completedGroups[closed.groupId] =
+                            LogGroupInfo(closed.groupId, closed.headerLineIndex, closed.title, closed.childCount)
+                    }
+                    closed != null
+                }
+                else -> {
+                    openGroups.forEach { it.childCount++ }
+                    false
+                }
+            }
+
+        private companion object {
+            val BASELINE_ANSI_REGEX = Regex("\u001B\\[[;\\d]*[ -/]*[@-~]")
+            val BASELINE_TS_REGEX = Regex("^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z)(\\s+|$)")
+        }
+    }
+
+    private class BaselineGroup(
+        val groupId: Int,
+        val headerLineIndex: Int,
+        val title: String,
+        var childCount: Int = 0,
+    )
 
     private fun styleRowForBenchmark(
         row: VisibleLogRow,
