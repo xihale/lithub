@@ -95,6 +95,8 @@ private fun previewPalette(isDark: Boolean): PreviewPalette =
         )
     }
 
+// Android home-screen widget preview mirrors OS launcher 24dp corner radius.
+@Suppress("NonZeroStructuralCornerRadius")
 private val WidgetPreviewShape = RoundedCornerShape(24.dp)
 
 @Composable

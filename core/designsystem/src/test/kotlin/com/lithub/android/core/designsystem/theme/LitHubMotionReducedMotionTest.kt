@@ -8,16 +8,31 @@ import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -258,5 +273,117 @@ class LitHubMotionReducedMotionTest {
         composeRule.onNodeWithText("second").assertExists()
         assertEquals(EnterTransition.None, capturedTransform?.targetContentEnter)
         assertEquals(ExitTransition.None, capturedTransform?.initialContentExit)
+    }
+
+    @Test
+    fun `LitHubAnimatedVisibility renders top-level, ColumnScope, and RowScope overloads under reducedMotion`() {
+        var visible by mutableStateOf(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReducedMotion provides true) {
+                LitHubAnimatedVisibility(visible = visible) {
+                    Text("top-level-visible")
+                }
+                Column {
+                    LitHubAnimatedVisibility(visible = visible) {
+                        Text("column-visible")
+                    }
+                }
+                Row {
+                    LitHubAnimatedVisibility(visible = visible) {
+                        Text("row-visible")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("top-level-visible").assertDoesNotExist()
+        composeRule.onNodeWithText("column-visible").assertDoesNotExist()
+        composeRule.onNodeWithText("row-visible").assertDoesNotExist()
+
+        composeRule.runOnIdle { visible = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("top-level-visible").assertExists()
+        composeRule.onNodeWithText("column-visible").assertExists()
+        composeRule.onNodeWithText("row-visible").assertExists()
+    }
+
+    @Test
+    fun `scrollToItemRespectingMotion scrolls LazyListState for both reducedMotion true and false`() {
+        lateinit var listState: LazyListState
+        lateinit var scope: CoroutineScope
+
+        composeRule.setContent {
+            listState = rememberLazyListState()
+            scope = rememberCoroutineScope()
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.height(100.dp),
+            ) {
+                items(30) { index ->
+                    Text(
+                        text = "Item $index",
+                        modifier = Modifier.height(40.dp),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            scope.launch {
+                listState.scrollToItemRespectingMotion(index = 12, reducedMotion = true)
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(12, listState.firstVisibleItemIndex)
+
+        composeRule.runOnIdle {
+            scope.launch {
+                listState.scrollToItemRespectingMotion(index = 2, reducedMotion = false)
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, listState.firstVisibleItemIndex)
+    }
+
+    @Test
+    fun `scrollToRespectingMotion scrolls ScrollState for both reducedMotion true and false`() {
+        lateinit var scrollState: androidx.compose.foundation.ScrollState
+        lateinit var scope: CoroutineScope
+
+        composeRule.setContent {
+            scrollState = rememberScrollState()
+            scope = rememberCoroutineScope()
+            Column(
+                modifier =
+                    Modifier
+                        .height(100.dp)
+                        .width(100.dp)
+                        .verticalScroll(scrollState),
+            ) {
+                repeat(20) {
+                    Box(modifier = Modifier.height(40.dp))
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue(scrollState.maxValue > 0)
+
+        composeRule.runOnIdle {
+            scope.launch {
+                scrollState.scrollToRespectingMotion(value = scrollState.maxValue, reducedMotion = true)
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(scrollState.maxValue, scrollState.value)
+
+        composeRule.runOnIdle {
+            scope.launch {
+                scrollState.scrollToRespectingMotion(value = 0, reducedMotion = false)
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, scrollState.value)
     }
 }

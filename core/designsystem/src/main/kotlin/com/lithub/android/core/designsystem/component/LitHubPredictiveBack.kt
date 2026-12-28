@@ -92,7 +92,10 @@ fun Modifier.litHubPredictiveBackCard(
                 } else {
                     -p * size.width * maxShiftFraction
                 }
-            shape = RoundedCornerShape(p * cornerRadiusPx)
+            // Predictive back animation progressively rounds the transitioning screen surface.
+            shape =
+                @Suppress("NonZeroStructuralCornerRadius")
+                RoundedCornerShape(p * cornerRadiusPx)
             clip = true
             shadowElevation = p * shadowElevationPx
             alpha = baseAlpha

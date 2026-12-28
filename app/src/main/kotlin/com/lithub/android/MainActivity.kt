@@ -2995,7 +2995,7 @@ private fun NavTabIconWithBadge(
                                 fontWeight = FontWeight.SemiBold,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                             ),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onError,
                         maxLines = 1,
                     )
                 }

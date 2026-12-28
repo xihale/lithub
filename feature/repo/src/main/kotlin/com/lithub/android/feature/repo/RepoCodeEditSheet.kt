@@ -25,12 +25,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubComposerScaffold
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
@@ -39,14 +41,23 @@ import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
+import com.lithub.android.core.designsystem.theme.LitHubCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 internal fun RepoCodeEditSheet(
     baseBranch: String,
     state: FileEditSheetState,
+    pathFlow: StateFlow<String>,
+    contentFlow: StateFlow<String>,
+    commitMessageFlow: StateFlow<String>,
+    newBranchNameFlow: StateFlow<String>,
+    prTitleFlow: StateFlow<String>,
+    prBodyFlow: StateFlow<String>,
+    hasUnsavedChangesFlow: StateFlow<Boolean>,
     onPathChange: (String) -> Unit,
     onContentChange: (String) -> Unit,
     onCommitMessageChange: (String) -> Unit,
@@ -61,6 +72,7 @@ internal fun RepoCodeEditSheet(
 ) {
     if (!state.isOpen) return
 
+    val hasUnsavedChanges by hasUnsavedChangesFlow.collectAsStateWithLifecycle()
     val extended = LitHubTheme.extendedColors
     val haptics = rememberLitHubHaptics()
     val isDelete = state.mode == FileEditMode.DELETE
@@ -88,7 +100,7 @@ internal fun RepoCodeEditSheet(
     LitHubComposerScaffold(
         title = titleText,
         subtitle = stringResource(R.string.repo_code_edit_base_branch, baseBranch),
-        hasUnsavedChanges = state.hasUnsavedChanges,
+        hasUnsavedChanges = hasUnsavedChanges,
         isSubmitting = state.isSubmitting,
         onDismiss = onConfirmDiscard,
     ) { innerPadding ->
@@ -110,43 +122,13 @@ internal fun RepoCodeEditSheet(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Path input (editable for CREATE, read-only badge for EDIT/DELETE)
-                if (isCreate) {
-                    LitHubOutlinedTextField(
-                        value = state.path,
-                        onValueChange = onPathChange,
-                        enabled = !state.isSubmitting,
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.repo_code_edit_file_path_label)) },
-                        placeholder = { Text(stringResource(R.string.repo_code_edit_file_path_placeholder)) },
-                        textStyle = LitHubTheme.codeTextStyle,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(LitHubCodeShape)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (isDelete) LitHubIcons.DeleteOutline else LitHubIcons.Description,
-                            contentDescription = null,
-                            tint = if (isDelete) extended.coral else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = state.path,
-                            style = LitHubMonoMetaTextStyle,
-                            color = if (isDelete) extended.coral else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
+                EditPathSection(
+                    pathFlow = pathFlow,
+                    isCreate = isCreate,
+                    isDelete = isDelete,
+                    isSubmitting = state.isSubmitting,
+                    onPathChange = onPathChange,
+                )
 
                 // Monospaced text editor (CREATE & EDIT) or Delete confirmation note
                 if (isDelete) {
@@ -156,47 +138,20 @@ internal fun RepoCodeEditSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    LitHubOutlinedTextField(
-                        value = state.content,
-                        onValueChange = onContentChange,
-                        enabled = !state.isSubmitting,
-                        label = { Text(stringResource(R.string.repo_code_edit_file_content_label)) },
-                        placeholder = { Text(stringResource(R.string.repo_code_edit_file_content_placeholder)) },
-                        textStyle = LitHubTheme.codeTextStyle,
-                        minLines = 8,
-                        maxLines = 18,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 180.dp),
+                    EditContentField(
+                        contentFlow = contentFlow,
+                        isSubmitting = state.isSubmitting,
+                        onContentChange = onContentChange,
                     )
                 }
 
                 // Commit message
-                LitHubOutlinedTextField(
-                    value = state.commitMessage,
-                    onValueChange = onCommitMessageChange,
-                    enabled = !state.isSubmitting,
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.repo_code_edit_commit_message_label)) },
-                    placeholder = {
-                        Text(
-                            when (state.mode) {
-                                FileEditMode.CREATE -> stringResource(R.string.repo_code_edit_commit_placeholder_create)
-                                FileEditMode.EDIT ->
-                                    stringResource(
-                                        R.string.repo_code_edit_commit_placeholder_update,
-                                        state.path.substringAfterLast('/'),
-                                    )
-                                FileEditMode.DELETE ->
-                                    stringResource(
-                                        R.string.repo_code_edit_commit_placeholder_delete,
-                                        state.path.substringAfterLast('/'),
-                                    )
-                            },
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
+                EditCommitMessageField(
+                    commitMessageFlow = commitMessageFlow,
+                    pathFlow = pathFlow,
+                    mode = state.mode,
+                    isSubmitting = state.isSubmitting,
+                    onCommitMessageChange = onCommitMessageChange,
                 )
 
                 // Target branch selector: direct commit vs new branch & PR
@@ -252,40 +207,20 @@ internal fun RepoCodeEditSheet(
                 }
 
                 if (state.commitTarget == FileCommitTarget.NEW_BRANCH_PR) {
-                    LitHubOutlinedTextField(
-                        value = state.newBranchName,
-                        onValueChange = onNewBranchNameChange,
-                        enabled = !state.isSubmitting,
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.repo_code_edit_new_branch_name_label)) },
-                        placeholder = { Text(stringResource(R.string.repo_code_edit_new_branch_name_placeholder)) },
-                        textStyle = LitHubMonoMetaTextStyle,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = LitHubIcons.AccountTree,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
+                    EditNewBranchNameField(
+                        newBranchNameFlow = newBranchNameFlow,
+                        isSubmitting = state.isSubmitting,
+                        onNewBranchNameChange = onNewBranchNameChange,
                     )
-                    LitHubOutlinedTextField(
-                        value = state.prTitle,
-                        onValueChange = onPrTitleChange,
-                        enabled = !state.isSubmitting,
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.repo_code_edit_pr_title_label)) },
-                        placeholder = { Text(stringResource(R.string.repo_code_edit_pr_title_placeholder)) },
-                        modifier = Modifier.fillMaxWidth(),
+                    EditPrTitleField(
+                        prTitleFlow = prTitleFlow,
+                        isSubmitting = state.isSubmitting,
+                        onPrTitleChange = onPrTitleChange,
                     )
-                    LitHubOutlinedTextField(
-                        value = state.prBody,
-                        onValueChange = onPrBodyChange,
-                        enabled = !state.isSubmitting,
-                        minLines = 2,
-                        maxLines = 4,
-                        label = { Text(stringResource(R.string.repo_code_edit_pr_description_label)) },
-                        modifier = Modifier.fillMaxWidth(),
+                    EditPrBodyField(
+                        prBodyFlow = prBodyFlow,
+                        isSubmitting = state.isSubmitting,
+                        onPrBodyChange = onPrBodyChange,
                     )
                 }
 
@@ -363,4 +298,181 @@ internal fun RepoCodeEditSheet(
             onDiscard = onConfirmDiscard,
         )
     }
+}
+
+@Composable
+private fun EditPathSection(
+    pathFlow: StateFlow<String>,
+    isCreate: Boolean,
+    isDelete: Boolean,
+    isSubmitting: Boolean,
+    onPathChange: (String) -> Unit,
+) {
+    val path by pathFlow.collectAsStateWithLifecycle()
+    val extended = LitHubTheme.extendedColors
+    if (isCreate) {
+        LitHubOutlinedTextField(
+            value = path,
+            onValueChange = onPathChange,
+            enabled = !isSubmitting,
+            singleLine = true,
+            label = { Text(stringResource(R.string.repo_code_edit_file_path_label)) },
+            placeholder = { Text(stringResource(R.string.repo_code_edit_file_path_placeholder)) },
+            textStyle = LitHubCodeTextStyle,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    } else {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(LitHubCodeShape)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = if (isDelete) LitHubIcons.DeleteOutline else LitHubIcons.Description,
+                contentDescription = null,
+                tint = if (isDelete) extended.coral else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = path,
+                style = LitHubMonoMetaTextStyle,
+                color = if (isDelete) extended.coral else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditContentField(
+    contentFlow: StateFlow<String>,
+    isSubmitting: Boolean,
+    onContentChange: (String) -> Unit,
+) {
+    val content by contentFlow.collectAsStateWithLifecycle()
+    LitHubOutlinedTextField(
+        value = content,
+        onValueChange = onContentChange,
+        enabled = !isSubmitting,
+        label = { Text(stringResource(R.string.repo_code_edit_file_content_label)) },
+        placeholder = { Text(stringResource(R.string.repo_code_edit_file_content_placeholder)) },
+        textStyle = LitHubCodeTextStyle,
+        minLines = 8,
+        maxLines = 18,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 180.dp),
+    )
+}
+
+@Composable
+private fun EditCommitMessageField(
+    commitMessageFlow: StateFlow<String>,
+    pathFlow: StateFlow<String>,
+    mode: FileEditMode,
+    isSubmitting: Boolean,
+    onCommitMessageChange: (String) -> Unit,
+) {
+    val commitMessage by commitMessageFlow.collectAsStateWithLifecycle()
+    LitHubOutlinedTextField(
+        value = commitMessage,
+        onValueChange = onCommitMessageChange,
+        enabled = !isSubmitting,
+        singleLine = true,
+        label = { Text(stringResource(R.string.repo_code_edit_commit_message_label)) },
+        placeholder = {
+            when (mode) {
+                FileEditMode.CREATE ->
+                    Text(stringResource(R.string.repo_code_edit_commit_placeholder_create))
+                FileEditMode.EDIT -> {
+                    val path by pathFlow.collectAsStateWithLifecycle()
+                    Text(
+                        stringResource(
+                            R.string.repo_code_edit_commit_placeholder_update,
+                            path.substringAfterLast('/'),
+                        ),
+                    )
+                }
+                FileEditMode.DELETE -> {
+                    val path by pathFlow.collectAsStateWithLifecycle()
+                    Text(
+                        stringResource(
+                            R.string.repo_code_edit_commit_placeholder_delete,
+                            path.substringAfterLast('/'),
+                        ),
+                    )
+                }
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun EditNewBranchNameField(
+    newBranchNameFlow: StateFlow<String>,
+    isSubmitting: Boolean,
+    onNewBranchNameChange: (String) -> Unit,
+) {
+    val newBranchName by newBranchNameFlow.collectAsStateWithLifecycle()
+    LitHubOutlinedTextField(
+        value = newBranchName,
+        onValueChange = onNewBranchNameChange,
+        enabled = !isSubmitting,
+        singleLine = true,
+        label = { Text(stringResource(R.string.repo_code_edit_new_branch_name_label)) },
+        placeholder = { Text(stringResource(R.string.repo_code_edit_new_branch_name_placeholder)) },
+        textStyle = LitHubMonoMetaTextStyle,
+        leadingIcon = {
+            Icon(
+                imageVector = LitHubIcons.AccountTree,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun EditPrTitleField(
+    prTitleFlow: StateFlow<String>,
+    isSubmitting: Boolean,
+    onPrTitleChange: (String) -> Unit,
+) {
+    val prTitle by prTitleFlow.collectAsStateWithLifecycle()
+    LitHubOutlinedTextField(
+        value = prTitle,
+        onValueChange = onPrTitleChange,
+        enabled = !isSubmitting,
+        singleLine = true,
+        label = { Text(stringResource(R.string.repo_code_edit_pr_title_label)) },
+        placeholder = { Text(stringResource(R.string.repo_code_edit_pr_title_placeholder)) },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun EditPrBodyField(
+    prBodyFlow: StateFlow<String>,
+    isSubmitting: Boolean,
+    onPrBodyChange: (String) -> Unit,
+) {
+    val prBody by prBodyFlow.collectAsStateWithLifecycle()
+    LitHubOutlinedTextField(
+        value = prBody,
+        onValueChange = onPrBodyChange,
+        enabled = !isSubmitting,
+        minLines = 2,
+        maxLines = 4,
+        label = { Text(stringResource(R.string.repo_code_edit_pr_description_label)) },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -608,19 +609,32 @@ fun ZoomableImageCanvas(
     val touchSlopPx = LocalViewConfiguration.current.touchSlop
     val decay = rememberSplineBasedDecay<Offset>()
     var activeFlingJob by remember(imageUrl) { mutableStateOf<Job?>(null) }
+    val reducedMotion = LitHubTheme.reducedMotion
+    val zoomFloatSpec by rememberUpdatedState(
+        LitHubMotion.specOrSnap<Float>(
+            spec = spring(stiffness = Spring.StiffnessMediumLow),
+            reducedMotion = reducedMotion,
+        ),
+    )
+    val zoomOffsetSpec by rememberUpdatedState(
+        LitHubMotion.specOrSnap<Offset>(
+            spec = spring(stiffness = Spring.StiffnessMediumLow),
+            reducedMotion = reducedMotion,
+        ),
+    )
 
     LaunchedEffect(resetSignal) {
         if (resetSignal > 0) {
             launch {
                 scaleAnim.animateTo(
                     MIN_ZOOM_SCALE,
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    animationSpec = zoomFloatSpec,
                 )
             }
             launch {
                 offsetAnim.animateTo(
                     Offset.Zero,
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    animationSpec = zoomOffsetSpec,
                 )
             }
         }
@@ -638,7 +652,7 @@ fun ZoomableImageCanvas(
     }
 
     val request =
-        remember(imageUrl, retryKey, context, applySvgDarkModeAdaptation, svgAdaptationMode) {
+        remember(imageUrl, retryKey, context, applySvgDarkModeAdaptation, svgAdaptationMode, reducedMotion) {
             ImageRequest
                 .Builder(context)
                 .data(imageUrl)
@@ -646,8 +660,13 @@ fun ZoomableImageCanvas(
                 .svgDarkModeAdaptation(
                     isDarkTheme = applySvgDarkModeAdaptation,
                     mode = svgAdaptationMode,
-                ).crossfade(180)
-                .build()
+                ).apply {
+                    if (reducedMotion) {
+                        crossfade(false)
+                    } else {
+                        crossfade(180)
+                    }
+                }.build()
         }
 
     Box(
@@ -664,13 +683,13 @@ fun ZoomableImageCanvas(
                                     launch {
                                         scaleAnim.animateTo(
                                             MIN_ZOOM_SCALE,
-                                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                            animationSpec = zoomFloatSpec,
                                         )
                                     }
                                     launch {
                                         offsetAnim.animateTo(
                                             Offset.Zero,
-                                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                            animationSpec = zoomOffsetSpec,
                                         )
                                     }
                                 } else {
@@ -686,13 +705,13 @@ fun ZoomableImageCanvas(
                                     launch {
                                         scaleAnim.animateTo(
                                             targetScale,
-                                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                            animationSpec = zoomFloatSpec,
                                         )
                                     }
                                     launch {
                                         offsetAnim.animateTo(
                                             clamped,
-                                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                            animationSpec = zoomOffsetSpec,
                                         )
                                     }
                                 }
@@ -809,7 +828,7 @@ fun ZoomableImageCanvas(
                                 scope.launch {
                                     dismissOffsetYAnim.animateTo(
                                         0f,
-                                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                        animationSpec = zoomFloatSpec,
                                     )
                                 }
                             }

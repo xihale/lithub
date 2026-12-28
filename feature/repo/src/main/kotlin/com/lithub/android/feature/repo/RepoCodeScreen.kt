@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -116,6 +117,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
+import com.lithub.android.core.designsystem.theme.scrollToRespectingMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CodeSearchMatch
@@ -896,6 +898,8 @@ internal fun CodeBrowserScreen(
                 repoName = repoName,
                 branch = branch,
                 state = powerState,
+                fileQueryFlow = powerViewModel.fileQuery,
+                codeQueryFlow = powerViewModel.codeQuery,
                 onSelectMode = { mode ->
                     powerViewModel.setFinderMode(mode = mode, owner = owner, repo = repoName, ref = branch)
                 },
@@ -918,6 +922,13 @@ internal fun CodeBrowserScreen(
             RepoCodeEditSheet(
                 baseBranch = branch,
                 state = powerState.editSheet,
+                pathFlow = powerViewModel.editPath,
+                contentFlow = powerViewModel.editContent,
+                commitMessageFlow = powerViewModel.editCommitMessage,
+                newBranchNameFlow = powerViewModel.editNewBranchName,
+                prTitleFlow = powerViewModel.editPrTitle,
+                prBodyFlow = powerViewModel.editPrBody,
+                hasUnsavedChangesFlow = powerViewModel.hasUnsavedEditChanges,
                 onPathChange = powerViewModel::updateEditPath,
                 onContentChange = powerViewModel::updateEditContent,
                 onCommitMessageChange = powerViewModel::updateEditCommitMessage,
@@ -986,11 +997,12 @@ internal fun CodeBreadcrumbBar(
             currentPath.split('/').filter { it.isNotBlank() }
         }
     val scrollState = rememberScrollState()
+    val currentReducedMotion by rememberUpdatedState(LitHubTheme.reducedMotion)
     LaunchedEffect(currentPath) {
         withTimeoutOrNull(300L) {
             snapshotFlow { scrollState.maxValue }.first { it > 0 }
         }
-        scrollState.animateScrollTo(scrollState.maxValue)
+        scrollState.scrollToRespectingMotion(scrollState.maxValue, currentReducedMotion)
     }
     Row(
         modifier =

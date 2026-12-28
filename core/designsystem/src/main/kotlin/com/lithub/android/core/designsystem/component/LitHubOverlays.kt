@@ -7,6 +7,7 @@ import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -97,6 +98,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubDialogShape
 import com.lithub.android.core.designsystem.theme.LitHubMenuShape
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubSheetShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalReducedMotion
@@ -132,7 +134,10 @@ fun litHubFloatingBarContainerColor(): Color =
  * Lightweight pull-to-refresh container using LitHub's overlay container color and primary accent
  * spinner without initializing Material 3's heavy `LoadingIndicatorDefaults` / `RoundedPolygon`
  * tables on the startup critical path.
+ *
+ * `LitHubPullToRefreshState.animateTo` short-circuits to an instant snap when `reducedMotion` is true.
  */
+@Suppress("LitHubReducedMotionGuardrail")
 private val PullToRefreshSettleSpec =
     spring<Float>(
         dampingRatio = Spring.DampingRatioNoBouncy,
@@ -611,11 +616,14 @@ private fun rememberModalSheetDragController(
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val currentSheetState by rememberUpdatedState(sheetState)
     val currentDismissEnabled by rememberUpdatedState(dismissEnabled)
-    val springResetSpec =
-        spring<Float>(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        )
+    val currentSpringResetSpec by rememberUpdatedState(
+        LitHubMotion.specOrSnap(
+            spring<Float>(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+        ),
+    )
 
     val handleRelease: (Float, Boolean) -> Unit = { velocityY, forceDismiss ->
         if (!isDismissing) {
@@ -631,11 +639,16 @@ private fun rememberModalSheetDragController(
             coroutineScope.launch {
                 if (shouldDismiss) {
                     isDismissing = true
-                    runSheetHideAndReset(currentSheetState, currentOnDismissRequest, dragOffsetY, springResetSpec) {
+                    runSheetHideAndReset(
+                        currentSheetState,
+                        currentOnDismissRequest,
+                        dragOffsetY,
+                        currentSpringResetSpec,
+                    ) {
                         isDismissing = false
                     }
                 } else if (dragOffsetY.value > 0f) {
-                    dragOffsetY.animateTo(targetValue = 0f, animationSpec = springResetSpec)
+                    dragOffsetY.animateTo(targetValue = 0f, animationSpec = currentSpringResetSpec)
                 }
             }
         }
@@ -736,7 +749,7 @@ private suspend fun runSheetHideAndReset(
     sheetState: SheetState,
     onDismissRequest: () -> Unit,
     dragOffsetY: Animatable<Float, *>,
-    resetSpec: androidx.compose.animation.core.SpringSpec<Float>,
+    resetSpec: FiniteAnimationSpec<Float>,
     onCancelDismiss: () -> Unit,
 ) {
     try {

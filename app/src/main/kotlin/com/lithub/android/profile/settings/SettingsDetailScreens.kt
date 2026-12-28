@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +57,9 @@ import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubAnimatedVisibility
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMotion
@@ -196,7 +197,7 @@ fun ZenModeSettingsScreen(
                             }
                         },
                     )
-                    AnimatedVisibility(visible = config != ZenModeConfig.Default) {
+                    LitHubAnimatedVisibility(visible = config != ZenModeConfig.Default) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End,
@@ -920,13 +921,16 @@ internal fun WorkingHoursDayChip(
             modifier
                 .litHubMinTouchTarget(minWidth = 0.dp)
                 .alpha(if (enabled) 1f else DISABLED_CONTROL_ALPHA)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(LitHubControlShape)
                 .toggleable(value = selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() }),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp),
-            shape = RoundedCornerShape(8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 38.dp),
+            shape = LitHubControlShape,
             color = containerColor,
             border = BorderStroke(1.dp, borderColor),
         ) {
@@ -1657,7 +1661,7 @@ private fun OfflineQueueCountBadges(
     ) {
         if (pendingCount > 0) {
             Surface(
-                shape = RoundedCornerShape(4.dp),
+                shape = LitHubControlShape,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
             ) {
                 Text(
@@ -1670,7 +1674,7 @@ private fun OfflineQueueCountBadges(
         }
         if (failedCount > 0) {
             Surface(
-                shape = RoundedCornerShape(4.dp),
+                shape = LitHubControlShape,
                 color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
             ) {
                 Text(
@@ -1798,7 +1802,7 @@ private fun OfflineQueueActionRow(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Surface(
-                shape = RoundedCornerShape(4.dp),
+                shape = LitHubControlShape,
                 color =
                     if (isFailed) {
                         MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
