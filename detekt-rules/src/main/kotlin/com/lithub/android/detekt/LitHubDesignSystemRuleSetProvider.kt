@@ -12,6 +12,8 @@ class LitHubDesignSystemRuleSetProvider : RuleSetProvider {
             ruleSetId,
             listOf(
                 LitHubDesignSystemGuardrail(config),
+                HardcodedWhiteOnSemanticAccent(config),
+                NonZeroStructuralCornerRadius(config),
             ),
         )
 }
