@@ -38,6 +38,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
+import com.lithub.android.core.designsystem.component.LitHubLiveRegionText
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 
@@ -54,7 +55,6 @@ fun AppLockOverlay(
     onUnlocked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val extended = LitHubTheme.extendedColors
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val promptUnlock =
@@ -76,6 +76,19 @@ fun AppLockOverlay(
         promptUnlock()
     }
 
+    AppLockOverlayContent(
+        errorMessage = errorMessage,
+        onUnlockClick = promptUnlock,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun AppLockOverlayContent(
+    errorMessage: String?,
+    onUnlockClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         modifier =
             modifier
@@ -91,78 +104,89 @@ fun AppLockOverlay(
                     .padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Column(
-                modifier = Modifier.widthIn(max = 320.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(0.dp),
-                    color = extended.cardSurface,
-                    modifier = Modifier.size(64.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = LitHubIcons.Key,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                }
+            AppLockOverlayCard(
+                errorMessage = errorMessage,
+                onUnlockClick = onUnlockClick,
+            )
+        }
+    }
+}
 
-                Spacer(modifier = Modifier.height(20.dp))
-
-                Text(
-                    text = stringResource(R.string.applock_title),
-                    style =
-                        MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
+@Composable
+private fun AppLockOverlayCard(
+    errorMessage: String?,
+    onUnlockClick: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    Column(
+        modifier = Modifier.widthIn(max = 320.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(0.dp),
+            color = extended.cardSurface,
+            modifier = Modifier.size(64.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = LitHubIcons.Key,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp),
                 )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = errorMessage ?: stringResource(R.string.applock_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color =
-                        if (errorMessage != null) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    textAlign = TextAlign.Center,
-                )
-
-                Spacer(modifier = Modifier.height(28.dp))
-
-                Button(
-                    onClick = promptUnlock,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                    shape = RoundedCornerShape(0.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                ) {
-                    Text(
-                        text = stringResource(R.string.applock_unlock),
-                        style =
-                            MaterialTheme.typography.titleSmall.copy(
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            ),
-                    )
-                }
             }
         }
+        Spacer(modifier = Modifier.height(20.dp))
+        Text(
+            text = stringResource(R.string.applock_title),
+            style =
+                MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        LitHubLiveRegionText(
+            text = errorMessage ?: stringResource(R.string.applock_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color =
+                if (errorMessage != null) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(28.dp))
+        AppLockUnlockButton(onClick = onUnlockClick)
+    }
+}
+
+@Composable
+private fun AppLockUnlockButton(onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+        shape = RoundedCornerShape(0.dp),
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+    ) {
+        Text(
+            text = stringResource(R.string.applock_unlock),
+            style =
+                MaterialTheme.typography.titleSmall.copy(
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
+        )
     }
 }
 

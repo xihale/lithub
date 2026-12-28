@@ -86,6 +86,10 @@
     <string name="designsystem_markdown_show_less">收起</string>
     <string name="designsystem_markdown_show_all_lines">展开全部 %1$d 行</string>
     <string name="designsystem_markdown_show_all_rows">展开全部 %1$d 行</string>
+    <string name="designsystem_markdown_checkbox_checked">已选中</string>
+    <string name="designsystem_markdown_checkbox_unchecked">未选中</string>
+    <string name="designsystem_markdown_details_expanded">已展开</string>
+    <string name="designsystem_markdown_details_collapsed">已收起</string>
 
     <!-- LitHubMarkdownComposer -->
     <string name="designsystem_composer_nothing_to_preview">暂无可预览的内容。</string>
