@@ -316,9 +316,9 @@ internal fun NewIssueComposerFlow(
     if (pendingSelection != null) {
         LitHubAlertDialog(
             onDismissRequest = { pendingSelection = null },
-            title = { Text("Replace current draft?") },
+            title = { Text(stringResource(R.string.repo_issue_composer_replace_draft_title)) },
             text = {
-                Text("Applying this template will replace your current issue title and body.")
+                Text(stringResource(R.string.repo_issue_composer_replace_draft_message))
             },
             confirmButton = {
                 TextButton(
@@ -328,7 +328,7 @@ internal fun NewIssueComposerFlow(
                         if (next != null) applySelection(next)
                     },
                 ) {
-                    Text("Replace")
+                    Text(stringResource(R.string.repo_issue_composer_replace_confirm))
                 }
             },
             dismissButton = {
@@ -341,14 +341,7 @@ internal fun NewIssueComposerFlow(
 
     val openPicker = activeTriagePicker
     if (openPicker != null && canTriageIssues) {
-        val pickerTitle =
-            when (openPicker) {
-                IssueComposerTriageKind.LABELS -> stringResource(DesignSystemR.string.designsystem_triage_title_labels)
-                IssueComposerTriageKind.ASSIGNEES ->
-                    stringResource(DesignSystemR.string.designsystem_triage_title_assignees)
-                IssueComposerTriageKind.MILESTONE ->
-                    stringResource(DesignSystemR.string.designsystem_triage_title_milestone)
-            }
+        val pickerTitle = stringResource(openPicker.titleRes)
         val isLoading =
             when (openPicker) {
                 IssueComposerTriageKind.LABELS -> state.isLoadingLabels
@@ -492,7 +485,7 @@ internal fun NewIssueComposerFlow(
     }
 
     LitHubComposerScaffold(
-        title = activeYamlForm?.name ?: "New Issue",
+        title = activeYamlForm?.name ?: stringResource(R.string.repo_issue_composer_new_issue),
         subtitle = repoFullName,
         hasUnsavedChanges = hasUnsavedChanges,
         isSubmitting = state.isCreatingIssue,
@@ -504,7 +497,7 @@ internal fun NewIssueComposerFlow(
                     onClick = { modeKey = ISSUE_COMPOSER_MODE_CHOOSER },
                 ) {
                     Text(
-                        text = "Templates",
+                        text = stringResource(R.string.repo_issue_composer_templates),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -566,7 +559,7 @@ internal fun NewIssueComposerFlow(
             ) {
                 if (title.isEmpty()) {
                     Text(
-                        text = "Issue title",
+                        text = stringResource(R.string.repo_issue_composer_title_placeholder),
                         style =
                             MaterialTheme.typography.titleLarge.copy(
                                 fontSize = 20.sp,
@@ -666,7 +659,7 @@ internal fun NewIssueComposerFlow(
                     ) {
                         if (previewMarkdown.isBlank()) {
                             Text(
-                                text = "Nothing to preview yet.",
+                                text = stringResource(DesignSystemR.string.designsystem_composer_nothing_to_preview),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = extended.textTertiary,
                             )
@@ -704,7 +697,7 @@ internal fun NewIssueComposerFlow(
                 LitHubMarkdownComposer(
                     value = bodyValue,
                     onValueChange = { bodyValue = it },
-                    placeholder = "Describe the issue, steps to reproduce, or add Markdown…",
+                    placeholder = stringResource(R.string.repo_issue_composer_body_placeholder),
                     enabled = !state.isCreatingIssue,
                     minEditorHeight = 220.dp,
                     fillAvailableHeight = true,
@@ -735,7 +728,11 @@ internal fun ComposerWritePreviewToggle(
     modifier: Modifier = Modifier,
 ) {
     LitHubSegmentedControl(
-        options = listOf("Write", "Preview"),
+        options =
+            listOf(
+                stringResource(DesignSystemR.string.designsystem_comments_write),
+                stringResource(DesignSystemR.string.designsystem_comments_preview),
+            ),
         selectedIndex = selectedTab,
         onSelect = onSelectTab,
         modifier = modifier,
@@ -758,7 +755,7 @@ private fun IssueTemplateChooserContent(
     val hasValidTemplates = templates.any { it !is IssueTemplate.Malformed }
 
     LitHubFullScreenSheetScaffold(
-        title = "Choose a template",
+        title = stringResource(R.string.repo_issue_composer_choose_template),
         subtitle = repoFullName,
         onBack = onCancel,
         navigationIcon = LitHubIcons.Close,
@@ -781,7 +778,7 @@ private fun IssueTemplateChooserContent(
                         TemplateChooserRow(
                             title = template.name,
                             subtitle = template.description,
-                            badge = "Form",
+                            badge = stringResource(R.string.repo_issue_composer_badge_form),
                             onClick = { onSelectYamlForm(template) },
                         )
                     }
@@ -789,7 +786,7 @@ private fun IssueTemplateChooserContent(
                         TemplateChooserRow(
                             title = template.name,
                             subtitle = template.about,
-                            badge = "Markdown",
+                            badge = stringResource(R.string.repo_issue_composer_badge_markdown),
                             onClick = { onSelectMarkdown(template) },
                         )
                     }
@@ -807,7 +804,7 @@ private fun IssueTemplateChooserContent(
             if (config.contactLinks.isNotEmpty()) {
                 item(key = "contact-links-header") {
                     Text(
-                        text = "Other resources",
+                        text = stringResource(R.string.repo_issue_composer_other_resources),
                         style = MaterialTheme.typography.labelSmall,
                         color = extended.textTertiary,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 6.dp),
@@ -870,12 +867,12 @@ private fun IssueTemplateChooserContent(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
-                                text = "Open a blank issue",
+                                text = stringResource(R.string.repo_issue_composer_open_blank_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                text = "Start with an empty Markdown issue composer.",
+                                text = stringResource(R.string.repo_issue_composer_open_blank_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -982,16 +979,16 @@ private fun MalformedTemplateRow(
             )
         }
         Text(
-            text = "Could not parse YAML form: ${template.errorMessage}",
+            text = stringResource(R.string.repo_issue_composer_malformed_error, template.errorMessage),
             style = MaterialTheme.typography.bodySmall,
             color = extended.coral,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onEditRaw, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                Text("Edit raw template")
+                Text(stringResource(R.string.repo_issue_composer_edit_raw_template))
             }
             TextButton(onClick = onOpenBlank, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                Text("Open blank issue")
+                Text(stringResource(R.string.repo_issue_composer_open_blank_action))
             }
         }
     }
@@ -1019,7 +1016,7 @@ private fun YamlIssueFormBody(
     ) {
         if (validationErrors.isNotEmpty()) {
             Text(
-                text = "Please complete all required fields marked with *.",
+                text = stringResource(R.string.repo_issue_composer_required_fields_error),
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                 color = extended.coral,
             )
@@ -1171,7 +1168,7 @@ private fun YamlFormTextField(
         )
         if (isError) {
             Text(
-                text = "This field is required.",
+                text = stringResource(R.string.repo_dispatch_input_required_error),
                 style = MaterialTheme.typography.bodySmall,
                 color = extended.coral,
             )
@@ -1222,7 +1219,7 @@ private fun YamlFormDropdownField(
             ) {
                 val displayText =
                     if (selectedOptions.isEmpty()) {
-                        "None"
+                        stringResource(R.string.repo_dispatch_input_clear_selection)
                     } else {
                         selectedOptions.joinToString(", ")
                     }
@@ -1252,7 +1249,7 @@ private fun YamlFormDropdownField(
             ) {
                 if (!element.multiple && !element.required) {
                     LitHubDropdownMenuItem(
-                        text = "None",
+                        text = stringResource(R.string.repo_dispatch_input_clear_selection),
                         secondary = true,
                         onClick = {
                             onSelectionChange(emptyList())
@@ -1298,7 +1295,7 @@ private fun YamlFormDropdownField(
         }
         if (isError) {
             Text(
-                text = "Please select an option.",
+                text = stringResource(R.string.repo_issue_composer_select_option_error),
                 style = MaterialTheme.typography.bodySmall,
                 color = extended.coral,
             )
@@ -1361,7 +1358,7 @@ private fun YamlFormCheckboxesField(
         }
         if (isError) {
             Text(
-                text = "Please check all required items.",
+                text = stringResource(R.string.repo_issue_composer_check_required_error),
                 style = MaterialTheme.typography.bodySmall,
                 color = extended.coral,
             )
@@ -1401,21 +1398,31 @@ private fun IssueComposerTriageBar(
         ) {
             TriageActionChip(
                 icon = LitHubIcons.LocalOffer,
-                label = if (selectedLabels.isEmpty()) "Labels" else "Labels (${selectedLabels.size})",
+                label =
+                    if (selectedLabels.isEmpty()) {
+                        stringResource(R.string.repo_issue_composer_labels)
+                    } else {
+                        stringResource(R.string.repo_issue_composer_labels_count, selectedLabels.size)
+                    },
                 active = selectedLabels.isNotEmpty(),
                 enabled = enabled,
                 onClick = { onOpenPicker(IssueComposerTriageKind.LABELS) },
             )
             TriageActionChip(
                 icon = LitHubIcons.Person,
-                label = if (selectedAssignees.isEmpty()) "Assignees" else "Assignees (${selectedAssignees.size})",
+                label =
+                    if (selectedAssignees.isEmpty()) {
+                        stringResource(R.string.repo_issue_composer_assignees)
+                    } else {
+                        stringResource(R.string.repo_issue_composer_assignees_count, selectedAssignees.size)
+                    },
                 active = selectedAssignees.isNotEmpty(),
                 enabled = enabled,
                 onClick = { onOpenPicker(IssueComposerTriageKind.ASSIGNEES) },
             )
             TriageActionChip(
                 icon = LitHubIcons.Schedule,
-                label = selectedMilestone?.title ?: "Milestone",
+                label = selectedMilestone?.title ?: stringResource(R.string.repo_issue_composer_milestone),
                 active = selectedMilestone != null,
                 enabled = enabled,
                 onClick = { onOpenPicker(IssueComposerTriageKind.MILESTONE) },

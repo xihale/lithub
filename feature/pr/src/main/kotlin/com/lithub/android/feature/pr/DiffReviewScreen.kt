@@ -74,6 +74,8 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -370,7 +372,7 @@ fun DiffReviewScreen(
             if (staleDiffState != null) {
                 val staleReason = staleDiffState.githubErrorOrNull?.asString() ?: staleDiffState.errorMessage
                 LitHubInlineStatusPill(
-                    message = "Showing cached diff · $staleReason",
+                    message = stringResource(R.string.pr_diff_cached_pill, staleReason),
                     onRetry = viewModel::retry,
                 )
             }
@@ -417,7 +419,7 @@ fun DiffReviewScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             LitHubErrorState(
-                                title = "Could not load diff",
+                                title = stringResource(R.string.pr_diff_load_error_title),
                                 message = errorMessage,
                                 retryLabel = stringResource(R.string.pr_action_retry),
                                 onRetry = viewModel::retry,
@@ -438,7 +440,7 @@ fun DiffReviewScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    text = "No diff files available.",
+                                    text = stringResource(R.string.pr_diff_no_files),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -716,7 +718,11 @@ fun DiffReviewScreen(
                                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                                     ) {
                                         Text(
-                                            text = "Outdated & other file conversations (${unmatchedThreads.size})",
+                                            text =
+                                                stringResource(
+                                                    R.string.pr_diff_outdated_conversations,
+                                                    unmatchedThreads.size,
+                                                ),
                                             style =
                                                 MaterialTheme.typography.labelLarge.copy(
                                                     fontWeight = FontWeight.SemiBold,
@@ -1000,7 +1006,14 @@ internal fun DiffStickyHeader(
                                     .ToggleableState(isViewed)
                         },
                     role = Role.Checkbox,
-                    onClickLabel = if (isViewed) "Mark file unviewed" else "Mark file viewed",
+                    onClickLabel =
+                        stringResource(
+                            if (isViewed) {
+                                R.string.pr_diff_mark_file_unviewed
+                            } else {
+                                R.string.pr_diff_mark_file_viewed
+                            },
+                        ),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -1180,9 +1193,9 @@ internal fun DiffStickyHeader(
                     Text(
                         text =
                             if (rangeAnchorLine == null) {
-                                "Tap start line, then end line to comment on a range"
+                                stringResource(R.string.pr_diff_range_hint_start)
                             } else {
-                                "Start: L$rangeAnchorLine — tap end line to complete range"
+                                stringResource(R.string.pr_diff_range_hint_end, rangeAnchorLine)
                             },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1863,6 +1876,7 @@ private fun UnifiedCodeRun(
 ) {
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scrollMod = if (wrapLines) Modifier else Modifier.horizontalScroll(horizontalScrollState, enabled = false)
     val defaultColor = MaterialTheme.colorScheme.onSurface
 
@@ -1928,7 +1942,10 @@ private fun UnifiedCodeRun(
                                 }
                             },
                             onLongClick = {
-                                val baseLabel = effectiveLineNum?.let { "Copied line $it" } ?: "Copied line"
+                                val baseLabel =
+                                    effectiveLineNum?.let {
+                                        resources.getString(R.string.pr_diff_copied_line_number, it)
+                                    } ?: resources.getString(R.string.pr_diff_copied_line)
                                 copyTextWithFeedback(
                                     context = context,
                                     request =
@@ -1940,8 +1957,9 @@ private fun UnifiedCodeRun(
                                     messages =
                                         ClipboardFeedbackMessages(
                                             copied = baseLabel,
-                                            failed = "Failed to copy line",
-                                            truncated = "$baseLabel (truncated)",
+                                            failed = resources.getString(R.string.pr_diff_copy_line_failed),
+                                            truncated =
+                                                resources.getString(R.string.pr_diff_copied_truncated, baseLabel),
                                         ),
                                     feedbackHost = clipboardFeedbackHost,
                                 )
@@ -2088,6 +2106,7 @@ private fun SplitHalfCell(
 ) {
     val extended = LitHubTheme.extendedColors
     val context = LocalContext.current
+    val resources = LocalResources.current
     val bg =
         when {
             isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
@@ -2115,7 +2134,10 @@ private fun SplitHalfCell(
                     },
                     onLongClick = {
                         if (line != null) {
-                            val baseLabel = lineNumber?.let { "Copied line $it" } ?: "Copied line"
+                            val baseLabel =
+                                lineNumber?.let {
+                                    resources.getString(R.string.pr_diff_copied_line_number, it)
+                                } ?: resources.getString(R.string.pr_diff_copied_line)
                             copyTextWithFeedback(
                                 context = context,
                                 request =
@@ -2127,8 +2149,9 @@ private fun SplitHalfCell(
                                 messages =
                                     ClipboardFeedbackMessages(
                                         copied = baseLabel,
-                                        failed = "Failed to copy line",
-                                        truncated = "$baseLabel (truncated)",
+                                        failed = resources.getString(R.string.pr_diff_copy_line_failed),
+                                        truncated =
+                                            resources.getString(R.string.pr_diff_copied_truncated, baseLabel),
                                     ),
                                 feedbackHost = clipboardFeedbackHost,
                             )
@@ -2269,7 +2292,7 @@ private fun ReviewThreadCard(
                 }
                 if (thread.isPending) {
                     FlatStatusTag(
-                        label = "Pending",
+                        label = stringResource(R.string.pr_status_pending),
                         tone = LitHubStatusTone.WARNING,
                     )
                 }
@@ -2378,11 +2401,13 @@ private fun ReviewThreadCard(
                 ) {
                     Text(
                         text =
-                            when {
-                                isResolving -> "Updating…"
-                                thread.isResolved -> "Unresolve"
-                                else -> "Resolve"
-                            },
+                            stringResource(
+                                when {
+                                    isResolving -> R.string.pr_diff_updating
+                                    thread.isResolved -> R.string.pr_diff_unresolve
+                                    else -> R.string.pr_diff_resolve
+                                },
+                            ),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         color =
                             if (canMutateThread && !isResolving) {
@@ -2567,9 +2592,13 @@ private fun InlineCommentComposerCard(
     val isMultiLine = startLine != null && startLine != endLine
     val headerTitle =
         if (startLine != null && startLine != endLine) {
-            "Comment on lines L${minOf(startLine, endLine)}–L${maxOf(startLine, endLine)}"
+            stringResource(
+                R.string.pr_diff_comment_lines_range,
+                minOf(startLine, endLine),
+                maxOf(startLine, endLine),
+            )
         } else {
-            "Comment on line $endLine"
+            stringResource(R.string.pr_diff_comment_line, endLine)
         }
     val previewSuggestions =
         remember(draft) {
@@ -2637,9 +2666,13 @@ private fun InlineCommentComposerCard(
                         Text(
                             text =
                                 if (selectedDiffLines.size > 1) {
-                                    "Insert suggestion (${selectedDiffLines.size} lines)"
+                                    pluralStringResource(
+                                        R.plurals.pr_diff_insert_suggestion_lines,
+                                        selectedDiffLines.size,
+                                        selectedDiffLines.size,
+                                    )
                                 } else {
-                                    "Insert suggestion"
+                                    stringResource(R.string.pr_diff_insert_suggestion)
                                 },
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                             color = extended.emerald,
@@ -2702,7 +2735,7 @@ private fun InlineCommentComposerCard(
                         onClick = onSubmitSingleComment,
                         enabled = draft.isNotBlank() && !isSubmitting,
                     ) {
-                        Text("Add single comment")
+                        Text(stringResource(R.string.pr_diff_add_single_comment))
                     }
                 }
                 Button(
@@ -2725,7 +2758,15 @@ private fun InlineCommentComposerCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                     }
-                    Text(if (hasPendingReview) "Add to review" else "Start a review")
+                    Text(
+                        stringResource(
+                            if (hasPendingReview) {
+                                R.string.pr_diff_add_to_review
+                            } else {
+                                R.string.pr_diff_start_review
+                            },
+                        ),
+                    )
                 }
             }
         }
@@ -2912,9 +2953,9 @@ private fun FileTreeBottomSheet(
                 FlatStatusTag(
                     label =
                         if (hasMoreFiles) {
-                            "$viewedCount/${files.size}+ viewed"
+                            stringResource(R.string.pr_diff_viewed_count_more, viewedCount, files.size)
                         } else {
-                            "$viewedCount/${files.size} viewed"
+                            pluralStringResource(R.plurals.pr_diff_viewed_count, files.size, viewedCount, files.size)
                         },
                     tone =
                         if (viewedCount == files.size && files.isNotEmpty() && !hasMoreFiles) {

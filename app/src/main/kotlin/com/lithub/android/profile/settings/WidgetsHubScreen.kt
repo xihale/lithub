@@ -295,7 +295,7 @@ fun WidgetsHubScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = LitHubIcons.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.common_back),
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }

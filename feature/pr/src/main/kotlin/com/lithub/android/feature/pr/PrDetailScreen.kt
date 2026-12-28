@@ -61,6 +61,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
@@ -173,6 +175,7 @@ fun PrDetailScreen(
         }
     val zenMode = LitHubTheme.zenMode
     val context = LocalContext.current
+    val resources = LocalResources.current
     val externalUrlOpener = LocalExternalUrlOpener.current
     val haptics = rememberLitHubHaptics()
     val coroutineScope = rememberCoroutineScope()
@@ -307,7 +310,7 @@ fun PrDetailScreen(
                             repoFullName = effectiveRepo,
                             number = effectiveNumber,
                             hasEntity = pr != null,
-                            entityLabel = "pull request",
+                            entityLabel = stringResource(R.string.pr_entity_label),
                             isTracked = uiState.isTracked,
                             showImmersiveToggle = zenMode.isImmersiveReadingActive,
                             onEnterImmersive = { isExplicitImmersive = true },
@@ -320,7 +323,11 @@ fun PrDetailScreen(
                             },
                             onCopyRef = {
                                 val ref = "$effectiveRepo#$effectiveNumber"
-                                copyToClipboard("Pull request reference", ref, "Copied $ref")
+                                copyToClipboard(
+                                    resources.getString(R.string.pr_clipboard_ref_label),
+                                    ref,
+                                    String.format(copiedValueFormat, ref),
+                                )
                             },
                             onShare = {
                                 shareTextUrl(
@@ -331,7 +338,11 @@ fun PrDetailScreen(
                                 )
                             },
                             onCopyUrl = {
-                                copyToClipboard("Pull request URL", prUrl, String.format(copiedValueFormat, prUrl))
+                                copyToClipboard(
+                                    resources.getString(R.string.pr_clipboard_url_label),
+                                    prUrl,
+                                    String.format(copiedValueFormat, prUrl),
+                                )
                             },
                             onOpenInBrowser = {
                                 externalUrlOpener?.invoke(prUrl) ?: onOpenUrl(prUrl)
@@ -975,10 +986,8 @@ fun PrDetailScreen(
 
     if (uiState.isClosePrDialogOpen) {
         LitHubDestructiveConfirmDialog(
-            title = "Close pull request #$effectiveNumber?",
-            message =
-                "Close PR #$effectiveNumber? Participants will be notified " +
-                    "and this pull request will no longer be open.",
+            title = stringResource(R.string.pr_close_dialog_title, effectiveNumber),
+            message = stringResource(R.string.pr_close_dialog_message, effectiveNumber),
             confirmLabel = stringResource(R.string.pr_close_pr),
             dismissLabel = stringResource(R.string.pr_action_cancel),
             isLoading = uiState.isUpdatingState,
@@ -992,8 +1001,8 @@ fun PrDetailScreen(
         if (branchToDelete.isNotEmpty()) {
             val branchRepo = pr?.repoFullName ?: effectiveRepo
             LitHubDestructiveConfirmDialog(
-                title = "Delete branch?",
-                message = "Delete \"$branchToDelete\" from $branchRepo? This removes the branch from GitHub.",
+                title = stringResource(R.string.pr_delete_branch_dialog_title),
+                message = stringResource(R.string.pr_delete_branch_dialog_message, branchToDelete, branchRepo),
                 confirmLabel = stringResource(R.string.pr_action_delete),
                 dismissLabel = stringResource(R.string.pr_action_cancel),
                 isLoading = uiState.isDeletingHeadBranch,
@@ -1364,10 +1373,15 @@ private fun PrHeaderBlock(
     val extended = LitHubTheme.extendedColors
     val (statusLabel, statusTone, dotColor) =
         when (effectiveState) {
-            PrState.OPEN -> Triple("Open", LitHubStatusTone.OPEN, extended.emerald)
-            PrState.MERGED -> Triple("Merged", LitHubStatusTone.MERGED, extended.purple)
-            PrState.CLOSED -> Triple("Closed", LitHubStatusTone.CLOSED, extended.coral)
-            PrState.DRAFT -> Triple("Draft", LitHubStatusTone.DRAFT, MaterialTheme.colorScheme.onSurfaceVariant)
+            PrState.OPEN -> Triple(stringResource(R.string.pr_status_open), LitHubStatusTone.OPEN, extended.emerald)
+            PrState.MERGED -> Triple(stringResource(R.string.pr_merged), LitHubStatusTone.MERGED, extended.purple)
+            PrState.CLOSED -> Triple(stringResource(R.string.pr_issue_closed), LitHubStatusTone.CLOSED, extended.coral)
+            PrState.DRAFT ->
+                Triple(
+                    stringResource(R.string.pr_status_draft),
+                    LitHubStatusTone.DRAFT,
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                )
         }
     val headBranch = remember(pr.sourceBranch) { pr.sourceBranch.trim() }
     val baseBranch = remember(pr.targetBranch) { pr.targetBranch.trim() }
@@ -1589,7 +1603,7 @@ private fun PrHeaderBlock(
                                     modifier = Modifier.size(13.dp),
                                 )
                                 Text(
-                                    text = "Branch deleted",
+                                    text = stringResource(R.string.pr_branch_deleted),
                                     style = LitHubMetaTextStyle,
                                     color = extended.textTertiary,
                                     maxLines = 1,
@@ -1623,7 +1637,14 @@ private fun PrHeaderBlock(
                                     )
                                 }
                                 Text(
-                                    text = if (isDeletingHeadBranch) "Deleting branch…" else "Delete branch",
+                                    text =
+                                        stringResource(
+                                            if (isDeletingHeadBranch) {
+                                                R.string.pr_deleting_branch
+                                            } else {
+                                                R.string.pr_delete_branch
+                                            },
+                                        ),
                                     style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.Medium),
                                     color = extended.coral,
                                     maxLines = 1,
@@ -1766,25 +1787,25 @@ private fun PrChecksCard(
                 Triple(
                     LitHubIcons.Sync,
                     MaterialTheme.colorScheme.primary,
-                    "$remaining running",
+                    pluralStringResource(R.plurals.pr_checks_running_count, remaining, remaining),
                 )
             CheckStatus.PASSING ->
                 Triple(
                     LitHubIcons.CheckCircle,
                     extended.emerald,
-                    "All passing",
+                    stringResource(R.string.pr_checks_all_passing),
                 )
             CheckStatus.FAILING ->
                 Triple(
                     LitHubIcons.ErrorOutline,
                     extended.coral,
-                    "$remaining failed",
+                    pluralStringResource(R.plurals.pr_checks_failed_count, remaining, remaining),
                 )
             CheckStatus.PENDING ->
                 Triple(
                     LitHubIcons.Schedule,
                     extended.amber,
-                    "Pending",
+                    stringResource(R.string.pr_status_pending),
                 )
         }
     val trailingStatusColor =
@@ -2011,7 +2032,7 @@ internal fun PrActionFloatingDock(
         docked = true,
         applyBottomInsets = true,
         maxLines = 15,
-        submitContentDescription = "Send comment",
+        submitContentDescription = stringResource(R.string.pr_send_comment_cd),
         surfaceColor = extended.codeWell,
         cursorToStartRequestId = cursorToStartRequestId,
         baseWebUrl = baseWebUrl,
@@ -2086,7 +2107,7 @@ internal fun PrActionFloatingDock(
                     val isMergePrimary = viewerCanMerge && !hasPendingReview && (isViewerAuthor || !viewerCanReview)
                     val actionLabel =
                         when {
-                            isMergePrimary -> "Merge"
+                            isMergePrimary -> stringResource(R.string.pr_action_merge)
                             hasPendingReview -> stringResource(R.string.pr_review_label)
                             reviewDecision == PrReviewAction.APPROVE -> stringResource(R.string.pr_status_approved)
                             else -> stringResource(R.string.pr_review_label)
@@ -2317,7 +2338,7 @@ private fun PrMergeBottomSheet(
                             color = extended.purple,
                         )
                         Text(
-                            text = "Checking repository merge rules…",
+                            text = stringResource(R.string.pr_checking_merge_rules),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -2376,8 +2397,8 @@ private fun PrMergeBottomSheet(
                         onValueChange = onCommitTitleChange,
                         enabled = !isMerging,
                         singleLine = true,
-                        label = { Text("Commit title") },
-                        placeholder = { Text("Default GitHub commit title") },
+                        label = { Text(stringResource(R.string.pr_merge_commit_title_label)) },
+                        placeholder = { Text(stringResource(R.string.pr_merge_commit_title_placeholder)) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     LitHubOutlinedTextField(
@@ -2386,8 +2407,8 @@ private fun PrMergeBottomSheet(
                         enabled = !isMerging,
                         minLines = 3,
                         maxLines = 6,
-                        label = { Text("Commit message") },
-                        placeholder = { Text("Add an optional extended description…") },
+                        label = { Text(stringResource(R.string.pr_merge_commit_message_label)) },
+                        placeholder = { Text(stringResource(R.string.pr_merge_commit_message_placeholder)) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

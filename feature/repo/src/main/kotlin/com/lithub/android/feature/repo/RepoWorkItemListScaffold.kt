@@ -92,6 +92,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.RepoLabel
 import kotlinx.collections.immutable.ImmutableList
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 /**
  * Shared scaffold for repository work-item list screens (Issues and Pull Requests) in `:feature:repo`.
@@ -163,7 +164,14 @@ internal fun <T> RepoWorkItemListScaffold(
                         val isFilterTinted = hasActiveFilters || (tintFilterIconWhenExpanded && isFilterExpanded)
                         Icon(
                             imageVector = LitHubIcons.Search,
-                            contentDescription = if (isFilterExpanded) "Hide filters" else "Show filters",
+                            contentDescription =
+                                stringResource(
+                                    if (isFilterExpanded) {
+                                        R.string.repo_work_items_hide_filters_cd
+                                    } else {
+                                        R.string.repo_work_items_show_filters_cd
+                                    },
+                                ),
                             tint =
                                 if (isFilterTinted) {
                                     MaterialTheme.colorScheme.primary
@@ -190,7 +198,11 @@ internal fun <T> RepoWorkItemListScaffold(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 LitHubSegmentedControl(
-                    options = listOf("Open", "Closed"),
+                    options =
+                        listOf(
+                            stringResource(R.string.repo_state_open),
+                            stringResource(R.string.repo_state_closed),
+                        ),
                     selectedIndex = if (filterState.equals("closed", ignoreCase = true)) 1 else 0,
                     onSelect = { idx -> onSelectFilter(if (idx == 0) "open" else "closed") },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -399,7 +411,7 @@ private fun RepoListFilterBar(
                 ) {
                     Icon(
                         imageVector = LitHubIcons.Close,
-                        contentDescription = "Clear search",
+                        contentDescription = stringResource(R.string.repo_clear_search_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
@@ -420,13 +432,13 @@ private fun RepoListFilterBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RepoFilterChip(
-                text = labelFilter ?: "Label",
+                text = labelFilter ?: stringResource(R.string.repo_work_items_filter_label),
                 active = !labelFilter.isNullOrBlank(),
                 onClick = { showLabelSheet = true },
             )
 
             RepoFilterChip(
-                text = authorFilter?.let { "@$it" } ?: "Author",
+                text = authorFilter?.let { "@$it" } ?: stringResource(R.string.repo_work_items_filter_author),
                 active = !authorFilter.isNullOrBlank(),
                 leadingIcon = LitHubIcons.Person,
                 onClick = { showAuthorDialog = true },
@@ -434,7 +446,7 @@ private fun RepoListFilterBar(
 
             Box {
                 RepoFilterChip(
-                    text = sortOption.label,
+                    text = stringResource(sortOption.labelRes),
                     active = sortOption != RepoIssueSort.UPDATED,
                     leadingIcon = LitHubIcons.Sort,
                     onClick = { showSortMenu = true },
@@ -445,7 +457,7 @@ private fun RepoListFilterBar(
                 ) {
                     RepoIssueSort.entries.forEach { option ->
                         LitHubDropdownMenuItem(
-                            text = option.label,
+                            text = stringResource(option.labelRes),
                             trailingIcon =
                                 if (option == sortOption) {
                                     {
@@ -484,7 +496,7 @@ private fun RepoListFilterBar(
                             modifier = Modifier.size(13.dp),
                         )
                         Text(
-                            text = "Clear",
+                            text = stringResource(R.string.repo_action_clear),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                             color = extended.coral,
                             maxLines = 1,
@@ -622,13 +634,13 @@ private fun RepoLabelFilterPickerContent(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "Filter by label",
+                text = stringResource(R.string.repo_work_items_filter_by_label_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             if (!selectedLabel.isNullOrBlank()) {
                 TextButton(onClick = { onSelectLabel(null) }) {
-                    Text("Clear")
+                    Text(stringResource(R.string.repo_action_clear))
                 }
             }
         }
@@ -641,7 +653,7 @@ private fun RepoLabelFilterPickerContent(
             LitHubOutlinedTextField(
                 value = customInput,
                 onValueChange = { customInput = it },
-                placeholder = { Text("Type or pick a label") },
+                placeholder = { Text(stringResource(R.string.repo_work_items_filter_label_placeholder)) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -656,7 +668,7 @@ private fun RepoLabelFilterPickerContent(
                 onClick = { onSelectLabel(customInput.trim().takeIf { it.isNotEmpty() }) },
                 shape = LitHubControlShape,
             ) {
-                Text("Apply")
+                Text(stringResource(R.string.repo_action_apply))
             }
         }
 
@@ -713,7 +725,8 @@ private fun RepoLabelFilterPickerContent(
                             if (isSelected) {
                                 Icon(
                                     imageVector = LitHubIcons.Check,
-                                    contentDescription = "Selected",
+                                    contentDescription =
+                                        stringResource(DesignSystemR.string.designsystem_triage_selected_cd),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -725,11 +738,13 @@ private fun RepoLabelFilterPickerContent(
             else -> {
                 Text(
                     text =
-                        if (availableLabels.isEmpty()) {
-                            "Enter any label name above and tap Apply."
-                        } else {
-                            "No matching repository labels."
-                        },
+                        stringResource(
+                            if (availableLabels.isEmpty()) {
+                                R.string.repo_work_items_filter_label_empty_hint
+                            } else {
+                                R.string.repo_work_items_filter_label_no_match
+                            },
+                        ),
                     style = LitHubMetaTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 8.dp),
@@ -758,12 +773,12 @@ private fun RepoAuthorFilterDialog(
     var authorInput by remember(initialAuthor) { mutableStateOf(initialAuthor) }
     LitHubAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Filter by author") },
+        title = { Text(stringResource(R.string.repo_work_items_filter_by_author_title)) },
         text = {
             LitHubOutlinedTextField(
                 value = authorInput,
                 onValueChange = { authorInput = it },
-                placeholder = { Text("GitHub username (e.g. octocat)") },
+                placeholder = { Text(stringResource(R.string.repo_work_items_filter_author_placeholder)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -781,14 +796,14 @@ private fun RepoAuthorFilterDialog(
                     onConfirm(authorInput.trim().removePrefix("@").takeIf { it.isNotEmpty() })
                 },
             ) {
-                Text("Apply")
+                Text(stringResource(R.string.repo_action_apply))
             }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (initialAuthor.isNotBlank()) {
                     TextButton(onClick = onClear) {
-                        Text("Clear")
+                        Text(stringResource(R.string.repo_action_clear))
                     }
                 }
                 TextButton(onClick = onDismiss) {

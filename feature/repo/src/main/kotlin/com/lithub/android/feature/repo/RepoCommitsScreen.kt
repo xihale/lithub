@@ -48,6 +48,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -232,14 +233,16 @@ internal fun RepoCommitsScreen(
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
                                     contentDescription =
-                                        if (selectedSha != null &&
-                                            !isDirectCommitDetail &&
-                                            state.returnSubpage == null
-                                        ) {
-                                            "Back to commits"
-                                        } else {
-                                            "Back"
-                                        },
+                                        stringResource(
+                                            if (selectedSha != null &&
+                                                !isDirectCommitDetail &&
+                                                state.returnSubpage == null
+                                            ) {
+                                                R.string.repo_commits_back_to_commits_cd
+                                            } else {
+                                                R.string.repo_back_cd
+                                            },
+                                        ),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -248,7 +251,11 @@ internal fun RepoCommitsScreen(
                             if (selectedSha != null) {
                                 Column {
                                     Text(
-                                        text = "Commit ${selectedSha.take(7)}",
+                                        text =
+                                            stringResource(
+                                                R.string.repo_commits_commit_sha_title,
+                                                selectedSha.take(7),
+                                            ),
                                         style = MaterialTheme.typography.titleLarge,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
@@ -258,12 +265,11 @@ internal fun RepoCommitsScreen(
                                     if (detail != null) {
                                         Text(
                                             text =
-                                                buildString {
-                                                    append(detail.files.size)
-                                                    append(' ')
-                                                    append(if (detail.files.size == 1) "file" else "files")
-                                                    append(" changed")
-                                                },
+                                                pluralStringResource(
+                                                    R.plurals.repo_commits_files_changed,
+                                                    detail.files.size,
+                                                    detail.files.size,
+                                                ),
                                             style = LitHubMetaTextStyle,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
@@ -273,7 +279,7 @@ internal fun RepoCommitsScreen(
                                 }
                             } else {
                                 Text(
-                                    text = "Commits",
+                                    text = stringResource(R.string.repo_commits_title),
                                     style = MaterialTheme.typography.titleLarge,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
@@ -358,7 +364,7 @@ internal fun RepoCommitsScreen(
                                             )
                                         }
                                         LitHubDropdownMenuItem(
-                                            text = "Copy SHA",
+                                            text = stringResource(R.string.repo_commits_copy_sha),
                                             leadingIcon = LitHubIcons.ContentCopy,
                                             onClick = {
                                                 overflowExpanded = false
@@ -372,12 +378,13 @@ internal fun RepoCommitsScreen(
                                     IconButton(onClick = onOpenCompare) {
                                         Icon(
                                             imageVector = LitHubIcons.CompareArrows,
-                                            contentDescription = "Compare branches or tags",
+                                            contentDescription = stringResource(R.string.repo_commits_compare_cd),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                 }
                                 val canSwitchBranch = onOpenBranchSwitcher != null && activeBranch.isNotBlank()
+                                val switchBranchLabel = stringResource(R.string.repo_switch_branch_or_tag_cd)
                                 Row(
                                     modifier =
                                         Modifier
@@ -388,7 +395,7 @@ internal fun RepoCommitsScreen(
                                                 if (onOpenBranchSwitcher != null && activeBranch.isNotBlank()) {
                                                     Modifier.clickable(
                                                         role = Role.Button,
-                                                        onClickLabel = "Switch branch or tag",
+                                                        onClickLabel = switchBranchLabel,
                                                         onClick = onOpenBranchSwitcher,
                                                     )
                                                 } else {
@@ -425,7 +432,7 @@ internal fun RepoCommitsScreen(
                                     if (canSwitchBranch) {
                                         Icon(
                                             imageVector = LitHubIcons.KeyboardArrowDown,
-                                            contentDescription = "Switch branch or tag",
+                                            contentDescription = switchBranchLabel,
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(14.dp),
                                         )
@@ -547,8 +554,8 @@ internal fun RepoCommitsScreen(
                                     .padding(16.dp),
                         ) {
                             LitHubEmptyState(
-                                title = "No commits found",
-                                subtitle = "No commits were returned for $activeBranch.",
+                                title = stringResource(R.string.repo_commits_empty_title),
+                                subtitle = stringResource(R.string.repo_commits_empty_subtitle, activeBranch),
                                 icon = LitHubIcons.Commit,
                             )
                         }
@@ -657,7 +664,7 @@ internal fun CommitHistoryRow(
                 verticalAlignment = Alignment.Top,
             ) {
                 Text(
-                    text = commit.messageHeadline.ifBlank { "(no commit message)" },
+                    text = commit.messageHeadline.ifBlank { stringResource(R.string.repo_commits_no_message) },
                     style = headlineStyle,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
@@ -757,8 +764,8 @@ private fun CommitDetailDiffView(
                         .padding(16.dp),
             ) {
                 LitHubEmptyState(
-                    title = "Commit unavailable",
-                    subtitle = "Unable to load diff details for ${sha.take(7)}.",
+                    title = stringResource(R.string.repo_commits_unavailable_title),
+                    subtitle = stringResource(R.string.repo_commits_unavailable_subtitle, sha.take(7)),
                     icon = LitHubIcons.Commit,
                 )
             }
@@ -836,8 +843,8 @@ private fun CommitDetailDiffView(
                     item(key = "no_diff_files") {
                         Box(modifier = Modifier.padding(16.dp)) {
                             LitHubEmptyState(
-                                title = "No file diffs available",
-                                subtitle = "This commit may be empty or too large for inline patches.",
+                                title = stringResource(R.string.repo_commits_no_diffs_title),
+                                subtitle = stringResource(R.string.repo_commits_no_diffs_subtitle),
                                 icon = LitHubIcons.Description,
                             )
                         }
@@ -882,7 +889,7 @@ private fun CommitDetailDiffView(
                 // Commit comments section
                 item(key = "commit_comments_header") {
                     LitHubCommentSectionHeader(
-                        title = "Comments",
+                        title = stringResource(DesignSystemR.string.designsystem_comments_header),
                         count = comments.size,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp),
                     )
@@ -905,7 +912,7 @@ private fun CommitDetailDiffView(
                     comments.isEmpty() -> {
                         item(key = "commit_comments_empty") {
                             LitHubCommentEmptyCard(
-                                title = "No comments",
+                                title = stringResource(DesignSystemR.string.designsystem_comments_empty),
                                 subtitle = null,
                                 onClick = onFocusComposer,
                             )
@@ -1196,7 +1203,13 @@ internal fun CommitDiffHunkBlock(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "Showing first $DIFF_HUNK_INITIAL_MAX_LINES of ${hunk.lines.size} lines",
+                text =
+                    pluralStringResource(
+                        R.plurals.repo_commits_showing_first_lines,
+                        hunk.lines.size,
+                        DIFF_HUNK_INITIAL_MAX_LINES,
+                        hunk.lines.size,
+                    ),
                 style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1205,7 +1218,12 @@ internal fun CommitDiffHunkBlock(
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
             ) {
                 Text(
-                    text = "Show all ${hunk.lines.size} lines",
+                    text =
+                        pluralStringResource(
+                            R.plurals.repo_commits_show_all_lines,
+                            hunk.lines.size,
+                            hunk.lines.size,
+                        ),
                     style = MaterialTheme.typography.labelMedium.tabularNumbers(),
                 )
             }

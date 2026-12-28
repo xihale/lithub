@@ -414,7 +414,7 @@ fun RepoSecuritySheet(
                     title = {
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
-                                text = "Security alerts",
+                                text = stringResource(R.string.repo_security_title),
                                 style =
                                     MaterialTheme.typography.titleMedium.copy(
                                         fontWeight = FontWeight.SemiBold,
@@ -424,7 +424,7 @@ fun RepoSecuritySheet(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "$owner/$repo · Dependabot",
+                                text = stringResource(R.string.repo_security_subtitle, owner, repo),
                                 style = LitHubMetaTextStyle,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -457,7 +457,7 @@ fun RepoSecuritySheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SecuritySeverityFilterChip(
-                        label = "All (${uiState.alerts.size})",
+                        label = stringResource(R.string.repo_security_filter_all, uiState.alerts.size),
                         selected = uiState.selectedSeverity == null,
                         onClick = {
                             haptics.segmentTick()
@@ -468,7 +468,12 @@ fun RepoSecuritySheet(
                         val count = severityCounts[key] ?: 0
                         if (count > 0) {
                             SecuritySeverityFilterChip(
-                                label = "${key.replaceFirstChar { it.uppercase() }} ($count)",
+                                label =
+                                    stringResource(
+                                        R.string.repo_security_filter_severity,
+                                        localizedSeverityLabel(key),
+                                        count,
+                                    ),
                                 selected = uiState.selectedSeverity == key,
                                 onClick = {
                                     haptics.segmentTick()
@@ -516,7 +521,7 @@ fun RepoSecuritySheet(
 
                 securitySectionState == LitHubLoadableSectionState.ERROR_EMPTY -> {
                     LitHubErrorState(
-                        title = "Couldn't load security alerts",
+                        title = stringResource(R.string.repo_security_load_failed),
                         error = uiState.errorMessage ?: GitHubError.Unknown,
                         onRetry = viewModel::refresh,
                     )
@@ -524,20 +529,20 @@ fun RepoSecuritySheet(
 
                 securitySectionState == LitHubLoadableSectionState.EMPTY -> {
                     LitHubEmptyState(
-                        title = "No Dependabot alerts",
-                        subtitle = "No known vulnerable dependencies were reported for this repository.",
+                        title = stringResource(R.string.repo_security_empty_title),
+                        subtitle = stringResource(R.string.repo_security_empty_subtitle),
                         icon = LitHubIcons.CheckCircleOutline,
-                        actionLabel = "View on GitHub",
+                        actionLabel = stringResource(R.string.repo_view_on_github),
                         onAction = { openExternalUrl(dependabotWebUrl) },
                     )
                 }
 
                 filteredAlerts.isEmpty() -> {
                     LitHubEmptyState(
-                        title = "No matching alerts",
-                        subtitle = "There are no alerts with the selected severity.",
+                        title = stringResource(R.string.repo_security_no_matching_title),
+                        subtitle = stringResource(R.string.repo_security_no_matching_subtitle),
                         icon = LitHubIcons.CheckCircleOutline,
-                        actionLabel = "Show all alerts",
+                        actionLabel = stringResource(R.string.repo_security_show_all_alerts),
                         onAction = { viewModel.selectSeverity(null) },
                     )
                 }
@@ -642,7 +647,7 @@ private fun DependabotPermissionState(
             modifier = Modifier.size(30.dp),
         )
         Text(
-            text = "Dependabot alerts unavailable",
+            text = stringResource(R.string.repo_security_unavailable_title),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
@@ -669,7 +674,7 @@ private fun DependabotPermissionState(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Open in GitHub",
+                    text = stringResource(R.string.repo_open_in_github),
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
@@ -683,7 +688,7 @@ private fun DependabotPermissionState(
                     ),
             ) {
                 Text(
-                    text = "Try again",
+                    text = stringResource(R.string.repo_action_try_again),
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
@@ -771,7 +776,7 @@ private fun SecurityAlertRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = "Vulnerable:",
+                            text = stringResource(R.string.repo_security_vulnerable_label),
                             style = LitHubMetaTextStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -790,7 +795,7 @@ private fun SecurityAlertRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = "Patched in:",
+                            text = stringResource(R.string.repo_security_patched_in_label),
                             style = LitHubMetaTextStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -815,7 +820,7 @@ private fun SecurityAlertRow(
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Text(
-                    text = "Open in GitHub",
+                    text = stringResource(R.string.repo_open_in_github),
                     style = MaterialTheme.typography.labelMedium,
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -830,13 +835,26 @@ private fun SecurityAlertRow(
 }
 
 @Composable
+private fun localizedSeverityLabel(normalizedKey: String): String =
+    when (normalizedKey) {
+        "critical" -> stringResource(R.string.repo_security_severity_critical)
+        "high" -> stringResource(R.string.repo_security_severity_high)
+        "medium" -> stringResource(R.string.repo_security_severity_medium)
+        "low" -> stringResource(R.string.repo_security_severity_low)
+        else ->
+            normalizedKey
+                .replaceFirstChar { it.uppercase() }
+                .ifBlank { stringResource(R.string.repo_security_severity_unknown) }
+    }
+
+@Composable
 private fun SeverityPill(
     severity: String,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val normalized = normalizeSeverityKey(severity)
-    val label = normalized.replaceFirstChar { it.uppercase() }.ifBlank { "Unknown" }
+    val label = localizedSeverityLabel(normalized)
     val (containerColor, contentColor) =
         when (normalized) {
             "critical" -> extended.coral to MaterialTheme.colorScheme.onError

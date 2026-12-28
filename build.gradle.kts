@@ -270,10 +270,10 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
             val allowed = baseline[relPath] ?: 0
             if (findings.size > allowed) {
                 val preview =
-                    findings.take(5).joinToString("\n") { (line, snippet) ->
+                    findings.take(10).joinToString("\n") { (line, snippet) ->
                         "    L$line: $snippet"
                     }
-                violations += "$relPath: found ${findings.size} hardcoded Compose Text literal(s), " +
+                violations += "$relPath: found ${findings.size} hardcoded Compose UI string literal(s), " +
                     "baseline allows $allowed\n$preview"
             }
         }
@@ -309,39 +309,110 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
     }
 
     private fun findHardcodedComposeTexts(source: String): List<Pair<Int, String>> {
-        val singleLineRegex = Regex("""\bText\(\s*(?:text\s*=\s*)?"((?:[^"\\]|\\.)*)"\s*[,)]""")
+        val singleLineTextRegex = Regex("""\bText\(\s*(?:text\s*=\s*)?"((?:[^"\\]|\\.)*)"\s*[,)]""")
         val multiLineTextCallRegex = Regex("""\bText\(\s*$""")
         val multiLineTextArgRegex = Regex("""^\s*(?:text\s*=\s*)?"((?:[^"\\]|\\.)*)"\s*[,)]?""")
+        val singleLineSnackbarRegex = Regex("""\bshowSnackbar\(\s*(?:message\s*=\s*)?"((?:[^"\\]|\\.)*)"\s*[,)]""")
+        val multiLineSnackbarCallRegex = Regex("""\bshowSnackbar\(\s*$""")
+        val multiLineSnackbarArgRegex = Regex("""^\s*(?:message\s*=\s*)?"((?:[^"\\]|\\.)*)"\s*[,)]?""")
+        val namedParamSingleLineRegex =
+            Regex("""\b(contentDescription|title|subtitle|label|placeholder|actionLabel)\s*=\s*"((?:[^"\\]|\\.)*)"""")
+        val namedParamMultiLineRegex =
+            Regex("""\b(contentDescription|title|subtitle|label|placeholder|actionLabel)\s*=\s*$""")
+        val standaloneLiteralRegex = Regex("""^\s*"((?:[^"\\]|\\.)*)"\s*[,)]?""")
         val templateExprRegex = Regex("""\$\{[^}]*}|\$[A-Za-z_][A-Za-z0-9_]*""")
         val wordRegex = Regex("""[A-Za-z]{2,}""")
+        val debugLabelIdentifierRegex = Regex("""^[a-z][A-Za-z0-9_.-]*$""")
+        val previewAnnotationRegex = Regex("""^\s*@Preview\b""")
 
         val lines = source.lines()
         val findings = mutableListOf<Pair<Int, String>>()
+        val recordedLines = hashSetOf<Int>()
 
-        fun isUserFacingLiteral(rawLiteral: String): Boolean {
+        fun isUserFacingLiteral(
+            rawLiteral: String,
+            paramName: String? = null,
+        ): Boolean {
             val stripped = templateExprRegex.replace(rawLiteral, " ").trim()
-            return wordRegex.containsMatchIn(stripped)
+            if (!wordRegex.containsMatchIn(stripped)) return false
+            if (paramName == "label") {
+                val collapsed = templateExprRegex.replace(rawLiteral, "").trim()
+                if (debugLabelIdentifierRegex.matches(collapsed)) return false
+            }
+            return true
         }
+
+        fun recordFinding(
+            lineNumber: Int,
+            snippet: String,
+        ) {
+            if (recordedLines.add(lineNumber)) {
+                findings += lineNumber to snippet
+            }
+        }
+
+        var inPreviewAnnotation = false
+        var inPreviewBody = false
+        var previewBraceDepth = 0
+        var inBlockComment = false
 
         var index = 0
         while (index < lines.size) {
             val line = lines[index]
             val trimmed = line.trim()
-            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+
+            if (inBlockComment) {
+                if (trimmed.contains("*/")) {
+                    inBlockComment = false
+                }
+                index++
+                continue
+            }
+            if (trimmed.startsWith("/*")) {
+                if (!trimmed.contains("*/")) {
+                    inBlockComment = true
+                }
+                index++
+                continue
+            }
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
                 index++
                 continue
             }
 
-            val singleMatch = singleLineRegex.find(line)
-            if (singleMatch != null) {
-                val literal = singleMatch.groupValues[1]
-                if (isUserFacingLiteral(literal)) {
-                    findings += (index + 1) to trimmed
+            if (previewAnnotationRegex.containsMatchIn(line)) {
+                inPreviewAnnotation = true
+                index++
+                continue
+            }
+
+            if (inPreviewAnnotation || inPreviewBody) {
+                val opens = line.count { it == '{' }
+                val closes = line.count { it == '}' }
+                if (inPreviewAnnotation && opens > 0) {
+                    inPreviewAnnotation = false
+                    inPreviewBody = true
+                    previewBraceDepth = opens - closes
+                    if (previewBraceDepth <= 0) {
+                        inPreviewBody = false
+                    }
+                } else if (inPreviewBody) {
+                    previewBraceDepth += opens - closes
+                    if (previewBraceDepth <= 0) {
+                        inPreviewBody = false
+                    }
                 }
                 index++
                 continue
             }
 
+            // 1. Single-line Text("...") or Text(text = "...")
+            val singleTextMatch = singleLineTextRegex.find(line)
+            if (singleTextMatch != null && isUserFacingLiteral(singleTextMatch.groupValues[1])) {
+                recordFinding(index + 1, trimmed)
+            }
+
+            // 2. Multi-line Text(\n "...")
             if (multiLineTextCallRegex.containsMatchIn(line)) {
                 val lookaheadEnd = minOf(lines.lastIndex, index + 3)
                 for (nextIndex in (index + 1)..lookaheadEnd) {
@@ -349,15 +420,60 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
                     val nextTrimmed = nextLine.trim()
                     if (nextTrimmed.startsWith("//")) continue
                     val argMatch = multiLineTextArgRegex.find(nextLine)
-                    if (argMatch != null) {
-                        val literal = argMatch.groupValues[1]
-                        if (isUserFacingLiteral(literal)) {
-                            findings += (nextIndex + 1) to nextTrimmed
-                        }
+                    if (argMatch != null && isUserFacingLiteral(argMatch.groupValues[1])) {
+                        recordFinding(nextIndex + 1, nextTrimmed)
                     }
                     break
                 }
             }
+
+            // 3. Single-line showSnackbar("...") or showSnackbar(message = "...")
+            val singleSnackbarMatch = singleLineSnackbarRegex.find(line)
+            if (singleSnackbarMatch != null && isUserFacingLiteral(singleSnackbarMatch.groupValues[1])) {
+                recordFinding(index + 1, trimmed)
+            }
+
+            // 4. Multi-line showSnackbar(\n "...")
+            if (multiLineSnackbarCallRegex.containsMatchIn(line)) {
+                val lookaheadEnd = minOf(lines.lastIndex, index + 3)
+                for (nextIndex in (index + 1)..lookaheadEnd) {
+                    val nextLine = lines[nextIndex]
+                    val nextTrimmed = nextLine.trim()
+                    if (nextTrimmed.startsWith("//")) continue
+                    val argMatch = multiLineSnackbarArgRegex.find(nextLine)
+                    if (argMatch != null && isUserFacingLiteral(argMatch.groupValues[1])) {
+                        recordFinding(nextIndex + 1, nextTrimmed)
+                    }
+                    break
+                }
+            }
+
+            // 5. Single-line named UI parameters: contentDescription, title, subtitle, label, placeholder, actionLabel
+            namedParamSingleLineRegex.findAll(line).forEach { match ->
+                val paramName = match.groupValues[1]
+                val literal = match.groupValues[2]
+                if (isUserFacingLiteral(literal, paramName)) {
+                    recordFinding(index + 1, trimmed)
+                }
+            }
+
+            // 6. Multi-line named UI parameters: param =\n "..."
+            val multiNamedMatch = namedParamMultiLineRegex.find(line)
+            if (multiNamedMatch != null) {
+                val paramName = multiNamedMatch.groupValues[1]
+                val lookaheadEnd = minOf(lines.lastIndex, index + 2)
+                for (nextIndex in (index + 1)..lookaheadEnd) {
+                    val nextLine = lines[nextIndex]
+                    val nextTrimmed = nextLine.trim()
+                    if (nextTrimmed.startsWith("//")) continue
+                    val literalMatch = standaloneLiteralRegex.find(nextLine)
+                    if (literalMatch != null && isUserFacingLiteral(literalMatch.groupValues[1], paramName)) {
+                        recordFinding(nextIndex + 1, nextTrimmed)
+                    }
+                    break
+                }
+            }
+
             index++
         }
         return findings
@@ -366,7 +482,7 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
 
 tasks.register<CheckHardcodedComposeStringsTask>("checkHardcodedComposeStrings") {
     group = "verification"
-    description = "Fails if new hardcoded user-facing Compose Text(...) string literals are added."
+    description = "Fails if new hardcoded user-facing Compose UI string literals are added."
     repoRootDir.set(layout.projectDirectory)
     baselineFile.set(layout.projectDirectory.file("config/i18n/hardcoded-compose-strings-baseline.txt"))
     kotlinSourceFiles.from(

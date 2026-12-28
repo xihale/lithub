@@ -565,7 +565,13 @@ fun InboxScreen(
                                                 imageVector =
                                                     if (showSearchBar) LitHubIcons.Close else LitHubIcons.Search,
                                                 contentDescription =
-                                                    if (showSearchBar) "Close search" else "Search notifications",
+                                                    stringResource(
+                                                        if (showSearchBar) {
+                                                            R.string.inbox_close_search_cd
+                                                        } else {
+                                                            R.string.inbox_search_notifications_cd
+                                                        },
+                                                    ),
                                                 tint =
                                                     if (showSearchBar || uiState.hasSearchQuery) {
                                                         MaterialTheme.colorScheme.primary
@@ -781,7 +787,7 @@ fun InboxScreen(
                                     ?: uiState.error?.asString()
                                     ?: uiState.loadState.errorMessageOrNull.orEmpty()
                             LitHubInlineStatusPill(
-                                message = "Could not refresh inbox · $localizedError",
+                                message = stringResource(R.string.inbox_error_refresh, localizedError),
                                 onRetry = viewModel::refresh,
                                 modifier =
                                     Modifier.animateItem(
@@ -812,7 +818,7 @@ fun InboxScreen(
                         LitHubLoadableSectionState.ERROR_EMPTY -> {
                             item(key = "inbox-error-state", contentType = "error") {
                                 LitHubErrorState(
-                                    title = "Could not load inbox",
+                                    title = stringResource(R.string.inbox_error_load_title),
                                     message =
                                         inboxFullError?.let {
                                             it.githubErrorOrNull?.asString() ?: it.message
@@ -1035,11 +1041,9 @@ fun InboxScreen(
 
                             if (!uiState.isLoading) {
                                 inboxPaginationFooter(
-                                    isLoadingMore = uiState.isLoadingMore,
-                                    hasMorePages = uiState.hasMorePages,
-                                    hasLoadedAdditionalPage = uiState.hasLoadedAdditionalPage,
-                                    hasVisibleItems = uiState.visibleCount > 0,
-                                    loadMoreError = uiState.loadMoreError,
+                                    uiState = uiState,
+                                    loadingLabel = resources.getString(R.string.inbox_loading_more),
+                                    endOfListLabel = resources.getString(R.string.inbox_end_of_list),
                                     onRetry = viewModel::retryLoadMore,
                                 )
                             }
@@ -1794,7 +1798,7 @@ private fun InboxSecondaryFilterRow(
             LitHubFilterChip(
                 selected = false,
                 onClick = onClearAllFilters,
-                label = { Text("Clear all") },
+                label = { Text(stringResource(R.string.inbox_action_clear_all)) },
                 leadingIcon = {
                     Icon(
                         imageVector = LitHubIcons.Close,
@@ -1853,7 +1857,7 @@ private fun InboxSearchBar(
             ) {
                 if (query.isEmpty()) {
                     Text(
-                        text = "Search title, repo, author, or #number",
+                        text = stringResource(R.string.inbox_search_placeholder),
                         style = MaterialTheme.typography.bodyMedium,
                         color = extended.textTertiary,
                         maxLines = 1,
@@ -1897,7 +1901,7 @@ private fun InboxSearchBar(
                 ) {
                     Icon(
                         imageVector = LitHubIcons.Close,
-                        contentDescription = "Clear search",
+                        contentDescription = stringResource(R.string.inbox_clear_search_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
@@ -1932,26 +1936,24 @@ private fun InboxAutoPaginateEffect(
 }
 
 private fun LazyListScope.inboxPaginationFooter(
-    isLoadingMore: Boolean,
-    hasMorePages: Boolean,
-    hasLoadedAdditionalPage: Boolean,
-    hasVisibleItems: Boolean,
-    loadMoreError: GitHubError?,
+    uiState: InboxUiState,
+    loadingLabel: String,
+    endOfListLabel: String,
     onRetry: () -> Unit,
 ) {
     litHubPaginationFooter(
         state =
             LitHubPaginationState(
-                hasMore = hasMorePages,
-                isLoadingMore = isLoadingMore,
-                loadMoreError = loadMoreError,
-                hasLoadedAdditionalPage = hasLoadedAdditionalPage && hasVisibleItems,
+                hasMore = uiState.hasMorePages,
+                isLoadingMore = uiState.isLoadingMore,
+                loadMoreError = uiState.loadMoreError,
+                hasLoadedAdditionalPage = uiState.hasLoadedAdditionalPage && uiState.visibleCount > 0,
             ),
         onRetry = onRetry,
         key = "inbox-pagination-footer",
         contentType = "pagination-footer",
-        loadingLabel = "Loading more notifications…",
-        endOfListLabel = "You've reached the end of your inbox",
+        loadingLabel = loadingLabel,
+        endOfListLabel = endOfListLabel,
     )
 }
 
@@ -2511,7 +2513,7 @@ internal fun NotificationRowContent(
                                 )
                             } else {
                                 LitHubDropdownMenuItem(
-                                    text = "Move to inbox",
+                                    text = stringResource(R.string.inbox_action_move_to_inbox),
                                     leadingIcon = LitHubIcons.Inbox,
                                     onClick = {
                                         menuExpanded = false
@@ -2701,7 +2703,7 @@ private fun InboxAllClearState(
         when {
             hasSearch ->
                 stringResource(R.string.inbox_empty_matching_title) to
-                    "No loaded notifications match \"$trimmedQuery\"."
+                    stringResource(R.string.inbox_empty_search_subtitle, trimmedQuery)
             hasSecondaryFilters ->
                 stringResource(R.string.inbox_empty_matching_title) to
                     stringResource(R.string.inbox_empty_matching_subtitle)
@@ -2709,8 +2711,8 @@ private fun InboxAllClearState(
                 stringResource(R.string.inbox_empty_all_clear_title) to
                     stringResource(R.string.inbox_empty_all_subtitle)
             selectedFilter == InboxFilter.UNREAD ->
-                "All caught up" to
-                    "No unread notifications right now."
+                stringResource(R.string.inbox_subtitle_all_caught_up) to
+                    stringResource(R.string.inbox_empty_unread_subtitle)
             selectedFilter == InboxFilter.REVIEW ->
                 stringResource(R.string.inbox_empty_all_clear_title) to
                     stringResource(R.string.inbox_empty_review_subtitle)
@@ -2775,7 +2777,7 @@ private fun InboxAllClearState(
                 Text(
                     text =
                         if (hasSearch) {
-                            "Clear search & filters"
+                            stringResource(R.string.inbox_action_clear_search_and_filters)
                         } else {
                             stringResource(R.string.inbox_action_clear_filters)
                         },
@@ -2801,7 +2803,7 @@ private fun InboxAllClearState(
         ) {
             TextButton(onClick = onLoadMore) {
                 Text(
-                    text = "Load older notifications",
+                    text = stringResource(R.string.inbox_action_load_older),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -2837,18 +2839,18 @@ internal fun NotificationReason.localizedFilterLabel(): String =
     when (this) {
         NotificationReason.REVIEW_REQUESTED -> stringResource(R.string.inbox_reason_review_requested)
         NotificationReason.MENTION -> stringResource(R.string.inbox_reason_mentioned)
-        NotificationReason.TEAM_MENTION -> "Team mentioned"
+        NotificationReason.TEAM_MENTION -> stringResource(R.string.inbox_reason_team_mentioned)
         NotificationReason.ASSIGN -> stringResource(R.string.inbox_reason_assigned)
-        NotificationReason.APPROVAL_REQUESTED -> "Approval requested"
-        NotificationReason.SECURITY_ALERT -> "Security alert"
+        NotificationReason.APPROVAL_REQUESTED -> stringResource(R.string.inbox_reason_approval_requested)
+        NotificationReason.SECURITY_ALERT -> stringResource(R.string.inbox_reason_security_alert)
         NotificationReason.COMMENT -> stringResource(R.string.inbox_reason_commented)
-        NotificationReason.AUTHOR -> "Authored"
-        NotificationReason.SUBSCRIBED -> "Subscribed"
+        NotificationReason.AUTHOR -> stringResource(R.string.inbox_reason_authored)
+        NotificationReason.SUBSCRIBED -> stringResource(R.string.inbox_reason_subscribed)
         NotificationReason.CI_ACTIVITY -> stringResource(R.string.inbox_reason_ci_activity)
         NotificationReason.STATE_CHANGE -> stringResource(R.string.inbox_reason_state_updated)
-        NotificationReason.MANUAL -> "Manual"
-        NotificationReason.INVITATION -> "Invitation"
-        NotificationReason.OTHER -> "Other"
+        NotificationReason.MANUAL -> stringResource(R.string.inbox_reason_manual)
+        NotificationReason.INVITATION -> stringResource(R.string.inbox_reason_invitation)
+        NotificationReason.OTHER -> stringResource(R.string.inbox_reason_other)
     }
 
 private val InboxBookmarkFilledIcon: ImageVector by lazy {
@@ -2931,14 +2933,14 @@ private fun InboxNotificationPromptBanner(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Turn on notifications",
+                    text = stringResource(R.string.inbox_notifications_banner_title),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "Get alerts for mentions, PR reviews, and downloads",
+                    text = stringResource(R.string.inbox_notifications_banner_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -2957,7 +2959,7 @@ private fun InboxNotificationPromptBanner(
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     ) {
                         Text(
-                            text = "Enable",
+                            text = stringResource(R.string.inbox_action_enable),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
@@ -2968,7 +2970,7 @@ private fun InboxNotificationPromptBanner(
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     ) {
                         Text(
-                            text = "Not now",
+                            text = stringResource(R.string.inbox_action_not_now),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

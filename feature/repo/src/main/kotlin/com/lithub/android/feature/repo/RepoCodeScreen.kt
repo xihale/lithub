@@ -59,6 +59,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -131,6 +133,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 // --- 2. Enhanced Code Browser Sheet ---
 
@@ -165,6 +168,7 @@ internal fun CodeBrowserScreen(
     powerViewModel: RepoCodePowerViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val zenMode = LitHubTheme.zenMode
     val selectedFile = browserState.selectedFile
@@ -249,6 +253,7 @@ internal fun CodeBrowserScreen(
                         },
                         title = {
                             val canSwitchBranch = onOpenBranchSwitcher != null && branch.isNotBlank()
+                            val switchBranchLabel = stringResource(R.string.repo_switch_branch_or_tag_cd)
                             val branchClickableModifier =
                                 Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -257,7 +262,7 @@ internal fun CodeBrowserScreen(
                                         if (canSwitchBranch) {
                                             Modifier.clickable(
                                                 role = Role.Button,
-                                                onClickLabel = "Switch branch or tag",
+                                                onClickLabel = switchBranchLabel,
                                                 onClick = onOpenBranchSwitcher,
                                             )
                                         } else {
@@ -273,10 +278,10 @@ internal fun CodeBrowserScreen(
                                     } else if (browserState.selectedFileSize > 0L) {
                                         Formatter.formatShortFileSize(context, browserState.selectedFileSize)
                                     } else if (isBinaryImage) {
-                                        "Image"
+                                        stringResource(R.string.repo_code_image_meta)
                                     } else {
                                         val count = selectedFile.lines.size
-                                        "$count ${if (count == 1) "line" else "lines"}"
+                                        pluralStringResource(R.plurals.repo_code_line_count, count, count)
                                     }
                                 Column(
                                     modifier = branchClickableModifier,
@@ -313,7 +318,7 @@ internal fun CodeBrowserScreen(
                                             )
                                             Icon(
                                                 imageVector = LitHubIcons.KeyboardArrowDown,
-                                                contentDescription = "Switch branch or tag",
+                                                contentDescription = switchBranchLabel,
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(14.dp),
                                             )
@@ -379,7 +384,7 @@ internal fun CodeBrowserScreen(
                                             )
                                             Icon(
                                                 imageVector = LitHubIcons.KeyboardArrowDown,
-                                                contentDescription = "Switch branch or tag",
+                                                contentDescription = switchBranchLabel,
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(14.dp),
                                             )
@@ -431,7 +436,7 @@ internal fun CodeBrowserScreen(
                                             )
                                             Icon(
                                                 imageVector = LitHubIcons.KeyboardArrowDown,
-                                                contentDescription = "Switch branch or tag",
+                                                contentDescription = switchBranchLabel,
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(14.dp),
                                             )
@@ -460,7 +465,8 @@ internal fun CodeBrowserScreen(
                                     ) {
                                         Icon(
                                             imageVector = LitHubIcons.Zen,
-                                            contentDescription = "Immersive reading",
+                                            contentDescription =
+                                                stringResource(R.string.repo_code_immersive_reading_cd),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -482,7 +488,12 @@ internal fun CodeBrowserScreen(
                                     ) {
                                         Icon(
                                             imageVector = if (showSource) LitHubIcons.Description else LitHubIcons.Code,
-                                            contentDescription = if (showSource) "Preview file" else "View source",
+                                            contentDescription =
+                                                if (showSource) {
+                                                    stringResource(R.string.repo_code_preview_file_cd)
+                                                } else {
+                                                    stringResource(R.string.repo_code_view_source_cd)
+                                                },
                                         )
                                     }
                                 }
@@ -503,7 +514,12 @@ internal fun CodeBrowserScreen(
                                     ) {
                                         Icon(
                                             imageVector = LitHubIcons.WrapText,
-                                            contentDescription = if (wrapLines) "Disable line wrap" else "Wrap lines",
+                                            contentDescription =
+                                                if (wrapLines) {
+                                                    stringResource(R.string.repo_code_disable_line_wrap_cd)
+                                                } else {
+                                                    stringResource(R.string.repo_code_wrap_lines_cd)
+                                                },
                                         )
                                     }
                                 }
@@ -519,7 +535,7 @@ internal fun CodeBrowserScreen(
                                     ) {
                                         Icon(
                                             imageVector = LitHubIcons.Edit,
-                                            contentDescription = "Edit file",
+                                            contentDescription = stringResource(R.string.repo_code_edit_edit_file),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -536,7 +552,7 @@ internal fun CodeBrowserScreen(
                                 ) {
                                     Icon(
                                         imageVector = LitHubIcons.History,
-                                        contentDescription = "File history",
+                                        contentDescription = stringResource(R.string.repo_code_file_history),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
@@ -562,7 +578,7 @@ internal fun CodeBrowserScreen(
                                     showShareButton = false,
                                     leadingMenuItems = { dismiss ->
                                         LitHubDropdownMenuItem(
-                                            text = "Jump to file / Search",
+                                            text = stringResource(R.string.repo_code_jump_to_file_or_search),
                                             leadingIcon = LitHubIcons.Search,
                                             onClick = {
                                                 dismiss()
@@ -574,7 +590,7 @@ internal fun CodeBrowserScreen(
                                             },
                                         )
                                         LitHubDropdownMenuItem(
-                                            text = "Copy file",
+                                            text = stringResource(R.string.repo_code_copy_file),
                                             leadingIcon = LitHubIcons.ContentCopy,
                                             onClick = {
                                                 dismiss()
@@ -586,7 +602,7 @@ internal fun CodeBrowserScreen(
                                         if (canEditCode) {
                                             { dismiss ->
                                                 LitHubDropdownMenuItem(
-                                                    text = "Delete file",
+                                                    text = stringResource(R.string.repo_code_edit_delete_file),
                                                     leadingIcon = LitHubIcons.DeleteOutline,
                                                     destructive = true,
                                                     onClick = {
@@ -614,7 +630,7 @@ internal fun CodeBrowserScreen(
                                 ) {
                                     Icon(
                                         imageVector = LitHubIcons.Search,
-                                        contentDescription = "Jump to file",
+                                        contentDescription = stringResource(R.string.repo_code_jump_to_file),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
@@ -626,7 +642,7 @@ internal fun CodeBrowserScreen(
                                     ) {
                                         Icon(
                                             imageVector = LitHubIcons.Add,
-                                            contentDescription = "New file",
+                                            contentDescription = stringResource(R.string.repo_code_edit_new_file),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -742,14 +758,13 @@ internal fun CodeBrowserScreen(
                                         ),
                                     messages =
                                         ClipboardFeedbackMessages(
-                                            copied = "Copied link ($rangeLabel)",
-                                            failed = "Failed to copy link",
+                                            copied = resources.getString(R.string.repo_code_copied_link, rangeLabel),
+                                            failed = resources.getString(R.string.repo_code_copy_link_failed),
                                         ),
                                     feedbackHost = clipboardFeedbackHost,
                                 )
                             },
                             onCopyLines = { content, lineCount ->
-                                val unit = if (lineCount == 1) "line" else "lines"
                                 copyTextWithFeedback(
                                     context = context,
                                     request =
@@ -760,9 +775,19 @@ internal fun CodeBrowserScreen(
                                         ),
                                     messages =
                                         ClipboardFeedbackMessages(
-                                            copied = "Copied $lineCount $unit",
-                                            failed = "Failed to copy selected lines",
-                                            truncated = "Copied $lineCount $unit (truncated to 256 KB)",
+                                            copied =
+                                                resources.getQuantityString(
+                                                    R.plurals.repo_code_copied_lines,
+                                                    lineCount,
+                                                    lineCount,
+                                                ),
+                                            failed = resources.getString(R.string.repo_code_copy_lines_failed),
+                                            truncated =
+                                                resources.getQuantityString(
+                                                    R.plurals.repo_code_copied_lines_truncated,
+                                                    lineCount,
+                                                    lineCount,
+                                                ),
                                         ),
                                     feedbackHost = clipboardFeedbackHost,
                                 )
@@ -785,8 +810,8 @@ internal fun CodeBrowserScreen(
                                     .padding(16.dp),
                         ) {
                             LitHubEmptyState(
-                                title = "Empty directory",
-                                subtitle = "No files found at this path on $branch.",
+                                title = stringResource(R.string.repo_code_empty_directory_title),
+                                subtitle = stringResource(R.string.repo_code_empty_directory_subtitle, branch),
                                 icon = LitHubIcons.FolderOpen,
                             )
                         }
@@ -859,7 +884,7 @@ internal fun CodeBrowserScreen(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = "Show controls",
+                            text = stringResource(R.string.repo_code_show_controls),
                             style =
                                 MaterialTheme.typography.labelMedium.copy(
                                     fontSize = 12.sp,
@@ -1230,7 +1255,12 @@ private fun CodeFileViewer(
                     color = Color.Black.copy(alpha = 0.68f),
                 ) {
                     Text(
-                        text = if (useLightBackdrop) "Light" else "Dark",
+                        text =
+                            if (useLightBackdrop) {
+                                stringResource(DesignSystemR.string.designsystem_image_backdrop_light)
+                            } else {
+                                stringResource(DesignSystemR.string.designsystem_image_backdrop_dark)
+                            },
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -1243,7 +1273,11 @@ private fun CodeFileViewer(
                         color = Color.Black.copy(alpha = 0.68f),
                     ) {
                         Text(
-                            text = "${(currentScale * 100).toInt()}% · Reset",
+                            text =
+                                stringResource(
+                                    R.string.repo_code_zoom_reset,
+                                    (currentScale * ZOOM_PERCENT_MULTIPLIER).toInt(),
+                                ),
                             style = MaterialTheme.typography.labelMedium.tabularNumbers(),
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -1264,7 +1298,7 @@ private fun CodeFileViewer(
                         color = Color.Black.copy(alpha = 0.68f),
                     ) {
                         Text(
-                            text = "Fullscreen",
+                            text = stringResource(R.string.repo_code_fullscreen),
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -1374,8 +1408,8 @@ private fun CodeFileViewer(
                     .padding(16.dp),
         ) {
             LitHubEmptyState(
-                title = "Empty file",
-                subtitle = "This file contains no text.",
+                title = stringResource(R.string.repo_code_empty_file_title),
+                subtitle = stringResource(R.string.repo_code_empty_file_subtitle),
                 icon = LitHubIcons.Description,
             )
         }
@@ -1416,7 +1450,13 @@ private fun CodeFileViewer(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Showing first $CODE_VIEWER_INITIAL_MAX_LINES of $totalLines lines",
+                    text =
+                        pluralStringResource(
+                            R.plurals.repo_commits_showing_first_lines,
+                            totalLines,
+                            CODE_VIEWER_INITIAL_MAX_LINES,
+                            totalLines,
+                        ),
                     style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -1430,7 +1470,7 @@ private fun CodeFileViewer(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        text = "Show all $totalLines lines",
+                        text = pluralStringResource(R.plurals.repo_commits_show_all_lines, totalLines, totalLines),
                         style = MaterialTheme.typography.labelMedium.tabularNumbers(),
                     )
                 }
@@ -1492,7 +1532,7 @@ private fun CodeFileViewer(
                         color = MaterialTheme.colorScheme.primaryContainer,
                     ) {
                         Text(
-                            text = "Copy link",
+                            text = stringResource(DesignSystemR.string.designsystem_image_copy_link),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
@@ -1509,7 +1549,7 @@ private fun CodeFileViewer(
                         border = BorderStroke(0.5.dp, extended.cardBorder),
                     ) {
                         Text(
-                            text = "Copy lines",
+                            text = stringResource(R.string.repo_code_copy_lines),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -1525,7 +1565,7 @@ private fun CodeFileViewer(
                         color = Color.Transparent,
                     ) {
                         Text(
-                            text = "Clear",
+                            text = stringResource(R.string.repo_action_clear),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -1604,7 +1644,7 @@ private fun CodeFinderSheet(
     }
 
     LitHubFullScreenSheetScaffold(
-        title = "Find in $repoName",
+        title = stringResource(R.string.repo_code_find_in_repo, repoName),
         subtitle = "$owner/$repoName · $branch",
         onBack = onDismiss,
         navigationContentDescription = stringResource(R.string.repo_back_cd),
@@ -1627,7 +1667,7 @@ private fun CodeFinderSheet(
                 LitHubFilterChip(
                     selected = state.finderMode == CodeFinderMode.FILES,
                     onClick = { onSelectMode(CodeFinderMode.FILES) },
-                    label = { Text("Jump to file") },
+                    label = { Text(stringResource(R.string.repo_code_jump_to_file)) },
                     leadingIcon = {
                         Icon(
                             imageVector = LitHubIcons.Description,
@@ -1639,7 +1679,7 @@ private fun CodeFinderSheet(
                 LitHubFilterChip(
                     selected = state.finderMode == CodeFinderMode.CODE_SEARCH,
                     onClick = { onSelectMode(CodeFinderMode.CODE_SEARCH) },
-                    label = { Text("Search code") },
+                    label = { Text(stringResource(R.string.repo_code_search_code)) },
                     leadingIcon = {
                         Icon(
                             imageVector = LitHubIcons.Code,
@@ -1655,7 +1695,7 @@ private fun CodeFinderSheet(
                     value = state.fileQuery,
                     onValueChange = onFileQueryChange,
                     singleLine = true,
-                    placeholder = { Text("Filter file paths (fuzzy)...") },
+                    placeholder = { Text(stringResource(R.string.repo_code_filter_paths_placeholder)) },
                     leadingIcon = {
                         Icon(
                             imageVector = LitHubIcons.Search,
@@ -1668,7 +1708,7 @@ private fun CodeFinderSheet(
                             IconButton(onClick = { onFileQueryChange("") }) {
                                 Icon(
                                     imageVector = LitHubIcons.Close,
-                                    contentDescription = "Clear query",
+                                    contentDescription = stringResource(R.string.repo_code_clear_query_cd),
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -1684,7 +1724,7 @@ private fun CodeFinderSheet(
                     value = state.codeQuery,
                     onValueChange = onCodeQueryChange,
                     singleLine = true,
-                    placeholder = { Text("Search code in $owner/$repoName...") },
+                    placeholder = { Text(stringResource(R.string.repo_code_search_placeholder, owner, repoName)) },
                     leadingIcon = {
                         Icon(
                             imageVector = LitHubIcons.Code,
@@ -1698,7 +1738,7 @@ private fun CodeFinderSheet(
                                 IconButton(onClick = { onCodeQueryChange("") }) {
                                     Icon(
                                         imageVector = LitHubIcons.Close,
-                                        contentDescription = "Clear query",
+                                        contentDescription = stringResource(R.string.repo_code_clear_query_cd),
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -1709,7 +1749,7 @@ private fun CodeFinderSheet(
                             ) {
                                 Icon(
                                     imageVector = LitHubIcons.Search,
-                                    contentDescription = "Search code",
+                                    contentDescription = stringResource(R.string.repo_code_search_code),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -1747,12 +1787,17 @@ private fun CodeFinderSheet(
                                     .padding(16.dp),
                         ) {
                             LitHubEmptyState(
-                                title = if (state.fileQuery.isBlank()) "No files in tree" else "No matching files",
+                                title =
+                                    if (state.fileQuery.isBlank()) {
+                                        stringResource(R.string.repo_code_no_files_in_tree)
+                                    } else {
+                                        stringResource(R.string.repo_code_no_matching_files)
+                                    },
                                 subtitle =
                                     if (state.fileQuery.isBlank()) {
-                                        "Repository tree returned no files for $branch."
+                                        stringResource(R.string.repo_code_no_files_in_tree_subtitle, branch)
                                     } else {
-                                        "No files matched \"${state.fileQuery}\"."
+                                        stringResource(R.string.repo_code_no_matching_files_subtitle, state.fileQuery)
                                     },
                                 icon = LitHubIcons.Search,
                             )
@@ -1842,8 +1887,8 @@ private fun CodeFinderSheet(
                                     .padding(16.dp),
                         ) {
                             LitHubEmptyState(
-                                title = "Search repository code",
-                                subtitle = "Enter symbols, strings, or expressions and tap Search.",
+                                title = stringResource(R.string.repo_code_search_empty_title),
+                                subtitle = stringResource(R.string.repo_code_search_empty_subtitle),
                                 icon = LitHubIcons.Code,
                             )
                         }
@@ -1855,8 +1900,14 @@ private fun CodeFinderSheet(
                                     .padding(16.dp),
                         ) {
                             LitHubEmptyState(
-                                title = "No code matches",
-                                subtitle = "No results found for \"${state.codeQuery}\" in $owner/$repoName.",
+                                title = stringResource(R.string.repo_code_no_matches_title),
+                                subtitle =
+                                    stringResource(
+                                        R.string.repo_code_no_matches_subtitle,
+                                        state.codeQuery,
+                                        owner,
+                                        repoName,
+                                    ),
                                 icon = LitHubIcons.Search,
                             )
                         }
@@ -1976,7 +2027,7 @@ private fun FileCommitHistorySheet(
     val extended = LitHubTheme.extendedColors
 
     LitHubFullScreenSheetScaffold(
-        title = "File history",
+        title = stringResource(R.string.repo_code_file_history),
         subtitle = "${state.fileHistoryPath} · $branch",
         onBack = onDismiss,
         navigationContentDescription = stringResource(R.string.repo_back_cd),
@@ -2008,8 +2059,13 @@ private fun FileCommitHistorySheet(
                                 .padding(16.dp),
                     ) {
                         LitHubEmptyState(
-                            title = "No commit history",
-                            subtitle = "No commits found for ${state.fileHistoryPath} on $branch.",
+                            title = stringResource(R.string.repo_code_no_history_title),
+                            subtitle =
+                                stringResource(
+                                    R.string.repo_code_no_history_subtitle,
+                                    state.fileHistoryPath,
+                                    branch,
+                                ),
                             icon = LitHubIcons.History,
                         )
                     }
@@ -2069,3 +2125,5 @@ private fun FileCommitHistorySheet(
         }
     }
 }
+
+private const val ZOOM_PERCENT_MULTIPLIER = 100

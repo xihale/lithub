@@ -987,6 +987,7 @@ fun RepoDiscussionsSheet(
     val snackbarHostState = remember { SnackbarHostState() }
     val copyFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_failed)
     val copiedValueFormat = stringResource(DesignSystemR.string.designsystem_clipboard_copied_value)
+    val copyDiscussionUrlLabel = stringResource(R.string.repo_discussions_copy_url_label)
 
     Box(modifier = Modifier.fillMaxSize()) {
         RepoSubpageScaffold(
@@ -1023,7 +1024,7 @@ fun RepoDiscussionsSheet(
                         onCopyUrl = { url ->
                             copyTextWithFeedback(
                                 context = context,
-                                request = ClipboardCopyRequest(label = "Discussion URL", text = url),
+                                request = ClipboardCopyRequest(label = copyDiscussionUrlLabel, text = url),
                                 messages =
                                     ClipboardFeedbackMessages(
                                         copied = String.format(copiedValueFormat, url),
@@ -1182,7 +1183,12 @@ private fun DiscussionsSheetHeader(
             IconButton(onClick = onBack) {
                 Icon(
                     imageVector = LitHubIcons.ArrowBack,
-                    contentDescription = if (activeNumber != null) "Back to discussions" else "Back",
+                    contentDescription =
+                        if (activeNumber != null) {
+                            stringResource(R.string.repo_discussions_back_to_list_cd)
+                        } else {
+                            stringResource(R.string.repo_back_cd)
+                        },
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
@@ -1190,7 +1196,12 @@ private fun DiscussionsSheetHeader(
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
-                    text = if (activeNumber != null) "Discussion #$activeNumber" else "Discussions",
+                    text =
+                        if (activeNumber != null) {
+                            stringResource(R.string.repo_discussions_detail_title, activeNumber)
+                        } else {
+                            stringResource(R.string.repo_discussions_title)
+                        },
                     style =
                         MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
@@ -1230,7 +1241,7 @@ private fun DiscussionsSheetHeader(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "New",
+                        text = stringResource(R.string.repo_action_new),
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -1335,22 +1346,27 @@ private fun DiscussionsListBody(
 
             LitHubLoadableSectionState.ERROR_EMPTY ->
                 LitHubErrorState(
-                    title = "Couldn't load discussions",
+                    title = stringResource(R.string.repo_discussions_load_error_title),
                     error = uiState.listError ?: GitHubError.Unknown,
                     onRetry = onRetry,
                 )
 
             LitHubLoadableSectionState.EMPTY ->
                 LitHubEmptyState(
-                    title = "No discussions yet",
+                    title = stringResource(R.string.repo_discussions_empty_title),
                     subtitle =
                         if (uiState.selectedCategoryId != null) {
-                            "No discussions found in this category."
+                            stringResource(R.string.repo_discussions_empty_category_subtitle)
                         } else {
-                            "Start a conversation with the repository community."
+                            stringResource(R.string.repo_discussions_empty_subtitle)
                         },
                     icon = LitHubIcons.ChatBubbleOutline,
-                    actionLabel = if (uiState.categories.isNotEmpty()) "New discussion" else null,
+                    actionLabel =
+                        if (uiState.categories.isNotEmpty()) {
+                            stringResource(R.string.repo_discussions_new)
+                        } else {
+                            null
+                        },
                     onAction = if (uiState.categories.isNotEmpty()) onNewDiscussion else null,
                 )
 
@@ -1377,7 +1393,7 @@ private fun DiscussionCategoryChipsRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         DiscussionCategoryChip(
-            label = "All",
+            label = stringResource(R.string.repo_filter_all),
             selected = selectedCategoryId == null,
             onClick = { onSelectCategory(null) },
         )
@@ -1510,7 +1526,7 @@ internal fun DiscussionListRow(
             }
             if (discussion.isAnswered) {
                 LitHubStatusPill(
-                    label = "Answered",
+                    label = stringResource(R.string.repo_discussions_answered),
                     tone = LitHubStatusTone.OPEN,
                     leadingIcon = {
                         Icon(
@@ -1730,7 +1746,7 @@ internal fun DiscussionDetailBody(
         uiState.detailError != null && detail == null -> {
             Box(modifier = modifier) {
                 LitHubErrorState(
-                    title = "Couldn't load discussion",
+                    title = stringResource(R.string.repo_discussions_detail_load_error_title),
                     error = uiState.detailError,
                     onRetry = onRetry,
                 )
@@ -1933,16 +1949,14 @@ private fun DiscussionDetailList(
             item(key = "discussion-no-body") { DiscussionNoBodyPlaceholder() }
         }
         item(key = "discussion-comments-header") {
-            LitHubCommentSectionHeader(
-                title = "Comments",
+            DiscussionCommentsSectionHeader(
                 count = detail.comments.size,
                 isLoading = uiState.isLoadingDetail,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 10.dp),
             )
         }
         if (threadRows.isEmpty()) {
             item(key = "discussion-no-comments") {
-                LitHubCommentEmptyCard(title = "No comments", subtitle = null, onClick = onEmptyCommentClick)
+                DiscussionCommentsEmptyItem(onEmptyCommentClick)
             }
         } else {
             items(items = threadRows, key = { it.key }, contentType = { it.contentType }) { row ->
@@ -1967,7 +1981,7 @@ private fun DiscussionDetailList(
 @Composable
 private fun DiscussionNoBodyPlaceholder() {
     Text(
-        text = "No description provided.",
+        text = stringResource(R.string.repo_discussions_no_description),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp),
@@ -2068,7 +2082,12 @@ private fun CollapsibleDiscussionMarkdown(
             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
         ) {
             Text(
-                text = if (expanded) "Show less" else "Show full comment",
+                text =
+                    if (expanded) {
+                        stringResource(DesignSystemR.string.designsystem_markdown_show_less)
+                    } else {
+                        stringResource(R.string.repo_discussions_show_full_comment)
+                    },
                 style = MaterialTheme.typography.labelMedium,
             )
         }
@@ -2112,7 +2131,7 @@ internal fun DiscussionDetailHeader(
             }
             if (summary.isAnswered) {
                 LitHubStatusPill(
-                    label = "Answered",
+                    label = stringResource(R.string.repo_discussions_answered),
                     tone = LitHubStatusTone.OPEN,
                     leadingIcon = {
                         Icon(
@@ -2258,7 +2277,7 @@ internal fun DiscussionCommentItem(
 
             if (comment.isAnswer) {
                 LitHubStatusPill(
-                    label = "Answer",
+                    label = stringResource(R.string.repo_discussions_answer),
                     tone = LitHubStatusTone.OPEN,
                     leadingIcon = {
                         Icon(
@@ -2299,7 +2318,7 @@ internal fun DiscussionCommentItem(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "Reply",
+                    text = stringResource(R.string.repo_discussions_reply),
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
@@ -2330,7 +2349,12 @@ internal fun DiscussionCommentItem(
                     }
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (comment.isAnswer) "Unmark answer" else "Mark as answer",
+                        text =
+                            if (comment.isAnswer) {
+                                stringResource(R.string.repo_discussions_unmark_answer)
+                            } else {
+                                stringResource(R.string.repo_discussions_mark_as_answer)
+                            },
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
@@ -2497,12 +2521,22 @@ internal fun DiscussionCommentComposer(
                 commentDraft = ""
             }
         },
-        placeholder = if (replyingTo != null) "Reply…" else "Comment…",
+        placeholder =
+            if (replyingTo != null) {
+                stringResource(R.string.repo_discussions_reply_placeholder)
+            } else {
+                stringResource(DesignSystemR.string.designsystem_comments_placeholder)
+            },
         isPosting = isSubmitting,
         focusRequester = focusRequester,
         docked = true,
         applyBottomInsets = false,
-        submitContentDescription = if (replyingTo != null) "Post reply" else "Post comment",
+        submitContentDescription =
+            if (replyingTo != null) {
+                stringResource(R.string.repo_discussions_post_reply_cd)
+            } else {
+                stringResource(R.string.repo_discussions_post_comment_cd)
+            },
         surfaceColor = extended.codeWell,
         savedReplies = savedReplies,
         onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
@@ -2514,19 +2548,36 @@ internal fun DiscussionCommentComposer(
         onUserClick = onUserClick,
         contextBanner =
             replyingTo?.let { target ->
-                {
-                    DiscussionReplyContextBanner(
-                        authorLogin = target.authorLogin,
-                        onCancelReply = onCancelReply,
-                    )
-                }
+                { DiscussionReplyContextBanner(replyingTo = target, onCancelReply = onCancelReply) }
             },
     )
 }
 
 @Composable
+private fun DiscussionCommentsSectionHeader(
+    count: Int,
+    isLoading: Boolean,
+) {
+    LitHubCommentSectionHeader(
+        title = stringResource(DesignSystemR.string.designsystem_comments_header),
+        count = count,
+        isLoading = isLoading,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 10.dp),
+    )
+}
+
+@Composable
+private fun DiscussionCommentsEmptyItem(onClick: () -> Unit) {
+    LitHubCommentEmptyCard(
+        title = stringResource(DesignSystemR.string.designsystem_comments_empty),
+        subtitle = null,
+        onClick = onClick,
+    )
+}
+
+@Composable
 private fun DiscussionReplyContextBanner(
-    authorLogin: String,
+    replyingTo: DiscussionComment,
     onCancelReply: () -> Unit,
 ) {
     Row(
@@ -2535,19 +2586,23 @@ private fun DiscussionReplyContextBanner(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            text = "Replying to @${authorLogin.ifBlank { "comment" }}",
+            text =
+                stringResource(
+                    R.string.repo_discussions_replying_to,
+                    replyingTo.authorLogin.ifBlank {
+                        stringResource(R.string.repo_discussions_replying_to_fallback)
+                    },
+                ),
             style = LitHubMetaTextStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        LitHubIconButton(
-            onClick = onCancelReply,
-        ) {
+        LitHubIconButton(onClick = onCancelReply) {
             Icon(
                 imageVector = LitHubIcons.Close,
-                contentDescription = "Cancel reply",
+                contentDescription = stringResource(R.string.repo_discussions_cancel_reply_cd),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
             )
@@ -2601,7 +2656,7 @@ internal fun CreateDiscussionComposerContent(
             body.isNotBlank()
 
     LitHubComposerScaffold(
-        title = "New discussion",
+        title = stringResource(R.string.repo_discussions_new),
         subtitle = repoFullName,
         subtitleStyle = LitHubMetaTextStyle,
         hasUnsavedChanges = hasUnsavedChanges,
@@ -2622,7 +2677,7 @@ internal fun CreateDiscussionComposerContent(
                     )
                 } else {
                     Text(
-                        text = "Create",
+                        text = stringResource(R.string.repo_action_create),
                         style =
                             MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.SemiBold,
@@ -2662,16 +2717,14 @@ internal fun CreateDiscussionComposerContent(
 
             if (categories.isEmpty()) {
                 Text(
-                    text =
-                        "No discussion categories are available for this repository. Make sure GitHub " +
-                            "Discussions is enabled.",
+                    text = stringResource(R.string.repo_discussions_no_categories),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Category",
+                        text = stringResource(R.string.repo_discussions_category_label),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -2704,7 +2757,7 @@ internal fun CreateDiscussionComposerContent(
                 LitHubOutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Title") },
+                    label = { Text(stringResource(R.string.repo_discussions_title_label)) },
                     singleLine = true,
                     enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth(),
@@ -2717,7 +2770,7 @@ internal fun CreateDiscussionComposerContent(
                 LitHubMarkdownComposer(
                     text = body,
                     onTextChange = { body = it },
-                    placeholder = "Body (Markdown)",
+                    placeholder = stringResource(R.string.repo_discussions_body_placeholder),
                     enabled = !isSubmitting,
                     minEditorHeight = 180.dp,
                     savedReplies = savedReplies,
@@ -2746,7 +2799,7 @@ internal fun formatDiscussionBannerMessage(
         !resolved.contains("permission", ignoreCase = true) &&
         !resolved.contains("scope", ignoreCase = true)
     ) {
-        "Missing permission: $resolved"
+        stringResource(R.string.repo_discussions_missing_permission, resolved)
     } else {
         resolved
     }

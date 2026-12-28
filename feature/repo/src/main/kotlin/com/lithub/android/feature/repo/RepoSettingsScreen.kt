@@ -312,6 +312,7 @@ fun RepoSettingsScreen(
 
     val settings = uiState.settings
     val context = androidx.compose.ui.platform.LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val topicsUpdatedMessage = stringResource(R.string.repo_settings_topics_updated)
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val webBaseUrl = LocalGitHubWebBaseUrl.current
@@ -339,7 +340,7 @@ fun RepoSettingsScreen(
     }
 
     RepoSubpageScaffold(
-        title = "Settings",
+        title = stringResource(R.string.repo_settings_title),
         subtitle = "$owner/$repo",
         onBack = onDismiss,
         isRefreshing = uiState.isRefreshing,
@@ -352,7 +353,7 @@ fun RepoSettingsScreen(
             ) {
                 Icon(
                     imageVector = LitHubIcons.Sync,
-                    contentDescription = "Refresh settings",
+                    contentDescription = stringResource(R.string.repo_settings_refresh_cd),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -377,7 +378,7 @@ fun RepoSettingsScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     LitHubErrorState(
-                        title = "Settings unavailable",
+                        title = stringResource(R.string.repo_settings_unavailable),
                         error = uiState.errorMessage ?: GitHubError.Unknown,
                         onRetry = viewModel::refresh,
                     )
@@ -433,14 +434,14 @@ fun RepoSettingsScreen(
                                         verticalArrangement = Arrangement.spacedBy(2.dp),
                                     ) {
                                         Text(
-                                            text = "This repository is archived",
+                                            text = stringResource(R.string.repo_settings_archived_title),
                                             style =
                                                 MaterialTheme.typography.titleSmall
                                                     .copy(fontWeight = FontWeight.SemiBold),
                                             color = MaterialTheme.colorScheme.onSurface,
                                         )
                                         Text(
-                                            text = "Unarchive it in the Danger Zone below to edit settings.",
+                                            text = stringResource(R.string.repo_settings_archived_subtitle),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -452,12 +453,15 @@ fun RepoSettingsScreen(
 
                     // --- General ---
                     item(key = "section_general") {
-                        RepoSettingsSectionLabel("General")
+                        RepoSettingsSectionLabel(stringResource(R.string.repo_settings_section_general))
                         RepoSettingsGroupCard {
                             RepoSettingsValueRow(
                                 icon = LitHubIcons.Edit,
-                                title = "Description",
-                                value = settings.description.ifBlank { "No description" },
+                                title = stringResource(R.string.repo_settings_description),
+                                value =
+                                    settings.description.ifBlank {
+                                        stringResource(R.string.repo_settings_no_description)
+                                    },
                                 isPlaceholder = settings.description.isBlank(),
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_DESCRIPTION,
                                 enabled = editable,
@@ -465,8 +469,11 @@ fun RepoSettingsScreen(
                             )
                             RepoSettingsValueRow(
                                 icon = LitHubIcons.Language,
-                                title = "Homepage",
-                                value = settings.homepage.ifBlank { "None" },
+                                title = stringResource(R.string.repo_settings_homepage),
+                                value =
+                                    settings.homepage.ifBlank {
+                                        stringResource(R.string.repo_dispatch_input_clear_selection)
+                                    },
                                 isPlaceholder = settings.homepage.isBlank(),
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_HOMEPAGE,
                                 enabled = editable,
@@ -480,12 +487,17 @@ fun RepoSettingsScreen(
                             )
                             RepoSettingsValueRow(
                                 icon = LitHubIcons.AccountTree,
-                                title = "Default branch",
+                                title = stringResource(R.string.repo_settings_default_branch),
                                 value = settings.defaultBranch,
                                 isMono = true,
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_DEFAULT_BRANCH,
                                 enabled = editable && uiState.branches.size > 1,
-                                supportingNote = if (uiState.branches.size <= 1) "Only one branch exists" else null,
+                                supportingNote =
+                                    if (uiState.branches.size <= 1) {
+                                        stringResource(R.string.repo_settings_only_one_branch)
+                                    } else {
+                                        null
+                                    },
                                 onClick = { showBranchPickerDialog = true },
                             )
                         }
@@ -493,11 +505,11 @@ fun RepoSettingsScreen(
 
                     // --- Features ---
                     item(key = "section_features") {
-                        RepoSettingsSectionLabel("Features")
+                        RepoSettingsSectionLabel(stringResource(R.string.repo_settings_section_features))
                         RepoSettingsGroupCard {
                             RepoSettingsToggleRow(
-                                title = "Issues",
-                                subtitle = "Track bugs, enhancements, and tasks",
+                                title = stringResource(R.string.repo_settings_issues),
+                                subtitle = stringResource(R.string.repo_settings_issues_subtitle),
                                 checked = settings.hasIssues,
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_ISSUES,
                                 enabled = editable,
@@ -505,13 +517,20 @@ fun RepoSettingsScreen(
                                     applySetting(
                                         fieldKey = RepoSettingsViewModel.FIELD_ISSUES,
                                         request = UpdateRepoSettingsRequest(hasIssues = checked),
-                                        successMessage = if (checked) "Issues enabled" else "Issues disabled",
+                                        successMessage =
+                                            resources.getString(
+                                                if (checked) {
+                                                    R.string.repo_settings_issues_enabled
+                                                } else {
+                                                    R.string.repo_settings_issues_disabled
+                                                },
+                                            ),
                                     )
                                 },
                             )
                             RepoSettingsToggleRow(
-                                title = "Wiki",
-                                subtitle = "Host documentation in a repository wiki",
+                                title = stringResource(R.string.repo_settings_wiki),
+                                subtitle = stringResource(R.string.repo_settings_wiki_subtitle),
                                 checked = settings.hasWiki,
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_WIKI,
                                 enabled = editable,
@@ -519,13 +538,20 @@ fun RepoSettingsScreen(
                                     applySetting(
                                         fieldKey = RepoSettingsViewModel.FIELD_WIKI,
                                         request = UpdateRepoSettingsRequest(hasWiki = checked),
-                                        successMessage = if (checked) "Wiki enabled" else "Wiki disabled",
+                                        successMessage =
+                                            resources.getString(
+                                                if (checked) {
+                                                    R.string.repo_settings_wiki_enabled
+                                                } else {
+                                                    R.string.repo_settings_wiki_disabled
+                                                },
+                                            ),
                                     )
                                 },
                             )
                             RepoSettingsToggleRow(
-                                title = "Discussions",
-                                subtitle = "Community Q&A and open-ended conversations",
+                                title = stringResource(R.string.repo_discussions_title),
+                                subtitle = stringResource(R.string.repo_settings_discussions_subtitle),
                                 checked = settings.hasDiscussions,
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_DISCUSSIONS,
                                 enabled = editable,
@@ -533,13 +559,20 @@ fun RepoSettingsScreen(
                                     applySetting(
                                         fieldKey = RepoSettingsViewModel.FIELD_DISCUSSIONS,
                                         request = UpdateRepoSettingsRequest(hasDiscussions = checked),
-                                        successMessage = if (checked) "Discussions enabled" else "Discussions disabled",
+                                        successMessage =
+                                            resources.getString(
+                                                if (checked) {
+                                                    R.string.repo_settings_discussions_enabled
+                                                } else {
+                                                    R.string.repo_settings_discussions_disabled
+                                                },
+                                            ),
                                     )
                                 },
                             )
                             RepoSettingsToggleRow(
-                                title = "Projects",
-                                subtitle = "Organize issues and PRs on project boards",
+                                title = stringResource(R.string.repo_settings_projects),
+                                subtitle = stringResource(R.string.repo_settings_projects_subtitle),
                                 checked = settings.hasProjects,
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_PROJECTS,
                                 enabled = editable,
@@ -547,13 +580,20 @@ fun RepoSettingsScreen(
                                     applySetting(
                                         fieldKey = RepoSettingsViewModel.FIELD_PROJECTS,
                                         request = UpdateRepoSettingsRequest(hasProjects = checked),
-                                        successMessage = if (checked) "Projects enabled" else "Projects disabled",
+                                        successMessage =
+                                            resources.getString(
+                                                if (checked) {
+                                                    R.string.repo_settings_projects_enabled
+                                                } else {
+                                                    R.string.repo_settings_projects_disabled
+                                                },
+                                            ),
                                     )
                                 },
                             )
                             RepoSettingsToggleRow(
-                                title = "Template repository",
-                                subtitle = "Let others generate new repositories from this one",
+                                title = stringResource(R.string.repo_settings_template),
+                                subtitle = stringResource(R.string.repo_settings_template_subtitle),
                                 checked = settings.isTemplate,
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_TEMPLATE,
                                 enabled = editable,
@@ -562,11 +602,13 @@ fun RepoSettingsScreen(
                                         fieldKey = RepoSettingsViewModel.FIELD_TEMPLATE,
                                         request = UpdateRepoSettingsRequest(isTemplate = checked),
                                         successMessage =
-                                            if (checked) {
-                                                "Marked as template repository"
-                                            } else {
-                                                "Template repository disabled"
-                                            },
+                                            resources.getString(
+                                                if (checked) {
+                                                    R.string.repo_settings_template_enabled
+                                                } else {
+                                                    R.string.repo_settings_template_disabled
+                                                },
+                                            ),
                                     )
                                 },
                             )
@@ -582,68 +624,86 @@ fun RepoSettingsScreen(
                                 settings.allowRebaseMerge,
                             ).count { it }
 
-                        RepoSettingsSectionLabel("Pull Requests")
+                        RepoSettingsSectionLabel(stringResource(R.string.repo_settings_section_pull_requests))
                         RepoSettingsGroupCard {
                             RepoSettingsToggleRow(
-                                title = "Allow merge commits",
-                                subtitle = "Add all commits from the head branch with a merge commit",
+                                title = stringResource(R.string.repo_settings_allow_merge_commits),
+                                subtitle = stringResource(R.string.repo_settings_allow_merge_commits_subtitle),
                                 checked = settings.allowMergeCommit,
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_MERGE_COMMIT,
                                 enabled = editable,
                                 onCheckedChange = { checked ->
                                     if (!checked && enabledMergeCount <= 1) {
-                                        onShowMessage("At least one merge method must remain enabled")
+                                        onShowMessage(resources.getString(R.string.repo_settings_merge_method_required))
                                     } else {
                                         applySetting(
                                             fieldKey = RepoSettingsViewModel.FIELD_MERGE_COMMIT,
                                             request = UpdateRepoSettingsRequest(allowMergeCommit = checked),
                                             successMessage =
-                                                if (checked) "Merge commits enabled" else "Merge commits disabled",
+                                                resources.getString(
+                                                    if (checked) {
+                                                        R.string.repo_settings_merge_commits_enabled
+                                                    } else {
+                                                        R.string.repo_settings_merge_commits_disabled
+                                                    },
+                                                ),
                                         )
                                     }
                                 },
                             )
                             RepoSettingsToggleRow(
-                                title = "Allow squash merging",
-                                subtitle = "Combine all commits from the head branch into a single commit",
+                                title = stringResource(R.string.repo_settings_allow_squash_merge),
+                                subtitle = stringResource(R.string.repo_settings_allow_squash_merge_subtitle),
                                 checked = settings.allowSquashMerge,
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_SQUASH_MERGE,
                                 enabled = editable,
                                 onCheckedChange = { checked ->
                                     if (!checked && enabledMergeCount <= 1) {
-                                        onShowMessage("At least one merge method must remain enabled")
+                                        onShowMessage(resources.getString(R.string.repo_settings_merge_method_required))
                                     } else {
                                         applySetting(
                                             fieldKey = RepoSettingsViewModel.FIELD_SQUASH_MERGE,
                                             request = UpdateRepoSettingsRequest(allowSquashMerge = checked),
                                             successMessage =
-                                                if (checked) "Squash merging enabled" else "Squash merging disabled",
+                                                resources.getString(
+                                                    if (checked) {
+                                                        R.string.repo_settings_squash_merge_enabled
+                                                    } else {
+                                                        R.string.repo_settings_squash_merge_disabled
+                                                    },
+                                                ),
                                         )
                                     }
                                 },
                             )
                             RepoSettingsToggleRow(
-                                title = "Allow rebase merging",
-                                subtitle = "Add all commits from the head branch onto the base branch",
+                                title = stringResource(R.string.repo_settings_allow_rebase_merge),
+                                subtitle = stringResource(R.string.repo_settings_allow_rebase_merge_subtitle),
                                 checked = settings.allowRebaseMerge,
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_REBASE_MERGE,
                                 enabled = editable,
                                 onCheckedChange = { checked ->
                                     if (!checked && enabledMergeCount <= 1) {
-                                        onShowMessage("At least one merge method must remain enabled")
+                                        onShowMessage(resources.getString(R.string.repo_settings_merge_method_required))
                                     } else {
                                         applySetting(
                                             fieldKey = RepoSettingsViewModel.FIELD_REBASE_MERGE,
                                             request = UpdateRepoSettingsRequest(allowRebaseMerge = checked),
                                             successMessage =
-                                                if (checked) "Rebase merging enabled" else "Rebase merging disabled",
+                                                resources.getString(
+                                                    if (checked) {
+                                                        R.string.repo_settings_rebase_merge_enabled
+                                                    } else {
+                                                        R.string.repo_settings_rebase_merge_disabled
+                                                    },
+                                                ),
                                         )
                                     }
                                 },
                             )
                             RepoSettingsToggleRow(
-                                title = "Automatically delete head branches",
-                                subtitle = "Deleted branches can still be restored after merging",
+                                title = stringResource(R.string.repo_settings_auto_delete_branches),
+                                subtitle = stringResource(R.string.repo_settings_auto_delete_branches_subtitle),
                                 checked = settings.deleteBranchOnMerge,
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_DELETE_BRANCH,
                                 enabled = editable,
@@ -652,11 +712,13 @@ fun RepoSettingsScreen(
                                         fieldKey = RepoSettingsViewModel.FIELD_DELETE_BRANCH,
                                         request = UpdateRepoSettingsRequest(deleteBranchOnMerge = checked),
                                         successMessage =
-                                            if (checked) {
-                                                "Auto-delete head branches enabled"
-                                            } else {
-                                                "Auto-delete head branches disabled"
-                                            },
+                                            resources.getString(
+                                                if (checked) {
+                                                    R.string.repo_settings_auto_delete_branches_enabled
+                                                } else {
+                                                    R.string.repo_settings_auto_delete_branches_disabled
+                                                },
+                                            ),
                                     )
                                 },
                             )
@@ -666,7 +728,7 @@ fun RepoSettingsScreen(
                     // --- Danger Zone ---
                     item(key = "section_danger") {
                         RepoSettingsSectionLabel(
-                            title = "Danger Zone",
+                            title = stringResource(R.string.repo_settings_section_danger_zone),
                             color = extended.coral,
                         )
                         RepoSettingsGroupCard(
@@ -674,14 +736,23 @@ fun RepoSettingsScreen(
                         ) {
                             RepoSettingsDangerRow(
                                 icon = if (settings.isPrivate) LitHubIcons.VisibilityOff else LitHubIcons.Visibility,
-                                title = "Change repository visibility",
+                                title = stringResource(R.string.repo_settings_change_visibility),
                                 subtitle =
-                                    if (settings.isPrivate) {
-                                        "Currently private · Make public"
-                                    } else {
-                                        "Currently public · Make private"
-                                    },
-                                actionLabel = if (settings.isPrivate) "Make public" else "Make private",
+                                    stringResource(
+                                        if (settings.isPrivate) {
+                                            R.string.repo_settings_currently_private_subtitle
+                                        } else {
+                                            R.string.repo_settings_currently_public_subtitle
+                                        },
+                                    ),
+                                actionLabel =
+                                    stringResource(
+                                        if (settings.isPrivate) {
+                                            R.string.repo_settings_make_public
+                                        } else {
+                                            R.string.repo_settings_make_private
+                                        },
+                                    ),
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_VISIBILITY,
                                 enabled = editable,
                                 onClick = { showVisibilityConfirmDialog = true },
@@ -689,14 +760,29 @@ fun RepoSettingsScreen(
                             RepoSettingsDangerRow(
                                 icon = LitHubIcons.ErrorOutline,
                                 title =
-                                    if (settings.isArchived) "Unarchive this repository" else "Archive this repository",
+                                    stringResource(
+                                        if (settings.isArchived) {
+                                            R.string.repo_settings_unarchive_repo
+                                        } else {
+                                            R.string.repo_settings_archive_repo
+                                        },
+                                    ),
                                 subtitle =
-                                    if (settings.isArchived) {
-                                        "Restore write access to code, issues, and pull requests"
-                                    } else {
-                                        "Mark this repository as read-only"
-                                    },
-                                actionLabel = if (settings.isArchived) "Unarchive" else "Archive",
+                                    stringResource(
+                                        if (settings.isArchived) {
+                                            R.string.repo_settings_unarchive_subtitle
+                                        } else {
+                                            R.string.repo_settings_archive_subtitle
+                                        },
+                                    ),
+                                actionLabel =
+                                    stringResource(
+                                        if (settings.isArchived) {
+                                            R.string.repo_settings_action_unarchive
+                                        } else {
+                                            R.string.repo_settings_action_archive
+                                        },
+                                    ),
                                 isSaving = uiState.savingField == RepoSettingsViewModel.FIELD_ARCHIVE,
                                 enabled = !uiState.isSaving,
                                 onClick = { showArchiveConfirmDialog = true },
@@ -721,14 +807,14 @@ fun RepoSettingsScreen(
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     Text(
-                                        text = "More settings on GitHub",
+                                        text = stringResource(R.string.repo_settings_more_on_github),
                                         style =
                                             MaterialTheme.typography.titleSmall
                                                 .copy(fontWeight = FontWeight.Medium),
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
-                                        text = "Manage collaborators, branch protection, or delete repository",
+                                        text = stringResource(R.string.repo_settings_more_on_github_subtitle),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -750,9 +836,9 @@ fun RepoSettingsScreen(
     // --- Dialogs ---
     if (showDescriptionDialog && settings != null) {
         RepoSettingsTextEditDialog(
-            title = "Edit description",
+            title = stringResource(R.string.repo_settings_edit_description),
             initialValue = settings.description,
-            placeholder = "Short description of this repository",
+            placeholder = stringResource(R.string.repo_settings_edit_description_placeholder),
             singleLine = false,
             onDismiss = { showDescriptionDialog = false },
             onSave = { newValue ->
@@ -760,7 +846,7 @@ fun RepoSettingsScreen(
                 applySetting(
                     fieldKey = RepoSettingsViewModel.FIELD_DESCRIPTION,
                     request = UpdateRepoSettingsRequest(description = newValue.trim()),
-                    successMessage = "Description updated",
+                    successMessage = resources.getString(R.string.repo_settings_description_updated),
                 )
             },
         )
@@ -768,9 +854,9 @@ fun RepoSettingsScreen(
 
     if (showHomepageDialog && settings != null) {
         RepoSettingsTextEditDialog(
-            title = "Edit homepage",
+            title = stringResource(R.string.repo_settings_edit_homepage),
             initialValue = settings.homepage,
-            placeholder = "https://example.com",
+            placeholder = stringResource(R.string.repo_settings_edit_homepage_placeholder),
             singleLine = true,
             keyboardType = KeyboardType.Uri,
             onDismiss = { showHomepageDialog = false },
@@ -779,7 +865,7 @@ fun RepoSettingsScreen(
                 applySetting(
                     fieldKey = RepoSettingsViewModel.FIELD_HOMEPAGE,
                     request = UpdateRepoSettingsRequest(homepage = newValue.trim()),
-                    successMessage = "Homepage updated",
+                    successMessage = resources.getString(R.string.repo_settings_homepage_updated),
                 )
             },
         )
@@ -787,9 +873,9 @@ fun RepoSettingsScreen(
 
     if (showTopicsDialog && settings != null) {
         RepoSettingsTextEditDialog(
-            title = "Edit topics",
+            title = stringResource(R.string.repo_settings_edit_topics),
             initialValue = settings.topics.joinToString(", "),
-            placeholder = "android, kotlin, compose (comma or space separated)",
+            placeholder = stringResource(R.string.repo_settings_edit_topics_placeholder),
             singleLine = false,
             onDismiss = { showTopicsDialog = false },
             onSave = { rawTopics ->
@@ -813,7 +899,7 @@ fun RepoSettingsScreen(
     if (showBranchPickerDialog && settings != null) {
         LitHubAlertDialog(
             onDismissRequest = { showBranchPickerDialog = false },
-            title = { Text("Default branch") },
+            title = { Text(stringResource(R.string.repo_settings_default_branch)) },
             text = {
                 LazyColumn(
                     modifier =
@@ -859,7 +945,8 @@ fun RepoSettingsScreen(
                             if (isCurrent) {
                                 Icon(
                                     imageVector = LitHubIcons.Check,
-                                    contentDescription = "Current default branch",
+                                    contentDescription =
+                                        stringResource(R.string.repo_settings_current_default_branch_cd),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -870,7 +957,7 @@ fun RepoSettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showBranchPickerDialog = false }) {
-                    Text("Close")
+                    Text(stringResource(R.string.repo_action_close))
                 }
             },
         )
@@ -879,11 +966,15 @@ fun RepoSettingsScreen(
     pendingDefaultBranch?.let { targetBranch ->
         LitHubAlertDialog(
             onDismissRequest = { pendingDefaultBranch = null },
-            title = { Text("Switch default branch?") },
+            title = { Text(stringResource(R.string.repo_settings_switch_default_branch_title)) },
             text = {
                 Text(
-                    "Set \"$targetBranch\" as the default branch for $owner/$repo? Open pull requests and CI " +
-                        "workflows targeting the old default branch may be affected.",
+                    stringResource(
+                        R.string.repo_settings_switch_default_branch_message,
+                        targetBranch,
+                        owner,
+                        repo,
+                    ),
                 )
             },
             confirmButton = {
@@ -893,16 +984,20 @@ fun RepoSettingsScreen(
                         applySetting(
                             fieldKey = RepoSettingsViewModel.FIELD_DEFAULT_BRANCH,
                             request = UpdateRepoSettingsRequest(defaultBranch = targetBranch),
-                            successMessage = "Default branch switched to $targetBranch",
+                            successMessage =
+                                resources.getString(
+                                    R.string.repo_settings_default_branch_switched,
+                                    targetBranch,
+                                ),
                         )
                     },
                 ) {
-                    Text("Switch")
+                    Text(stringResource(R.string.repo_settings_action_switch))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDefaultBranch = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.repo_action_cancel))
                 }
             },
         )
@@ -911,22 +1006,45 @@ fun RepoSettingsScreen(
     if (showVisibilityConfirmDialog && settings != null) {
         val nextPrivate = !settings.isPrivate
         LitHubDestructiveConfirmDialog(
-            title = if (nextPrivate) "Make repository private?" else "Make repository public?",
+            title =
+                stringResource(
+                    if (nextPrivate) {
+                        R.string.repo_settings_make_private_title
+                    } else {
+                        R.string.repo_settings_make_public_title
+                    },
+                ),
             message =
-                if (nextPrivate) {
-                    "$owner/$repo will only be visible to you and collaborators with access. Existing stars " +
-                        "and watchers may be affected."
-                } else {
-                    "$owner/$repo will become visible to anyone on the internet."
-                },
-            confirmLabel = if (nextPrivate) "Make private" else "Make public",
+                stringResource(
+                    if (nextPrivate) {
+                        R.string.repo_settings_make_private_message
+                    } else {
+                        R.string.repo_settings_make_public_message
+                    },
+                    owner,
+                    repo,
+                ),
+            confirmLabel =
+                stringResource(
+                    if (nextPrivate) {
+                        R.string.repo_settings_make_private
+                    } else {
+                        R.string.repo_settings_make_public
+                    },
+                ),
             onConfirm = {
                 showVisibilityConfirmDialog = false
                 applySetting(
                     fieldKey = RepoSettingsViewModel.FIELD_VISIBILITY,
                     request = UpdateRepoSettingsRequest(isPrivate = nextPrivate),
                     successMessage =
-                        if (nextPrivate) "Repository is now private" else "Repository is now public",
+                        resources.getString(
+                            if (nextPrivate) {
+                                R.string.repo_settings_now_private
+                            } else {
+                                R.string.repo_settings_now_public
+                            },
+                        ),
                 )
             },
             onDismiss = { showVisibilityConfirmDialog = false },
@@ -936,20 +1054,45 @@ fun RepoSettingsScreen(
     if (showArchiveConfirmDialog && settings != null) {
         val nextArchived = !settings.isArchived
         LitHubDestructiveConfirmDialog(
-            title = if (nextArchived) "Archive repository?" else "Unarchive repository?",
+            title =
+                stringResource(
+                    if (nextArchived) {
+                        R.string.repo_settings_archive_confirm_title
+                    } else {
+                        R.string.repo_settings_unarchive_confirm_title
+                    },
+                ),
             message =
-                if (nextArchived) {
-                    "Archiving $owner/$repo makes it read-only for everyone. You can unarchive it again at any time."
-                } else {
-                    "Unarchiving $owner/$repo restores write access to code, issues, pull requests, and settings."
-                },
-            confirmLabel = if (nextArchived) "Archive" else "Unarchive",
+                stringResource(
+                    if (nextArchived) {
+                        R.string.repo_settings_archive_confirm_message
+                    } else {
+                        R.string.repo_settings_unarchive_confirm_message
+                    },
+                    owner,
+                    repo,
+                ),
+            confirmLabel =
+                stringResource(
+                    if (nextArchived) {
+                        R.string.repo_settings_action_archive
+                    } else {
+                        R.string.repo_settings_action_unarchive
+                    },
+                ),
             onConfirm = {
                 showArchiveConfirmDialog = false
                 applySetting(
                     fieldKey = RepoSettingsViewModel.FIELD_ARCHIVE,
                     request = UpdateRepoSettingsRequest(isArchived = nextArchived),
-                    successMessage = if (nextArchived) "Repository archived" else "Repository unarchived",
+                    successMessage =
+                        resources.getString(
+                            if (nextArchived) {
+                                R.string.repo_settings_archived_success
+                            } else {
+                                R.string.repo_settings_unarchived_success
+                            },
+                        ),
                 )
             },
             onDismiss = { showArchiveConfirmDialog = false },
@@ -1089,14 +1232,14 @@ private fun RepoSettingsTopicsRow(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = "Topics",
+                text = stringResource(R.string.repo_settings_topics),
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
             if (topics.isEmpty()) {
                 Text(
-                    text = "No topics",
+                    text = stringResource(R.string.repo_settings_no_topics),
                     style = MaterialTheme.typography.bodySmall,
                     color = extended.textTertiary,
                 )
@@ -1283,12 +1426,12 @@ private fun RepoSettingsTextEditDialog(
         },
         confirmButton = {
             Button(onClick = { onSave(text) }) {
-                Text("Save")
+                Text(stringResource(R.string.repo_settings_action_save))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.repo_action_cancel))
             }
         },
     )
