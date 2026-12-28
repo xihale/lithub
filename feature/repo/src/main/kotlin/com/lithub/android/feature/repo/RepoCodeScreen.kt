@@ -898,6 +898,8 @@ internal fun CodeBrowserScreen(
                 repoName = repoName,
                 branch = branch,
                 state = powerState,
+                fileQueryFlow = powerViewModel.fileQuery,
+                codeQueryFlow = powerViewModel.codeQuery,
                 onSelectMode = { mode ->
                     powerViewModel.setFinderMode(mode = mode, owner = owner, repo = repoName, ref = branch)
                 },
@@ -920,6 +922,13 @@ internal fun CodeBrowserScreen(
             RepoCodeEditSheet(
                 baseBranch = branch,
                 state = powerState.editSheet,
+                pathFlow = powerViewModel.editPath,
+                contentFlow = powerViewModel.editContent,
+                commitMessageFlow = powerViewModel.editCommitMessage,
+                newBranchNameFlow = powerViewModel.editNewBranchName,
+                prTitleFlow = powerViewModel.editPrTitle,
+                prBodyFlow = powerViewModel.editPrBody,
+                hasUnsavedChangesFlow = powerViewModel.hasUnsavedEditChanges,
                 onPathChange = powerViewModel::updateEditPath,
                 onContentChange = powerViewModel::updateEditContent,
                 onCommitMessageChange = powerViewModel::updateEditCommitMessage,
