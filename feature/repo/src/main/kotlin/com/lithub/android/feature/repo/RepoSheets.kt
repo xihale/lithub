@@ -822,6 +822,19 @@ internal fun BranchTagSwitcherSheet(
     var showCreateBranchForm by remember { mutableStateOf(false) }
     var newBranchName by remember { mutableStateOf("") }
     var branchToDelete by remember { mutableStateOf<String?>(null) }
+    var wasDeletingPendingBranch by remember { mutableStateOf(false) }
+
+    LaunchedEffect(branchToDelete, state.deletingBranchName) {
+        val pending = branchToDelete
+        when {
+            pending == null -> wasDeletingPendingBranch = false
+            state.deletingBranchName == pending -> wasDeletingPendingBranch = true
+            wasDeletingPendingBranch && state.deletingBranchName == null -> {
+                branchToDelete = null
+                wasDeletingPendingBranch = false
+            }
+        }
+    }
 
     LitHubModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1040,28 +1053,17 @@ internal fun BranchTagSwitcherSheet(
 
     val pendingDeleteBranch = branchToDelete
     if (pendingDeleteBranch != null) {
-        LitHubAlertDialog(
-            onDismissRequest = { branchToDelete = null },
-            title = { Text(stringResource(R.string.repo_branch_delete_title)) },
-            text = { Text(stringResource(R.string.repo_branch_delete_message, pendingDeleteBranch)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val target = pendingDeleteBranch
-                        branchToDelete = null
-                        onDeleteBranch(target)
-                    },
-                    colors =
-                        ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                ) {
-                    Text(stringResource(R.string.repo_action_delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { branchToDelete = null }) {
-                    Text(stringResource(R.string.repo_action_cancel))
+        val isDeletingBranch = state.deletingBranchName == pendingDeleteBranch
+        LitHubDestructiveConfirmDialog(
+            title = stringResource(R.string.repo_branch_delete_title),
+            message = stringResource(R.string.repo_branch_delete_message, pendingDeleteBranch),
+            confirmLabel = stringResource(R.string.repo_action_delete),
+            dismissLabel = stringResource(R.string.repo_action_cancel),
+            isLoading = isDeletingBranch,
+            onConfirm = { onDeleteBranch(pendingDeleteBranch) },
+            onDismiss = {
+                if (!isDeletingBranch) {
+                    branchToDelete = null
                 }
             },
         )
@@ -1833,28 +1835,17 @@ private fun CreatePullRequestSheetContent(
     }
 
     if (pendingTemplateToApply != null) {
-        LitHubAlertDialog(
-            onDismissRequest = { pendingTemplateToApply = null },
-            title = { Text(stringResource(R.string.repo_pr_composer_replace_title)) },
-            text = {
-                Text(stringResource(R.string.repo_pr_composer_replace_message))
+        LitHubDestructiveConfirmDialog(
+            title = stringResource(R.string.repo_pr_composer_replace_title),
+            message = stringResource(R.string.repo_pr_composer_replace_message),
+            confirmLabel = stringResource(R.string.repo_pr_composer_replace_confirm),
+            dismissLabel = stringResource(R.string.repo_action_cancel),
+            onConfirm = {
+                val next = pendingTemplateToApply
+                pendingTemplateToApply = null
+                if (next != null) applyPrTemplate(next)
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val next = pendingTemplateToApply
-                        pendingTemplateToApply = null
-                        if (next != null) applyPrTemplate(next)
-                    },
-                ) {
-                    Text(stringResource(R.string.repo_pr_composer_replace_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingTemplateToApply = null }) {
-                    Text(stringResource(R.string.repo_action_cancel))
-                }
-            },
+            onDismiss = { pendingTemplateToApply = null },
         )
     }
 

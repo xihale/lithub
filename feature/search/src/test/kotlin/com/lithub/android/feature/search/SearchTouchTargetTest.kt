@@ -234,7 +234,22 @@ class SearchTouchTargetTest {
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
+        composeRule.waitForIdle()
 
+        // Clearing search history requires explicit confirmation
+        assertEquals(0, clearClicks)
+        composeRule.onNodeWithText("Clear search history?").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Clear search history?").assertDoesNotExist()
+        assertEquals(0, clearClicks)
+
+        // Confirming invokes onClearHistory and dismisses the dialog
+        composeRule.onNodeWithText("Clear all").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("Clear all")[1].performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Clear search history?").assertDoesNotExist()
         assertEquals(1, clearClicks)
     }
 

@@ -71,4 +71,6 @@
     <string name="search_saved_delete_dialog_message">Delete \"%1$s\"? This also removes it from Today Shortcuts if pinned.</string>
     <string name="search_saved_error_empty_name">Enter a label to save this search.</string>
     <string name="search_saved_error_generic">Couldn\'t save search.</string>
+    <string name="search_clear_history_dialog_title">Clear search history?</string>
+    <string name="search_clear_history_dialog_message">This removes all recent search queries on this device. Saved searches are not affected.</string>
 </resources>
