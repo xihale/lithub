@@ -29,7 +29,6 @@ import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
 import dagger.hilt.android.EntryPointAccessors
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
 
 private data class TrackedWidgetSnapshot(
@@ -126,48 +125,30 @@ class TrackedItemsWidget : GlanceAppWidget() {
         glanceId: GlanceId,
     ) {
         super.onDelete(context, glanceId)
-        runCatching {
-            val appContext = context.applicationContext
-            val appWidgetId = GlanceAppWidgetManager(appContext).getAppWidgetId(glanceId)
-            val entryPoint =
-                EntryPointAccessors.fromApplication(
-                    appContext,
-                    LitHubWidgetEntryPoint::class.java,
-                )
-            entryPoint.preferences().clearWidgetTrackedConfig(appWidgetId)
-        }.getOrElse { }
+        cleanupWidgetConfig(context, glanceId) { prefs, appWidgetId ->
+            prefs.clearWidgetTrackedConfig(appWidgetId)
+        }
     }
 
     private suspend fun loadSnapshot(
         context: Context,
         glanceId: GlanceId,
-    ): TrackedWidgetSnapshot {
-        var resolvedThemeMode = ThemeMode.SYSTEM
-        var resolvedSignedIn = false
-        return try {
-            val appContext = context.applicationContext
-            val entryPoint =
-                EntryPointAccessors.fromApplication(
-                    appContext,
-                    LitHubWidgetEntryPoint::class.java,
-                )
-            val repository = entryPoint.repository()
-            val preferences = entryPoint.preferences()
-            preferences.awaitPreload()
-            val activeWebBaseUrl = preferences.webBaseUrl
-            resolvedThemeMode = preferences.themeMode.firstOrNull() ?: ThemeMode.SYSTEM
-            val user = preferences.cachedUserFlow.firstOrNull()
-            if (user == null || user.login.isBlank()) {
-                return TrackedWidgetSnapshot(
-                    isSignedIn = false,
-                    themeMode = resolvedThemeMode,
-                )
-            }
-            resolvedSignedIn = true
+    ): TrackedWidgetSnapshot =
+        loadWidgetSnapshot(
+            context = context,
+            onSignedOut = { themeMode, webBaseUrl ->
+                TrackedWidgetSnapshot(isSignedIn = false, webBaseUrl = webBaseUrl, themeMode = themeMode)
+            },
+            onError = { isSignedIn, themeMode ->
+                TrackedWidgetSnapshot(isSignedIn = isSignedIn, loadError = true, themeMode = themeMode)
+            },
+        ) { bootstrap ->
+            val repository = bootstrap.repository
+            val preferences = bootstrap.preferences
 
             val appWidgetId =
                 runCatching {
-                    GlanceAppWidgetManager(appContext).getAppWidgetId(glanceId)
+                    GlanceAppWidgetManager(bootstrap.appContext).getAppWidgetId(glanceId)
                 }.getOrDefault(-1)
 
             val configuredFilter =
@@ -202,7 +183,7 @@ class TrackedItemsWidget : GlanceAppWidget() {
                         ?: TrackedItemKind.ALL
                 }
 
-            val accountKey = resolveWidgetAccountKey(preferences, user.login)
+            val accountKey = resolveWidgetAccountKey(preferences, bootstrap.userLogin)
             val cachedEntry =
                 if (appWidgetId >= 0) {
                     preferences.getWidgetTrackedCache(appWidgetId, accountKey)
@@ -243,24 +224,15 @@ class TrackedItemsWidget : GlanceAppWidget() {
             TrackedWidgetSnapshot(
                 isSignedIn = true,
                 loadError = liveResult?.isFailure == true && items.isEmpty(),
-                userLogin = user.login,
-                webBaseUrl = activeWebBaseUrl,
-                themeMode = resolvedThemeMode,
+                userLogin = bootstrap.userLogin,
+                webBaseUrl = bootstrap.webBaseUrl,
+                themeMode = bootstrap.themeMode,
                 filter = filter,
                 kind = kind,
                 watchedReposCount = watchedReposCount,
                 items = items,
             )
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (_: Throwable) {
-            TrackedWidgetSnapshot(
-                isSignedIn = resolvedSignedIn,
-                loadError = true,
-                themeMode = resolvedThemeMode,
-            )
         }
-    }
 }
 
 @Composable
@@ -272,26 +244,21 @@ private fun TrackedItemsWidgetContent(
     val isCompact = size.width < 200.dp
     val isTall = size.height >= 160.dp
     val palette = LitHubWidgetColors.paletteFor(snapshot.themeMode)
+    val showError = snapshot.loadError && snapshot.items.isEmpty()
+    if (showError || !snapshot.isSignedIn) {
+        EditorialStatusCard(
+            context,
+            snapshot.themeMode,
+            palette,
+            isError = showError,
+            onRetry = actionRunCallback<RefreshTrackedWidgetAction>(),
+        )
+        return
+    }
+
     val openToday = actionStartActivity(tabIntent(context, "today"))
 
     EditorialWidgetCard(themeMode = snapshot.themeMode) {
-        if (snapshot.loadError && snapshot.items.isEmpty()) {
-            EditorialErrorState(
-                context = context,
-                palette = palette,
-                onRetry = actionRunCallback<RefreshTrackedWidgetAction>(),
-            )
-            return@EditorialWidgetCard
-        }
-        if (!snapshot.isSignedIn) {
-            EditorialSignedOutState(
-                context = context,
-                palette = palette,
-                onOpenApp = openToday,
-            )
-            return@EditorialWidgetCard
-        }
-
         val headerTitle =
             LitHubWidgetLogic.formatTrackedHeaderLabel(
                 filterLabel = trackedFilterDisplayLabel(context, snapshot.filter),

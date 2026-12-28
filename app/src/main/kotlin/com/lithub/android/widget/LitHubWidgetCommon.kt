@@ -22,6 +22,7 @@ import androidx.glance.ImageProvider
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -147,6 +148,91 @@ internal suspend fun resolveWidgetAccountKey(
     return StoredAccount.buildAccountKey(preferences.host, login)
 }
 
+internal data class WidgetBootstrapContext(
+    val appContext: Context,
+    val repository: LitHubRepository,
+    val preferences: UserPreferencesDataStore,
+    val userLogin: String,
+    val themeMode: ThemeMode,
+    val webBaseUrl: String,
+)
+
+internal suspend fun <T> loadWidgetSnapshot(
+    context: Context,
+    onSignedOut: (themeMode: ThemeMode, webBaseUrl: String) -> T,
+    onError: (isSignedIn: Boolean, themeMode: ThemeMode) -> T,
+    load: suspend (WidgetBootstrapContext) -> T,
+): T {
+    val appContext = context.applicationContext
+    var entryPoint: LitHubWidgetEntryPoint? = null
+    return loadWidgetSnapshot(
+        awaitPreload = {
+            EntryPointAccessors
+                .fromApplication(appContext, LitHubWidgetEntryPoint::class.java)
+                .also { entryPoint = it }
+                .preferences()
+                .awaitPreload()
+        },
+        readWebBaseUrl = { requireNotNull(entryPoint).preferences().webBaseUrl },
+        readThemeMode = { requireNotNull(entryPoint).preferences().themeMode.firstOrNull() ?: ThemeMode.SYSTEM },
+        readUserLogin = {
+            requireNotNull(entryPoint)
+                .preferences()
+                .cachedUserFlow
+                .firstOrNull()
+                ?.login
+        },
+        onSignedOut = onSignedOut,
+        onError = onError,
+        load = { userLogin, themeMode, webBaseUrl ->
+            val ep = requireNotNull(entryPoint)
+            load(
+                WidgetBootstrapContext(appContext, ep.repository(), ep.preferences(), userLogin, themeMode, webBaseUrl),
+            )
+        },
+    )
+}
+
+@Suppress("LongParameterList")
+internal suspend fun <T> loadWidgetSnapshot(
+    awaitPreload: suspend () -> Unit,
+    readWebBaseUrl: suspend () -> String,
+    readThemeMode: suspend () -> ThemeMode,
+    readUserLogin: suspend () -> String?,
+    onSignedOut: (themeMode: ThemeMode, webBaseUrl: String) -> T,
+    onError: (isSignedIn: Boolean, themeMode: ThemeMode) -> T,
+    load: suspend (userLogin: String, themeMode: ThemeMode, webBaseUrl: String) -> T,
+): T {
+    var resolvedThemeMode = ThemeMode.SYSTEM
+    var resolvedSignedIn = false
+    return try {
+        awaitPreload()
+        val webBaseUrl = readWebBaseUrl()
+        resolvedThemeMode = readThemeMode()
+        val userLogin = readUserLogin()
+        if (userLogin.isNullOrBlank()) return onSignedOut(resolvedThemeMode, webBaseUrl)
+        resolvedSignedIn = true
+        load(userLogin, resolvedThemeMode, webBaseUrl)
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Throwable) {
+        onError(resolvedSignedIn, resolvedThemeMode)
+    }
+}
+
+internal suspend fun cleanupWidgetConfig(
+    context: Context,
+    glanceId: GlanceId,
+    clear: suspend (UserPreferencesDataStore, Int) -> Unit,
+) {
+    runCatching {
+        val appContext = context.applicationContext
+        val appWidgetId = GlanceAppWidgetManager(appContext).getAppWidgetId(glanceId)
+        val entryPoint = EntryPointAccessors.fromApplication(appContext, LitHubWidgetEntryPoint::class.java)
+        clear(entryPoint.preferences(), appWidgetId)
+    }.onFailure { if (it is CancellationException) throw it }
+}
+
 internal data class ContributionCalendarSnapshot(
     val isSignedIn: Boolean = false,
     val loadError: Boolean = false,
@@ -156,37 +242,26 @@ internal data class ContributionCalendarSnapshot(
     val calendar: ContributionCalendar = ContributionCalendar(),
 )
 
-internal suspend fun loadContributionCalendarSnapshot(context: Context): ContributionCalendarSnapshot {
-    val entryPoint =
-        try {
-            EntryPointAccessors.fromApplication(
-                context.applicationContext,
-                LitHubWidgetEntryPoint::class.java,
-            )
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (_: Throwable) {
-            return ContributionCalendarSnapshot(
-                isSignedIn = false,
-                loadError = true,
-                themeMode = ThemeMode.SYSTEM,
-            )
-        }
-    val repo = entryPoint.repository()
-    val prefs = entryPoint.preferences()
-    prefs.awaitPreload()
-    return loadContributionCalendarSnapshot(
-        readThemeMode = { prefs.themeMode.firstOrNull() ?: ThemeMode.SYSTEM },
-        readUserLogin = { prefs.cachedUserFlow.firstOrNull()?.login },
-        resolveAccountKey = { login -> resolveWidgetAccountKey(prefs, login) },
-        readCachedEntry = { accountKey -> prefs.getCachedContributionCalendarEntry(accountKey) },
-        fetchCalendar = { login -> repo.getUserContributionCalendar(login) },
-        saveCachedEntry = { accountKey, calendar ->
-            prefs.saveCachedContributionCalendarEntry(accountKey, calendar)
+internal suspend fun loadContributionCalendarSnapshot(context: Context): ContributionCalendarSnapshot =
+    loadWidgetSnapshot(
+        context = context,
+        onSignedOut = { themeMode, webBaseUrl ->
+            ContributionCalendarSnapshot(isSignedIn = false, webBaseUrl = webBaseUrl, themeMode = themeMode)
         },
-        readWebBaseUrl = { prefs.webBaseUrl },
-    )
-}
+        onError = { isSignedIn, themeMode ->
+            ContributionCalendarSnapshot(isSignedIn = isSignedIn, loadError = true, themeMode = themeMode)
+        },
+    ) { bootstrap ->
+        loadContributionCalendarSnapshot(
+            readThemeMode = { bootstrap.themeMode },
+            readUserLogin = { bootstrap.userLogin },
+            resolveAccountKey = { resolveWidgetAccountKey(bootstrap.preferences, it) },
+            readCachedEntry = { bootstrap.preferences.getCachedContributionCalendarEntry(it) },
+            fetchCalendar = { bootstrap.repository.getUserContributionCalendar(it) },
+            saveCachedEntry = { key, cal -> bootstrap.preferences.saveCachedContributionCalendarEntry(key, cal) },
+            readWebBaseUrl = { bootstrap.webBaseUrl },
+        )
+    }
 
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod", "NestedBlockDepth", "ThrowsCount")
 internal suspend fun loadContributionCalendarSnapshot(
