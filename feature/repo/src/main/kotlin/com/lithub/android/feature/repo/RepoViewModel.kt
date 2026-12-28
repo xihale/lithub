@@ -3258,11 +3258,9 @@ class RepoViewModel internal constructor(
                             val sheet = it
                             val (hasMore, errorMessage) =
                                 resolvePagedSheetFailure(
-                                    isRefresh,
-                                    sheet.hasMore,
-                                    sheet.issues.isNotEmpty(),
-                                    sheet.errorMessage,
-                                    error,
+                                    isRefresh = isRefresh,
+                                    currentHasMore = sheet.hasMore,
+                                    error = error,
                                 )
                             sheet.copy(
                                 isLoading = false,
@@ -3968,11 +3966,9 @@ class RepoViewModel internal constructor(
                             val sheet = it
                             val (hasMore, errorMessage) =
                                 resolvePagedSheetFailure(
-                                    isRefresh,
-                                    sheet.hasMore,
-                                    sheet.pullRequests.isNotEmpty(),
-                                    sheet.errorMessage,
-                                    error,
+                                    isRefresh = isRefresh,
+                                    currentHasMore = sheet.hasMore,
+                                    error = error,
                                 )
                             sheet.copy(
                                 isLoading = false,
@@ -4225,11 +4221,9 @@ class RepoViewModel internal constructor(
                         val sheet = it
                         val (hasMore, errorMessage) =
                             resolvePagedSheetFailure(
-                                isRefresh,
-                                sheet.hasMore,
-                                sheet.commits.isNotEmpty(),
-                                sheet.errorMessage,
-                                error,
+                                isRefresh = isRefresh,
+                                currentHasMore = sheet.hasMore,
+                                error = error,
                             )
                         sheet.copy(
                             isLoading = false,
@@ -5165,11 +5159,9 @@ class RepoViewModel internal constructor(
                         val sheet = it
                         val (hasMore, errorMessage) =
                             resolvePagedSheetFailure(
-                                isRefresh,
-                                sheet.hasMore,
-                                sheet.runs.isNotEmpty(),
-                                sheet.errorMessage,
-                                error,
+                                isRefresh = isRefresh,
+                                currentHasMore = sheet.hasMore,
+                                error = error,
                             )
                         sheet.copy(
                             isLoading = false,
@@ -6005,11 +5997,9 @@ class RepoViewModel internal constructor(
                         val sheet = it
                         val (hasMore, errorMessage) =
                             resolvePagedSheetFailure(
-                                isRefresh,
-                                sheet.hasMore,
-                                sheet.releases.isNotEmpty(),
-                                sheet.errorMessage,
-                                error,
+                                isRefresh = isRefresh,
+                                currentHasMore = sheet.hasMore,
+                                error = error,
                             )
                         sheet.copy(
                             isLoading = false,
@@ -6468,12 +6458,8 @@ class RepoViewModel internal constructor(
     private fun resolvePagedSheetFailure(
         isRefresh: Boolean,
         currentHasMore: Boolean,
-        hasExistingItems: Boolean,
-        currentError: GitHubError?,
         error: Throwable,
-    ): Pair<Boolean, GitHubError?> =
-        (if (isRefresh) currentHasMore else false) to
-            if (isRefresh && hasExistingItems) currentError else GitHubErrorFormatter.classify(error)
+    ): Pair<Boolean, GitHubError> = (if (isRefresh) currentHasMore else false) to GitHubErrorFormatter.classify(error)
 
     private companion object {
         const val FORKS_CACHE_TTL_MS = 2 * 60 * 1000L

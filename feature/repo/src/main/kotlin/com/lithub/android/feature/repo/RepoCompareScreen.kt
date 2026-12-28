@@ -44,16 +44,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -181,6 +184,13 @@ internal fun RepoCompareScreen(
                 }
 
                 comparison != null -> {
+                    if (state.errorMessage != null) {
+                        LitHubInlineStatusPill(
+                            message = state.errorMessage.asString(),
+                            onRetry = onRetry,
+                            retryLabel = stringResource(R.string.repo_action_retry),
+                        )
+                    }
                     val isIdentical =
                         comparison.status.equals("identical", ignoreCase = true) ||
                             (comparison.commits.isEmpty() && comparison.files.isEmpty() && comparison.totalCommits == 0)

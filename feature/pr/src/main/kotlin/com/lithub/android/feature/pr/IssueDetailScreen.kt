@@ -65,6 +65,7 @@ import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubOfflineSyncBanner
@@ -75,6 +76,7 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
@@ -539,7 +541,9 @@ fun IssueDetailScreen(
                                 listState = listState,
                                 blocks = issueBodyBlocks,
                                 keyPrefix = "issue-body",
-                                headerItemCount = { 2 + if (issue.locked) 1 else 0 },
+                                headerItemCount = {
+                                    2 + (if (uiState.errorMessage != null) 1 else 0) + if (issue.locked) 1 else 0
+                                },
                                 detailsState = issueBodyDetailsState,
                             )
                         LazyColumn(
@@ -552,6 +556,17 @@ fun IssueDetailScreen(
                                 ),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
+                            val refreshError = uiState.errorMessage
+                            if (refreshError != null) {
+                                item(key = "issue-error-banner", contentType = "error-banner") {
+                                    LitHubInlineStatusPill(
+                                        message = refreshError.asString(),
+                                        onRetry = viewModel::refresh,
+                                        retryLabel = stringResource(R.string.pr_action_retry),
+                                    )
+                                }
+                            }
+
                             item(key = "issue-header") {
                                 IssueHeaderCard(
                                     issue = issue,

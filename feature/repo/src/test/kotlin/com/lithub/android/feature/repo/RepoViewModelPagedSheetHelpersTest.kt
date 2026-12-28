@@ -285,58 +285,115 @@ class RepoViewModelPagedSheetHelpersTest {
         }
 
     @Test
-    fun `refresh failures retain existing error and hasMore for non-empty sheets and set error when empty`() =
+    fun `issues prs and commits refresh failures emit classified error preserve hasMore and clear on recovery`() =
         runBlocking {
             val harness = TestHarness()
             try {
                 harness.viewModel.loadRepo("xihale", "lithub")
                 harness.awaitState { it.repo != null }
 
-                // 1. Issues: non-empty refresh failure preserves hasMore and retains null errorMessage
+                // 1. Issues
                 harness.viewModel.loadIssues()
                 harness.awaitState { !it.issuesSheet.isLoading && it.issuesSheet.issues.size == 1 }
                 harness.issuesPagedHandler = { _, _ -> Result.failure(IOException("issues refresh failed")) }
                 harness.viewModel.refreshIssues()
-                harness.awaitState { !it.issuesSheet.isRefreshing }
+                harness.awaitState { !it.issuesSheet.isRefreshing && it.issuesSheet.errorMessage != null }
                 assertTrue(harness.viewModel.uiState.value.issuesSheet.hasMore)
+                assertEquals(1, harness.viewModel.uiState.value.issuesSheet.issues.size)
+                assertEquals(GitHubError.NetworkError, harness.viewModel.uiState.value.issuesSheet.errorMessage)
+                harness.issuesPagedHandler = { _, page ->
+                    Result.success(PagedResult(items = listOf(sampleIssue(page)), page = page, hasNextPage = page == 1))
+                }
+                harness.viewModel.refreshIssues()
+                harness.awaitState { !it.issuesSheet.isRefreshing && it.issuesSheet.errorMessage == null }
                 assertNull(harness.viewModel.uiState.value.issuesSheet.errorMessage)
 
-                // 2. Pull requests: non-empty refresh failure preserves hasMore and retains null errorMessage
+                // 2. Pull requests
                 harness.viewModel.loadPullRequests()
                 harness.awaitState { !it.pullRequestsSheet.isLoading && it.pullRequestsSheet.pullRequests.size == 1 }
                 harness.prsPagedHandler = { _, _ -> Result.failure(IOException("prs refresh failed")) }
                 harness.viewModel.refreshPullRequests()
-                harness.awaitState { !it.pullRequestsSheet.isRefreshing }
+                harness.awaitState { !it.pullRequestsSheet.isRefreshing && it.pullRequestsSheet.errorMessage != null }
                 assertTrue(harness.viewModel.uiState.value.pullRequestsSheet.hasMore)
+                assertEquals(1, harness.viewModel.uiState.value.pullRequestsSheet.pullRequests.size)
+                assertEquals(GitHubError.NetworkError, harness.viewModel.uiState.value.pullRequestsSheet.errorMessage)
+                harness.prsPagedHandler = { _, page ->
+                    Result.success(PagedResult(items = listOf(samplePr(page)), page = page, hasNextPage = page == 1))
+                }
+                harness.viewModel.refreshPullRequests()
+                harness.awaitState { !it.pullRequestsSheet.isRefreshing && it.pullRequestsSheet.errorMessage == null }
                 assertNull(harness.viewModel.uiState.value.pullRequestsSheet.errorMessage)
 
-                // 3. Commits: non-empty refresh failure preserves hasMore and retains null errorMessage
+                // 3. Commits
                 harness.viewModel.loadCommits()
                 harness.awaitState { !it.commitsSheet.isLoading && it.commitsSheet.commits.size == 1 }
                 harness.commitsPagedHandler = { _, _ -> Result.failure(IOException("commits refresh failed")) }
                 harness.viewModel.refreshCommits()
-                harness.awaitState { !it.commitsSheet.isRefreshing }
+                harness.awaitState { !it.commitsSheet.isRefreshing && it.commitsSheet.errorMessage != null }
                 assertTrue(harness.viewModel.uiState.value.commitsSheet.hasMore)
+                assertEquals(1, harness.viewModel.uiState.value.commitsSheet.commits.size)
+                assertEquals(GitHubError.NetworkError, harness.viewModel.uiState.value.commitsSheet.errorMessage)
+                harness.commitsPagedHandler = { branch, page ->
+                    Result.success(
+                        PagedResult(items = listOf(sampleCommit(branch, page)), page = page, hasNextPage = page == 1),
+                    )
+                }
+                harness.viewModel.refreshCommits()
+                harness.awaitState { !it.commitsSheet.isRefreshing && it.commitsSheet.errorMessage == null }
                 assertNull(harness.viewModel.uiState.value.commitsSheet.errorMessage)
+            } finally {
+                harness.close()
+            }
+        }
 
-                // 4. Workflow runs: non-empty refresh failure preserves hasMore and retains null errorMessage
+    @Test
+    fun `actions and releases refresh failures emit classified error preserve hasMore and clear on recovery`() =
+        runBlocking {
+            val harness = TestHarness()
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
+
+                // 4. Workflow runs
                 harness.viewModel.loadWorkflowRuns()
                 harness.awaitState { !it.actionsSheet.isLoading && it.actionsSheet.runs.size == 1 }
                 harness.workflowRunsPagedHandler = { _, _, _, _, _, _ ->
                     Result.failure(IOException("runs refresh failed"))
                 }
                 harness.viewModel.loadWorkflowRuns(isRefresh = true)
-                harness.awaitState { !it.actionsSheet.isRefreshing }
+                harness.awaitState { !it.actionsSheet.isRefreshing && it.actionsSheet.errorMessage != null }
                 assertTrue(harness.viewModel.uiState.value.actionsSheet.hasMore)
+                assertEquals(1, harness.viewModel.uiState.value.actionsSheet.runs.size)
+                assertEquals(GitHubError.NetworkError, harness.viewModel.uiState.value.actionsSheet.errorMessage)
+                harness.workflowRunsPagedHandler = { page, _, _, _, _, actor ->
+                    Result.success(
+                        PagedResult(
+                            items = listOf(sampleWorkflowRun(id = "${actor ?: "all"}-$page")),
+                            page = page,
+                            hasNextPage = page == 1,
+                        ),
+                    )
+                }
+                harness.viewModel.loadWorkflowRuns(isRefresh = true)
+                harness.awaitState { !it.actionsSheet.isRefreshing && it.actionsSheet.errorMessage == null }
                 assertNull(harness.viewModel.uiState.value.actionsSheet.errorMessage)
 
-                // 5. Releases: non-empty refresh failure preserves hasMore and retains null errorMessage
+                // 5. Releases
                 harness.viewModel.loadReleases()
                 harness.awaitState { !it.releasesSheet.isLoading && it.releasesSheet.releases.size == 1 }
                 harness.releasesPagedHandler = { _ -> Result.failure(IOException("releases refresh failed")) }
                 harness.viewModel.refreshReleases()
-                harness.awaitState { !it.releasesSheet.isRefreshing }
+                harness.awaitState { !it.releasesSheet.isRefreshing && it.releasesSheet.errorMessage != null }
                 assertTrue(harness.viewModel.uiState.value.releasesSheet.hasMore)
+                assertEquals(1, harness.viewModel.uiState.value.releasesSheet.releases.size)
+                assertEquals(GitHubError.NetworkError, harness.viewModel.uiState.value.releasesSheet.errorMessage)
+                harness.releasesPagedHandler = { page ->
+                    Result.success(
+                        PagedResult(items = listOf(sampleRelease(page)), page = page, hasNextPage = page == 1),
+                    )
+                }
+                harness.viewModel.refreshReleases()
+                harness.awaitState { !it.releasesSheet.isRefreshing && it.releasesSheet.errorMessage == null }
                 assertNull(harness.viewModel.uiState.value.releasesSheet.errorMessage)
             } finally {
                 harness.close()

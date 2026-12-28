@@ -57,11 +57,13 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -190,12 +192,7 @@ class RepoSettingsViewModel
                                     isLoading = false,
                                     isRefreshing = false,
                                     hasLoaded = true,
-                                    errorMessage =
-                                        if (isRefresh && it.settings != null) {
-                                            it.errorMessage
-                                        } else {
-                                            GitHubErrorFormatter.classify(error)
-                                        },
+                                    errorMessage = GitHubErrorFormatter.classify(error),
                                 )
                             }
                         },
@@ -395,6 +392,17 @@ fun RepoSettingsScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 4.dp, bottom = navBarBottom + 28.dp),
                 ) {
+                    val refreshError = uiState.errorMessage
+                    if (refreshError != null) {
+                        item(key = "settings_refresh_error", contentType = "status_pill") {
+                            LitHubInlineStatusPill(
+                                message = refreshError.asString(),
+                                onRetry = viewModel::refresh,
+                                retryLabel = stringResource(R.string.repo_action_retry),
+                            )
+                        }
+                    }
+
                     if (settings.isArchived) {
                         item(key = "archived_banner") {
                             Surface(
