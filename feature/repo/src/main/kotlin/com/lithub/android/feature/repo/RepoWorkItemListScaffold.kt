@@ -334,9 +334,7 @@ internal fun RepoListFilterBar(
     var showAuthorDialog by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-    ) {
+    Column(modifier = modifier.fillMaxWidth()) {
         LitHubSearchField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
@@ -348,139 +346,33 @@ internal fun RepoListFilterBar(
             clearContentDescription = stringResource(R.string.repo_clear_search_cd),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
-
         LitHubHairlineDivider()
-
-        // Inline flat filter actions directly on the canvas
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            LitHubFilterChip(
-                selected = !labelFilter.isNullOrBlank(),
-                onClick = { showLabelSheet = true },
-                label = {
-                    Text(
-                        text = labelFilter ?: stringResource(R.string.repo_work_items_filter_label),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-            )
-
-            LitHubFilterChip(
-                selected = !authorFilter.isNullOrBlank(),
-                onClick = { showAuthorDialog = true },
-                leadingIcon = {
-                    Icon(
-                        imageVector = LitHubIcons.Person,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-                label = {
-                    Text(
-                        text = authorFilter?.let { "@$it" } ?: stringResource(R.string.repo_work_items_filter_author),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-            )
-
-            Box {
-                LitHubFilterChip(
-                    selected = sortOption != RepoIssueSort.UPDATED,
-                    onClick = { showSortMenu = true },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LitHubIcons.Sort,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                    label = {
-                        Text(
-                            text = stringResource(sortOption.labelRes),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-                LitHubDropdownMenu(
-                    expanded = showSortMenu,
-                    onDismissRequest = { showSortMenu = false },
-                ) {
-                    RepoIssueSort.entries.forEach { option ->
-                        LitHubDropdownMenuItem(
-                            text = stringResource(option.labelRes),
-                            trailingIcon =
-                                if (option == sortOption) {
-                                    {
-                                        Icon(
-                                            imageVector = LitHubIcons.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                            onClick = {
-                                showSortMenu = false
-                                onSortOptionChange(option)
-                            },
-                        )
-                    }
-                }
-            }
-
-            if (hasActiveFilters) {
-                LitHubFilterChip(
-                    selected = false,
-                    onClick = onClearFilters,
-                    label = { Text(stringResource(R.string.repo_action_clear)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LitHubIcons.Close,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                )
-            }
-        }
-
+        RepoListFilterChipsRow(
+            labelFilter = labelFilter,
+            authorFilter = authorFilter,
+            sortOption = sortOption,
+            hasActiveFilters = hasActiveFilters,
+            showSortMenu = showSortMenu,
+            onOpenLabelSheet = { showLabelSheet = true },
+            onOpenAuthorDialog = { showAuthorDialog = true },
+            onShowSortMenuChange = { showSortMenu = it },
+            onSortOptionChange = onSortOptionChange,
+            onClearFilters = onClearFilters,
+        )
         LitHubHairlineDivider()
     }
 
     if (showLabelSheet) {
-        val labelSheetState =
-            rememberBottomSheetState(
-                SheetValue.Hidden,
-                setOf(SheetValue.Hidden, SheetValue.Expanded),
-            )
-        LitHubModalBottomSheet(
-            onDismissRequest = { showLabelSheet = false },
-            sheetState = labelSheetState,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-        ) {
-            RepoLabelFilterPickerContent(
-                selectedLabel = labelFilter,
-                availableLabels = availableLabels,
-                isLoading = isLoadingLabels,
-                onSelectLabel = { chosen ->
-                    showLabelSheet = false
-                    onLabelFilterChange(chosen)
-                },
-                onDismiss = { showLabelSheet = false },
-            )
-        }
+        RepoLabelFilterSheet(
+            labelFilter = labelFilter,
+            availableLabels = availableLabels,
+            isLoadingLabels = isLoadingLabels,
+            onSelectLabel = { chosen ->
+                showLabelSheet = false
+                onLabelFilterChange(chosen)
+            },
+            onDismiss = { showLabelSheet = false },
+        )
     }
 
     if (showAuthorDialog) {
@@ -496,6 +388,153 @@ internal fun RepoListFilterBar(
             },
             onDismiss = { showAuthorDialog = false },
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RepoLabelFilterSheet(
+    labelFilter: String?,
+    availableLabels: ImmutableList<RepoLabel>,
+    isLoadingLabels: Boolean,
+    onSelectLabel: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val labelSheetState =
+        rememberBottomSheetState(
+            SheetValue.Hidden,
+            setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
+    LitHubModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = labelSheetState,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+    ) {
+        RepoLabelFilterPickerContent(
+            selectedLabel = labelFilter,
+            availableLabels = availableLabels,
+            isLoading = isLoadingLabels,
+            onSelectLabel = onSelectLabel,
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+@Composable
+private fun RepoListFilterChipsRow(
+    labelFilter: String?,
+    authorFilter: String?,
+    sortOption: RepoIssueSort,
+    hasActiveFilters: Boolean,
+    showSortMenu: Boolean,
+    onOpenLabelSheet: () -> Unit,
+    onOpenAuthorDialog: () -> Unit,
+    onShowSortMenuChange: (Boolean) -> Unit,
+    onSortOptionChange: (RepoIssueSort) -> Unit,
+    onClearFilters: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LitHubFilterChip(
+            selected = !labelFilter.isNullOrBlank(),
+            onClick = onOpenLabelSheet,
+            label = {
+                Text(
+                    text = labelFilter ?: stringResource(R.string.repo_work_items_filter_label),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+        )
+        LitHubFilterChip(
+            selected = !authorFilter.isNullOrBlank(),
+            onClick = onOpenAuthorDialog,
+            leadingIcon = { Icon(LitHubIcons.Person, contentDescription = null, modifier = Modifier.size(16.dp)) },
+            label = {
+                Text(
+                    text = authorFilter?.let { "@$it" } ?: stringResource(R.string.repo_work_items_filter_author),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+        )
+        RepoListSortChip(
+            sortOption = sortOption,
+            showSortMenu = showSortMenu,
+            onShowSortMenuChange = onShowSortMenuChange,
+            onSortOptionChange = onSortOptionChange,
+        )
+        if (hasActiveFilters) {
+            LitHubFilterChip(
+                selected = false,
+                onClick = onClearFilters,
+                label = { Text(stringResource(R.string.repo_action_clear)) },
+                leadingIcon = { Icon(LitHubIcons.Close, contentDescription = null, modifier = Modifier.size(16.dp)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RepoListSortChip(
+    sortOption: RepoIssueSort,
+    showSortMenu: Boolean,
+    onShowSortMenuChange: (Boolean) -> Unit,
+    onSortOptionChange: (RepoIssueSort) -> Unit,
+) {
+    Box {
+        LitHubFilterChip(
+            selected = sortOption != RepoIssueSort.UPDATED,
+            onClick = { onShowSortMenuChange(true) },
+            leadingIcon = {
+                Icon(
+                    imageVector = LitHubIcons.Sort,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(sortOption.labelRes),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+        )
+        LitHubDropdownMenu(
+            expanded = showSortMenu,
+            onDismissRequest = { onShowSortMenuChange(false) },
+        ) {
+            RepoIssueSort.entries.forEach { option ->
+                LitHubDropdownMenuItem(
+                    text = stringResource(option.labelRes),
+                    trailingIcon =
+                        if (option == sortOption) {
+                            {
+                                Icon(
+                                    imageVector = LitHubIcons.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    onClick = {
+                        onShowSortMenuChange(false)
+                        onSortOptionChange(option)
+                    },
+                )
+            }
+        }
     }
 }
 

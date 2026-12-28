@@ -2436,42 +2436,23 @@ internal fun InboxAllClearState(
     val trimmedQuery = searchQuery.trim()
     val hasSearch = trimmedQuery.isNotEmpty()
     val (headline, subtitle) =
-        when {
-            hasSearch ->
-                stringResource(R.string.inbox_empty_matching_title) to
-                    stringResource(R.string.inbox_empty_search_subtitle, trimmedQuery)
-            hasSecondaryFilters ->
-                stringResource(R.string.inbox_empty_matching_title) to
-                    stringResource(R.string.inbox_empty_matching_subtitle)
-            selectedFilter == InboxFilter.ALL ->
-                stringResource(R.string.inbox_empty_all_clear_title) to
-                    stringResource(R.string.inbox_empty_all_subtitle)
-            selectedFilter == InboxFilter.UNREAD ->
-                stringResource(R.string.inbox_subtitle_all_caught_up) to
-                    stringResource(R.string.inbox_empty_unread_subtitle)
-            selectedFilter == InboxFilter.REVIEW ->
-                stringResource(R.string.inbox_empty_all_clear_title) to
-                    stringResource(R.string.inbox_empty_review_subtitle)
-            selectedFilter == InboxFilter.MENTIONS ->
-                stringResource(R.string.inbox_empty_all_clear_title) to
-                    stringResource(R.string.inbox_empty_mentions_subtitle)
-            selectedFilter == InboxFilter.ASSIGNED ->
-                stringResource(R.string.inbox_empty_all_clear_title) to
-                    stringResource(R.string.inbox_empty_assigned_subtitle)
-            selectedFilter == InboxFilter.SAVED ->
-                stringResource(R.string.inbox_empty_saved_title) to
-                    stringResource(R.string.inbox_empty_saved_subtitle)
-            else ->
-                stringResource(R.string.inbox_empty_done_title) to
-                    stringResource(R.string.inbox_empty_done_subtitle)
-        }
+        inboxAllClearCopy(
+            selectedFilter = selectedFilter,
+            trimmedQuery = trimmedQuery,
+            hasSecondaryFilters = hasSecondaryFilters,
+        )
     val actionLabel =
-        when {
-            hasSearch -> stringResource(R.string.inbox_action_clear_search_and_filters)
-            hasSecondaryFilters -> stringResource(R.string.inbox_action_clear_filters)
-            hasActiveFilters && hasOtherNotifications -> stringResource(R.string.inbox_action_show_all)
-            else -> null
-        }
+        inboxAllClearActionLabel(
+            hasSearch = hasSearch,
+            hasSecondaryFilters = hasSecondaryFilters,
+            hasActiveFilters = hasActiveFilters,
+            hasOtherNotifications = hasOtherNotifications,
+        )
+    val showLoadOlder =
+        hasMorePages &&
+            !isLoadingMore &&
+            hasOtherNotifications &&
+            (hasActiveFilters || selectedFilter != InboxFilter.ALL)
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -2490,11 +2471,7 @@ internal fun InboxAllClearState(
             onAction = if (actionLabel != null) onClearAllFilters else null,
         )
 
-        if (hasMorePages &&
-            !isLoadingMore &&
-            hasOtherNotifications &&
-            (hasActiveFilters || selectedFilter != InboxFilter.ALL)
-        ) {
+        if (showLoadOlder) {
             TextButton(onClick = onLoadMore) {
                 Text(
                     text = stringResource(R.string.inbox_action_load_older),
@@ -2505,6 +2482,56 @@ internal fun InboxAllClearState(
         }
     }
 }
+
+@Composable
+private fun inboxAllClearCopy(
+    selectedFilter: InboxFilter,
+    trimmedQuery: String,
+    hasSecondaryFilters: Boolean,
+): Pair<String, String> =
+    when {
+        trimmedQuery.isNotEmpty() ->
+            stringResource(R.string.inbox_empty_matching_title) to
+                stringResource(R.string.inbox_empty_search_subtitle, trimmedQuery)
+        hasSecondaryFilters ->
+            stringResource(R.string.inbox_empty_matching_title) to
+                stringResource(R.string.inbox_empty_matching_subtitle)
+        selectedFilter == InboxFilter.ALL ->
+            stringResource(R.string.inbox_empty_all_clear_title) to
+                stringResource(R.string.inbox_empty_all_subtitle)
+        selectedFilter == InboxFilter.UNREAD ->
+            stringResource(R.string.inbox_subtitle_all_caught_up) to
+                stringResource(R.string.inbox_empty_unread_subtitle)
+        selectedFilter == InboxFilter.REVIEW ->
+            stringResource(R.string.inbox_empty_all_clear_title) to
+                stringResource(R.string.inbox_empty_review_subtitle)
+        selectedFilter == InboxFilter.MENTIONS ->
+            stringResource(R.string.inbox_empty_all_clear_title) to
+                stringResource(R.string.inbox_empty_mentions_subtitle)
+        selectedFilter == InboxFilter.ASSIGNED ->
+            stringResource(R.string.inbox_empty_all_clear_title) to
+                stringResource(R.string.inbox_empty_assigned_subtitle)
+        selectedFilter == InboxFilter.SAVED ->
+            stringResource(R.string.inbox_empty_saved_title) to
+                stringResource(R.string.inbox_empty_saved_subtitle)
+        else ->
+            stringResource(R.string.inbox_empty_done_title) to
+                stringResource(R.string.inbox_empty_done_subtitle)
+    }
+
+@Composable
+private fun inboxAllClearActionLabel(
+    hasSearch: Boolean,
+    hasSecondaryFilters: Boolean,
+    hasActiveFilters: Boolean,
+    hasOtherNotifications: Boolean,
+): String? =
+    when {
+        hasSearch -> stringResource(R.string.inbox_action_clear_search_and_filters)
+        hasSecondaryFilters -> stringResource(R.string.inbox_action_clear_filters)
+        hasActiveFilters && hasOtherNotifications -> stringResource(R.string.inbox_action_show_all)
+        else -> null
+    }
 
 @Composable
 internal fun InboxFilter.localizedLabel(): String =

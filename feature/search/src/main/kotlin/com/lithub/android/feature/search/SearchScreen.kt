@@ -1076,31 +1076,40 @@ internal fun SearchInputBar(
             )
         },
         trailingContent =
-            if (onSaveSearch != null) {
+            onSaveSearch?.let { saveAction ->
                 {
-                    AnimatedVisibility(
+                    SearchSaveActionButton(
                         visible = query.isNotBlank(),
-                        enter = LitHubMotion.scaleFadeEnter(),
-                        exit = LitHubMotion.scaleFadeExit(),
-                    ) {
-                        LitHubIconButton(onClick = onSaveSearch) {
-                            Icon(
-                                imageVector = LitHubIcons.StarOutline,
-                                contentDescription = stringResource(R.string.search_save_cd),
-                                modifier = Modifier.size(19.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
+                        onSaveSearch = saveAction,
+                    )
                 }
-            } else {
-                null
             },
         outputTransformation = outputTransformation,
         focusRequester = focusRequester,
         onFocusChanged = onFocusChanged,
         modifier = modifier,
     )
+}
+
+@Composable
+private fun SearchSaveActionButton(
+    visible: Boolean,
+    onSaveSearch: () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = LitHubMotion.scaleFadeEnter(),
+        exit = LitHubMotion.scaleFadeExit(),
+    ) {
+        LitHubIconButton(onClick = onSaveSearch) {
+            Icon(
+                imageVector = LitHubIcons.StarOutline,
+                contentDescription = stringResource(R.string.search_save_cd),
+                modifier = Modifier.size(19.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
 }
 
 @Composable

@@ -431,7 +431,6 @@ fun LitHubSearchField(
 ) {
     val extended = LitHubTheme.extendedColors
     val contrast = LitHubTheme.themeContrast
-    val keyboardController = LocalSoftwareKeyboardController.current
     var isFocused by remember { mutableStateOf(false) }
     val resolvedTextStyle =
         textStyle ?: if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium
@@ -444,7 +443,6 @@ fun LitHubSearchField(
         )
     val startPadding = if (compact) 10.dp else 12.dp
     val endPadding = if (state.text.isNotEmpty() || trailingContent != null) 4.dp else startPadding
-    val verticalTextPadding = if (compact) 8.dp else 10.dp
 
     Surface(
         modifier = modifier.fillMaxWidth().heightIn(min = if (compact) 40.dp else 48.dp),
@@ -458,78 +456,133 @@ fun LitHubSearchField(
             modifier = Modifier.fillMaxWidth().padding(start = startPadding, end = endPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (leadingIcon != null) {
-                leadingIcon()
-            } else {
-                Icon(
-                    imageVector = LitHubIcons.Search,
-                    contentDescription = null,
-                    tint = if (isFocused) MaterialTheme.colorScheme.primary else extended.textTertiary,
-                    modifier = Modifier.size(if (compact) 16.dp else 18.dp),
-                )
-            }
-            Spacer(modifier = Modifier.width(if (compact) 6.dp else 8.dp))
-            BasicTextField(
-                state = state,
-                lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = resolvedTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
-                outputTransformation = outputTransformation,
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                keyboardOptions = keyboardOptions,
-                onKeyboardAction =
-                    KeyboardActionHandler {
-                        if (onSearch != null) {
-                            onSearch()
-                        } else {
-                            keyboardController?.hide()
-                        }
-                    },
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                        .onFocusChanged { focusState ->
-                            isFocused = focusState.isFocused
-                            onFocusChanged?.invoke(focusState.isFocused)
-                        },
-                decorator = { innerTextField ->
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = verticalTextPadding),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (state.text.isEmpty()) {
-                            Text(
-                                text = placeholder,
-                                style = resolvedTextStyle,
-                                color = extended.textTertiary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        innerTextField()
-                    }
-                },
+            LitHubSearchFieldLeadingIcon(
+                isFocused = isFocused,
+                compact = compact,
+                leadingIcon = leadingIcon,
             )
-            if (state.text.isNotEmpty()) {
-                LitHubIconButton(
-                    onClick = {
-                        if (onClear != null) {
-                            onClear()
-                        } else {
-                            state.edit { replace(0, length, "") }
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.Close,
-                        contentDescription = clearContentDescription,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(if (compact) 16.dp else 18.dp),
-                    )
-                }
-            }
+            Spacer(modifier = Modifier.width(if (compact) 6.dp else 8.dp))
+            LitHubSearchFieldTextInput(
+                state = state,
+                placeholder = placeholder,
+                textStyle = resolvedTextStyle,
+                compact = compact,
+                onSearch = onSearch,
+                outputTransformation = outputTransformation,
+                focusRequester = focusRequester,
+                onFocusChanged = { focused ->
+                    isFocused = focused
+                    onFocusChanged?.invoke(focused)
+                },
+                keyboardOptions = keyboardOptions,
+            )
+            LitHubSearchFieldClearButton(
+                state = state,
+                compact = compact,
+                clearContentDescription = clearContentDescription,
+                onClear = onClear,
+            )
             trailingContent?.invoke(this)
         }
+    }
+}
+
+@Composable
+private fun LitHubSearchFieldLeadingIcon(
+    isFocused: Boolean,
+    compact: Boolean,
+    leadingIcon: (@Composable () -> Unit)?,
+) {
+    if (leadingIcon != null) {
+        leadingIcon()
+    } else {
+        Icon(
+            imageVector = LitHubIcons.Search,
+            contentDescription = null,
+            tint = if (isFocused) MaterialTheme.colorScheme.primary else LitHubTheme.extendedColors.textTertiary,
+            modifier = Modifier.size(if (compact) 16.dp else 18.dp),
+        )
+    }
+}
+
+@Composable
+private fun RowScope.LitHubSearchFieldTextInput(
+    state: TextFieldState,
+    placeholder: String,
+    textStyle: TextStyle,
+    compact: Boolean,
+    onSearch: (() -> Unit)?,
+    outputTransformation: OutputTransformation?,
+    focusRequester: FocusRequester?,
+    onFocusChanged: (Boolean) -> Unit,
+    keyboardOptions: KeyboardOptions,
+) {
+    val extended = LitHubTheme.extendedColors
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val verticalTextPadding = if (compact) 8.dp else 10.dp
+    BasicTextField(
+        state = state,
+        lineLimits = TextFieldLineLimits.SingleLine,
+        textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
+        outputTransformation = outputTransformation,
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        keyboardOptions = keyboardOptions,
+        onKeyboardAction =
+            KeyboardActionHandler {
+                if (onSearch != null) {
+                    onSearch()
+                } else {
+                    keyboardController?.hide()
+                }
+            },
+        modifier =
+            Modifier
+                .weight(1f)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .onFocusChanged { focusState -> onFocusChanged(focusState.isFocused) },
+        decorator = { innerTextField ->
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = verticalTextPadding),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (state.text.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = textStyle,
+                        color = extended.textTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                innerTextField()
+            }
+        },
+    )
+}
+
+@Composable
+private fun LitHubSearchFieldClearButton(
+    state: TextFieldState,
+    compact: Boolean,
+    clearContentDescription: String,
+    onClear: (() -> Unit)?,
+) {
+    if (state.text.isEmpty()) return
+    LitHubIconButton(
+        onClick = {
+            if (onClear != null) {
+                onClear()
+            } else {
+                state.edit { replace(0, length, "") }
+            }
+        },
+    ) {
+        Icon(
+            imageVector = LitHubIcons.Close,
+            contentDescription = clearContentDescription,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(if (compact) 16.dp else 18.dp),
+        )
     }
 }
 
