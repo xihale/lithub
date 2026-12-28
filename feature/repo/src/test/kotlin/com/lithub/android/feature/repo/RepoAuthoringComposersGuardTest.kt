@@ -1,7 +1,6 @@
 package com.lithub.android.feature.repo
 
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -199,16 +198,11 @@ class RepoAuthoringComposersGuardTest {
                 mode = FileEditMode.EDIT,
             ),
         )
-
-        composeRule.setContent {
-            LitHubTheme {
-                LitHubBackHandler(enabled = true) { parentBackCount++ }
-                RepoCodeEditSheetUnderTest(
-                    state = sheetState,
-                    onConfirmDiscard = { confirmDiscardCount++ },
-                )
-            }
-        }
+        setRepoCodeEditSheetContent(
+            stateProvider = { sheetState },
+            onParentBack = { parentBackCount++ },
+            onConfirmDiscard = { confirmDiscardCount++ },
+        )
 
         composeRule.onNodeWithContentDescription("Close").performClick()
         composeRule.waitForIdle()
@@ -298,39 +292,45 @@ class RepoAuthoringComposersGuardTest {
         assertTrue(hasCommentDraft)
     }
 
-    @Composable
-    private fun RepoCodeEditSheetUnderTest(
-        state: FileEditSheetState,
+    private fun setRepoCodeEditSheetContent(
+        stateProvider: () -> FileEditSheetState,
+        onParentBack: () -> Unit,
         onConfirmDiscard: () -> Unit,
     ) {
-        val pathFlow = remember { MutableStateFlow("README.md") }
-        val contentFlow = remember { MutableStateFlow("new") }
-        val commitMessageFlow = remember { MutableStateFlow("") }
-        val newBranchNameFlow = remember { MutableStateFlow("") }
-        val prTitleFlow = remember { MutableStateFlow("") }
-        val prBodyFlow = remember { MutableStateFlow("") }
-        val hasUnsavedChangesFlow = remember { MutableStateFlow(true) }
-        RepoCodeEditSheet(
-            baseBranch = "main",
-            state = state,
-            pathFlow = pathFlow,
-            contentFlow = contentFlow,
-            commitMessageFlow = commitMessageFlow,
-            newBranchNameFlow = newBranchNameFlow,
-            prTitleFlow = prTitleFlow,
-            prBodyFlow = prBodyFlow,
-            hasUnsavedChangesFlow = hasUnsavedChangesFlow,
-            onPathChange = {},
-            onContentChange = {},
-            onCommitMessageChange = {},
-            onCommitTargetChange = {},
-            onNewBranchNameChange = {},
-            onPrTitleChange = {},
-            onPrBodyChange = {},
-            onSubmit = {},
-            onDismiss = {},
-            onKeepEditing = {},
-            onConfirmDiscard = onConfirmDiscard,
-        )
+        val pathFlow = MutableStateFlow("README.md")
+        val contentFlow = MutableStateFlow("new")
+        val commitMessageFlow = MutableStateFlow("")
+        val newBranchNameFlow = MutableStateFlow("")
+        val prTitleFlow = MutableStateFlow("")
+        val prBodyFlow = MutableStateFlow("")
+        val hasUnsavedChangesFlow = MutableStateFlow(true)
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubBackHandler(enabled = true, onBack = onParentBack)
+                RepoCodeEditSheet(
+                    baseBranch = "main",
+                    state = stateProvider(),
+                    pathFlow = pathFlow,
+                    contentFlow = contentFlow,
+                    commitMessageFlow = commitMessageFlow,
+                    newBranchNameFlow = newBranchNameFlow,
+                    prTitleFlow = prTitleFlow,
+                    prBodyFlow = prBodyFlow,
+                    hasUnsavedChangesFlow = hasUnsavedChangesFlow,
+                    onPathChange = {},
+                    onContentChange = {},
+                    onCommitMessageChange = {},
+                    onCommitTargetChange = {},
+                    onNewBranchNameChange = {},
+                    onPrTitleChange = {},
+                    onPrBodyChange = {},
+                    onSubmit = {},
+                    onDismiss = {},
+                    onKeepEditing = {},
+                    onConfirmDiscard = onConfirmDiscard,
+                )
+            }
+        }
     }
 }
