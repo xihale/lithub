@@ -818,7 +818,7 @@ class PrDetailViewModel
                         subscriptionCoordinator.onSignedOut()
                     } else if (previousLogin == null) {
                         prKey.value?.let { key ->
-                            loadThreadSubscription(key.repoFullName, key.prNumber)
+                            loadPrDetailExtras(key.repoFullName, key.prNumber, isRefresh = false)
                         }
                     }
                     previousLogin = login
@@ -953,7 +953,7 @@ class PrDetailViewModel
                     }
                 loadTimelineAndReviews(repoFullName, prNumber, isRefresh = false)
                 loadRepoSettings(repoFullName)
-                loadThreadSubscription(repoFullName, prNumber)
+                loadPrDetailExtras(repoFullName, prNumber, isRefresh = false)
             }
             if (initialSection != PrDetailInitialSection.CONVERSATION &&
                 appliedInitialSection != (next to initialSection)
@@ -1023,7 +1023,7 @@ class PrDetailViewModel
                 }
             loadTimelineAndReviews(key.repoFullName, key.prNumber, isRefresh = true)
             loadRepoSettings(key.repoFullName)
-            loadThreadSubscription(key.repoFullName, key.prNumber)
+            loadPrDetailExtras(key.repoFullName, key.prNumber, isRefresh = true)
         }
 
         fun retryTimeline() {
@@ -1089,20 +1089,6 @@ class PrDetailViewModel
                         .onSuccess { reviews ->
                             if (prKey.value == expectedKey) {
                                 localState.update { it.copy(reviews = reviews) }
-                            }
-                        }
-                }
-            pendingReviewJob?.cancel()
-            pendingReviewJob =
-                scope.launch {
-                    repository
-                        .getPendingPullRequestReview(owner, repo, prNumber)
-                        .onSuccess { pending ->
-                            if (prKey.value == expectedKey) {
-                                reviewCoordinator.prefillSummaryDraftIfBlank(pending?.body)
-                                localState.update { state ->
-                                    state.copy(pendingReview = pending)
-                                }
                             }
                         }
                 }
@@ -1411,22 +1397,42 @@ class PrDetailViewModel
             )
         }
 
-        private fun loadThreadSubscription(
+        private fun loadPrDetailExtras(
             repoFullName: String,
             prNumber: Int,
+            isRefresh: Boolean,
         ) {
+            pendingReviewJob?.cancel()
+            subscriptionCoordinator.cancelLoad()
+            if (authRepository.authState.value !is AuthState.SignedIn) return
             val (owner, repo) = splitRepoFullName(repoFullName) ?: return
-            val key = PrKey(repoFullName, prNumber)
-            subscriptionCoordinator.loadThreadSubscription(
-                ThreadSubscriptionLoadRequest(
-                    owner = owner,
-                    repo = repo,
-                    number = prNumber,
-                    isPullRequest = true,
-                    isSignedIn = authRepository.authState.value is AuthState.SignedIn,
-                    isActiveThread = { prKey.value == key },
-                ),
-            )
+            val expectedKey = PrKey(repoFullName, prNumber)
+            val capturedSubscriptionVersion = subscriptionCoordinator.captureMutationVersion()
+            pendingReviewJob =
+                scope.launch {
+                    val extrasResult =
+                        if (isRefresh) {
+                            repository.withForceRefreshCompat {
+                                repository.getPullRequestDetailExtrasCompat(owner, repo, prNumber)
+                            }
+                        } else {
+                            repository.getPullRequestDetailExtrasCompat(owner, repo, prNumber)
+                        }
+                    extrasResult.onSuccess { extras ->
+                        if (prKey.value != expectedKey) return@onSuccess
+                        extras.subscription?.let { status ->
+                            subscriptionCoordinator.applyLoadedStatus(
+                                status = status,
+                                capturedVersion = capturedSubscriptionVersion,
+                                isActiveThread = { prKey.value == expectedKey },
+                            )
+                        }
+                        reviewCoordinator.prefillSummaryDraftIfBlank(extras.pendingReview?.body)
+                        localState.update { state ->
+                            state.copy(pendingReview = extras.pendingReview)
+                        }
+                    }
+                }
         }
 
         fun unlockPullRequest() {

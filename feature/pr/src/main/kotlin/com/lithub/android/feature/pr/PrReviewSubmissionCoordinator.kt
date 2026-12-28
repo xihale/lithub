@@ -263,7 +263,10 @@ private suspend fun isPendingReviewGoneOnServer(
     val parts = repoFullName.split("/")
     val isValidRepo = parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()
     if (!isValidRepo) return false
-    val refreshed = repository.getPendingPullRequestReview(parts[0], parts[1], prNumber)
+    val refreshed =
+        repository.withForceRefreshCompat {
+            repository.getPendingPullRequestReview(parts[0], parts[1], prNumber)
+        }
     return refreshed.isSuccess && refreshed.getOrNull() == null
 }
 

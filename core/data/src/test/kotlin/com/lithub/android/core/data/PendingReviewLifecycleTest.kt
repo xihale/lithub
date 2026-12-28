@@ -484,4 +484,258 @@ class PendingReviewLifecycleTest {
             assertTrue(repository.deletePendingPullRequestReview("octocat/hello-world", 42, "PRR_1").isFailure)
             assertFalse(repository.startPendingPullRequestReview("octocat", "hello-world", 42).isSuccess)
         }
+
+    @Test
+    fun getPullRequestDiffReviewMetadata_combinesQueryCachesAndReusesPendingReviewFromPrDetail() =
+        runBlocking {
+            val queries = mutableListOf<String>()
+            var threadResolved = false
+            val api =
+                fakeApi { method, args ->
+                    assertEquals("executeGraphQl", method)
+                    val req = args?.get(0) as GraphQlRequestDto
+                    queries += req.query
+                    parseJson(diffReviewMetadataJson(threadResolved))
+                }
+
+            val coldRepo = repo(api)
+            val coldMeta = coldRepo.getPullRequestDiffReviewMetadata("octocat", "hello-world", 42).getOrThrow()
+            assertEquals(1, queries.size)
+            assertTrue(queries[0].contains("reviewThreads(first: 100)"))
+            assertTrue(queries[0].contains("states: [PENDING]"))
+            assertEquals("PRR_mine", coldMeta.pendingReview?.reviewId)
+            assertEquals(
+                coldMeta.pendingReview,
+                coldRepo.observePendingPullRequestReview("octocat/hello-world", 42).first(),
+            )
+
+            assertEquals(coldMeta, coldRepo.getPullRequestDiffReviewMetadata("octocat", "hello-world", 42).getOrThrow())
+            assertEquals(1, queries.size)
+
+            threadResolved = true
+            val refreshedMeta =
+                coldRepo.withForceRefresh {
+                    coldRepo.getPullRequestDiffReviewMetadata("octocat", "hello-world", 42).getOrThrow()
+                }
+            assertEquals(2, queries.size)
+            assertTrue(refreshedMeta.reviewThreads.single().isResolved)
+
+            queries.clear()
+            val navRepo = repo(api)
+            val detailExtras = navRepo.getPullRequestDetailExtras("octocat", "hello-world", 42).getOrThrow()
+            assertEquals("PRR_mine", detailExtras.pendingReview?.reviewId)
+            val diffFromDetail = navRepo.getPullRequestDiffReviewMetadata("octocat", "hello-world", 42).getOrThrow()
+            assertEquals(2, queries.size)
+            assertTrue(queries[1].contains("reviewThreads(first: 100)"))
+            assertFalse(queries[1].contains("states: [PENDING]"))
+            assertEquals("PRR_mine", diffFromDetail.pendingReview?.reviewId)
+
+            queries.clear()
+            val signedOutRepo = repo(api, prefs = FakePreferences(token = null, userLogin = null))
+            val signedOutMeta =
+                signedOutRepo
+                    .getPullRequestDiffReviewMetadata(
+                        "octocat",
+                        "hello-world",
+                        42,
+                    ).getOrThrow()
+            assertEquals(1, queries.size)
+            assertFalse(queries[0].contains("states: [PENDING]"))
+            assertNull(signedOutMeta.pendingReview)
+        }
+
+    @Test
+    fun reviewAndThreadMutations_invalidateOrUpdateCachedEntries() =
+        runBlocking {
+            val tracker = MutationMockTracker()
+            val api = fakeApi { method, args -> handleMutationMockCall(method, args, tracker, ::parseJson) }
+            val repository = repo(api)
+
+            suspend fun threads() = repository.getPullRequestReviewThreads("octocat", "hello-world", 42).getOrThrow()
+
+            suspend fun pending() = repository.getPendingPullRequestReview("octocat", "hello-world", 42).getOrThrow()
+
+            assertFalse(threads().single().isResolved)
+            repository.resolveReviewThread("PRRT_1").getOrThrow()
+            assertTrue(threads().single().isResolved)
+            repository.unresolveReviewThread("PRRT_1").getOrThrow()
+            assertFalse(threads().single().isResolved)
+            assertEquals(3, tracker.threadFetches)
+
+            val started = repository.startPendingPullRequestReview("octocat", "hello-world", 42).getOrThrow()
+            assertEquals("PRR_started", started.reviewId)
+            val fetchesAfterStart = tracker.pendingFetches
+            assertEquals("PRR_started", pending()?.reviewId)
+            assertEquals(fetchesAfterStart, tracker.pendingFetches)
+
+            val created =
+                repository
+                    .createPullRequestReviewThread(
+                        "octocat",
+                        "hello-world",
+                        42,
+                        "src/App.kt",
+                        null,
+                        20,
+                        body = "Inline",
+                        pullRequestReviewId = "PRR_started",
+                    ).getOrThrow()
+            assertEquals("PRRT_new", created.threadId)
+            assertEquals(1, pending()?.commentCount)
+            assertEquals(1, threads().size)
+
+            assertTrue(repository.replyToReviewThread("PRRT_1", "Reply").getOrThrow().isPending)
+            assertEquals(1, threads().size)
+            assertNull(pending())
+            assertEquals(fetchesAfterStart + 1, tracker.pendingFetches)
+
+            repository
+                .submitPendingPullRequestReview(
+                    "octocat/hello-world",
+                    42,
+                    "PRR_started",
+                    "COMMENT",
+                    "",
+                ).getOrThrow()
+            assertNull(pending())
+            assertEquals(1, threads().size)
+
+            repository.deletePendingPullRequestReview("octocat/hello-world", 42, "PRR_started").getOrThrow()
+            assertNull(pending())
+            assertEquals(1, threads().size)
+            assertEquals(7, tracker.threadFetches)
+        }
 }
+
+private class MutationMockTracker {
+    var threadFetches: Int = 0
+    var pendingFetches: Int = 0
+    var resolvedFlag: Boolean = false
+}
+
+private fun handleMutationMockCall(
+    method: String,
+    args: Array<Any?>?,
+    tracker: MutationMockTracker,
+    parse: (String) -> Any,
+): Any {
+    if (method == "getPullRequest") {
+        return GitHubPullRequestDto(id = 42L, nodeId = "PR_node_42", number = 42, title = "Test PR")
+    }
+    assertEquals("executeGraphQl", method)
+    val query = (args?.get(0) as GraphQlRequestDto).query
+    return parse(mutationResponseJson(query, tracker))
+}
+
+private fun mutationResponseJson(
+    query: String,
+    tracker: MutationMockTracker,
+): String =
+    when {
+        query.contains("unresolveReviewThread(") -> {
+            tracker.resolvedFlag = false
+            """{"data":{"unresolveReviewThread":{"thread":{"id":"PRRT_1","isResolved":false}}}}"""
+        }
+        query.contains("resolveReviewThread(") -> {
+            tracker.resolvedFlag = true
+            """{"data":{"resolveReviewThread":{"thread":{"id":"PRRT_1","isResolved":true}}}}"""
+        }
+        query.contains("addPullRequestReviewThreadReply(") -> REPLY_THREAD_JSON
+        query.contains("addPullRequestReviewThread(") -> ADD_THREAD_JSON
+        query.contains("addPullRequestReview(") -> START_REVIEW_JSON
+        query.contains("submitPullRequestReview(") -> SUBMIT_REVIEW_JSON
+        query.contains("deletePullRequestReview(") -> DELETE_REVIEW_JSON
+        query.contains("reviewThreads(first: 100)") -> {
+            tracker.threadFetches++
+            reviewThreadsOnlyJson(tracker.resolvedFlag)
+        }
+        query.contains("states: [PENDING]") -> {
+            tracker.pendingFetches++
+            """{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[]}}}}}"""
+        }
+        else -> error("Unexpected query: $query")
+    }
+
+private fun diffReviewMetadataJson(threadResolved: Boolean): String =
+    """
+    {
+      "data": {
+        "repository": {
+          "pullRequest": {
+            "viewerSubscription": "SUBSCRIBED",
+            "viewerCanSubscribe": true,
+            "reviewThreads": {
+              "nodes": [
+                {
+                  "id": "PRRT_1",
+                  "isResolved": $threadResolved,
+                  "isOutdated": false,
+                  "path": "src/App.kt",
+                  "line": 12,
+                  "diffSide": "RIGHT",
+                  "comments": { "nodes": [] }
+                }
+              ]
+            },
+            "reviews": {
+              "nodes": [
+                {
+                  "id": "PRR_mine",
+                  "databaseId": 200,
+                  "body": "Draft body",
+                  "state": "PENDING",
+                  "viewerDidAuthor": true,
+                  "author": { "login": "reviewer1" },
+                  "comments": { "totalCount": 1 }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+    """.trimIndent()
+
+private fun reviewThreadsOnlyJson(resolvedFlag: Boolean): String =
+    """
+    {
+      "data": {
+        "repository": {
+          "pullRequest": {
+            "reviewThreads": {
+              "nodes": [
+                {
+                  "id": "PRRT_1",
+                  "isResolved": $resolvedFlag,
+                  "isOutdated": false,
+                  "path": "src/App.kt",
+                  "line": 10,
+                  "diffSide": "RIGHT",
+                  "comments": { "nodes": [] }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+    """.trimIndent()
+
+private const val REPLY_THREAD_JSON =
+    """{"data":{"addPullRequestReviewThreadReply":{"comment":{"id":"PRRC_2","databaseId":2,""" +
+        """"body":"Reply","createdAt":"2026-01-01T00:00:00Z","state":"PENDING",""" +
+        """"author":{"login":"reviewer1","avatarUrl":""}}}}}"""
+
+private const val ADD_THREAD_JSON =
+    """{"data":{"addPullRequestReviewThread":{"thread":{"id":"PRRT_new","isResolved":false,""" +
+        """"isOutdated":false,"path":"src/App.kt","line":20,"diffSide":"RIGHT","comments":{"nodes":[]}}}}}"""
+
+private const val START_REVIEW_JSON =
+    """{"data":{"addPullRequestReview":{"pullRequestReview":{"id":"PRR_started","databaseId":300,""" +
+        """"body":"","state":"PENDING","author":{"login":"reviewer1"},"comments":{"totalCount":0}}}}}"""
+
+private const val SUBMIT_REVIEW_JSON =
+    """{"data":{"submitPullRequestReview":{"pullRequestReview":{"id":"PRR_started","state":"COMMENTED","body":""}}}}"""
+
+private const val DELETE_REVIEW_JSON =
+    """{"data":{"deletePullRequestReview":{"pullRequestReview":{"id":"PRR_started"}}}}"""

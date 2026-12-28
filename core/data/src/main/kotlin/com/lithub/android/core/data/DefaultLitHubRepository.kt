@@ -1,5 +1,6 @@
 package com.lithub.android.core.data
 
+import com.lithub.android.core.data.cache.CachedPendingPullRequestReview
 import com.lithub.android.core.data.cache.CachedUserStarList
 import com.lithub.android.core.data.cache.ConditionalFetchResult
 import com.lithub.android.core.data.cache.ImageCacheCleaner
@@ -3663,20 +3664,23 @@ class DefaultLitHubRepository private constructor(
         owner: String,
         repo: String,
         number: Int,
-    ): Result<List<PullRequestReviewThread>> =
-        runCatchingLogged("Failed to fetch review threads for #%d", number) {
-            val response =
-                executeGraphQlChecked(
-                    query = GRAPHQL_FETCH_PR_REVIEW_THREADS,
-                    variables =
-                        buildJsonObject {
-                            put("owner", owner)
-                            put("repo", repo)
-                            put("number", number)
-                        },
-                )
-            response.parsePullRequestReviewThreads()
-        }
+    ): Result<List<PullRequestReviewThread>> {
+        val key = prCacheKey("$owner/$repo", number)
+        return memoryCache
+            .getOrFetchResult(
+                namespace = "pr_review_threads",
+                cache = memoryCache.prReviewThreads,
+                key = key,
+                forceRefresh = httpCacheController.isForceRefreshActive,
+            ) {
+                val response =
+                    executeGraphQlChecked(
+                        query = GRAPHQL_FETCH_PR_REVIEW_THREADS,
+                        variables = prGraphQlVariables(owner, repo, number),
+                    )
+                response.parsePullRequestReviewThreads()
+            }.onFailureLogged("Failed to fetch review threads for #%d", number)
+    }
 
     override suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar> {
         val clean = username.trim()
@@ -3724,6 +3728,9 @@ class DefaultLitHubRepository private constructor(
                 query = GRAPHQL_RESOLVE_REVIEW_THREAD,
                 variables = buildJsonObject { put("threadId", threadId) },
             )
+            memoryCache.prReviewThreads.invalidateWhere { _, threads ->
+                threads.any { it.threadId == threadId }
+            }
         }
 
     override suspend fun unresolveReviewThread(threadId: String): Result<Unit> =
@@ -3734,6 +3741,9 @@ class DefaultLitHubRepository private constructor(
                 query = GRAPHQL_UNRESOLVE_REVIEW_THREAD,
                 variables = buildJsonObject { put("threadId", threadId) },
             )
+            memoryCache.prReviewThreads.invalidateWhere { _, threads ->
+                threads.any { it.threadId == threadId }
+            }
         }
 
     override suspend fun getThreadSubscription(
@@ -3741,24 +3751,35 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         number: Int,
         isPullRequest: Boolean,
-    ): Result<ThreadSubscriptionStatus> =
-        runCatchingLogged("Failed to fetch thread subscription for %s/%s#%d", owner, repo, number) {
-            requireSignedIn("load thread subscription")
-            require(owner.isNotBlank() && repo.isNotBlank() && number > 0) {
-                "Valid repository and thread number are required"
+    ): Result<ThreadSubscriptionStatus> {
+        val guardResult =
+            runCatching {
+                requireSignedIn("load thread subscription")
+                require(owner.isNotBlank() && repo.isNotBlank() && number > 0) {
+                    "Valid repository and thread number are required"
+                }
             }
-            val response =
-                executeGraphQlChecked(
-                    query = if (isPullRequest) GRAPHQL_FETCH_PR_SUBSCRIPTION else GRAPHQL_FETCH_ISSUE_SUBSCRIPTION,
-                    variables =
-                        buildJsonObject {
-                            put("owner", owner)
-                            put("repo", repo)
-                            put("number", number)
-                        },
-                )
-            response.parseThreadSubscriptionStatus(isPullRequest = isPullRequest)
+        guardResult.exceptionOrNull()?.let { error ->
+            return Result
+                .failure<ThreadSubscriptionStatus>(error)
+                .onFailureLogged("Failed to fetch thread subscription for %s/%s#%d", owner, repo, number)
         }
+        val key = threadSubscriptionCacheKey(owner, repo, number, isPullRequest)
+        return memoryCache
+            .getOrFetchResult(
+                namespace = "thread_subscription",
+                cache = memoryCache.prThreadSubscriptions,
+                key = key,
+                forceRefresh = httpCacheController.isForceRefreshActive,
+            ) {
+                val response =
+                    executeGraphQlChecked(
+                        query = if (isPullRequest) GRAPHQL_FETCH_PR_SUBSCRIPTION else GRAPHQL_FETCH_ISSUE_SUBSCRIPTION,
+                        variables = prGraphQlVariables(owner, repo, number),
+                    )
+                response.parseThreadSubscriptionStatus(isPullRequest = isPullRequest)
+            }.onFailureLogged("Failed to fetch thread subscription for %s/%s#%d", owner, repo, number)
+    }
 
     override suspend fun updateThreadSubscription(
         subscribableId: String,
@@ -3776,8 +3797,203 @@ class DefaultLitHubRepository private constructor(
                             put("state", state.name)
                         },
                 )
-            response.parseUpdatedThreadSubscriptionState() ?: state
+            val updatedState = response.parseUpdatedThreadSubscriptionState() ?: state
+            val matchedPrKey =
+                prDetailsCache.value.entries
+                    .firstOrNull { it.value.nodeId == subscribableId }
+                    ?.key
+            if (matchedPrKey != null) {
+                memoryCache.prThreadSubscriptions.invalidate(matchedPrKey)
+            } else {
+                memoryCache.prThreadSubscriptions.clear()
+            }
+            updatedState
         }
+
+    override suspend fun getPullRequestDetailExtras(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<PullRequestDetailExtras> {
+        val key = prCacheKey("$owner/$repo", number)
+        val forceRefresh = httpCacheController.isForceRefreshActive
+        return when {
+            preferences.getAccessToken().isNullOrBlank() -> {
+                pendingReviewsFlow.update { it + (key to null) }
+                Result.success(PullRequestDetailExtras(subscription = null, pendingReview = null))
+            }
+            owner.isBlank() || repo.isBlank() || number <= 0 ->
+                Result.failure(IllegalArgumentException("Valid repository and pull request number are required"))
+            else ->
+                readFreshPrDetailExtrasOrReusePending(owner, repo, number, key, forceRefresh)
+                    ?: fetchPrDetailExtrasNetwork(owner, repo, number, key, forceRefresh)
+        }
+    }
+
+    override suspend fun getPullRequestDiffReviewMetadata(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<PullRequestDiffReviewMetadata> {
+        val key = prCacheKey("$owner/$repo", number)
+        val forceRefresh = httpCacheController.isForceRefreshActive
+        return if (preferences.getAccessToken().isNullOrBlank()) {
+            pendingReviewsFlow.update { it + (key to null) }
+            getPullRequestReviewThreads(owner, repo, number).map { threads ->
+                PullRequestDiffReviewMetadata(reviewThreads = threads, pendingReview = null)
+            }
+        } else {
+            readFreshPrDiffMetadataOrReusePending(owner, repo, number, key, forceRefresh)
+                ?: fetchPrDiffReviewMetadataNetwork(owner, repo, number, key, forceRefresh)
+        }
+    }
+
+    private suspend fun readFreshPrDetailExtrasOrReusePending(
+        owner: String,
+        repo: String,
+        number: Int,
+        key: String,
+        forceRefresh: Boolean,
+    ): Result<PullRequestDetailExtras>? {
+        if (forceRefresh) return null
+        val fresh = readFreshPrDetailExtras(key)
+        val cachedPending = if (fresh == null) memoryCache.prPendingReviews.getFresh(key) else null
+        return when {
+            fresh != null -> Result.success(fresh)
+            cachedPending != null ->
+                getThreadSubscription(owner, repo, number, isPullRequest = true).map { subscription ->
+                    pendingReviewsFlow.update { it + (key to cachedPending.review) }
+                    PullRequestDetailExtras(subscription = subscription, pendingReview = cachedPending.review)
+                }
+            else -> null
+        }
+    }
+
+    private suspend fun readFreshPrDiffMetadataOrReusePending(
+        owner: String,
+        repo: String,
+        number: Int,
+        key: String,
+        forceRefresh: Boolean,
+    ): Result<PullRequestDiffReviewMetadata>? {
+        if (forceRefresh) return null
+        val fresh = readFreshPrDiffReviewMetadata(key)
+        val cachedPending = if (fresh == null) memoryCache.prPendingReviews.getFresh(key) else null
+        return when {
+            fresh != null -> Result.success(fresh)
+            cachedPending != null ->
+                getPullRequestReviewThreads(owner, repo, number).map { threads ->
+                    pendingReviewsFlow.update { it + (key to cachedPending.review) }
+                    PullRequestDiffReviewMetadata(reviewThreads = threads, pendingReview = cachedPending.review)
+                }
+            else -> null
+        }
+    }
+
+    private fun readFreshPrDetailExtras(key: String): PullRequestDetailExtras? {
+        val cachedSub = memoryCache.prThreadSubscriptions.getFresh(key)
+        val cachedPending = memoryCache.prPendingReviews.getFresh(key)
+        return if (cachedSub != null && cachedPending != null) {
+            pendingReviewsFlow.update { it + (key to cachedPending.review) }
+            PullRequestDetailExtras(subscription = cachedSub, pendingReview = cachedPending.review)
+        } else {
+            null
+        }
+    }
+
+    private suspend fun fetchPrDetailExtrasNetwork(
+        owner: String,
+        repo: String,
+        number: Int,
+        key: String,
+        forceRefresh: Boolean,
+    ): Result<PullRequestDetailExtras> {
+        val staleSub = if (!forceRefresh) memoryCache.prThreadSubscriptions.getStale(key) else null
+        val stalePending = if (!forceRefresh) memoryCache.prPendingReviews.getStale(key) else null
+        val startGen = memoryCache.currentGeneration
+        return runCatching {
+            memoryCache.runSingleFlight("pr_detail_extras", key) {
+                if (!forceRefresh && memoryCache.currentGeneration == startGen) {
+                    readFreshPrDetailExtras(key)?.let { return@runSingleFlight it }
+                }
+                val cachedLogin = preferences.cachedUserFlow.first()?.login
+                val response =
+                    executeGraphQlChecked(
+                        query = GRAPHQL_FETCH_PR_DETAIL_EXTRAS,
+                        variables = prGraphQlVariables(owner, repo, number),
+                    )
+                val subscription = response.parseThreadSubscriptionStatus(isPullRequest = true)
+                val pending = response.parsePendingPullRequestReview(viewerLogin = cachedLogin)
+                if (memoryCache.currentGeneration == startGen) {
+                    memoryCache.prThreadSubscriptions.put(key, subscription)
+                    memoryCache.prPendingReviews.put(key, CachedPendingPullRequestReview(pending))
+                    pendingReviewsFlow.update { it + (key to pending) }
+                }
+                PullRequestDetailExtras(subscription = subscription, pendingReview = pending)
+            }
+        }.recoverCatching { error ->
+            if (error is CancellationException) throw error
+            Timber.w(error, "Failed to fetch PR detail extras for %s/%s#%d", owner, repo, number)
+            val canUseStale = !forceRefresh && memoryCache.currentGeneration == startGen
+            if (canUseStale && staleSub != null && stalePending != null) {
+                PullRequestDetailExtras(subscription = staleSub, pendingReview = stalePending.review)
+            } else {
+                throw error
+            }
+        }
+    }
+
+    private fun readFreshPrDiffReviewMetadata(key: String): PullRequestDiffReviewMetadata? {
+        val cachedThreads = memoryCache.prReviewThreads.getFresh(key)
+        val cachedPending = memoryCache.prPendingReviews.getFresh(key)
+        return if (cachedThreads != null && cachedPending != null) {
+            pendingReviewsFlow.update { it + (key to cachedPending.review) }
+            PullRequestDiffReviewMetadata(reviewThreads = cachedThreads, pendingReview = cachedPending.review)
+        } else {
+            null
+        }
+    }
+
+    private suspend fun fetchPrDiffReviewMetadataNetwork(
+        owner: String,
+        repo: String,
+        number: Int,
+        key: String,
+        forceRefresh: Boolean,
+    ): Result<PullRequestDiffReviewMetadata> {
+        val staleThreads = if (!forceRefresh) memoryCache.prReviewThreads.getStale(key) else null
+        val stalePending = if (!forceRefresh) memoryCache.prPendingReviews.getStale(key) else null
+        val startGen = memoryCache.currentGeneration
+        return runCatching {
+            memoryCache.runSingleFlight("pr_diff_review_metadata", key) {
+                if (!forceRefresh && memoryCache.currentGeneration == startGen) {
+                    readFreshPrDiffReviewMetadata(key)?.let { return@runSingleFlight it }
+                }
+                val cachedLogin = preferences.cachedUserFlow.first()?.login
+                val response =
+                    executeGraphQlChecked(
+                        query = GRAPHQL_FETCH_PR_DIFF_REVIEW_METADATA,
+                        variables = prGraphQlVariables(owner, repo, number),
+                    )
+                val threads = response.parsePullRequestReviewThreads()
+                val pending = response.parsePendingPullRequestReview(viewerLogin = cachedLogin)
+                if (memoryCache.currentGeneration == startGen) {
+                    memoryCache.prReviewThreads.put(key, threads)
+                    memoryCache.prPendingReviews.put(key, CachedPendingPullRequestReview(pending))
+                    pendingReviewsFlow.update { it + (key to pending) }
+                }
+                PullRequestDiffReviewMetadata(reviewThreads = threads, pendingReview = pending)
+            }
+        }.recoverCatching { error ->
+            if (error is CancellationException) throw error
+            Timber.w(error, "Failed to fetch diff review metadata for %s/%s#%d", owner, repo, number)
+            if (!forceRefresh && memoryCache.currentGeneration == startGen && staleThreads != null) {
+                PullRequestDiffReviewMetadata(reviewThreads = staleThreads, pendingReview = stalePending?.review)
+            } else {
+                throw error
+            }
+        }
+    }
 
     // --- Comment Edit, Delete & Per-Comment Reactions ---
 
@@ -5053,8 +5269,21 @@ class DefaultLitHubRepository private constructor(
                     ?.get("comment")
                     ?.jsonObject
                     ?: error("Missing comment in addPullRequestReviewThreadReply response")
-            commentObj.parseReviewThreadCommentNode()
-                ?: error("Invalid comment payload in addPullRequestReviewThreadReply response")
+            val comment =
+                commentObj.parseReviewThreadCommentNode()
+                    ?: error("Invalid comment payload in addPullRequestReviewThreadReply response")
+            val invalidatedKeys =
+                memoryCache.prReviewThreads.invalidateWhere { _, threads ->
+                    threads.any { it.threadId == cleanThreadId }
+                }
+            if (comment.isPending) {
+                if (invalidatedKeys.isNotEmpty()) {
+                    invalidatedKeys.forEach { memoryCache.prPendingReviews.invalidate(it) }
+                } else {
+                    memoryCache.prPendingReviews.clear()
+                }
+            }
+            comment
         }
 
     override fun observePendingPullRequestReview(
@@ -5069,33 +5298,37 @@ class DefaultLitHubRepository private constructor(
         owner: String,
         repo: String,
         number: Int,
-    ): Result<PendingPullRequestReview?> =
-        runCatching {
-            val token = preferences.getAccessToken()
-            if (token.isNullOrBlank()) {
-                val key = prCacheKey("$owner/$repo", number)
-                pendingReviewsFlow.update { it + (key to null) }
-                return@runCatching null
-            }
-            val cachedLogin = preferences.cachedUserFlow.first()?.login
-            val response =
-                executeGraphQlChecked(
-                    query = GRAPHQL_FETCH_PENDING_PR_REVIEW,
-                    variables =
-                        buildJsonObject {
-                            put("owner", owner)
-                            put("repo", repo)
-                            put("number", number)
-                        },
-                )
-            val pending = response.parsePendingPullRequestReview(viewerLogin = cachedLogin)
-            val key = prCacheKey("$owner/$repo", number)
-            pendingReviewsFlow.update { it + (key to pending) }
-            pending
-        }.onFailure { error ->
-            if (error is CancellationException) throw error
-            Timber.w(error, "Failed to fetch pending review for %s/%s#%d", owner, repo, number)
+    ): Result<PendingPullRequestReview?> {
+        val key = prCacheKey("$owner/$repo", number)
+        val token = preferences.getAccessToken()
+        if (token.isNullOrBlank()) {
+            pendingReviewsFlow.update { it + (key to null) }
+            return Result.success(null)
         }
+        return memoryCache
+            .getOrFetchResult(
+                namespace = "pr_pending_review",
+                cache = memoryCache.prPendingReviews,
+                key = key,
+                forceRefresh = httpCacheController.isForceRefreshActive,
+            ) {
+                val cachedLogin = preferences.cachedUserFlow.first()?.login
+                val response =
+                    executeGraphQlChecked(
+                        query = GRAPHQL_FETCH_PENDING_PR_REVIEW,
+                        variables = prGraphQlVariables(owner, repo, number),
+                    )
+                CachedPendingPullRequestReview(
+                    review = response.parsePendingPullRequestReview(viewerLogin = cachedLogin),
+                )
+            }.map { entry ->
+                pendingReviewsFlow.update { it + (key to entry.review) }
+                entry.review
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                Timber.w(error, "Failed to fetch pending review for %s/%s#%d", owner, repo, number)
+            }
+    }
 
     override suspend fun startPendingPullRequestReview(
         owner: String,
@@ -5134,6 +5367,7 @@ class DefaultLitHubRepository private constructor(
                 reviewObj.parsePendingReviewNode()
                     ?: error("Invalid pullRequestReview payload in addPullRequestReview response")
             val key = prCacheKey("$owner/$repo", number)
+            memoryCache.prPendingReviews.put(key, CachedPendingPullRequestReview(created))
             pendingReviewsFlow.update { it + (key to created) }
             created
         }.onFailure { error ->
@@ -5169,6 +5403,8 @@ class DefaultLitHubRepository private constructor(
                     },
             )
             val key = prCacheKey(repoFullName, prNumber)
+            memoryCache.prPendingReviews.put(key, CachedPendingPullRequestReview(null))
+            memoryCache.prReviewThreads.invalidate(key)
             pendingReviewsFlow.update { it + (key to null) }
 
             if (cleanBody.isNotEmpty()) {
@@ -5216,6 +5452,8 @@ class DefaultLitHubRepository private constructor(
                     },
             )
             val key = prCacheKey(repoFullName, prNumber)
+            memoryCache.prPendingReviews.put(key, CachedPendingPullRequestReview(null))
+            memoryCache.prReviewThreads.invalidate(key)
             pendingReviewsFlow.update { it + (key to null) }
             Unit
         }.onFailure { error ->
@@ -5283,8 +5521,10 @@ class DefaultLitHubRepository private constructor(
             val parsed =
                 threadObj.parseReviewThreadNode()
                     ?: error("Invalid thread payload in addPullRequestReviewThread response")
+            val key = prCacheKey("$owner/$repo", number)
+            memoryCache.prReviewThreads.invalidate(key)
             if (cleanReviewId != null) {
-                val key = prCacheKey("$owner/$repo", number)
+                var updatedPending: PendingPullRequestReview? = null
                 pendingReviewsFlow.update { currentMap ->
                     val existing = currentMap[key]
                     val updated =
@@ -5296,8 +5536,10 @@ class DefaultLitHubRepository private constructor(
                                 commentCount = 1,
                             )
                         }
+                    updatedPending = updated
                     currentMap + (key to updated)
                 }
+                memoryCache.prPendingReviews.put(key, CachedPendingPullRequestReview(updatedPending))
                 if (!parsed.isPending) {
                     parsed.copy(
                         isPending = true,
@@ -7775,6 +8017,32 @@ query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
 }
 """
 
+private const val GRAPHQL_FETCH_PR_DETAIL_EXTRAS = """
+query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
+  repository(owner: ${'$'}owner, name: ${'$'}repo) {
+    pullRequest(number: ${'$'}number) {
+      viewerSubscription
+      viewerCanSubscribe
+      reviews(first: 20, states: [PENDING]) {
+        nodes {
+          id
+          databaseId
+          body
+          state
+          viewerDidAuthor
+          author {
+            login
+          }
+          comments {
+            totalCount
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
 private const val GRAPHQL_UPDATE_THREAD_SUBSCRIPTION = """
 mutation(${'$'}subscribableId: ID!, ${'$'}state: SubscriptionState!) {
   updateSubscription(input: { subscribableId: ${'$'}subscribableId, state: ${'$'}state }) {
@@ -7913,6 +8181,60 @@ query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
                 avatarUrl
               }
             }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+private const val GRAPHQL_FETCH_PR_DIFF_REVIEW_METADATA = """
+query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
+  repository(owner: ${'$'}owner, name: ${'$'}repo) {
+    pullRequest(number: ${'$'}number) {
+      reviewThreads(first: 100) {
+        nodes {
+          id
+          isResolved
+          isOutdated
+          path
+          line
+          originalLine
+          startLine
+          originalStartLine
+          diffSide
+          comments(first: 50) {
+            nodes {
+              id
+              databaseId
+              body
+              createdAt
+              state
+              pullRequestReview {
+                id
+                state
+              }
+              author {
+                login
+                avatarUrl
+              }
+            }
+          }
+        }
+      }
+      reviews(first: 20, states: [PENDING]) {
+        nodes {
+          id
+          databaseId
+          body
+          state
+          viewerDidAuthor
+          author {
+            login
+          }
+          comments {
+            totalCount
           }
         }
       }
@@ -8704,6 +9026,29 @@ private fun prCacheKey(
     repoFullName: String,
     number: Int,
 ): String = "${repoFullName.lowercase()}#$number"
+
+private fun threadSubscriptionCacheKey(
+    owner: String,
+    repo: String,
+    number: Int,
+    isPullRequest: Boolean,
+): String =
+    if (isPullRequest) {
+        prCacheKey("$owner/$repo", number)
+    } else {
+        "${owner.lowercase()}/${repo.lowercase()}#issue-$number"
+    }
+
+private fun prGraphQlVariables(
+    owner: String,
+    repo: String,
+    number: Int,
+): JsonObject =
+    buildJsonObject {
+        put("owner", owner)
+        put("repo", repo)
+        put("number", number)
+    }
 
 private fun splitRepoFullName(repoFullName: String): Pair<String, String>? {
     val parts = repoFullName.split("/")

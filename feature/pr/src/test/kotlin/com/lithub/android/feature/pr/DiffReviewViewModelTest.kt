@@ -1,6 +1,7 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.data.PullRequestDiffReviewMetadata
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
@@ -945,6 +946,65 @@ class DiffReviewViewModelTest {
         }
     }
 
+    @Test
+    fun bindAndRetry_issueSingleCombinedDiffMetadataRequestWithForceRefreshOnRetry() {
+        val thread =
+            PullRequestReviewThread(
+                threadId = "PRRT_combined",
+                isResolved = false,
+                path = "src/Main.kt",
+                line = 5,
+            )
+        val pending =
+            PendingPullRequestReview(
+                reviewId = "PRR_combined",
+                body = "Pending summary",
+                commentCount = 1,
+            )
+        val repo =
+            FakeDiffReviewRepository(
+                files = sampleFiles(),
+                threads = listOf(thread),
+            )
+        repo.enableCombinedDiffMetadata(pending)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm =
+            DiffReviewViewModel(
+                repository = repo,
+                customScope = scope,
+                computeDispatcher = Dispatchers.Unconfined,
+            )
+
+        val collectJob = scope.launch { vm.uiState.collect {} }
+
+        try {
+            vm.bind("octocat/hello-world", 42)
+            assertEquals(1, repo.combinedDiffMetadataCalls)
+            assertEquals(0, repo.forceRefreshDiffMetadataCalls)
+            assertEquals(0, repo.separateThreadsCalls)
+            assertEquals(0, repo.separatePendingReviewCalls)
+            assertEquals(
+                "PRR_combined",
+                vm.uiState.value.pendingReview
+                    ?.reviewId,
+            )
+            assertEquals(
+                1,
+                vm.uiState.value.threadsByFile["src/Main.kt"]
+                    ?.size,
+            )
+
+            vm.retry()
+            assertEquals(2, repo.combinedDiffMetadataCalls)
+            assertEquals(1, repo.forceRefreshDiffMetadataCalls)
+            assertEquals(0, repo.separateThreadsCalls)
+            assertEquals(0, repo.separatePendingReviewCalls)
+        } finally {
+            collectJob.cancel()
+            scope.cancel()
+        }
+    }
+
     private class TestHarness(
         val repo: FakeDiffReviewRepository,
         val viewModel: DiffReviewViewModel,
@@ -972,6 +1032,46 @@ class DiffReviewViewModelTest {
         var lastInlineCommentBody: String? = null
         var lastReplyBody: String? = null
         var lastReviewBody: String? = null
+        var combinedDiffMetadataCalls: Int = 0
+        var forceRefreshDiffMetadataCalls: Int = 0
+        var separateThreadsCalls: Int = 0
+        var separatePendingReviewCalls: Int = 0
+        private var useCombinedDiffMetadata: Boolean = false
+        private var forceRefreshActive: Boolean = false
+
+        fun enableCombinedDiffMetadata(pending: PendingPullRequestReview?) {
+            useCombinedDiffMetadata = true
+            pendingReviewFlow.value = pending
+        }
+
+        override suspend fun <T> withForceRefresh(block: suspend () -> T): T {
+            val previous = forceRefreshActive
+            forceRefreshActive = true
+            return try {
+                block()
+            } finally {
+                forceRefreshActive = previous
+            }
+        }
+
+        override suspend fun getPullRequestDiffReviewMetadata(
+            owner: String,
+            repo: String,
+            number: Int,
+        ): Result<PullRequestDiffReviewMetadata> {
+            if (!useCombinedDiffMetadata) {
+                throw UnsupportedOperationException("Delegate to individual fake methods")
+            }
+            combinedDiffMetadataCalls++
+            if (forceRefreshActive) forceRefreshDiffMetadataCalls++
+            return Result.success(
+                PullRequestDiffReviewMetadata(
+                    reviewThreads = threads,
+                    pendingReview = pendingReviewFlow.value,
+                ),
+            )
+        }
+
         var pagedResult: Result<PagedResult<DiffFile>> =
             Result.success(
                 PagedResult(items = files, page = 1, hasNextPage = false),
@@ -993,7 +1093,10 @@ class DiffReviewViewModelTest {
             owner: String,
             repo: String,
             number: Int,
-        ): Result<PendingPullRequestReview?> = Result.success(pendingReviewFlow.value)
+        ): Result<PendingPullRequestReview?> {
+            separatePendingReviewCalls++
+            return Result.success(pendingReviewFlow.value)
+        }
 
         override suspend fun getPullRequestDetail(
             repoFullName: String,
@@ -1060,7 +1163,10 @@ class DiffReviewViewModelTest {
             owner: String,
             repo: String,
             number: Int,
-        ): Result<List<PullRequestReviewThread>> = Result.success(threads)
+        ): Result<List<PullRequestReviewThread>> {
+            separateThreadsCalls++
+            return Result.success(threads)
+        }
 
         override suspend fun createPullRequestReviewThread(
             owner: String,

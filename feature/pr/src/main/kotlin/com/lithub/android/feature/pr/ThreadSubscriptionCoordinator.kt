@@ -1,9 +1,12 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.data.PullRequestDetailExtras
+import com.lithub.android.core.data.PullRequestDiffReviewMetadata
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.ThreadSubscriptionState
+import com.lithub.android.core.model.ThreadSubscriptionStatus
 import com.lithub.android.core.model.TrackedItemKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -56,6 +59,27 @@ internal class ThreadSubscriptionCoordinator(
 
     fun onSignedOut() {
         reset()
+    }
+
+    fun cancelLoad() {
+        subscriptionJob?.cancel()
+    }
+
+    fun captureMutationVersion(): Long = subscriptionMutationVersion
+
+    fun applyLoadedStatus(
+        status: ThreadSubscriptionStatus,
+        capturedVersion: Long,
+        isActiveThread: () -> Boolean,
+    ) {
+        if (isActiveThread() && subscriptionMutationVersion == capturedVersion) {
+            updateSubscriptionState(_state, onStateChanged) {
+                it.copy(
+                    subscriptionState = status.state,
+                    viewerCanSubscribe = status.viewerCanSubscribe,
+                )
+            }
+        }
     }
 
     fun loadThreadSubscription(request: ThreadSubscriptionLoadRequest) {
@@ -177,3 +201,96 @@ private inline fun updateSubscriptionState(
     }
     onStateChanged(updated)
 }
+
+private suspend fun <T> runWithUnimplementedFallback(
+    primary: suspend () -> T,
+    fallback: suspend () -> T,
+): T =
+    try {
+        primary()
+    } catch (_: UnsupportedOperationException) {
+        fallback()
+    } catch (_: NotImplementedError) {
+        fallback()
+    } catch (error: IllegalStateException) {
+        if (error.message?.contains("Unexpected", ignoreCase = true) == true) {
+            fallback()
+        } else {
+            throw error
+        }
+    }
+
+private suspend fun <T> runOptionalResult(block: suspend () -> Result<T>): Result<T> =
+    try {
+        block()
+    } catch (error: UnsupportedOperationException) {
+        Result.failure(error)
+    } catch (error: NotImplementedError) {
+        Result.failure(error)
+    } catch (error: IllegalStateException) {
+        Result.failure(error)
+    }
+
+internal suspend fun <T> LitHubRepository.withForceRefreshCompat(block: suspend () -> T): T {
+    var invoked = false
+    return runWithUnimplementedFallback(
+        primary = {
+            withForceRefresh {
+                invoked = true
+                block()
+            }
+        },
+        fallback = {
+            if (invoked) throw UnsupportedOperationException("Force refresh block failed")
+            block()
+        },
+    )
+}
+
+internal suspend fun LitHubRepository.getPullRequestDetailExtrasCompat(
+    owner: String,
+    repo: String,
+    number: Int,
+): Result<PullRequestDetailExtras> =
+    runWithUnimplementedFallback(
+        primary = { getPullRequestDetailExtras(owner, repo, number) },
+        fallback = {
+            val subscriptionResult =
+                runOptionalResult { getThreadSubscription(owner, repo, number, isPullRequest = true) }
+            val pendingResult =
+                runOptionalResult { getPendingPullRequestReview(owner, repo, number) }
+            if (subscriptionResult.isFailure && pendingResult.isFailure) {
+                Result.failure(
+                    subscriptionResult.exceptionOrNull()
+                        ?: pendingResult.exceptionOrNull()
+                        ?: IllegalStateException("Failed to fetch pull request extras"),
+                )
+            } else {
+                Result.success(
+                    PullRequestDetailExtras(
+                        subscription = subscriptionResult.getOrNull(),
+                        pendingReview = pendingResult.getOrNull(),
+                    ),
+                )
+            }
+        },
+    )
+
+internal suspend fun LitHubRepository.getPullRequestDiffReviewMetadataCompat(
+    owner: String,
+    repo: String,
+    number: Int,
+): Result<PullRequestDiffReviewMetadata> =
+    runWithUnimplementedFallback(
+        primary = { getPullRequestDiffReviewMetadata(owner, repo, number) },
+        fallback = {
+            val threadsResult = getPullRequestReviewThreads(owner, repo, number)
+            val pendingResult = runOptionalResult { getPendingPullRequestReview(owner, repo, number) }
+            threadsResult.map { threads ->
+                PullRequestDiffReviewMetadata(
+                    reviewThreads = threads,
+                    pendingReview = pendingResult.getOrNull(),
+                )
+            }
+        },
+    )

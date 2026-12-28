@@ -103,6 +103,21 @@ class TtlLruCache<K : Any, V : Any>(
             }
         }
 
+    fun invalidateWhere(predicate: (K, V) -> Boolean): List<K> =
+        synchronized(lock) {
+            val removedKeys = mutableListOf<K>()
+            val iterator = map.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (predicate(entry.key, entry.value.value)) {
+                    currentWeightBytes -= entry.value.weightBytes
+                    removedKeys += entry.key
+                    iterator.remove()
+                }
+            }
+            removedKeys
+        }
+
     fun trimToRatio(keepRatio: Double) {
         synchronized(lock) {
             val clamped = keepRatio.coerceIn(0.0, 1.0)
