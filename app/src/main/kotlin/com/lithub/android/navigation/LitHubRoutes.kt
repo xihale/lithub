@@ -16,8 +16,16 @@ enum class PrInitialSection {
     CHECKS,
 }
 
+enum class DetailPaneWidthPreference {
+    SPLIT,
+    FULL_WIDTH,
+}
+
 @Serializable
 sealed interface LitHubRoute : NavKey {
+    val expandedPanePreference: DetailPaneWidthPreference
+        get() = DetailPaneWidthPreference.SPLIT
+
     @Serializable
     data object Today : LitHubRoute
 
@@ -51,7 +59,10 @@ sealed interface LitHubRoute : NavKey {
         val baseSha: String? = null,
         val headSha: String? = null,
         val targetReviewCommentId: Long? = null,
-    ) : LitHubRoute
+    ) : LitHubRoute {
+        override val expandedPanePreference: DetailPaneWidthPreference
+            get() = DetailPaneWidthPreference.FULL_WIDTH
+    }
 
     @Serializable
     data class CommitDetail(
@@ -69,7 +80,10 @@ sealed interface LitHubRoute : NavKey {
         val startLine: Int? = null,
         val endLine: Int? = null,
         val refAndPath: String = listOf(ref, path).filter { it.isNotBlank() }.joinToString("/"),
-    ) : LitHubRoute
+    ) : LitHubRoute {
+        override val expandedPanePreference: DetailPaneWidthPreference
+            get() = DetailPaneWidthPreference.FULL_WIDTH
+    }
 
     @Serializable
     data class CodeBrowser(
@@ -126,7 +140,10 @@ sealed interface LitHubRoute : NavKey {
         val repo: String,
         val base: String? = null,
         val head: String? = null,
-    ) : LitHubRoute
+    ) : LitHubRoute {
+        override val expandedPanePreference: DetailPaneWidthPreference
+            get() = DetailPaneWidthPreference.FULL_WIDTH
+    }
 
     @Serializable
     data class RepoDiscussions(
@@ -179,7 +196,10 @@ sealed interface LitHubRoute : NavKey {
     ) : LitHubRoute
 
     @Serializable
-    data object Settings : LitHubRoute
+    data object Settings : LitHubRoute {
+        override val expandedPanePreference: DetailPaneWidthPreference
+            get() = DetailPaneWidthPreference.FULL_WIDTH
+    }
 
     @Serializable
     data object SavedReplies : LitHubRoute
@@ -205,3 +225,6 @@ data class GistDetailRoute(
     val gistId: String,
     val owner: String? = null,
 ) : LitHubRoute
+
+fun defaultExpandedPanePreferenceFor(route: Any?): DetailPaneWidthPreference =
+    (route as? LitHubRoute)?.expandedPanePreference ?: DetailPaneWidthPreference.SPLIT

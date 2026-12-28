@@ -21,6 +21,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -79,6 +80,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -110,18 +112,23 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -149,6 +156,7 @@ import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.RootThemeSnapshot
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.LitHubIconActionButton
 import com.lithub.android.core.designsystem.component.LitHubImageViewerDialog
 import com.lithub.android.core.designsystem.component.LitHubOfflineSyncBanner
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
@@ -198,6 +206,7 @@ import com.lithub.android.feature.user.GistDetailScreen
 import com.lithub.android.feature.user.UserProfileScreen
 import com.lithub.android.feature.user.UserProfileTab
 import com.lithub.android.feature.user.UserSocialSegment
+import com.lithub.android.navigation.DetailPaneWidthPreference
 import com.lithub.android.navigation.GistDetailRoute
 import com.lithub.android.navigation.GitHubDeepLinkParser
 import com.lithub.android.navigation.IssueDetailRoute
@@ -205,6 +214,7 @@ import com.lithub.android.navigation.LitHubRoute
 import com.lithub.android.navigation.PrInitialSection
 import com.lithub.android.navigation.TabsHostKey
 import com.lithub.android.navigation.UserProfileRoute
+import com.lithub.android.navigation.defaultExpandedPanePreferenceFor
 import com.lithub.android.profile.ProfileScreen
 import com.lithub.android.profile.settings.SavedRepliesScreen
 import com.lithub.android.profile.settings.SettingsCategory
@@ -231,6 +241,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
+import kotlin.math.roundToInt
 
 @Immutable
 private data class RootThemeState(
@@ -1662,12 +1673,50 @@ private fun LitHubAppShell(
         }
     }
 
-    val isExpandedWidth =
+    val containerWidthDp =
         with(LocalDensity.current) {
             LocalWindowInfo.current.containerSize.width
                 .toDp()
-        } >= EXPANDED_WIDTH_BREAKPOINT
-    val showBottomBar = !isExpandedWidth && !isShowingDetail
+        }
+    val shellWidthClass = shellWidthClassFor(containerWidthDp)
+    val isExpandedWidth = shellWidthClass == ShellWidthClass.EXPANDED
+    val showBottomBar = shouldShowShellBottomBar(shellWidthClass, isShowingDetail)
+    val topDetailRoute = detailBackStack.lastOrNull()
+    val expandedPaneOverrides = remember { mutableStateMapOf<Any, DetailPaneWidthPreference>() }
+    LaunchedEffect(detailBackStack.size, topDetailRoute) {
+        val activeKeys = detailBackStack.toSet()
+        expandedPaneOverrides.keys.toList().forEach { key ->
+            if (key !in activeKeys) {
+                expandedPaneOverrides.remove(key)
+            }
+        }
+    }
+    val effectiveDetailPreference =
+        if (isShowingDetail) {
+            topDetailRoute?.let { expandedPaneOverrides[it] } ?: defaultExpandedPanePreferenceFor(topDetailRoute)
+        } else {
+            DetailPaneWidthPreference.SPLIT
+        }
+    val isDetailFullWidth = isShowingDetail && effectiveDetailPreference == DetailPaneWidthPreference.FULL_WIDTH
+    val onToggleDetailFullWidth: () -> Unit =
+        remember(detailBackStack, expandedPaneOverrides, hapticFeedbackEnabled, haptics) {
+            {
+                val route = detailBackStack.lastOrNull()
+                if (route != null && route != TabsHostKey) {
+                    val current =
+                        expandedPaneOverrides[route] ?: defaultExpandedPanePreferenceFor(route)
+                    expandedPaneOverrides[route] =
+                        if (current == DetailPaneWidthPreference.FULL_WIDTH) {
+                            DetailPaneWidthPreference.SPLIT
+                        } else {
+                            DetailPaneWidthPreference.FULL_WIDTH
+                        }
+                    if (hapticFeedbackEnabled) {
+                        haptics.segmentTick()
+                    }
+                }
+            }
+        }
     val onBackPressedDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val onSelectPrimaryTab: (TopLevelTab) -> Boolean =
         remember(
@@ -1725,7 +1774,6 @@ private fun LitHubAppShell(
                     },
         ) {
             val reducedMotion = LitHubTheme.reducedMotion
-            val topDetailRoute = detailBackStack.lastOrNull()
             val showShellOfflineBanner =
                 shouldShowShellOfflineSyncBanner(
                     ShellOfflineSyncBannerContext(
@@ -1736,6 +1784,7 @@ private fun LitHubAppShell(
                         isExpandedWidth = isExpandedWidth,
                         topDetailRoute = topDetailRoute,
                         activeSettingsCategory = activeSettingsCategory,
+                        isDetailFullWidth = isDetailFullWidth,
                     ),
                 )
             Scaffold(
@@ -1868,7 +1917,9 @@ private fun LitHubAppShell(
                 val bottomBarPadding = innerPadding.calculateBottomPadding()
                 val navTransitionKindHolder = remember { NavTransitionKindHolder() }
                 val currentSelectedTab by rememberUpdatedState(selectedTab)
-                val currentIsExpandedWidth by rememberUpdatedState(isExpandedWidth)
+                val currentIsSplitPaneVisible by rememberUpdatedState(
+                    shellWidthClass == ShellWidthClass.EXPANDED && isShowingDetail && !isDetailFullWidth,
+                )
                 val currentIsShowingDetail by rememberUpdatedState(isShowingDetail)
                 val currentOnOpenUrl by rememberUpdatedState(onOpenUrl)
                 val currentOnAddAccount by rememberUpdatedState(onAddAccount)
@@ -1879,7 +1930,7 @@ private fun LitHubAppShell(
                             KeepAliveTopLevelTabs(
                                 selectedTab = currentSelectedTab,
                                 saveableStateHolder = saveableStateHolder,
-                                isObscured = !currentIsExpandedWidth && currentIsShowingDetail,
+                                isObscured = currentIsShowingDetail && !currentIsSplitPaneVisible,
                                 modifier = paneModifier,
                             ) { tab ->
                                 when (tab) {
@@ -2409,8 +2460,9 @@ private fun LitHubAppShell(
                     }
 
                 AdaptiveShellBody(
-                    isExpandedWidth = isExpandedWidth,
+                    shellWidthClass = shellWidthClass,
                     isShowingDetail = isShowingDetail,
+                    isDetailFullWidth = isDetailFullWidth,
                     isNavReady = isNavReady,
                     selectedTab = selectedTab,
                     unreadNotificationCount = unreadNotificationCount,
@@ -2424,6 +2476,7 @@ private fun LitHubAppShell(
                             haptics.segmentTick()
                         }
                     },
+                    onToggleDetailFullWidth = onToggleDetailFullWidth,
                     tabsPaneContent = tabsPaneContent,
                     detailNavDisplay = detailNavDisplay,
                 )
@@ -2432,7 +2485,26 @@ private fun LitHubAppShell(
     }
 }
 
+internal val MEDIUM_WIDTH_BREAKPOINT = 600.dp
 internal val EXPANDED_WIDTH_BREAKPOINT = 840.dp
+
+internal enum class ShellWidthClass {
+    COMPACT,
+    MEDIUM,
+    EXPANDED,
+}
+
+internal fun shellWidthClassFor(width: Dp): ShellWidthClass =
+    when {
+        width >= EXPANDED_WIDTH_BREAKPOINT -> ShellWidthClass.EXPANDED
+        width >= MEDIUM_WIDTH_BREAKPOINT -> ShellWidthClass.MEDIUM
+        else -> ShellWidthClass.COMPACT
+    }
+
+internal fun shouldShowShellBottomBar(
+    shellWidthClass: ShellWidthClass,
+    isShowingDetail: Boolean,
+): Boolean = shellWidthClass == ShellWidthClass.COMPACT && !isShowingDetail
 
 private class RepoContentCallbacks(
     val onOpenPr: (repoFullName: String, number: Int) -> Unit,
@@ -2480,10 +2552,14 @@ private fun RepoRouteDetailHost(
     }
 }
 
+internal val MEDIUM_SINGLE_PANE_MAX_WIDTH = 640.dp
 internal val EXPANDED_SINGLE_PANE_MAX_WIDTH = 840.dp
+internal const val DETAIL_PANE_EXPAND_TOGGLE_TEST_TAG = "detail_pane_expand_toggle"
 private const val EXPANDED_LIST_PANE_WEIGHT = 0.42f
 private const val EXPANDED_DETAIL_PANE_WEIGHT = 0.58f
+private const val PANE_VISIBILITY_EPSILON = 0.001f
 private val RAIL_TOP_SPACER_HEIGHT = 12.dp
+private val RAIL_BOTTOM_SPACER_HEIGHT = 12.dp
 private val PANE_DIVIDER_THICKNESS = 0.5.dp
 
 internal fun replaceIssueRouteWithPrDetail(
@@ -2522,7 +2598,7 @@ internal fun selectPrimaryTabWithGuard(
 
 @Composable
 internal fun AdaptiveShellBody(
-    isExpandedWidth: Boolean,
+    shellWidthClass: ShellWidthClass,
     isShowingDetail: Boolean,
     isNavReady: Boolean,
     selectedTab: TopLevelTab,
@@ -2530,112 +2606,334 @@ internal fun AdaptiveShellBody(
     hideSocialMetrics: Boolean,
     navLabelStyle: androidx.compose.ui.text.TextStyle,
     topSafeInsets: WindowInsets,
-    bottomBarPadding: androidx.compose.ui.unit.Dp,
+    bottomBarPadding: Dp,
     onRailTabClick: (TopLevelTab) -> Unit,
     tabsPaneContent: @Composable (Modifier) -> Unit,
     detailNavDisplay: @Composable (Modifier) -> Unit,
+    isDetailFullWidth: Boolean = false,
+    onToggleDetailFullWidth: (() -> Unit)? = null,
     startCutoutInsets: WindowInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Start),
 ) {
-    val extended = LitHubTheme.extendedColors
-    if (isExpandedWidth) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(bottom = bottomBarPadding)
-                    .consumeWindowInsets(PaddingValues(bottom = bottomBarPadding)),
-        ) {
-            NavigationRail(
-                containerColor = extended.cardSurface,
-                modifier =
-                    Modifier
-                        .fillMaxHeight()
-                        .windowInsetsPadding(topSafeInsets)
-                        .windowInsetsPadding(startCutoutInsets)
-                        .navigationBarsPadding(),
-            ) {
-                Spacer(modifier = Modifier.height(RAIL_TOP_SPACER_HEIGHT))
-                TopLevelTab.entries.forEach { tab ->
-                    val selected = selectedTab == tab
-                    NavigationRailItem(
-                        selected = selected,
-                        onClick = { onRailTabClick(tab) },
-                        icon = {
-                            NavTabIconWithBadge(
-                                tab = tab,
-                                tint = null,
-                                unreadCount = unreadNotificationCount,
-                                hideSocialMetrics = hideSocialMetrics,
-                                cutoutColor = extended.cardSurface,
-                                accessibilityLabel =
-                                    navTabContentDescription(
-                                        tab = tab,
-                                        unreadCount = unreadNotificationCount,
-                                        hideSocialMetrics = hideSocialMetrics,
-                                    ),
-                            )
-                        },
-                        label = {
-                            Text(
-                                text =
-                                    androidx.compose.ui.res
-                                        .stringResource(tab.labelRes),
-                                style = navLabelStyle,
-                                maxLines = 1,
-                            )
-                        },
-                    )
-                }
-            }
-            Box(
-                modifier =
-                    Modifier
-                        .weight(if (isShowingDetail) EXPANDED_LIST_PANE_WEIGHT else 1f)
-                        .fillMaxHeight()
-                        .windowInsetsPadding(topSafeInsets)
-                        .navigationBarsPadding(),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                tabsPaneContent(
-                    if (isShowingDetail) {
-                        Modifier.fillMaxSize()
-                    } else {
-                        Modifier
-                            .fillMaxHeight()
-                            .widthIn(max = EXPANDED_SINGLE_PANE_MAX_WIDTH)
-                            .fillMaxWidth()
-                    },
-                )
-            }
-            if (isShowingDetail) {
-                VerticalDivider(
-                    thickness = PANE_DIVIDER_THICKNESS,
-                    color = extended.hairline,
-                )
-                detailNavDisplay(
-                    Modifier
-                        .weight(EXPANDED_DETAIL_PANE_WEIGHT)
-                        .fillMaxHeight(),
-                )
-            }
+    if (shellWidthClass == ShellWidthClass.COMPACT) {
+        CompactAdaptiveShellBody(
+            isShowingDetail = isShowingDetail,
+            isNavReady = isNavReady,
+            topSafeInsets = topSafeInsets,
+            bottomBarPadding = bottomBarPadding,
+            tabsPaneContent = tabsPaneContent,
+            detailNavDisplay = detailNavDisplay,
+        )
+        return
+    }
+    Row(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(bottom = bottomBarPadding)
+                .consumeWindowInsets(PaddingValues(bottom = bottomBarPadding)),
+    ) {
+        AdaptiveShellNavigationRail(
+            selectedTab = selectedTab,
+            unreadNotificationCount = unreadNotificationCount,
+            hideSocialMetrics = hideSocialMetrics,
+            navLabelStyle = navLabelStyle,
+            topSafeInsets = topSafeInsets,
+            startCutoutInsets = startCutoutInsets,
+            showDetailExpandToggle = shellWidthClass == ShellWidthClass.EXPANDED && isShowingDetail,
+            isDetailFullWidth = isDetailFullWidth,
+            onRailTabClick = onRailTabClick,
+            onToggleDetailFullWidth = onToggleDetailFullWidth,
+        )
+        if (shellWidthClass == ShellWidthClass.MEDIUM) {
+            MediumAdaptiveShellPanes(
+                isShowingDetail = isShowingDetail,
+                isNavReady = isNavReady,
+                topSafeInsets = topSafeInsets,
+                tabsPaneContent = tabsPaneContent,
+                detailNavDisplay = detailNavDisplay,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+        } else {
+            ExpandedAdaptiveShellPanes(
+                isShowingDetail = isShowingDetail,
+                isDetailFullWidth = isDetailFullWidth,
+                isNavReady = isNavReady,
+                topSafeInsets = topSafeInsets,
+                tabsPaneContent = tabsPaneContent,
+                detailNavDisplay = detailNavDisplay,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
         }
-    } else {
-        Box(modifier = Modifier.fillMaxSize()) {
-            tabsPaneContent(
+    }
+}
+
+@Composable
+private fun CompactAdaptiveShellBody(
+    isShowingDetail: Boolean,
+    isNavReady: Boolean,
+    topSafeInsets: WindowInsets,
+    bottomBarPadding: Dp,
+    tabsPaneContent: @Composable (Modifier) -> Unit,
+    detailNavDisplay: @Composable (Modifier) -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        tabsPaneContent(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(topSafeInsets)
+                .padding(bottom = bottomBarPadding)
+                .consumeWindowInsets(PaddingValues(bottom = bottomBarPadding)),
+        )
+        if (isNavReady || isShowingDetail) {
+            detailNavDisplay(
                 Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(topSafeInsets)
                     .padding(bottom = bottomBarPadding)
                     .consumeWindowInsets(PaddingValues(bottom = bottomBarPadding)),
             )
-            if (isNavReady || isShowingDetail) {
-                detailNavDisplay(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(bottom = bottomBarPadding)
-                        .consumeWindowInsets(PaddingValues(bottom = bottomBarPadding)),
-                )
+        }
+    }
+}
+
+@Composable
+private fun AdaptiveShellNavigationRail(
+    selectedTab: TopLevelTab,
+    unreadNotificationCount: Int,
+    hideSocialMetrics: Boolean,
+    navLabelStyle: androidx.compose.ui.text.TextStyle,
+    topSafeInsets: WindowInsets,
+    startCutoutInsets: WindowInsets,
+    showDetailExpandToggle: Boolean,
+    isDetailFullWidth: Boolean,
+    onRailTabClick: (TopLevelTab) -> Unit,
+    onToggleDetailFullWidth: (() -> Unit)?,
+) {
+    val extended = LitHubTheme.extendedColors
+    NavigationRail(
+        containerColor = extended.cardSurface,
+        modifier =
+            Modifier
+                .fillMaxHeight()
+                .windowInsetsPadding(topSafeInsets)
+                .windowInsetsPadding(startCutoutInsets)
+                .navigationBarsPadding(),
+    ) {
+        Spacer(modifier = Modifier.height(RAIL_TOP_SPACER_HEIGHT))
+        TopLevelTab.entries.forEach { tab ->
+            NavigationRailItem(
+                selected = selectedTab == tab,
+                onClick = { onRailTabClick(tab) },
+                icon = {
+                    NavTabIconWithBadge(
+                        tab = tab,
+                        tint = null,
+                        unreadCount = unreadNotificationCount,
+                        hideSocialMetrics = hideSocialMetrics,
+                        cutoutColor = extended.cardSurface,
+                        accessibilityLabel =
+                            navTabContentDescription(
+                                tab = tab,
+                                unreadCount = unreadNotificationCount,
+                                hideSocialMetrics = hideSocialMetrics,
+                            ),
+                    )
+                },
+                label = {
+                    Text(
+                        text = stringResource(tab.labelRes),
+                        style = navLabelStyle,
+                        maxLines = 1,
+                    )
+                },
+            )
+        }
+        if (onToggleDetailFullWidth != null) {
+            Spacer(modifier = Modifier.weight(1f))
+            DetailPaneExpandToggle(
+                visible = showDetailExpandToggle,
+                isDetailFullWidth = isDetailFullWidth,
+                onClick = onToggleDetailFullWidth,
+            )
+            Spacer(modifier = Modifier.height(RAIL_BOTTOM_SPACER_HEIGHT))
+        }
+    }
+}
+
+@Composable
+private fun DetailPaneExpandToggle(
+    visible: Boolean,
+    isDetailFullWidth: Boolean,
+    onClick: () -> Unit,
+) {
+    val reducedMotion = LitHubTheme.reducedMotion
+    AnimatedVisibility(
+        visible = visible,
+        enter = LitHubMotion.fadeEnter(reducedMotion = reducedMotion),
+        exit = LitHubMotion.fadeExit(reducedMotion = reducedMotion),
+    ) {
+        LitHubIconActionButton(
+            imageVector = if (isDetailFullWidth) LitHubIcons.CloseFullscreen else LitHubIcons.OpenInFull,
+            contentDescription =
+                stringResource(
+                    if (isDetailFullWidth) {
+                        R.string.shell_collapse_detail_pane
+                    } else {
+                        R.string.shell_expand_detail_pane
+                    },
+                ),
+            onClick = onClick,
+            modifier = Modifier.testTag(DETAIL_PANE_EXPAND_TOGGLE_TEST_TAG),
+        )
+    }
+}
+
+@Composable
+private fun MediumAdaptiveShellPanes(
+    isShowingDetail: Boolean,
+    isNavReady: Boolean,
+    topSafeInsets: WindowInsets,
+    tabsPaneContent: @Composable (Modifier) -> Unit,
+    detailNavDisplay: @Composable (Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(topSafeInsets)
+                    .navigationBarsPadding(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            tabsPaneContent(
+                Modifier
+                    .fillMaxHeight()
+                    .widthIn(max = MEDIUM_SINGLE_PANE_MAX_WIDTH)
+                    .fillMaxWidth(),
+            )
+        }
+        if (isNavReady || isShowingDetail) {
+            detailNavDisplay(Modifier.fillMaxSize())
+        }
+    }
+}
+
+private data class ExpandedPaneLayoutSpec(
+    val showTabs: Boolean,
+    val showDivider: Boolean,
+    val showDetail: Boolean,
+    val tabsMeasureWidth: Int,
+    val tabsPlacedWidth: Int,
+    val dividerWidth: Int,
+    val detailWidth: Int,
+)
+
+private fun computeExpandedPaneLayout(
+    totalWidth: Int,
+    detailFraction: Float,
+    isShowingDetail: Boolean,
+    dividerThicknessPx: Int,
+): ExpandedPaneLayoutSpec {
+    val clampedDetail = detailFraction.coerceIn(0f, 1f)
+    val tabsFraction = (1f - clampedDetail).coerceIn(0f, 1f)
+    val showTabs = tabsFraction > PANE_VISIBILITY_EPSILON
+    val showDetail = isShowingDetail || clampedDetail > PANE_VISIBILITY_EPSILON
+    val showDivider = showTabs && showDetail
+    val dividerWidth = if (showDivider) dividerThicknessPx.coerceAtLeast(1) else 0
+    val availableWidth = (totalWidth - dividerWidth).coerceAtLeast(0)
+    val detailWidth =
+        if (showDetail) (availableWidth * clampedDetail).roundToInt().coerceIn(0, availableWidth) else 0
+    val tabsWidth = if (showTabs) (availableWidth - detailWidth).coerceAtLeast(0) else 0
+    val fallbackTabsWidth = (totalWidth * EXPANDED_LIST_PANE_WEIGHT).roundToInt().coerceAtLeast(0)
+    return ExpandedPaneLayoutSpec(
+        showTabs = showTabs,
+        showDivider = showDivider,
+        showDetail = showDetail && detailWidth > 0,
+        tabsMeasureWidth = if (showTabs) tabsWidth else fallbackTabsWidth,
+        tabsPlacedWidth = tabsWidth,
+        dividerWidth = dividerWidth,
+        detailWidth = detailWidth,
+    )
+}
+
+@Composable
+private fun rememberExpandedPaneMotionState(
+    isShowingDetail: Boolean,
+    isDetailFullWidth: Boolean,
+): Pair<androidx.compose.runtime.State<Float>, androidx.compose.runtime.State<Float>> {
+    val reducedMotion = LitHubTheme.reducedMotion
+    val targetDetailFraction =
+        when {
+            !isShowingDetail -> 0f
+            isDetailFullWidth -> 1f
+            else -> EXPANDED_DETAIL_PANE_WEIGHT
+        }
+    val detailFractionState =
+        animateFloatAsState(
+            targetValue = targetDetailFraction,
+            animationSpec = LitHubMotion.spatialSpec(reducedMotion = reducedMotion),
+            label = "expanded-detail-pane-fraction",
+        )
+    val detailAlphaState =
+        animateFloatAsState(
+            targetValue = if (isShowingDetail) 1f else 0f,
+            animationSpec = LitHubMotion.effectsSpec(fast = false, reducedMotion = reducedMotion),
+            label = "expanded-detail-pane-alpha",
+        )
+    return detailFractionState to detailAlphaState
+}
+
+@Composable
+private fun ExpandedAdaptiveShellPanes(
+    isShowingDetail: Boolean,
+    isDetailFullWidth: Boolean,
+    isNavReady: Boolean,
+    topSafeInsets: WindowInsets,
+    tabsPaneContent: @Composable (Modifier) -> Unit,
+    detailNavDisplay: @Composable (Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val (detailFractionState, detailAlphaState) =
+        rememberExpandedPaneMotionState(isShowingDetail, isDetailFullWidth)
+    val tabsContentModifier =
+        if (isShowingDetail && !isDetailFullWidth) {
+            Modifier.fillMaxSize()
+        } else {
+            Modifier.fillMaxHeight().widthIn(max = EXPANDED_SINGLE_PANE_MAX_WIDTH).fillMaxWidth()
+        }
+    Layout(
+        modifier = modifier,
+        content = {
+            Box(
+                modifier = Modifier.windowInsetsPadding(topSafeInsets).navigationBarsPadding(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                tabsPaneContent(tabsContentModifier)
             }
+            VerticalDivider(thickness = PANE_DIVIDER_THICKNESS, color = extended.hairline)
+            Box(modifier = Modifier.clipToBounds().graphicsLayer { alpha = detailAlphaState.value }) {
+                if (isNavReady || isShowingDetail) {
+                    detailNavDisplay(Modifier.fillMaxSize())
+                }
+            }
+        },
+    ) { measurables, constraints ->
+        val totalHeight = constraints.maxHeight
+        val spec =
+            computeExpandedPaneLayout(
+                totalWidth = constraints.maxWidth,
+                detailFraction = detailFractionState.value,
+                isShowingDetail = isShowingDetail,
+                dividerThicknessPx = PANE_DIVIDER_THICKNESS.roundToPx(),
+            )
+        val tabsPlaceable = measurables[0].measure(Constraints.fixed(spec.tabsMeasureWidth, totalHeight))
+        val dividerPlaceable = measurables[1].measure(Constraints.fixed(spec.dividerWidth, totalHeight))
+        val detailPlaceable = measurables[2].measure(Constraints.fixed(spec.detailWidth, totalHeight))
+        layout(constraints.maxWidth, totalHeight) {
+            if (spec.showTabs) tabsPlaceable.placeRelative(0, 0)
+            if (spec.showDivider) dividerPlaceable.placeRelative(spec.tabsPlacedWidth, 0)
+            if (spec.showDetail) detailPlaceable.placeRelative(spec.tabsPlacedWidth + spec.dividerWidth, 0)
         }
     }
 }
@@ -2648,6 +2946,7 @@ internal data class ShellOfflineSyncBannerContext(
     val isExpandedWidth: Boolean,
     val topDetailRoute: Any?,
     val activeSettingsCategory: SettingsCategory?,
+    val isDetailFullWidth: Boolean = false,
 )
 
 internal fun shouldShowShellOfflineSyncBanner(context: ShellOfflineSyncBannerContext): Boolean {
@@ -2658,7 +2957,7 @@ internal fun shouldShowShellOfflineSyncBanner(context: ShellOfflineSyncBannerCon
             context.topDetailRoute is LitHubRoute.Settings &&
             context.activeSettingsCategory == SettingsCategory.SYNC_STORAGE
     val isInboxVisible =
-        (!context.isShowingDetail || context.isExpandedWidth) &&
+        (!context.isShowingDetail || (context.isExpandedWidth && !context.isDetailFullWidth)) &&
             context.selectedTab == TopLevelTab.INBOX
     return hasQueuedActions && !isOnIssueDetail && !isOnSyncSettings && !isInboxVisible
 }

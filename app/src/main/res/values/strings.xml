@@ -403,4 +403,8 @@
     <string name="signin_save">Save</string>
     <string name="signin_github_token_label">GitHub Token</string>
     <string name="signin_action">Sign in</string>
+
+    <!-- Adaptive Shell Pane Controls -->
+    <string name="shell_expand_detail_pane">Expand detail pane</string>
+    <string name="shell_collapse_detail_pane">Show split view</string>
 </resources>

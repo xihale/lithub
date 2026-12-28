@@ -122,5 +122,16 @@ class ShellOfflineSyncBannerVisibilityTest {
                 ),
             ),
         )
+        assertTrue(
+            shouldShowShellOfflineSyncBanner(
+                baseContext.copy(
+                    selectedTab = TopLevelTab.INBOX,
+                    isShowingDetail = true,
+                    isExpandedWidth = true,
+                    isDetailFullWidth = true,
+                    topDetailRoute = LitHubRoute.DiffReview("xihale/lithub", 42),
+                ),
+            ),
+        )
     }
 }
