@@ -31,8 +31,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.component.LitHubComposerScaffold
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
-import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.asString
@@ -81,16 +81,12 @@ internal fun RepoCodeEditSheet(
             else -> "Commit changes"
         }
 
-    LitHubFullScreenSheetScaffold(
+    LitHubComposerScaffold(
         title = titleText,
         subtitle = "Base branch: $baseBranch",
-        onBack = {
-            if (!state.isSubmitting) onDismiss()
-        },
-        backEnabled = !state.isSubmitting,
-        interceptBackExit = state.hasUnsavedChanges,
-        navigationContentDescription = "Back",
-        navigationEnabled = !state.isSubmitting,
+        hasUnsavedChanges = state.hasUnsavedChanges,
+        isSubmitting = state.isSubmitting,
+        onDismiss = onConfirmDiscard,
     ) { innerPadding ->
         Column(
             modifier =

@@ -53,7 +53,7 @@ class RepoComposerToolbarTest {
         }
         composeRule
             .onNodeWithContentDescription("Insert saved reply")
-            .assertDoesNotExist()
+            .assertExists()
     }
 
     @Test

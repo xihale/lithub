@@ -113,6 +113,7 @@ import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.component.shareTextUrl
 import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
@@ -2095,6 +2096,16 @@ internal fun GistDetailScreen(
         mutableStateOf<GistLineQuote?>(null)
     }
     val composerFocusRequester = remember(gist.id) { FocusRequester() }
+    val commentDraftGuard =
+        rememberLitHubUnsavedDraftGuard(
+            hasUnsavedChanges = draft.isNotBlank() || pendingQuote != null,
+            isSubmitting = isPostingComment,
+            onConfirmExit = {
+                draft = ""
+                pendingQuote = null
+                onBack()
+            },
+        )
 
     LaunchedEffect(singleFileCopied) {
         if (singleFileCopied) {
@@ -2129,7 +2140,10 @@ internal fun GistDetailScreen(
                     modifier = Modifier.statusBarsPadding(),
                     windowInsets = WindowInsets(0, 0, 0, 0),
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
+                        IconButton(
+                            onClick = commentDraftGuard::requestExit,
+                            enabled = !isPostingComment,
+                        ) {
                             Icon(
                                 imageVector = LitHubIcons.ArrowBack,
                                 contentDescription = stringResource(R.string.user_back_cd),

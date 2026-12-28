@@ -1,5 +1,6 @@
 package com.lithub.android.core.designsystem.component
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
@@ -13,6 +14,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 /**
  * Shared full-screen modal composer scaffold layered on [LitHubFullScreenSheetScaffold], providing:
  * - [LitHubPredictiveBackContainer] with `enabled = !isSubmitting` and `interceptExit = hasUnsavedChanges`
+ * - [LitHubBackHandler] fall-through lock while `isSubmitting == true`
  * - [LitHubTopAppBar] with standardized [LitHubIcons.Close] navigation icon disabled while submitting
  * - [LitHubUnsavedChangesDialog] confirmation when exiting with unsaved edits
  */
@@ -26,6 +28,7 @@ fun LitHubComposerScaffold(
     subtitle: String? = null,
     subtitleStyle: TextStyle = LitHubMonoMetaTextStyle,
     showTopDivider: Boolean = false,
+    topBarBanner: (@Composable ColumnScope.() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     closeContentDescription: String = stringResource(R.string.designsystem_action_close),
     content: @Composable (PaddingValues) -> Unit,
@@ -35,7 +38,7 @@ fun LitHubComposerScaffold(
             hasUnsavedChanges = hasUnsavedChanges,
             isSubmitting = isSubmitting,
             onConfirmExit = onDismiss,
-            interceptSystemBack = false,
+            interceptSystemBack = isSubmitting,
         )
 
     LitHubFullScreenSheetScaffold(
@@ -51,11 +54,12 @@ fun LitHubComposerScaffold(
         navigationEnabled = !isSubmitting,
         actions = actions,
         topBarBanner =
-            if (showTopDivider) {
-                { LitHubHairlineDivider() }
-            } else {
-                null
-            },
+            topBarBanner
+                ?: if (showTopDivider) {
+                    { LitHubHairlineDivider() }
+                } else {
+                    null
+                },
         content = content,
     )
 }

@@ -96,10 +96,14 @@ class LitHubComposerScaffoldTest {
     @Test
     fun composerScaffold_submittingDisablesCloseAndLocksExit() {
         var dismissCount = 0
+        var parentBackCount = 0
         var isSubmitting by mutableStateOf(true)
 
         composeRule.setContent {
             LitHubTheme {
+                LitHubBackHandler(enabled = true) {
+                    parentBackCount++
+                }
                 LitHubComposerScaffold(
                     title = "New release",
                     hasUnsavedChanges = true,
@@ -118,6 +122,7 @@ class LitHubComposerScaffoldTest {
         composeRule.waitForIdle()
 
         assertEquals(0, dismissCount)
+        assertEquals(0, parentBackCount)
         composeRule.onNodeWithText("Discard unsaved changes?").assertDoesNotExist()
     }
 

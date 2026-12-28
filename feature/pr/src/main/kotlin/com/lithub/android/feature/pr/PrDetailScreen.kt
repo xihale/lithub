@@ -95,6 +95,7 @@ import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
+import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
@@ -965,6 +966,14 @@ fun PrDetailScreen(
             viewModel = viewModel,
             isSaving = uiState.isSavingPrEdit,
             showDiscardDialog = uiState.showEditPrDiscardDialog,
+            savedReplies = savedReplies,
+            onOpenSavedRepliesSettings = onOpenSavedReplies,
+            suggestions = composerAutocomplete.suggestions,
+            isLoadingSuggestions = composerAutocomplete.isLoading,
+            onTriggerChanged = onComposerTriggerChanged,
+            baseWebUrl = screenBaseWebUrl,
+            onOpenUrl = onOpenUrl,
+            onUserClick = onUserClick,
         )
     }
 
@@ -1195,10 +1204,18 @@ private fun PrDetailCommentFullscreenComposer(
 }
 
 @Composable
-private fun EditPullRequestBottomSheet(
+internal fun EditPullRequestBottomSheet(
     viewModel: PrDetailViewModel,
     isSaving: Boolean,
     showDiscardDialog: Boolean,
+    savedReplies: List<SavedReply> = emptyList(),
+    onOpenSavedRepliesSettings: (() -> Unit)? = null,
+    suggestions: List<ComposerSuggestion> = emptyList(),
+    isLoadingSuggestions: Boolean = false,
+    onTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    baseWebUrl: String? = null,
+    onOpenUrl: ((String) -> Unit)? = null,
+    onUserClick: ((String) -> Unit)? = null,
 ) {
     val titleDraft by viewModel.editPrTitleDraft.collectAsStateWithLifecycle()
     val bodyDraft by viewModel.editPrBodyDraft.collectAsStateWithLifecycle()
@@ -1207,7 +1224,7 @@ private fun EditPullRequestBottomSheet(
         title = stringResource(R.string.pr_edit_pr),
         isSaving = isSaving,
         canSave = titleDraft.isNotBlank(),
-        contentHorizontalPadding = 20.dp,
+        contentHorizontalPadding = 0.dp,
         hasUnsavedChanges = hasUnsavedChanges,
         showDiscardDialog = showDiscardDialog,
         onDismiss = viewModel::requestDismissEditPrSheet,
@@ -1220,15 +1237,29 @@ private fun EditPullRequestBottomSheet(
             onValueChange = viewModel::updateEditPrTitle,
             label = { Text(stringResource(R.string.pr_field_title)) },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            enabled = !isSaving,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
         )
 
-        LitHubOutlinedTextField(
-            value = bodyDraft,
-            onValueChange = viewModel::updateEditPrBody,
-            label = { Text(stringResource(R.string.pr_field_description_md)) },
-            minLines = 8,
-            modifier = Modifier.fillMaxWidth(),
+        LitHubMarkdownComposer(
+            text = bodyDraft,
+            onTextChange = viewModel::updateEditPrBody,
+            placeholder = stringResource(R.string.pr_field_description_md),
+            enabled = !isSaving,
+            minEditorHeight = 200.dp,
+            savedReplies = savedReplies,
+            showSavedRepliesAction = true,
+            onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+            suggestions = suggestions,
+            isLoadingSuggestions = isLoadingSuggestions,
+            onTriggerChanged = onTriggerChanged,
+            horizontalContentPadding = 20.dp,
+            baseWebUrl = baseWebUrl,
+            onLinkClick = onOpenUrl,
+            onUserClick = onUserClick,
         )
     }
 }

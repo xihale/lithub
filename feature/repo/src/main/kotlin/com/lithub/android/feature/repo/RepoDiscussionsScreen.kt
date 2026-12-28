@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -96,6 +97,7 @@ import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
@@ -796,9 +798,28 @@ fun RepoDiscussionsSheet(
             initialDiscussionNumber != null &&
             uiState.activeDiscussionNumber == initialDiscussionNumber
 
+    var hasUnsavedCommentDraft by remember(uiState.activeDiscussionNumber) { mutableStateOf(false) }
+    val commentDraftGuard =
+        rememberLitHubUnsavedDraftGuard(
+            hasUnsavedChanges = uiState.activeDiscussionNumber != null && hasUnsavedCommentDraft,
+            isSubmitting = uiState.activeDiscussionNumber != null && uiState.isSubmittingComment,
+            onConfirmExit = {
+                hasUnsavedCommentDraft = false
+                if (uiState.activeDiscussionNumber != null && !isAtDirectDetailExit) {
+                    viewModel.closeDetail()
+                } else {
+                    onDismiss()
+                }
+            },
+            interceptSystemBack =
+                uiState.activeDiscussionNumber != null &&
+                    !showCreateDialog &&
+                    isAtDirectDetailExit,
+        )
+
     val onBack: () -> Unit = {
-        if (uiState.activeDiscussionNumber != null && !isAtDirectDetailExit) {
-            viewModel.closeDetail()
+        if (uiState.activeDiscussionNumber != null) {
+            commentDraftGuard.requestExit()
         } else {
             onDismiss()
         }
@@ -823,7 +844,7 @@ fun RepoDiscussionsSheet(
                 uiState.activeDiscussionNumber != null &&
                     !isAtDirectDetailExit &&
                     !showCreateDialog,
-            onTransientBack = viewModel::closeDetail,
+            onTransientBack = commentDraftGuard::requestExit,
             topBar = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     DiscussionsSheetHeader(
@@ -924,6 +945,7 @@ fun RepoDiscussionsSheet(
                         onSubmitComment = viewModel::submitComment,
                         onUserClick = onUserClick,
                         onLinkClick = onLinkClick,
+                        onHasUnsavedDraftChange = { hasUnsavedCommentDraft = it },
                         savedReplies = savedReplies,
                         onOpenSavedRepliesSettings = onOpenSavedReplies,
                         composerSuggestions = composerAutocomplete.suggestions,
@@ -1483,6 +1505,7 @@ internal fun DiscussionDetailBody(
     onUserClick: (String) -> Unit,
     onLinkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onHasUnsavedDraftChange: (Boolean) -> Unit = {},
     savedReplies: List<SavedReply> = emptyList(),
     onOpenSavedRepliesSettings: (() -> Unit)? = null,
     composerSuggestions: List<ComposerSuggestion> = emptyList(),
@@ -1536,6 +1559,7 @@ internal fun DiscussionDetailBody(
                 onSubmitComment = onSubmitComment,
                 onUserClick = onUserClick,
                 onLinkClick = onLinkClick,
+                onHasUnsavedDraftChange = onHasUnsavedDraftChange,
                 savedReplies = savedReplies,
                 onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
                 composerSuggestions = composerSuggestions,
@@ -1560,6 +1584,7 @@ private fun DiscussionDetailLoadedContent(
     onSubmitComment: (String, () -> Unit) -> Unit,
     onUserClick: (String) -> Unit,
     onLinkClick: (String) -> Unit,
+    onHasUnsavedDraftChange: (Boolean) -> Unit,
     savedReplies: List<SavedReply>,
     onOpenSavedRepliesSettings: (() -> Unit)?,
     composerSuggestions: List<ComposerSuggestion>,
@@ -1610,6 +1635,7 @@ private fun DiscussionDetailLoadedContent(
             isSubmitting = uiState.isSubmittingComment,
             focusRequester = commentFocusRequester,
             onSubmitComment = onSubmitComment,
+            onHasUnsavedDraftChange = onHasUnsavedDraftChange,
             savedReplies = savedReplies,
             onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
             composerSuggestions = composerSuggestions,
@@ -2250,6 +2276,7 @@ internal fun DiscussionCommentComposer(
     isSubmitting: Boolean,
     focusRequester: FocusRequester,
     onSubmitComment: (String, () -> Unit) -> Unit,
+    onHasUnsavedDraftChange: (Boolean) -> Unit = {},
     savedReplies: List<SavedReply> = emptyList(),
     onOpenSavedRepliesSettings: (() -> Unit)? = null,
     composerSuggestions: List<ComposerSuggestion> = emptyList(),
@@ -2260,7 +2287,17 @@ internal fun DiscussionCommentComposer(
     onUserClick: ((String) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
-    var commentDraft by remember(discussionNumber) { mutableStateOf("") }
+    var commentDraft by rememberSaveable(discussionNumber) { mutableStateOf("") }
+    val hasDraft = commentDraft.isNotBlank()
+    val latestOnHasUnsavedDraftChange by rememberUpdatedState(onHasUnsavedDraftChange)
+    LaunchedEffect(hasDraft) {
+        latestOnHasUnsavedDraftChange(hasDraft)
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            latestOnHasUnsavedDraftChange(false)
+        }
+    }
     LitHubCommentComposerBar(
         draft = commentDraft,
         onDraftChange = { commentDraft = it },
@@ -2285,37 +2322,46 @@ internal fun DiscussionCommentComposer(
         onLinkClick = onLinkClick,
         onUserClick = onUserClick,
         contextBanner =
-            if (replyingTo != null) {
+            replyingTo?.let { target ->
                 {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "Replying to @${replyingTo.authorLogin.ifBlank { "comment" }}",
-                            style = LitHubMetaTextStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        LitHubIconButton(
-                            onClick = onCancelReply,
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.Close,
-                                contentDescription = "Cancel reply",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
+                    DiscussionReplyContextBanner(
+                        authorLogin = target.authorLogin,
+                        onCancelReply = onCancelReply,
+                    )
                 }
-            } else {
-                null
             },
     )
+}
+
+@Composable
+private fun DiscussionReplyContextBanner(
+    authorLogin: String,
+    onCancelReply: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = "Replying to @${authorLogin.ifBlank { "comment" }}",
+            style = LitHubMetaTextStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        LitHubIconButton(
+            onClick = onCancelReply,
+        ) {
+            Icon(
+                imageVector = LitHubIcons.Close,
+                contentDescription = "Cancel reply",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -2342,11 +2388,16 @@ internal fun CreateDiscussionComposerContent(
             initialCategoryId?.takeIf { id -> categories.any { it.id == id } }
                 ?: categories.firstOrNull()?.id.orEmpty()
         }
-    var selectedCategoryId by remember(categories, initialCategoryId) {
+    var selectedCategoryId by rememberSaveable(initialCategoryId) {
         mutableStateOf(initialResolvedCategoryId)
     }
-    var title by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
+    LaunchedEffect(categories, initialResolvedCategoryId) {
+        if (selectedCategoryId.isBlank() || categories.none { it.id == selectedCategoryId }) {
+            selectedCategoryId = initialResolvedCategoryId
+        }
+    }
+    var title by rememberSaveable { mutableStateOf("") }
+    var body by rememberSaveable { mutableStateOf("") }
     val hasUnsavedChanges =
         title.isNotBlank() ||
             body.isNotBlank() ||
