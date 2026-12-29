@@ -31,6 +31,7 @@ import com.lithub.android.core.database.TrackedItemsCacheEntry
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.database.UserPreferencesStore
 import com.lithub.android.core.model.ActivityEvent
+import com.lithub.android.core.model.BlameRange
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
@@ -6304,6 +6305,34 @@ class DefaultLitHubRepository private constructor(
             mapItems = { dtos -> dtos.map { it.toCommitSummary() } },
         )
 
+    override suspend fun getRepoFileBlame(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String,
+    ): Result<List<BlameRange>> =
+        runCatchingLogged("Failed to fetch file blame for %s/%s@%s:%s", owner, repo, ref, path) {
+            val cleanOwner = owner.trim()
+            val cleanRepo = repo.trim()
+            val cleanPath = path.trim().trimStart('/')
+            val cleanRef = ref.trim().ifEmpty { "HEAD" }
+            require(cleanOwner.isNotEmpty() && cleanRepo.isNotEmpty() && cleanPath.isNotEmpty()) {
+                "Owner, repo, and file path are required for blame"
+            }
+            val response =
+                executeGraphQlChecked(
+                    query = REPO_FILE_BLAME_QUERY,
+                    variables =
+                        buildJsonObject {
+                            put("owner", cleanOwner)
+                            put("repo", cleanRepo)
+                            put("expression", cleanRef)
+                            put("path", cleanPath)
+                        },
+                )
+            response.parseRepoFileBlameRanges()
+        }
+
     override suspend fun getCommitComments(
         owner: String,
         repo: String,
@@ -9648,3 +9677,46 @@ private fun decodeGitHubBase64(
         String(bytes, StandardCharsets.UTF_8)
     }.getOrDefault("")
 }
+
+private val REPO_FILE_BLAME_QUERY =
+    """
+    query RepoFileBlame(
+      ${'$'}owner: String!,
+      ${'$'}repo: String!,
+      ${'$'}expression: String!,
+      ${'$'}path: String!
+    ) {
+      repository(owner: ${'$'}owner, name: ${'$'}repo) {
+        object(expression: ${'$'}expression) {
+          ... on Commit {
+            blame(path: ${'$'}path) {
+              ranges {
+                startingLine
+                endingLine
+                age
+                commit {
+                  oid
+                  abbreviatedOid
+                  messageHeadline
+                  committedDate
+                  author {
+                    name
+                    avatarUrl
+                    user {
+                      login
+                      avatarUrl
+                    }
+                  }
+                  parents(first: 1) {
+                    nodes {
+                      oid
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    """.trimIndent()

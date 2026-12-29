@@ -712,6 +712,20 @@ data class CommitSummary(
 )
 
 @Serializable
+data class BlameRange(
+    val startingLine: Int,
+    val endingLine: Int,
+    val age: Int,
+    val commitSha: String,
+    val abbreviatedSha: String,
+    val messageHeadline: String,
+    val committedDate: String,
+    val authorName: String,
+    val authorAvatarUrl: String = "",
+    val parentCommitSha: String? = null,
+)
+
+@Serializable
 data class CommitDetail(
     val summary: CommitSummary,
     val additions: Int = 0,

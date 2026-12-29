@@ -9,6 +9,7 @@ import com.lithub.android.core.database.RepoEntity
 import com.lithub.android.core.database.RepoSummaryProjection
 import com.lithub.android.core.database.SearchHistoryEntity
 import com.lithub.android.core.model.ActivityEvent
+import com.lithub.android.core.model.BlameRange
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeSearchMatch
@@ -2191,3 +2192,89 @@ internal fun JsonObject.parseDiscussionDetailNode(): DiscussionDetail? {
         htmlUrl = htmlUrl,
     )
 }
+
+private const val BLAME_MIN_AGE = 1
+private const val BLAME_MAX_AGE = 10
+private const val BLAME_ABBREVIATED_SHA_LENGTH = 7
+
+internal fun JsonObject.parseRepoFileBlameRanges(): List<BlameRange> {
+    val rangesArray =
+        this["data"]
+            ?.jsonObjectOrNull
+            ?.get("repository")
+            ?.jsonObjectOrNull
+            ?.get("object")
+            ?.jsonObjectOrNull
+            ?.get("blame")
+            ?.jsonObjectOrNull
+            ?.get("ranges")
+            ?.jsonArrayOrNull
+            ?: return emptyList()
+
+    return rangesArray.mapNotNull { element -> element.jsonObjectOrNull?.parseBlameRangeNode() }
+}
+
+private fun JsonObject.parseBlameRangeNode(): BlameRange? {
+    val startingLine = this["startingLine"]?.jsonPrimitiveOrNull?.contentOrNull?.toIntOrNull()
+    val endingLine = this["endingLine"]?.jsonPrimitiveOrNull?.contentOrNull?.toIntOrNull()
+    val commitObj = this["commit"]?.jsonObjectOrNull
+    val commitSha =
+        commitObj
+            ?.get("oid")
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
+    val invalidRange = startingLine == null || endingLine == null || startingLine <= 0 || endingLine < startingLine
+    if (invalidRange || commitSha.isEmpty()) return null
+
+    val age =
+        (this["age"]?.jsonPrimitiveOrNull?.contentOrNull?.toIntOrNull() ?: BLAME_MIN_AGE)
+            .coerceIn(BLAME_MIN_AGE, BLAME_MAX_AGE)
+    val abbreviatedSha =
+        commitObj?.stringField("abbreviatedOid")
+            ?: commitSha.take(BLAME_ABBREVIATED_SHA_LENGTH)
+    val authorObj = commitObj?.get("author")?.jsonObjectOrNull
+    val authorUserObj = authorObj?.get("user")?.jsonObjectOrNull
+    val authorName = authorUserObj?.stringField("login") ?: authorObj?.stringField("name").orEmpty()
+    val authorAvatarUrl = authorUserObj?.stringField("avatarUrl") ?: authorObj?.stringField("avatarUrl").orEmpty()
+    val parentCommitSha =
+        commitObj
+            ?.get("parents")
+            ?.jsonObjectOrNull
+            ?.get("nodes")
+            ?.jsonArrayOrNull
+            ?.firstOrNull()
+            ?.jsonObjectOrNull
+            ?.stringField("oid")
+
+    return BlameRange(
+        startingLine = startingLine,
+        endingLine = endingLine,
+        age = age,
+        commitSha = commitSha,
+        abbreviatedSha = abbreviatedSha,
+        messageHeadline =
+            commitObj
+                ?.get("messageHeadline")
+                ?.jsonPrimitiveOrNull
+                ?.contentOrNull
+                .orEmpty(),
+        committedDate =
+            commitObj
+                ?.get("committedDate")
+                ?.jsonPrimitiveOrNull
+                ?.contentOrNull
+                .orEmpty(),
+        authorName = authorName,
+        authorAvatarUrl = authorAvatarUrl,
+        parentCommitSha = parentCommitSha,
+    )
+}
+
+private fun JsonObject.stringField(key: String): String? =
+    this[key]
+        ?.jsonPrimitiveOrNull
+        ?.contentOrNull
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }

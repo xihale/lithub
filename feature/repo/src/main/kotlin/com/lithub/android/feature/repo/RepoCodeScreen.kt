@@ -177,6 +177,11 @@ internal fun CodeBrowserScreen(
     var showSource by rememberSaveable(selectedFile?.path, browserState.targetStartLine != null) {
         mutableStateOf(browserState.targetStartLine != null)
     }
+    val isBlameEligible =
+        selectedFile != null &&
+            !isBinaryImage &&
+            selectedFile.lines.isNotEmpty() &&
+            (!canTogglePreviewSource || showSource)
     val defaultWordWrap = LocalCodeWordWrapDefault.current
     var wrapLinesOverride by rememberSaveable(selectedFile?.path) { mutableStateOf<Boolean?>(null) }
     val wrapLines = wrapLinesOverride ?: defaultWordWrap
@@ -214,6 +219,16 @@ internal fun CodeBrowserScreen(
         val message = powerState.actionMessage ?: powerState.actionError?.resolve(context) ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         powerViewModel.consumeActionMessage()
+    }
+
+    LaunchedEffect(owner, repoName, branch, selectedFile?.path, isBlameEligible) {
+        powerViewModel.syncBlameContext(
+            owner = owner,
+            repo = repoName,
+            path = selectedFile?.path,
+            ref = branch,
+            eligible = isBlameEligible,
+        )
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -381,6 +396,19 @@ internal fun CodeBrowserScreen(
                                     LitHubLineWrapToggleButton(
                                         wrapped = wrapLines,
                                         onToggle = { wrapLinesOverride = !wrapLines },
+                                    )
+                                }
+                                if (isBlameEligible) {
+                                    BlameToggleButton(
+                                        active = powerState.blame.isEnabled,
+                                        onToggle = {
+                                            powerViewModel.toggleBlame(
+                                                owner = owner,
+                                                repo = repoName,
+                                                path = selectedFile.path,
+                                                ref = branch,
+                                            )
+                                        },
                                     )
                                 }
                                 if (canEditCode && !isBinaryImage) {
@@ -655,6 +683,37 @@ internal fun CodeBrowserScreen(
                             onOpenUrl = onOpenUrl,
                             onUserClick = onUserClick,
                             onOpenInBrowser = onOpenInBrowser,
+                            blameState = powerState.blame,
+                            onOpenCommit = onOpenCommit,
+                            onOpenPriorBlame = { parentSha ->
+                                powerViewModel.openPriorBlame(
+                                    owner = owner,
+                                    repo = repoName,
+                                    path = selectedFile.path,
+                                    parentSha = parentSha,
+                                )
+                            },
+                            onStepBackPriorBlame = {
+                                powerViewModel.stepBackPriorBlame(
+                                    owner = owner,
+                                    repo = repoName,
+                                    path = selectedFile.path,
+                                )
+                            },
+                            onReturnToBaseBlame = {
+                                powerViewModel.returnToOriginalBlameRef(
+                                    owner = owner,
+                                    repo = repoName,
+                                    path = selectedFile.path,
+                                )
+                            },
+                            onRetryBlame = {
+                                powerViewModel.retryBlame(
+                                    owner = owner,
+                                    repo = repoName,
+                                    path = selectedFile.path,
+                                )
+                            },
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -1077,22 +1136,40 @@ private fun CodeFileViewer(
     onOpenUrl: (String) -> Unit,
     onUserClick: (String) -> Unit,
     onOpenInBrowser: (String) -> Unit,
+    blameState: BlameUiState = BlameUiState(),
+    onOpenCommit: (String) -> Unit = {},
+    onOpenPriorBlame: (String) -> Unit = {},
+    onStepBackPriorBlame: () -> Unit = {},
+    onReturnToBaseBlame: () -> Unit = {},
+    onRetryBlame: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val isDark = extended.isDark
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val totalLines = codeFile.lines.size
+    val activeLines =
+        if (blameState.isEnabled && blameState.overrideLines != null) {
+            blameState.overrideLines
+        } else {
+            codeFile.lines
+        }
+    val activeRef =
+        if (blameState.isEnabled && blameState.activeRef.isNotBlank()) {
+            blameState.activeRef
+        } else {
+            branch
+        }
+    val totalLines = activeLines.size
     val initialTargetRange =
         remember(codeFile.path, branch, targetStartLine, targetEndLine, totalLines) {
             clampTargetLineRange(targetStartLine, targetEndLine, totalLines)
         }
-    var showAllLines by remember(codeFile.path, branch) {
+    var showAllLines by remember(codeFile.path, branch, activeRef) {
         mutableStateOf(
             initialTargetRange != null && (initialTargetRange.last + 1) > CODE_VIEWER_INITIAL_MAX_LINES,
         )
     }
-    var selectedLineRange by remember(codeFile.path, branch) {
+    var selectedLineRange by remember(codeFile.path, branch, activeRef) {
         mutableStateOf(initialTargetRange)
     }
     var scrollToLine by remember(codeFile.path, branch) {
@@ -1357,11 +1434,11 @@ private fun CodeFileViewer(
 
     val hasMoreLines = !showAllLines && totalLines > CODE_VIEWER_INITIAL_MAX_LINES
     val visibleLines =
-        remember(codeFile.lines, showAllLines) {
+        remember(activeLines, showAllLines) {
             if (showAllLines || totalLines <= CODE_VIEWER_INITIAL_MAX_LINES) {
-                codeFile.lines
+                activeLines
             } else {
-                codeFile.lines.take(CODE_VIEWER_INITIAL_MAX_LINES)
+                activeLines.take(CODE_VIEWER_INITIAL_MAX_LINES)
             }
         }
     val fileName = codeFile.path.ifBlank { codeFile.language }
@@ -1378,6 +1455,15 @@ private fun CodeFileViewer(
                 .fillMaxSize()
                 .background(extended.codeWell),
     ) {
+        if (blameState.isEnabled && blameState.priorRefStack.isNotEmpty()) {
+            BlamePriorRefBanner(
+                activeRef = blameState.activeRef,
+                baseRef = blameState.baseRef.ifBlank { branch },
+                canStepBack = blameState.priorRefStack.size > 1,
+                onStepBack = onStepBackPriorBlame,
+                onReturnToBase = onReturnToBaseBlame,
+            )
+        }
         if (hasMoreLines) {
             Row(
                 modifier =
@@ -1459,7 +1545,7 @@ private fun CodeFileViewer(
                                 buildCodePermalink(
                                     owner = owner,
                                     repoName = repoName,
-                                    ref = branch,
+                                    ref = activeRef,
                                     path = codeFile.path,
                                     selectedLineRange = activeRange,
                                     webBaseUrl = webBaseUrl,
@@ -1479,7 +1565,7 @@ private fun CodeFileViewer(
                     }
                     Surface(
                         onClick = {
-                            val text = extractSelectedLinesText(codeFile.lines, activeRange)
+                            val text = extractSelectedLinesText(activeLines, activeRange)
                             onCopyLines(text, lineCount)
                         },
                         shape = LitHubControlShape,
@@ -1515,26 +1601,51 @@ private fun CodeFileViewer(
             }
         }
 
-        LitHubFreePanCodeSurface(
-            lines = highlightedLines,
-            wrapLines = wrapLines,
-            selectedLineRange = selectedLineRange,
-            onLineClick = { clickedIndex ->
-                selectedLineRange =
-                    toggleCodeLineSelection(
-                        current = selectedLineRange,
-                        clickedIndex = clickedIndex,
-                        totalLines = visibleLines.size,
-                    )
-            },
-            scrollToLineIndex = scrollToLine,
-            scrollToLineRequestId = scrollToLineKey,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(bottom = navBarBottom),
-        )
+        if (blameState.isEnabled) {
+            CodeBlameSurface(
+                blameState = blameState,
+                highlightedLines = highlightedLines,
+                wrapLines = wrapLines,
+                selectedLineRange = selectedLineRange,
+                onLineClick = { clickedIndex ->
+                    selectedLineRange =
+                        toggleCodeLineSelection(
+                            current = selectedLineRange,
+                            clickedIndex = clickedIndex,
+                            totalLines = visibleLines.size,
+                        )
+                },
+                onOpenCommit = onOpenCommit,
+                onOpenPriorBlame = onOpenPriorBlame,
+                onRetry = onRetryBlame,
+                contentPadding = PaddingValues(top = 0.dp, bottom = 24.dp + navBarBottom),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+            )
+        } else {
+            LitHubFreePanCodeSurface(
+                lines = highlightedLines,
+                wrapLines = wrapLines,
+                selectedLineRange = selectedLineRange,
+                onLineClick = { clickedIndex ->
+                    selectedLineRange =
+                        toggleCodeLineSelection(
+                            current = selectedLineRange,
+                            clickedIndex = clickedIndex,
+                            totalLines = visibleLines.size,
+                        )
+                },
+                scrollToLineIndex = scrollToLine,
+                scrollToLineRequestId = scrollToLineKey,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(bottom = navBarBottom),
+            )
+        }
     }
 }
 

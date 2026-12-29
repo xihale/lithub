@@ -1,6 +1,7 @@
 package com.lithub.android.core.data
 
 import com.lithub.android.core.model.ActivityEvent
+import com.lithub.android.core.model.BlameRange
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CodeFile
@@ -1135,6 +1136,13 @@ interface LitHubRepository {
         ref: String? = null,
         page: Int = 1,
     ): Result<PagedResult<CommitSummary>> = Result.failure(UnsupportedOperationException("File commits not supported"))
+
+    suspend fun getRepoFileBlame(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String,
+    ): Result<List<BlameRange>> = Result.failure(UnsupportedOperationException("File blame not supported"))
 
     suspend fun getCommitComments(
         owner: String,
