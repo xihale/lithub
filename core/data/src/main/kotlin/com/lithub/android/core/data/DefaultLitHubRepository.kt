@@ -113,6 +113,8 @@ import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKey
 import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
+import com.lithub.android.core.model.TransferableRepo
+import com.lithub.android.core.model.TransferredIssue
 import com.lithub.android.core.model.UpdateRepoSettingsRequest
 import com.lithub.android.core.model.UpdateUserProfileRequest
 import com.lithub.android.core.model.UserProfileDetail
@@ -3551,18 +3553,186 @@ class DefaultLitHubRepository private constructor(
                             runCatchingCancellable { preferences.cachedUserFlow.first()?.login }
                                 .getOrNull()
                         }
+                    val isPinnedDeferred =
+                        async {
+                            fetchIssueIsPinned(owner = owner, repo = repo, number = number)
+                        }
                     val issueDto = issueDeferred.await()
                     val repoPermissions = permissionsDeferred.await()
                     val viewerLogin = viewerLoginDeferred.await()
-                    issueDto.toIssueDetail(
-                        owner = owner,
-                        repo = repo,
-                        comments = emptyList(),
-                        repoPermissions = repoPermissions,
-                        viewerLogin = viewerLogin,
-                    )
+                    val isPinned = if (issueDto.pullRequest != null) false else isPinnedDeferred.await()
+                    issueDto
+                        .toIssueDetail(
+                            owner = owner,
+                            repo = repo,
+                            comments = emptyList(),
+                            repoPermissions = repoPermissions,
+                            viewerLogin = viewerLogin,
+                        ).copy(isPinned = isPinned)
                 }
             }.onFailureLogged("Failed to fetch issue detail #%d", number)
+    }
+
+    override suspend fun getRepoPinnedIssues(
+        owner: String,
+        repo: String,
+    ): Result<List<IssueSummary>> =
+        runCatchingLogged("Failed to fetch pinned issues for %s/%s", owner, repo) {
+            val token = preferences.getAccessToken()
+            if (token.isNullOrBlank()) {
+                emptyList()
+            } else {
+                val response =
+                    executeGraphQlChecked(
+                        query = GRAPHQL_FETCH_REPO_PINNED_ISSUES,
+                        variables =
+                            buildJsonObject {
+                                put("owner", owner.trim())
+                                put("repo", repo.trim())
+                            },
+                    )
+                response.parseRepoPinnedIssues(owner = owner.trim(), repo = repo.trim())
+            }
+        }
+
+    override suspend fun pinIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+        issueNodeId: String?,
+    ): Result<Unit> =
+        runCatchingLogged("Failed to pin %s/%s#%d", owner, repo, number) {
+            requireSignedIn("pin issues")
+            val resolvedNodeId =
+                resolveIssueNodeId(owner = owner, repo = repo, number = number, knownNodeId = issueNodeId)
+            executeGraphQlChecked(
+                query = GRAPHQL_PIN_ISSUE,
+                variables =
+                    buildJsonObject {
+                        put("issueId", resolvedNodeId)
+                    },
+            )
+            invalidateIssueAndPrCache(owner, repo, number)
+        }
+
+    override suspend fun unpinIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+        issueNodeId: String?,
+    ): Result<Unit> =
+        runCatchingLogged("Failed to unpin %s/%s#%d", owner, repo, number) {
+            requireSignedIn("unpin issues")
+            val resolvedNodeId =
+                resolveIssueNodeId(owner = owner, repo = repo, number = number, knownNodeId = issueNodeId)
+            executeGraphQlChecked(
+                query = GRAPHQL_UNPIN_ISSUE,
+                variables =
+                    buildJsonObject {
+                        put("issueId", resolvedNodeId)
+                    },
+            )
+            invalidateIssueAndPrCache(owner, repo, number)
+        }
+
+    override suspend fun getTransferableRepos(
+        owner: String,
+        currentRepo: String,
+    ): Result<List<TransferableRepo>> =
+        runCatchingLogged("Failed to load transferable repositories for %s", owner) {
+            requireSignedIn("transfer issues")
+            val cleanOwner = owner.trim()
+            val cleanCurrentRepo = currentRepo.trim()
+            val response =
+                executeGraphQlChecked(
+                    query = GRAPHQL_FETCH_TRANSFERABLE_REPOS,
+                    variables =
+                        buildJsonObject {
+                            put("owner", cleanOwner)
+                        },
+                )
+            response.parseTransferableRepos(owner = cleanOwner, currentRepo = cleanCurrentRepo)
+        }
+
+    override suspend fun transferIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+        issueNodeId: String?,
+        targetRepositoryId: String,
+        createLabelsIfMissing: Boolean,
+    ): Result<TransferredIssue> =
+        runCatchingLogged("Failed to transfer %s/%s#%d", owner, repo, number) {
+            requireSignedIn("transfer issues")
+            val cleanTargetId = targetRepositoryId.trim()
+            require(cleanTargetId.isNotEmpty()) { "Target repository ID cannot be empty" }
+            val resolvedNodeId =
+                resolveIssueNodeId(owner = owner, repo = repo, number = number, knownNodeId = issueNodeId)
+            val response =
+                executeGraphQlChecked(
+                    query = GRAPHQL_TRANSFER_ISSUE,
+                    variables =
+                        buildJsonObject {
+                            put("issueId", resolvedNodeId)
+                            put("repositoryId", cleanTargetId)
+                            put("createLabelsIfMissing", createLabelsIfMissing)
+                        },
+                )
+            val transferred =
+                response.parseTransferredIssue()
+                    ?: throw GitHubErrorException(
+                        GitHubError.ServerUnavailable,
+                        "Unable to parse transferred issue response",
+                    )
+            invalidateIssueAndPrCache(owner, repo, number)
+            transferred
+        }
+
+    private suspend fun fetchIssueIsPinned(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Boolean =
+        runCatchingCancellable {
+            val token = preferences.getAccessToken()
+            if (token.isNullOrBlank()) {
+                false
+            } else {
+                executeGraphQlChecked(
+                    query = GRAPHQL_FETCH_ISSUE_PIN_STATE,
+                    variables =
+                        buildJsonObject {
+                            put("owner", owner.trim())
+                            put("repo", repo.trim())
+                            put("number", number)
+                        },
+                ).parseIssueIsPinned()
+            }
+        }.getOrDefault(false)
+
+    private suspend fun resolveIssueNodeId(
+        owner: String,
+        repo: String,
+        number: Int,
+        knownNodeId: String?,
+    ): String {
+        val trimmed = knownNodeId?.trim()?.takeIf { it.isNotEmpty() }
+        if (trimmed != null) return trimmed
+        val response =
+            executeGraphQlChecked(
+                query = GRAPHQL_FETCH_ISSUE_NODE_ID,
+                variables =
+                    buildJsonObject {
+                        put("owner", owner.trim())
+                        put("repo", repo.trim())
+                        put("number", number)
+                    },
+            )
+        return response.parseIssueNodeId()
+            ?: throw GitHubErrorException(
+                GitHubError.NotFound,
+                "Issue #$number is missing node ID",
+            )
     }
 
     override suspend fun updateIssue(
@@ -3595,18 +3765,16 @@ class DefaultLitHubRepository private constructor(
                         ),
                 )
             val cacheKey = "${owner.lowercase()}/${repo.lowercase()}#$number"
-            val cachedComments =
-                memoryCache.issueDetails
-                    .getStale(cacheKey)
-                    ?.comments
-                    .orEmpty()
+            val staleCached = memoryCache.issueDetails.getStale(cacheKey)
+            val cachedComments = staleCached?.comments.orEmpty()
             val updatedDetail =
-                updatedDto.toIssueDetail(
-                    owner = owner,
-                    repo = repo,
-                    comments = cachedComments,
-                    viewerCanEditOverride = true,
-                )
+                updatedDto
+                    .toIssueDetail(
+                        owner = owner,
+                        repo = repo,
+                        comments = cachedComments,
+                        viewerCanEditOverride = true,
+                    ).copy(isPinned = staleCached?.isPinned == true)
             memoryCache.issueDetails.put(cacheKey, updatedDetail)
             updatedDetail
         }
@@ -4938,6 +5106,20 @@ class DefaultLitHubRepository private constructor(
             apiService.getReleaseById(owner = owner, repo = repo, releaseId = releaseId).toReleaseItem()
         }
 
+    override suspend fun getRepoReleaseByTag(
+        owner: String,
+        repo: String,
+        tag: String,
+    ): Result<ReleaseItem> {
+        val encodedTag = GitHubUrlBuilder.encodePathSegments(tag.trim())
+        if (encodedTag.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Release tag must not be blank"))
+        }
+        return runCatchingLogged("Failed to fetch release tag %s for %s/%s", tag, owner, repo) {
+            apiService.getReleaseByTag(owner = owner, repo = repo, tag = encodedTag).toReleaseItem()
+        }
+    }
+
     override suspend fun getRepoWorkflowRunsPaged(
         owner: String,
         repo: String,
@@ -4989,6 +5171,15 @@ class DefaultLitHubRepository private constructor(
             mapItems = { dtos -> dtos.map { it.toWorkflowRunItem() } },
         )
     }
+
+    override suspend fun getWorkflowRunById(
+        owner: String,
+        repo: String,
+        runId: Long,
+    ): Result<WorkflowRunItem> =
+        runCatchingLogged("Failed to fetch workflow run %d for %s/%s", runId, owner, repo) {
+            apiService.getWorkflowRunById(owner = owner, repo = repo, runId = runId).toWorkflowRunItem()
+        }
 
     override suspend fun getCommitRangeDiffFiles(
         repoFullName: String,

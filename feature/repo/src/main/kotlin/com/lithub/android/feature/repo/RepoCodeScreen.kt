@@ -118,6 +118,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.scrollToRespectingMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
@@ -166,9 +167,39 @@ internal fun CodeBrowserScreen(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
+    val externalUrlOpener = LocalExternalUrlOpener.current
+    val openExternalBrowser: (String) -> Unit = { url ->
+        externalUrlOpener?.invoke(url) ?: onOpenInBrowser(url)
+    }
     val coroutineScope = rememberCoroutineScope()
     val zenMode = LitHubTheme.zenMode
     val selectedFile = browserState.selectedFile
+    val activeFilePath =
+        selectedFile?.path?.takeIf { it.isNotBlank() }
+            ?: initialFilePath?.takeIf { it.isNotBlank() }
+    val currentExternalUrl =
+        when {
+            owner.isBlank() || repoName.isBlank() -> ""
+            activeFilePath != null ->
+                GitHubUrlBuilder.blobUrl(
+                    owner = owner,
+                    repo = repoName,
+                    ref = branch,
+                    path = activeFilePath,
+                    startLine = browserState.targetStartLine,
+                    endLine = browserState.targetEndLine,
+                    webBaseUrl = webBaseUrl,
+                )
+            else ->
+                GitHubUrlBuilder.treeUrl(
+                    owner = owner,
+                    repo = repoName,
+                    ref = branch,
+                    path = browserState.currentPath,
+                    webBaseUrl = webBaseUrl,
+                )
+        }
     val isImageFile = selectedFile?.let { isImageFilePath(it.path) } == true
     val isSvgFile = selectedFile?.let { isSvgFilePath(it.path) } == true
     val isMarkdownFile = selectedFile?.let { isMarkdownFilePath(it.path) } == true
@@ -416,25 +447,12 @@ internal fun CodeBrowserScreen(
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                val webBaseUrl = LocalGitHubWebBaseUrl.current
-                                val blobUrl =
-                                    if (owner.isNotBlank() && repoName.isNotBlank()) {
-                                        GitHubUrlBuilder.blobUrl(
-                                            owner = owner,
-                                            repo = repoName,
-                                            ref = branch,
-                                            path = selectedFile.path,
-                                            webBaseUrl = webBaseUrl,
-                                        )
-                                    } else {
-                                        ""
-                                    }
                                 LitHubDetailExternalActions(
-                                    url = blobUrl,
+                                    url = currentExternalUrl,
                                     copyLabel = "File URL",
                                     shareSubject = "$owner/$repoName/${selectedFile.path}",
                                     feedbackHost = clipboardFeedbackHost,
-                                    onOpenInBrowser = onOpenInBrowser,
+                                    onOpenInBrowser = openExternalBrowser,
                                     showShareButton = false,
                                     leadingMenuItems = { dismiss ->
                                         LitHubDropdownMenuItem(
@@ -507,31 +525,25 @@ internal fun CodeBrowserScreen(
                                         )
                                     }
                                 }
-                                val webBaseUrl = LocalGitHubWebBaseUrl.current
-                                val treeUrl =
-                                    if (owner.isNotBlank() && repoName.isNotBlank()) {
-                                        GitHubUrlBuilder.treeUrl(
-                                            owner = owner,
-                                            repo = repoName,
-                                            ref = branch,
-                                            path = browserState.currentPath,
-                                            webBaseUrl = webBaseUrl,
-                                        )
+                                val externalCopyLabel =
+                                    if (activeFilePath != null) {
+                                        "File URL"
                                     } else {
-                                        ""
+                                        "Directory URL"
                                     }
-                                val directorySubject =
-                                    if (browserState.currentPath.isNotBlank()) {
-                                        "$owner/$repoName/${browserState.currentPath}"
-                                    } else {
-                                        "$owner/$repoName"
+                                val externalSubject =
+                                    when {
+                                        activeFilePath != null -> "$owner/$repoName/$activeFilePath"
+                                        browserState.currentPath.isNotBlank() ->
+                                            "$owner/$repoName/${browserState.currentPath}"
+                                        else -> "$owner/$repoName"
                                     }
                                 LitHubDetailExternalActions(
-                                    url = treeUrl,
-                                    copyLabel = "Directory URL",
-                                    shareSubject = directorySubject,
+                                    url = currentExternalUrl,
+                                    copyLabel = externalCopyLabel,
+                                    shareSubject = externalSubject,
                                     feedbackHost = clipboardFeedbackHost,
-                                    onOpenInBrowser = onOpenInBrowser,
+                                    onOpenInBrowser = openExternalBrowser,
                                 )
                             }
                         },
@@ -592,6 +604,16 @@ internal fun CodeBrowserScreen(
                             LitHubErrorState(
                                 error = browserState.errorMessage ?: GitHubError.Unknown,
                                 onRetry = onRetry,
+                                secondaryActionLabel =
+                                    if (currentExternalUrl.isNotBlank()) {
+                                        stringResource(DesignSystemR.string.designsystem_action_open_in_browser)
+                                    } else {
+                                        null
+                                    },
+                                onSecondaryAction =
+                                    currentExternalUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                        { openExternalBrowser(url) }
+                                    },
                             )
                         }
                     }

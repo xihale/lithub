@@ -285,4 +285,21 @@
     <string name="pr_diff_thread_cannot_resolve_yet">暂无法解决此会话 — 请刷新以同步审阅会话</string>
     <string name="pr_diff_conversation_resolved">会话已解决</string>
     <string name="pr_diff_conversation_unresolved">会话已取消解决</string>
+    <string name="pr_pin_issue">置顶 Issue</string>
+    <string name="pr_unpin_issue">取消置顶 Issue</string>
+    <string name="pr_issue_pinned">已置顶 #%1$d</string>
+    <string name="pr_issue_unpinned">已取消置顶 #%1$d</string>
+    <string name="pr_transfer_issue">转移 Issue</string>
+    <string name="pr_transfer_issue_helper">将 #%1$d 移至 %2$s 拥有的另一个仓库。旧链接将自动重定向。</string>
+    <string name="pr_transfer_search_placeholder">搜索仓库…</string>
+    <string name="pr_transfer_create_missing_labels">创建缺失的标签</string>
+    <string name="pr_transfer_cancel">取消</string>
+    <string name="pr_transfer_confirm">转移 Issue</string>
+    <string name="pr_transfer_close_cd">关闭</string>
+    <string name="pr_transfer_selected_cd">已选择</string>
+    <string name="pr_transfer_empty_title">没有可转移的仓库</string>
+    <string name="pr_transfer_empty_subtitle">%1$s 拥有的其他仓库无法接收此 Issue。</string>
+    <string name="pr_transfer_empty_search_title">未找到匹配的仓库</string>
+    <string name="pr_transfer_empty_search_subtitle">请尝试其他仓库名称或描述。</string>
+    <string name="pr_transfer_retry">重试</string>
 </resources>

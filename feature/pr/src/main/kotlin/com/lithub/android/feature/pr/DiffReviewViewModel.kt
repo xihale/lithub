@@ -50,6 +50,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
+import java.security.MessageDigest
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 
@@ -69,6 +71,65 @@ enum class DiffReviewSubmitOption(
 }
 
 internal const val MAX_TARGET_COMMENT_AUTO_PAGINATION_PAGES = 5
+private const val SHA256_HEX_LENGTH = 64
+private const val MD5_HEX_LENGTH = 32
+private const val HEX_NIBBLE_SHIFT = 4
+private const val HEX_NIBBLE_MASK = 0x0F
+private const val HEX_BYTE_MASK = 0xFF
+private val LOWERCASE_HEX_DIGITS = "0123456789abcdef".toCharArray()
+private val DIFF_FILE_HASH_REGEX = Regex("^[0-9a-fA-F]{64}$|^[0-9a-fA-F]{32}$")
+
+@Immutable
+data class DiffTargetAnchor(
+    val fileHash: String,
+    val side: String? = null,
+    val startLine: Int? = null,
+    val endLine: Int? = null,
+)
+
+internal fun normalizeDiffTargetAnchor(anchor: DiffTargetAnchor?): DiffTargetAnchor? {
+    val normalizedHash =
+        anchor
+            ?.fileHash
+            ?.trim()
+            ?.takeIf { DIFF_FILE_HASH_REGEX.matches(it) }
+            ?.lowercase(Locale.ROOT)
+            ?: return null
+    val normalizedSide =
+        when {
+            anchor.side.equals("LEFT", ignoreCase = true) -> "LEFT"
+            anchor.side.equals("RIGHT", ignoreCase = true) -> "RIGHT"
+            else -> null
+        }
+    val normalizedStart = anchor.startLine?.takeIf { it > 0 && normalizedSide != null }
+    val normalizedEnd = anchor.endLine?.takeIf { it > 0 && normalizedStart != null }
+    return DiffTargetAnchor(
+        fileHash = normalizedHash,
+        side = if (normalizedStart != null) normalizedSide else null,
+        startLine = normalizedStart,
+        endLine = normalizedEnd,
+    )
+}
+
+internal fun diffFilePathMatchesHash(
+    path: String,
+    normalizedHash: String,
+): Boolean {
+    val algorithm =
+        when (normalizedHash.length) {
+            SHA256_HEX_LENGTH -> "SHA-256"
+            MD5_HEX_LENGTH -> "MD5"
+            else -> return false
+        }
+    val digest = MessageDigest.getInstance(algorithm).digest(path.toByteArray(Charsets.UTF_8))
+    val chars = CharArray(digest.size * 2)
+    digest.forEachIndexed { index, rawByte ->
+        val value = rawByte.toInt() and HEX_BYTE_MASK
+        chars[index * 2] = LOWERCASE_HEX_DIGITS[value ushr HEX_NIBBLE_SHIFT]
+        chars[index * 2 + 1] = LOWERCASE_HEX_DIGITS[value and HEX_NIBBLE_MASK]
+    }
+    return String(chars).equals(normalizedHash, ignoreCase = true)
+}
 
 internal fun PullRequestReviewThread.matchesReviewCommentId(targetCommentId: Long): Boolean =
     targetCommentId > 0L &&
@@ -133,6 +194,13 @@ data class DiffReviewUiState(
     val resolvedTargetFilePath: String? = null,
     val hasFocusedTargetReviewComment: Boolean = false,
     val targetReviewCommentNotFound: Boolean = false,
+    val targetFileHash: String? = null,
+    val targetDiffSide: String? = null,
+    val targetStartLine: Int? = null,
+    val targetEndLine: Int? = null,
+    val resolvedTargetDiffFilePath: String? = null,
+    val hasFocusedTargetDiffAnchor: Boolean = false,
+    val targetDiffAnchorNotFound: Boolean = false,
 ) {
     val isSubmittingDraft: Boolean
         get() = isSubmittingInlineComment || isSubmittingReply || isSubmittingReview || isDiscardingReview
@@ -279,6 +347,10 @@ private data class DiffLocalState(
     val resolvedTargetFilePath: String? = null,
     val hasFocusedTargetReviewComment: Boolean = false,
     val targetReviewCommentNotFound: Boolean = false,
+    val targetDiffAnchor: DiffTargetAnchor? = null,
+    val resolvedTargetDiffFilePath: String? = null,
+    val hasFocusedTargetDiffAnchor: Boolean = false,
+    val targetDiffAnchorNotFound: Boolean = false,
     val reviewThreadsLoaded: Boolean = false,
     val initialFilesLoaded: Boolean = false,
     val targetAutoPaginationPagesLoaded: Int = 0,
@@ -594,6 +666,13 @@ class DiffReviewViewModel
                     resolvedTargetFilePath = local.resolvedTargetFilePath,
                     hasFocusedTargetReviewComment = local.hasFocusedTargetReviewComment,
                     targetReviewCommentNotFound = local.targetReviewCommentNotFound,
+                    targetFileHash = local.targetDiffAnchor?.fileHash,
+                    targetDiffSide = local.targetDiffAnchor?.side,
+                    targetStartLine = local.targetDiffAnchor?.startLine,
+                    targetEndLine = local.targetDiffAnchor?.endLine,
+                    resolvedTargetDiffFilePath = local.resolvedTargetDiffFilePath,
+                    hasFocusedTargetDiffAnchor = local.hasFocusedTargetDiffAnchor,
+                    targetDiffAnchorNotFound = local.targetDiffAnchorNotFound,
                 )
             }.filterNotNull()
                 .distinctUntilChanged()
@@ -603,16 +682,19 @@ class DiffReviewViewModel
                     initialValue = DiffReviewUiState(),
                 )
 
+        @Suppress("LongMethod", "LongParameterList")
         fun bind(
             repoFullName: String,
             prNumber: Int,
             baseSha: String? = null,
             headSha: String? = null,
             targetReviewCommentId: Long? = null,
+            targetDiffAnchor: DiffTargetAnchor? = null,
         ) {
             val normalizedBase = baseSha?.takeIf { it.isNotBlank() }
             val normalizedHead = headSha?.takeIf { it.isNotBlank() }
             val normalizedTargetId = targetReviewCommentId?.takeIf { it > 0L }
+            val normalizedDiffAnchor = normalizeDiffTargetAnchor(targetDiffAnchor)
             val next = DiffKey(repoFullName, prNumber, normalizedBase, normalizedHead)
             if (diffKey.value != next) {
                 filesMetadataJob?.cancel()
@@ -666,6 +748,10 @@ class DiffReviewViewModel
                         resolvedTargetFilePath = null,
                         hasFocusedTargetReviewComment = false,
                         targetReviewCommentNotFound = false,
+                        targetDiffAnchor = normalizedDiffAnchor,
+                        resolvedTargetDiffFilePath = null,
+                        hasFocusedTargetDiffAnchor = false,
+                        targetDiffAnchorNotFound = false,
                         reviewThreadsLoaded = false,
                         initialFilesLoaded = false,
                         targetAutoPaginationPagesLoaded = 0,
@@ -695,6 +781,17 @@ class DiffReviewViewModel
                     )
                 }
                 resolveTargetReviewComment()
+            } else if (normalizedDiffAnchor != null && normalizedDiffAnchor != localState.value.targetDiffAnchor) {
+                localState.update {
+                    it.copy(
+                        targetDiffAnchor = normalizedDiffAnchor,
+                        resolvedTargetDiffFilePath = null,
+                        hasFocusedTargetDiffAnchor = false,
+                        targetDiffAnchorNotFound = false,
+                        targetAutoPaginationPagesLoaded = 0,
+                    )
+                }
+                resolveTargetDiffAnchor()
             }
         }
 
@@ -714,6 +811,8 @@ class DiffReviewViewModel
                     resolvedTargetThreadId = null,
                     resolvedTargetFilePath = null,
                     targetReviewCommentNotFound = false,
+                    resolvedTargetDiffFilePath = null,
+                    targetDiffAnchorNotFound = false,
                     reviewThreadsLoaded = false,
                     initialFilesLoaded = false,
                     targetAutoPaginationPagesLoaded = 0,
@@ -747,6 +846,16 @@ class DiffReviewViewModel
             localState.update { state ->
                 if (state.targetReviewCommentId == targetCommentId) {
                     state.copy(hasFocusedTargetReviewComment = true)
+                } else {
+                    state
+                }
+            }
+        }
+
+        fun markTargetDiffAnchorFocused(targetFileHash: String) {
+            localState.update { state ->
+                if (state.targetDiffAnchor?.fileHash.equals(targetFileHash, ignoreCase = true)) {
+                    state.copy(hasFocusedTargetDiffAnchor = true)
                 } else {
                     state
                 }
@@ -863,6 +972,7 @@ class DiffReviewViewModel
                                 }
                                 rememberDiffSnapshot(expectedKey)
                                 resolveTargetReviewComment()
+                                resolveTargetDiffAnchor()
                             }.onFailure {
                                 if (diffKey.value != expectedKey) return@launch
                                 localState.update {
@@ -1063,6 +1173,7 @@ class DiffReviewViewModel
                     }
                     rememberDiffSnapshot(expectedKey)
                     resolveTargetReviewComment()
+                    resolveTargetDiffAnchor()
                 }.onFailure { error ->
                     if (error is CancellationException) throw error
                     if (diffKey.value != expectedKey) return@coroutineScope
@@ -1087,6 +1198,7 @@ class DiffReviewViewModel
                     }
                     rememberDiffSnapshot(expectedKey)
                     resolveTargetReviewComment()
+                    resolveTargetDiffAnchor()
                 }
         }
 
@@ -1109,6 +1221,8 @@ class DiffReviewViewModel
                     activeReplyThreadId = null,
                     isFileTreeSheetOpen = false,
                     pendingDiscardAction = null,
+                    hasFocusedTargetDiffAnchor =
+                        if (it.resolvedTargetDiffFilePath != null) true else it.hasFocusedTargetDiffAnchor,
                 )
             }
         }
@@ -1269,6 +1383,7 @@ class DiffReviewViewModel
                             )
                         }
                         resolveTargetReviewComment()
+                        resolveTargetDiffAnchor()
                     }.onFailure { error ->
                         if (diffKey.value != key) return@launch
                         val classified = GitHubErrorFormatter.classify(error)
@@ -1281,6 +1396,7 @@ class DiffReviewViewModel
                             )
                         }
                         resolveTargetReviewComment(paginationFailed = true)
+                        resolveTargetDiffAnchor(paginationFailed = true)
                     }
             }
         }
@@ -1382,6 +1498,75 @@ class DiffReviewViewModel
                 loadMoreFiles(advanceToNextAfterLoad = false)
             } else {
                 localState.update { it.copy(targetReviewCommentNotFound = true) }
+            }
+        }
+
+        private fun resolveTargetDiffAnchor(paginationFailed: Boolean = false) {
+            val state = localState.value
+            val anchor = state.targetDiffAnchor
+            val shouldSkip =
+                state.targetReviewCommentId != null ||
+                    anchor == null ||
+                    state.hasFocusedTargetDiffAnchor ||
+                    state.targetDiffAnchorNotFound ||
+                    state.resolvedTargetDiffFilePath != null
+            if (shouldSkip) return
+
+            val currentFiles = currentFilesForTargetResolution(state)
+            val fileIndex = currentFiles.indexOfFirst { diffFilePathMatchesHash(it.path, anchor.fileHash) }
+            if (fileIndex >= 0) {
+                selectResolvedTargetDiffFile(
+                    fileIndex = fileIndex,
+                    filePath = currentFiles[fileIndex].path,
+                    hasLineAnchor = anchor.startLine != null,
+                )
+            } else {
+                handleUnloadedTargetDiffFile(state, paginationFailed)
+            }
+        }
+
+        private fun selectResolvedTargetDiffFile(
+            fileIndex: Int,
+            filePath: String,
+            hasLineAnchor: Boolean,
+        ) {
+            if (localState.value.selectedFileIndex != fileIndex) {
+                _composerDraft.value = ""
+                composerInitialDraft.value = ""
+                _replyDraft.value = ""
+            }
+            localState.update {
+                it.copy(
+                    selectedFileIndex = fileIndex,
+                    resolvedTargetDiffFilePath = filePath,
+                    hasFocusedTargetDiffAnchor = !hasLineAnchor,
+                    targetDiffAnchorNotFound = false,
+                    activeComposerLine = null,
+                    composerStartLine = null,
+                    isSelectingRange = false,
+                    rangeAnchorLine = null,
+                    activeReplyThreadId = null,
+                    isFileTreeSheetOpen = false,
+                )
+            }
+        }
+
+        private fun handleUnloadedTargetDiffFile(
+            state: DiffLocalState,
+            paginationFailed: Boolean,
+        ) {
+            if (!state.initialFilesLoaded || state.isLoadingMoreFiles) return
+            val canAutoPaginate =
+                !paginationFailed &&
+                    state.hasMoreFiles &&
+                    state.targetAutoPaginationPagesLoaded < MAX_TARGET_COMMENT_AUTO_PAGINATION_PAGES
+            if (canAutoPaginate) {
+                localState.update {
+                    it.copy(targetAutoPaginationPagesLoaded = it.targetAutoPaginationPagesLoaded + 1)
+                }
+                loadMoreFiles(advanceToNextAfterLoad = false)
+            } else {
+                localState.update { it.copy(targetDiffAnchorNotFound = true) }
             }
         }
 

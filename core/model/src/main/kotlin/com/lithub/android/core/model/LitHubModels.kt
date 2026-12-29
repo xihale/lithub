@@ -885,6 +885,25 @@ data class IssueDetail(
     val locked: Boolean = false,
     val activeLockReason: String? = null,
     val isPullRequest: Boolean = false,
+    val isPinned: Boolean = false,
+)
+
+@Serializable
+data class TransferableRepo(
+    val id: String,
+    val owner: String,
+    val name: String,
+    val description: String = "",
+    val isPrivate: Boolean = false,
+) {
+    val fullName: String get() = "$owner/$name"
+}
+
+@Serializable
+data class TransferredIssue(
+    val owner: String,
+    val repo: String,
+    val number: Int,
 )
 
 @Serializable

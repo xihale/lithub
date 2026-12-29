@@ -689,5 +689,7 @@
     <string name="repo_forks_title">Forks</string>
     <string name="repo_forks_empty_title">No forks yet</string>
     <string name="repo_forks_empty_subtitle">Forks of this repository will appear here.</string>
+    <string name="repo_issues_pinned_header">Pinned</string>
+    <string name="repo_issues_pinned_cd">Pinned issue</string>
     <string name="repo_readme_filename" translatable="false">README.md</string>
 </resources>

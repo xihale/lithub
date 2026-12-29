@@ -164,6 +164,29 @@ class LitHubRoutesTest {
     }
 
     @Test
+    fun commitDetailRoutePreservesTargetCommentIdAcrossSerialization() {
+        val withAnchor =
+            LitHubRoute.CommitDetail(
+                owner = "xihale",
+                repo = "lithub",
+                sha = "deadbeef1234",
+                targetCommentId = 987654L,
+            )
+        val decodedWithAnchor = Json.decodeFromString<LitHubRoute>(Json.encodeToString<LitHubRoute>(withAnchor))
+        assertEquals(withAnchor, decodedWithAnchor)
+
+        val withoutAnchor = LitHubRoute.CommitDetail(owner = "xihale", repo = "lithub", sha = "deadbeef1234")
+        assertEquals(null, withoutAnchor.targetCommentId)
+        val decodedWithoutAnchor = Json.decodeFromString<LitHubRoute>(Json.encodeToString<LitHubRoute>(withoutAnchor))
+        assertEquals(withoutAnchor, decodedWithoutAnchor)
+
+        val legacyCommitDetailJson =
+            """{"type":"com.lithub.android.navigation.LitHubRoute.CommitDetail",""" +
+                """"owner":"xihale","repo":"lithub","sha":"deadbeef1234"}"""
+        assertEquals(withoutAnchor, Json.decodeFromString<LitHubRoute>(legacyCommitDetailJson))
+    }
+
+    @Test
     fun workflowActionsAndIssuesRoutesPreserveSerializationDefaults() {
         val legacyWorkflowRunJson =
             """{"type":"com.lithub.android.navigation.LitHubRoute.WorkflowRunDetail",""" +
@@ -250,6 +273,28 @@ class LitHubRoutesTest {
                 baseSha = "abc1234",
                 headSha = "def5678",
             ),
+            LitHubRoute.DiffReview(
+                repoFullName = "xihale/lithub",
+                number = 42,
+                targetFileHash = "a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0",
+            ),
+            LitHubRoute.DiffReview(
+                repoFullName = "xihale/lithub",
+                number = 42,
+                targetFileHash = "a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0",
+                targetDiffSide = "RIGHT",
+                targetStartLine = 42,
+            ),
+            LitHubRoute.DiffReview(
+                repoFullName = "xihale/lithub",
+                number = 42,
+                baseSha = "abc1234",
+                headSha = "def5678",
+                targetFileHash = "0123456789abcdef0123456789abcdef",
+                targetDiffSide = "LEFT",
+                targetStartLine = 10,
+                targetEndLine = 20,
+            ),
             IssueDetailRoute(owner = "xihale", repo = "lithub", number = 7),
             GistDetailRoute(gistId = "6cad326836d38bd3a7ae", owner = "octocat"),
             GistDetailRoute(gistId = "6cad326836d38bd3a7ae"),
@@ -266,6 +311,11 @@ class LitHubRoutesTest {
             LitHubRoute.CodeBrowser(owner = "xihale", repo = "lithub", ref = "main"),
             LitHubRoute.CodeBrowser(owner = "xihale", repo = "lithub", ref = "main", path = "core/model"),
             LitHubRoute.RepoPullRequests(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoPullRequests(
+                owner = "xihale",
+                repo = "lithub",
+                initialQuery = """is:merged label:"release blocker" author:octocat""",
+            ),
             LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub"),
             LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", head = "feature/auth"),
             LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = "v1.0.0", head = "feature/auth"),
@@ -303,6 +353,12 @@ class LitHubRoutesTest {
             ),
             LitHubRoute.RepoActions(owner = "xihale", repo = "lithub"),
             LitHubRoute.RepoActions(owner = "xihale", repo = "lithub", workflowFile = "ci.yml"),
+            LitHubRoute.CommitDetail(
+                owner = "xihale",
+                repo = "lithub",
+                sha = "deadbeef1234",
+                targetCommentId = 987654L,
+            ),
             LitHubRoute.RepoDiscussions(
                 owner = "xihale",
                 repo = "lithub",
@@ -319,6 +375,11 @@ class LitHubRoutesTest {
                 initialBody = "Proposal body",
             ),
             LitHubRoute.RepoIssues(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoIssues(
+                owner = "xihale",
+                repo = "lithub",
+                initialQuery = """is:closed label:bug sort:comments-desc crash""",
+            ),
             LitHubRoute.RepoIssues(owner = "xihale", repo = "lithub", openComposer = true),
             LitHubRoute.RepoIssues(owner = "xihale", repo = "lithub", openComposer = true, preferChooser = true),
             LitHubRoute.RepoIssues(

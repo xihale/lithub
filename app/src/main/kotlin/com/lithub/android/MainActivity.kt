@@ -977,6 +977,38 @@ private fun LitHubApp(
     }
 }
 
+private val DIFF_ANCHOR_HASH_REGEX = Regex("^[0-9a-fA-F]{64}$|^[0-9a-fA-F]{32}$")
+
+private fun formatDiffReviewAnchorFragment(route: LitHubRoute.DiffReview): String? {
+    val hash =
+        route.targetFileHash
+            ?.trim()
+            ?.takeIf { DIFF_ANCHOR_HASH_REGEX.matches(it) }
+            ?.lowercase(java.util.Locale.ROOT)
+            ?: return null
+    val sideChar =
+        when {
+            route.targetDiffSide.equals("LEFT", ignoreCase = true) -> 'L'
+            route.targetDiffSide.equals("RIGHT", ignoreCase = true) -> 'R'
+            else -> null
+        }
+    val startLine = route.targetStartLine?.takeIf { it > 0 }
+    val endLine = route.targetEndLine?.takeIf { it > 0 }
+    return buildString {
+        append("diff-")
+        append(hash)
+        if (sideChar != null && startLine != null) {
+            append(sideChar)
+            append(startLine)
+            if (endLine != null) {
+                append('-')
+                append(sideChar)
+                append(endLine)
+            }
+        }
+    }
+}
+
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 internal fun shareableGitHubUrlFor(
     key: NavKey?,
@@ -991,13 +1023,20 @@ internal fun shareableGitHubUrlFor(
                 PrInitialSection.CHECKS -> "$base/${key.repoFullName}/pull/${key.number}/checks"
                 PrInitialSection.CONVERSATION -> "$base/${key.repoFullName}/pull/${key.number}"
             }
-        is LitHubRoute.DiffReview ->
-            if (key.baseSha != null && key.headSha != null) {
-                "$base/${key.repoFullName}/pull/${key.number}/changes/" +
-                    "${GitHubUrlBuilder.encodeSegment(key.baseSha)}..${GitHubUrlBuilder.encodeSegment(key.headSha)}"
-            } else {
-                "$base/${key.repoFullName}/pull/${key.number}/files"
+        is LitHubRoute.DiffReview -> {
+            val baseDiffUrl =
+                GitHubUrlBuilder.pullDiffUrl(
+                    repoFullName = key.repoFullName,
+                    prNumber = key.number,
+                    baseSha = key.baseSha,
+                    headSha = key.headSha,
+                    webBaseUrl = webBaseUrl,
+                )
+            val diffFragment = formatDiffReviewAnchorFragment(key)
+            baseDiffUrl?.let { url ->
+                if (diffFragment != null) "$url#$diffFragment" else url
             }
+        }
         is IssueDetailRoute ->
             "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/issues/${key.number}"
         is GistDetailRoute -> {
@@ -1011,9 +1050,13 @@ internal fun shareableGitHubUrlFor(
             }
         }
         is UserProfileRoute -> GitHubUrlBuilder.userUrl(key.username, webBaseUrl = webBaseUrl)
-        is LitHubRoute.CommitDetail ->
-            "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/commit/" +
-                GitHubUrlBuilder.encodeSegment(key.sha)
+        is LitHubRoute.CommitDetail -> {
+            val commitUrl =
+                "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/commit/" +
+                    GitHubUrlBuilder.encodeSegment(key.sha)
+            val validCommentId = key.targetCommentId?.takeIf { it > 0L }
+            if (validCommentId != null) "$commitUrl#commitcomment-$validCommentId" else commitUrl
+        }
         is LitHubRoute.CodeViewer ->
             GitHubUrlBuilder.blobUrl(
                 owner = key.owner,
@@ -1047,8 +1090,7 @@ internal fun shareableGitHubUrlFor(
         }
         is LitHubRoute.RepoActions -> shareableRepoActionsUrl(key, webBaseUrl)
         is LitHubRoute.RepoIssues -> shareableRepoIssuesUrl(key, webBaseUrl)
-        is LitHubRoute.RepoPullRequests ->
-            "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/pulls"
+        is LitHubRoute.RepoPullRequests -> shareableRepoPullRequestsUrl(key, webBaseUrl)
         is LitHubRoute.RepoCompare -> {
             val repoUrl = GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)
             when {
@@ -1117,34 +1159,31 @@ private fun shareableRepoDiscussionsUrl(
     key: LitHubRoute.RepoDiscussions,
     webBaseUrl: String,
 ): String {
-    val baseDiscussionsUrl = "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/discussions"
     val validNumber = key.discussionNumber?.takeIf { it > 0 }
-    val validCommentId = key.targetCommentId?.takeIf { it > 0L }
-    return when {
-        validNumber != null ->
-            if (validCommentId != null) {
-                "$baseDiscussionsUrl/$validNumber#discussioncomment-$validCommentId"
-            } else {
-                "$baseDiscussionsUrl/$validNumber"
-            }
-        key.openComposer -> {
-            val params =
-                buildList {
-                    key.categorySlug?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                        add("category=${GitHubUrlBuilder.encodeSegment(it)}")
-                    }
-                    key.initialTitle?.takeIf { it.isNotBlank() }?.let {
-                        add("title=${GitHubUrlBuilder.encodeSegment(it)}")
-                    }
-                    key.initialBody?.takeIf { it.isNotBlank() }?.let {
-                        add("body=${GitHubUrlBuilder.encodeSegment(it)}")
-                    }
+    return if (validNumber == null && key.openComposer) {
+        val baseDiscussionsUrl = GitHubUrlBuilder.discussionsUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)
+        val params =
+            buildList {
+                key.categorySlug?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    add("category=${GitHubUrlBuilder.encodeSegment(it)}")
                 }
-            if (params.isEmpty()) "$baseDiscussionsUrl/new" else "$baseDiscussionsUrl/new?${params.joinToString("&")}"
-        }
-        !key.categorySlug.isNullOrBlank() ->
-            "$baseDiscussionsUrl/categories/${GitHubUrlBuilder.encodePathSegments(key.categorySlug)}"
-        else -> baseDiscussionsUrl
+                key.initialTitle?.takeIf { it.isNotBlank() }?.let {
+                    add("title=${GitHubUrlBuilder.encodeSegment(it)}")
+                }
+                key.initialBody?.takeIf { it.isNotBlank() }?.let {
+                    add("body=${GitHubUrlBuilder.encodeSegment(it)}")
+                }
+            }
+        if (params.isEmpty()) "$baseDiscussionsUrl/new" else "$baseDiscussionsUrl/new?${params.joinToString("&")}"
+    } else {
+        GitHubUrlBuilder.discussionsUrl(
+            owner = key.owner,
+            repo = key.repo,
+            categorySlug = key.categorySlug,
+            discussionNumber = key.discussionNumber,
+            commentId = key.targetCommentId,
+            webBaseUrl = webBaseUrl,
+        )
     }
 }
 
@@ -1154,7 +1193,14 @@ private fun shareableRepoIssuesUrl(
 ): String {
     val baseIssuesUrl = "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/issues"
     return when {
-        !key.openComposer -> baseIssuesUrl
+        !key.openComposer -> {
+            val query = key.initialQuery?.takeIf { it.isNotBlank() }
+            if (query != null) {
+                "$baseIssuesUrl?q=${GitHubUrlBuilder.encodeSegment(query)}"
+            } else {
+                baseIssuesUrl
+            }
+        }
         key.preferChooser -> "$baseIssuesUrl/new/choose"
         else -> {
             val params =
@@ -1180,6 +1226,19 @@ private fun shareableRepoIssuesUrl(
                 "$baseIssuesUrl/new?${params.joinToString("&")}"
             }
         }
+    }
+}
+
+private fun shareableRepoPullRequestsUrl(
+    key: LitHubRoute.RepoPullRequests,
+    webBaseUrl: String,
+): String {
+    val basePullsUrl = "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/pulls"
+    val query = key.initialQuery?.takeIf { it.isNotBlank() }
+    return if (query != null) {
+        "$basePullsUrl?q=${GitHubUrlBuilder.encodeSegment(query)}"
+    } else {
+        basePullsUrl
     }
 }
 
@@ -2022,6 +2081,7 @@ private fun LitHubAppShell(
                                                     initialDestination =
                                                         RepoInitialDestination.CommitDetail(
                                                             sha = route.sha,
+                                                            targetCommentId = route.targetCommentId,
                                                         ),
                                                 )
                                             }
@@ -2096,6 +2156,7 @@ private fun LitHubAppShell(
                                                             initialTitle = route.initialTitle,
                                                             initialBody = route.initialBody,
                                                             initialLabels = route.initialLabels,
+                                                            initialQuery = route.initialQuery,
                                                         ),
                                                 )
                                             }
@@ -2105,7 +2166,10 @@ private fun LitHubAppShell(
                                                     owner = route.owner,
                                                     name = route.repo,
                                                     callbacks = repoRouteCallbacks,
-                                                    initialDestination = RepoInitialDestination.PullRequests,
+                                                    initialDestination =
+                                                        RepoInitialDestination.PullRequests(
+                                                            initialQuery = route.initialQuery,
+                                                        ),
                                                 )
                                             }
                                             entry<LitHubRoute.RepoCommits> { route ->
@@ -2240,6 +2304,10 @@ private fun LitHubAppShell(
                                                         baseSha = route.baseSha,
                                                         headSha = route.headSha,
                                                         targetReviewCommentId = route.targetReviewCommentId,
+                                                        targetFileHash = route.targetFileHash,
+                                                        targetDiffSide = route.targetDiffSide,
+                                                        targetStartLine = route.targetStartLine,
+                                                        targetEndLine = route.targetEndLine,
                                                         onBack = popBack,
                                                         onUserClick = onOpenUser,
                                                         onOpenUrl = currentOnOpenUrl,
@@ -2268,6 +2336,18 @@ private fun LitHubAppShell(
                                                                         repoFullName = repoFullName,
                                                                         number = number,
                                                                         targetCommentId = commentId,
+                                                                    ),
+                                                            )
+                                                        },
+                                                        onIssueTransferred = { newOwner, newRepo, newNumber ->
+                                                            replaceIssueRouteWithTransferredIssue(
+                                                                backStack = detailBackStack,
+                                                                issueRoute = route,
+                                                                transferredRoute =
+                                                                    IssueDetailRoute(
+                                                                        owner = newOwner,
+                                                                        repo = newRepo,
+                                                                        number = newNumber,
                                                                     ),
                                                             )
                                                         },
@@ -2492,6 +2572,17 @@ internal fun replaceIssueRouteWithPrDetail(
     val index = backStack.lastIndexOf(issueRoute)
     if (index < 0) return false
     backStack[index] = prRoute
+    return true
+}
+
+internal fun replaceIssueRouteWithTransferredIssue(
+    backStack: MutableList<NavKey>,
+    issueRoute: IssueDetailRoute,
+    transferredRoute: IssueDetailRoute,
+): Boolean {
+    val index = backStack.lastIndexOf(issueRoute)
+    if (index < 0) return false
+    backStack[index] = transferredRoute
     return true
 }
 
