@@ -219,63 +219,89 @@ fun LitHubSectionErrorRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
+            LitHubSectionErrorRowBody(
+                title = title,
+                message = message,
+                iconTint = extended.coral,
                 modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Icon(
-                    imageVector = LitHubIcons.ErrorOutline,
-                    contentDescription = null,
-                    tint = extended.coral,
-                    modifier =
-                        Modifier
-                            .padding(top = 2.dp)
-                            .size(18.dp),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            )
             if (onRetry != null) {
-                TextButton(
-                    onClick = onRetry,
-                    shape = RectangleShape,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    colors =
-                        ButtonDefaults.textButtonColors(
-                            containerColor = Color.Transparent,
-                            contentColor = MaterialTheme.colorScheme.primary,
-                        ),
-                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                ) {
-                    Text(
-                        text = retryLabel,
-                        style =
-                            MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                        maxLines = 1,
-                    )
-                }
+                LitHubSectionErrorRetryButton(
+                    retryLabel = retryLabel,
+                    onRetry = onRetry,
+                )
             }
         }
         LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
+    }
+}
+
+@Composable
+private fun LitHubSectionErrorRowBody(
+    title: String,
+    message: String,
+    iconTint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(
+            imageVector = LitHubIcons.ErrorOutline,
+            contentDescription = null,
+            tint = iconTint,
+            modifier =
+                Modifier
+                    .padding(top = 2.dp)
+                    .size(18.dp),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LitHubSectionErrorRetryButton(
+    retryLabel: String,
+    onRetry: () -> Unit,
+) {
+    TextButton(
+        onClick = onRetry,
+        shape = RectangleShape,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        colors =
+            ButtonDefaults.textButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.primary,
+            ),
+        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+    ) {
+        Text(
+            text = retryLabel,
+            style =
+                MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            maxLines = 1,
+        )
     }
 }
