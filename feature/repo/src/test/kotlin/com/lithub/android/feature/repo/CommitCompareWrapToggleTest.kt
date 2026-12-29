@@ -32,6 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -86,8 +87,8 @@ class CommitCompareWrapToggleTest {
     @Test
     fun repoCompareScreen_showsWrapToggleOnFilesTabAndTogglesWithoutMutatingGlobalDefault() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val wrapCd = context.getString(R.string.repo_code_wrap_lines_cd)
-        val unwrapCd = context.getString(R.string.repo_code_disable_line_wrap_cd)
+        val wrapCd = context.getString(DesignSystemR.string.designsystem_line_wrap_enable_cd)
+        val unwrapCd = context.getString(DesignSystemR.string.designsystem_line_wrap_disable_cd)
         var selectedTab by mutableIntStateOf(0)
         var observedGlobalDefault = true
         val comparison = sampleRepoComparison()

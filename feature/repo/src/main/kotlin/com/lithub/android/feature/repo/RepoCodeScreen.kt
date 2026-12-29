@@ -79,6 +79,7 @@ import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
+import com.lithub.android.core.designsystem.component.LitHubLineWrapToggleButton
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
@@ -493,30 +494,10 @@ internal fun CodeBrowserScreen(
                                     }
                                 }
                                 if (!isBinaryImage && (!canTogglePreviewSource || showSource)) {
-                                    IconButton(
-                                        onClick = { wrapLinesOverride = !wrapLines },
-                                        colors =
-                                            if (wrapLines) {
-                                                IconButtonDefaults.iconButtonColors(
-                                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                    contentColor = MaterialTheme.colorScheme.primary,
-                                                )
-                                            } else {
-                                                IconButtonDefaults.iconButtonColors(
-                                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            },
-                                    ) {
-                                        Icon(
-                                            imageVector = LitHubIcons.WrapText,
-                                            contentDescription =
-                                                if (wrapLines) {
-                                                    stringResource(R.string.repo_code_disable_line_wrap_cd)
-                                                } else {
-                                                    stringResource(R.string.repo_code_wrap_lines_cd)
-                                                },
-                                        )
-                                    }
+                                    LitHubLineWrapToggleButton(
+                                        wrapped = wrapLines,
+                                        onToggle = { wrapLinesOverride = !wrapLines },
+                                    )
                                 }
                                 if (canEditCode && !isBinaryImage) {
                                     IconButton(

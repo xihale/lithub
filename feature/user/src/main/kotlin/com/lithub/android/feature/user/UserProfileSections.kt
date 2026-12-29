@@ -91,6 +91,7 @@ import com.lithub.android.core.designsystem.component.LitHubInlineAction
 import com.lithub.android.core.designsystem.component.LitHubInlineCodeBlock
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
+import com.lithub.android.core.designsystem.component.LitHubLineWrapToggleButton
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
@@ -2276,26 +2277,11 @@ internal fun GistDetailScreen(
                                     modifier = Modifier.size(19.dp),
                                 )
                             }
-                            IconButton(onClick = { singleFileWrapOverride = !singleFileWrap }) {
-                                Icon(
-                                    imageVector = LitHubIcons.WrapText,
-                                    contentDescription =
-                                        stringResource(
-                                            if (singleFileWrap) {
-                                                R.string.user_disable_line_wrap_cd
-                                            } else {
-                                                R.string.user_wrap_lines_cd
-                                            },
-                                        ),
-                                    tint =
-                                        if (singleFileWrap) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                    modifier = Modifier.size(19.dp),
-                                )
-                            }
+                            LitHubLineWrapToggleButton(
+                                wrapped = singleFileWrap,
+                                onToggle = { singleFileWrapOverride = !singleFileWrap },
+                                iconSize = 19.dp,
+                            )
                         }
                         Box {
                             IconButton(onClick = { menuExpanded = true }) {
@@ -2982,28 +2968,11 @@ private fun GistInlineCodeBlock(
                                 modifier = Modifier.size(16.dp),
                             )
                         }
-                        LitHubIconButton(
-                            onClick = { localWrapOverride = !localWrap },
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.WrapText,
-                                contentDescription =
-                                    stringResource(
-                                        if (localWrap) {
-                                            R.string.user_disable_line_wrap_cd
-                                        } else {
-                                            R.string.user_wrap_lines_cd
-                                        },
-                                    ),
-                                tint =
-                                    if (localWrap) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                modifier = Modifier.size(17.dp),
-                            )
-                        }
+                        LitHubLineWrapToggleButton(
+                            wrapped = localWrap,
+                            onToggle = { localWrapOverride = !localWrap },
+                            iconSize = 17.dp,
+                        )
                     }
                 }
             }

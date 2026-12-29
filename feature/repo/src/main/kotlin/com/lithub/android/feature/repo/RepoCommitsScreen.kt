@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,6 +70,7 @@ import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
+import com.lithub.android.core.designsystem.component.LitHubLineWrapToggleButton
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
@@ -342,30 +342,10 @@ internal fun RepoCommitsScreen(
                                         selectedSha.take(7),
                                     )
                                 var overflowExpanded by remember(selectedSha) { mutableStateOf(false) }
-                                IconButton(
-                                    onClick = { wrapLinesOverride = !wrapLines },
-                                    colors =
-                                        if (wrapLines) {
-                                            IconButtonDefaults.iconButtonColors(
-                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.primary,
-                                            )
-                                        } else {
-                                            IconButtonDefaults.iconButtonColors(
-                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        },
-                                ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.WrapText,
-                                        contentDescription =
-                                            if (wrapLines) {
-                                                stringResource(R.string.repo_code_disable_line_wrap_cd)
-                                            } else {
-                                                stringResource(R.string.repo_code_wrap_lines_cd)
-                                            },
-                                    )
-                                }
+                                LitHubLineWrapToggleButton(
+                                    wrapped = wrapLines,
+                                    onToggle = { wrapLinesOverride = !wrapLines },
+                                )
                                 if (commitUrl.isNotBlank()) {
                                     IconButton(
                                         onClick = {

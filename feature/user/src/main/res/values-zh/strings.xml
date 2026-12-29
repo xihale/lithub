@@ -28,8 +28,6 @@
     <string name="user_file_count_one">1 个文件</string>
     <string name="user_file_count_many">%1$d 个文件</string>
     <string name="user_copy_file_cd">复制文件</string>
-    <string name="user_disable_line_wrap_cd">关闭自动换行</string>
-    <string name="user_wrap_lines_cd">开启自动换行</string>
     <string name="user_more_actions_cd">更多操作</string>
     <string name="user_copy_link">复制链接</string>
     <string name="user_edit_gist">编辑 Gist</string>

@@ -113,6 +113,7 @@ import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
+import com.lithub.android.core.designsystem.component.LitHubLineWrapLabeledToggleButton
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
@@ -1015,16 +1016,6 @@ internal fun DiffStickyHeader(
         animationSpec = colorSpec,
         label = "viewedPillText",
     )
-    val wrapContentColor by animateColorAsState(
-        targetValue =
-            if (wrapLines) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                extended.textTertiary
-            },
-        animationSpec = colorSpec,
-        label = "wrapPillContent",
-    )
 
     Surface(
         color = MaterialTheme.colorScheme.background,
@@ -1275,37 +1266,10 @@ internal fun DiffStickyHeader(
                                 }
                             }
 
-                            LitHubTouchTarget(
-                                onClick = onToggleWrap,
-                                modifier =
-                                    Modifier.semantics {
-                                        toggleableState =
-                                            androidx.compose.ui.state
-                                                .ToggleableState(wrapLines)
-                                    },
-                                role = Role.Button,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.WrapText,
-                                        contentDescription = null,
-                                        tint = wrapContentColor,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.pr_wrap_label),
-                                        style =
-                                            MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = if (wrapLines) FontWeight.SemiBold else FontWeight.Normal,
-                                            ),
-                                        color = wrapContentColor,
-                                    )
-                                }
-                            }
+                            LitHubLineWrapLabeledToggleButton(
+                                wrapped = wrapLines,
+                                onToggle = onToggleWrap,
+                            )
                         }
                     }
                 }

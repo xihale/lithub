@@ -91,6 +91,11 @@
     <string name="designsystem_markdown_details_expanded">Expanded</string>
     <string name="designsystem_markdown_details_collapsed">Collapsed</string>
 
+    <!-- LitHubLineWrapToggleButton -->
+    <string name="designsystem_line_wrap_enable_cd">Wrap lines</string>
+    <string name="designsystem_line_wrap_disable_cd">Disable line wrap</string>
+    <string name="designsystem_line_wrap_label">Wrap</string>
+
     <!-- LitHubMarkdownComposer -->
     <string name="designsystem_composer_nothing_to_preview">Nothing to preview yet.</string>
     <string name="designsystem_composer_format_heading_cd">Heading</string>
