@@ -1,8 +1,12 @@
 package com.lithub.android.feature.repo
 
 import androidx.compose.material3.Text
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.lithub.android.core.data.LitHubRepository
@@ -10,6 +14,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.RepoContentItem
+import com.lithub.android.core.model.ZenModeConfig
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -230,6 +235,149 @@ class RepoStatusPillAndCodeBrowserTest {
         assertTrue(scopeMessage.contains("Missing permission"))
         assertTrue(scopeMessage.contains("Request forbidden"))
         assertEquals("Network unavailable", plainMessage)
+    }
+
+    @Test
+    fun codeBrowserScreen_selectedFileTopBar_rendersTrailingMetaAndSwitchableBranch() {
+        var branchClicks = 0
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val browserState =
+            RepoCodeBrowserState(
+                currentPath = "src/main/App.kt",
+                selectedFile =
+                    CodeFile(
+                        repoFullName = "xihale/lithub",
+                        branch = "main",
+                        path = "src/main/App.kt",
+                        language = "kotlin",
+                        lines = listOf("package com.lithub", "fun main() = Unit"),
+                    ),
+            )
+
+        try {
+            setCodeBrowserContent(
+                browserState = browserState,
+                branch = "release/v2",
+                onOpenBranchSwitcher = { branchClicks++ },
+                scope = scope,
+            )
+
+            composeRule.onAllNodesWithText("App.kt").onFirst().assertIsDisplayed()
+            composeRule.onNodeWithText("release/v2").assertIsDisplayed().performClick()
+            composeRule.onNodeWithText("· 2 lines").assertIsDisplayed()
+            assertEquals(1, branchClicks)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun codeBrowserScreen_selectedFileTopBar_disablesBranchSwitchAndShowsCombinedFallback() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val browserState =
+            RepoCodeBrowserState(
+                currentPath = "src/main/App.kt",
+                selectedFile =
+                    CodeFile(
+                        repoFullName = "xihale/lithub",
+                        branch = "main",
+                        path = "src/main/App.kt",
+                        language = "kotlin",
+                        lines = listOf("package com.lithub", "fun main() = Unit"),
+                    ),
+            )
+
+        try {
+            setCodeBrowserContent(
+                browserState = browserState,
+                branch = "release/v2",
+                onOpenBranchSwitcher = null,
+                scope = scope,
+            )
+
+            composeRule.onAllNodesWithText("App.kt").onFirst().assertIsDisplayed()
+            composeRule.onNodeWithText("release/v2 · 2 lines").assertIsDisplayed().assertHasNoClickAction()
+            composeRule.onNodeWithContentDescription("Switch branch or tag").assertDoesNotExist()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun codeBrowserScreen_initialFilePathTopBar_rendersLoadingFileAndBlankBranchFallback() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val browserState = RepoCodeBrowserState(isLoading = true)
+
+        try {
+            setCodeBrowserContent(
+                browserState = browserState,
+                branch = "",
+                initialFilePath = "src/main/Loader.kt",
+                onOpenBranchSwitcher = {},
+                scope = scope,
+            )
+
+            composeRule.onAllNodesWithText("Loader.kt").onFirst().assertIsDisplayed()
+            composeRule.onNodeWithText("src/main/Loader.kt").assertIsDisplayed().assertHasNoClickAction()
+            composeRule.onNodeWithContentDescription("Switch branch or tag").assertDoesNotExist()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun codeBrowserScreen_directoryTopBar_fallsBackToRepoNameAndDisablesBranchSwitch() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val browserState = RepoCodeBrowserState(currentPath = "")
+
+        try {
+            setCodeBrowserContent(
+                browserState = browserState,
+                branch = "release/v2",
+                onOpenBranchSwitcher = null,
+                scope = scope,
+            )
+
+            composeRule.onNodeWithText("lithub").assertIsDisplayed()
+            composeRule.onNodeWithText("release/v2").assertIsDisplayed().assertHasNoClickAction()
+            composeRule.onNodeWithContentDescription("Switch branch or tag").assertDoesNotExist()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun setCodeBrowserContent(
+        browserState: RepoCodeBrowserState,
+        branch: String = "main",
+        initialFilePath: String? = null,
+        onOpenBranchSwitcher: (() -> Unit)? = null,
+        scope: CoroutineScope,
+    ) {
+        val powerViewModel =
+            RepoCodePowerViewModel(
+                repository = noopRepoProxy(),
+                customScope = scope,
+            )
+        composeRule.setContent {
+            LitHubTheme(zenMode = ZenModeConfig.Off) {
+                CodeBrowserScreen(
+                    owner = "xihale",
+                    repoName = "lithub",
+                    branch = branch,
+                    browserState = browserState,
+                    onNavigateUp = {},
+                    onNavigateToPath = {},
+                    onOpenItem = {},
+                    onOpenBranchSwitcher = onOpenBranchSwitcher,
+                    onRetry = {},
+                    onRefresh = {},
+                    onCopyFile = {},
+                    onOpenInBrowser = {},
+                    initialFilePath = initialFilePath,
+                    powerViewModel = powerViewModel,
+                )
+            }
+        }
     }
 
     private fun noopRepoProxy(): LitHubRepository =

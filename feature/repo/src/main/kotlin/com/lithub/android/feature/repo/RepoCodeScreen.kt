@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -266,188 +267,71 @@ internal fun CodeBrowserScreen(
                                         },
                                     ).padding(vertical = 2.dp)
 
-                            if (selectedFile != null) {
-                                val fileName = selectedFile.path.substringAfterLast('/')
-                                val fileMeta =
-                                    if (zenMode.isMinimalistUiActive) {
-                                        ""
-                                    } else if (browserState.selectedFileSize > 0L) {
-                                        Formatter.formatShortFileSize(context, browserState.selectedFileSize)
-                                    } else if (isBinaryImage) {
-                                        stringResource(R.string.repo_code_image_meta)
-                                    } else {
-                                        val count = selectedFile.lines.size
-                                        pluralStringResource(R.plurals.repo_code_line_count, count, count)
-                                    }
-                                Column(
-                                    modifier = branchClickableModifier,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    Text(
-                                        text = fileName,
-                                        style =
-                                            MaterialTheme.typography.titleMedium.copy(
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (canSwitchBranch) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = LitHubIcons.AccountTree,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(13.dp),
-                                            )
-                                            Text(
-                                                text = branch,
-                                                style = LitHubMonoMetaTextStyle,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false),
-                                            )
-                                            Icon(
-                                                imageVector = LitHubIcons.KeyboardArrowDown,
-                                                contentDescription = switchBranchLabel,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                            if (fileMeta.isNotBlank()) {
-                                                Text(
-                                                    text = "· $fileMeta",
-                                                    style = LitHubMetaTextStyle,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
+                            val title: String
+                            val titleStyle: TextStyle
+                            val trailingMeta: String
+                            val fallbackSubtitle: String
+                            val fallbackSubtitleStyle: TextStyle
+                            when {
+                                selectedFile != null -> {
+                                    val fileMeta =
+                                        if (zenMode.isMinimalistUiActive) {
+                                            ""
+                                        } else if (browserState.selectedFileSize > 0L) {
+                                            Formatter.formatShortFileSize(context, browserState.selectedFileSize)
+                                        } else if (isBinaryImage) {
+                                            stringResource(R.string.repo_code_image_meta)
+                                        } else {
+                                            val count = selectedFile.lines.size
+                                            pluralStringResource(R.plurals.repo_code_line_count, count, count)
                                         }
-                                    } else {
-                                        val fallbackSubtitle =
-                                            listOf(branch, fileMeta)
-                                                .filter { it.isNotBlank() }
-                                                .joinToString(" · ")
-                                                .ifBlank { selectedFile.path }
-                                        Text(
-                                            text = fallbackSubtitle,
-                                            style = LitHubMetaTextStyle,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                                    title = selectedFile.path.substringAfterLast('/')
+                                    titleStyle =
+                                        MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
                                         )
-                                    }
+                                    trailingMeta = fileMeta
+                                    fallbackSubtitle =
+                                        listOf(branch, fileMeta)
+                                            .filter { it.isNotBlank() }
+                                            .joinToString(" · ")
+                                            .ifBlank { selectedFile.path }
+                                    fallbackSubtitleStyle = LitHubMetaTextStyle
                                 }
-                            } else if (!initialFilePath.isNullOrBlank()) {
-                                val fileName = initialFilePath.substringAfterLast('/')
-                                Column(
-                                    modifier = branchClickableModifier,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    Text(
-                                        text = fileName,
-                                        style =
-                                            MaterialTheme.typography.titleMedium.copy(
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (canSwitchBranch) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = LitHubIcons.AccountTree,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(13.dp),
-                                            )
-                                            Text(
-                                                text = branch,
-                                                style = LitHubMonoMetaTextStyle,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false),
-                                            )
-                                            Icon(
-                                                imageVector = LitHubIcons.KeyboardArrowDown,
-                                                contentDescription = switchBranchLabel,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                        }
-                                    } else {
-                                        Text(
-                                            text = branch.ifBlank { initialFilePath },
-                                            style = LitHubMetaTextStyle,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+
+                                !initialFilePath.isNullOrBlank() -> {
+                                    title = initialFilePath.substringAfterLast('/')
+                                    titleStyle =
+                                        MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
                                         )
-                                    }
+                                    trailingMeta = ""
+                                    fallbackSubtitle = branch.ifBlank { initialFilePath }
+                                    fallbackSubtitleStyle = LitHubMetaTextStyle
                                 }
-                            } else {
-                                val dirTitle =
-                                    browserState.currentPath
-                                        .substringAfterLast('/', missingDelimiterValue = "")
-                                        .ifBlank { repoName }
-                                Column(
-                                    modifier = branchClickableModifier,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    Text(
-                                        text = dirTitle,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (canSwitchBranch) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = LitHubIcons.AccountTree,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(13.dp),
-                                            )
-                                            Text(
-                                                text = branch,
-                                                style = LitHubMonoMetaTextStyle,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false),
-                                            )
-                                            Icon(
-                                                imageVector = LitHubIcons.KeyboardArrowDown,
-                                                contentDescription = switchBranchLabel,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                        }
-                                    } else {
-                                        Text(
-                                            text = branch,
-                                            style = LitHubMonoMetaTextStyle,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
+
+                                else -> {
+                                    title =
+                                        browserState.currentPath
+                                            .substringAfterLast('/', missingDelimiterValue = "")
+                                            .ifBlank { repoName }
+                                    titleStyle = MaterialTheme.typography.titleLarge
+                                    trailingMeta = ""
+                                    fallbackSubtitle = branch
+                                    fallbackSubtitleStyle = LitHubMonoMetaTextStyle
                                 }
                             }
+                            CodeBrowserTopBarTitle(
+                                title = title,
+                                titleStyle = titleStyle,
+                                branch = branch,
+                                canSwitchBranch = canSwitchBranch,
+                                switchBranchLabel = switchBranchLabel,
+                                trailingMeta = trailingMeta,
+                                fallbackSubtitle = fallbackSubtitle,
+                                fallbackSubtitleStyle = fallbackSubtitleStyle,
+                                modifier = branchClickableModifier,
+                            )
                         },
                         actions = {
                             if (selectedFile != null) {
@@ -960,6 +844,76 @@ internal fun CodeBrowserScreen(
                     onOpenCommit(sha)
                 },
                 onDismiss = powerViewModel::closeFileHistory,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CodeBrowserTopBarTitle(
+    title: String,
+    titleStyle: TextStyle,
+    branch: String,
+    canSwitchBranch: Boolean,
+    switchBranchLabel: String,
+    trailingMeta: String,
+    fallbackSubtitle: String,
+    fallbackSubtitleStyle: TextStyle,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = title,
+            style = titleStyle,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (canSwitchBranch) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.AccountTree,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = branch,
+                    style = LitHubMonoMetaTextStyle,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Icon(
+                    imageVector = LitHubIcons.KeyboardArrowDown,
+                    contentDescription = switchBranchLabel,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp),
+                )
+                if (trailingMeta.isNotBlank()) {
+                    Text(
+                        text = "· $trailingMeta",
+                        style = LitHubMetaTextStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        } else {
+            Text(
+                text = fallbackSubtitle,
+                style = fallbackSubtitleStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
