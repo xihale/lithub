@@ -133,6 +133,7 @@ fun PrDetailScreen(
     onRepoClick: (owner: String, repo: String) -> Unit = { _, _ -> },
     onOpenDiff: (repoFullName: String, prNumber: Int) -> Unit = { _, _ -> },
     onCommitClick: (owner: String, repo: String, sha: String) -> Unit = { _, _, _ -> },
+    onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
     onUserClick: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     onOpenSavedReplies: (() -> Unit)? = null,
@@ -541,6 +542,10 @@ fun PrDetailScreen(
                                 pagination = pagination,
                                 onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
                             )
+                            val relationships = uiState.relationships
+                            val showDevelopment = relationships?.closingIssues?.isNotEmpty() == true
+                            val showRelationshipsError =
+                                relationships == null && uiState.relationshipsError != null
                             val onPrBodyAnchorClick =
                                 rememberMarkdownAnchorNavigator(
                                     listState = chrome.listState,
@@ -549,6 +554,7 @@ fun PrDetailScreen(
                                     headerItemCount = {
                                         var count = 2 // pr-header + pr-description-top-spacer
                                         if (uiState.errorMessage != null) count++
+                                        if (uiState.canUpdateBranch) count++
                                         if (loadedPr.locked) count++
                                         if (uiState.reviewerSummaries.isNotEmpty()) count++
                                         if (
@@ -558,6 +564,8 @@ fun PrDetailScreen(
                                             count++
                                         }
                                         if (loadedPr.checks.total > 0) count++
+                                        if (showDevelopment) count++
+                                        if (showRelationshipsError) count++
                                         count
                                     },
                                     detailsState = prBodyDetailsState,
@@ -662,6 +670,26 @@ fun PrDetailScreen(
                                                 viewModel.rerunCheckWorkflow(runId, failedJobsOnly = true)
                                             },
                                         )
+                                    }
+                                }
+
+                                if (relationships != null && showDevelopment) {
+                                    item(key = "pr-development", contentType = "pr_development") {
+                                        PrDevelopmentSection(
+                                            closingIssues = relationships.closingIssues,
+                                            currentRepoFullName = effectiveRepo,
+                                            onIssueClick = { linked ->
+                                                if (linked.owner.isNotBlank() && linked.repo.isNotBlank()) {
+                                                    onIssueClick(linked.owner, linked.repo, linked.number)
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+
+                                if (showRelationshipsError) {
+                                    item(key = "pr-relationships-error", contentType = "pr_relationships_error") {
+                                        RelationshipsErrorStrip(onRetry = viewModel::retryRelationships)
                                     }
                                 }
 

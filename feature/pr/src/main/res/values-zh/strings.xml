@@ -285,4 +285,33 @@
     <string name="pr_diff_thread_cannot_resolve_yet">暂无法解决此会话 — 请刷新以同步审阅会话</string>
     <string name="pr_diff_conversation_resolved">会话已解决</string>
     <string name="pr_diff_conversation_unresolved">会话已取消解决</string>
+    <string name="pr_parent_issue_prefix">父级：</string>
+    <string name="pr_open_parent_issue_cd">打开父级 Issue</string>
+    <string name="pr_section_sub_issues">子任务</string>
+    <plurals name="pr_sub_issues_progress">
+        <item quantity="other">已完成 %1$d / %2$d</item>
+    </plurals>
+    <string name="pr_collapse_sub_issues_cd">收起子任务</string>
+    <string name="pr_expand_sub_issues_cd">展开子任务</string>
+    <string name="pr_show_more_sub_issues">显示更多子任务</string>
+    <plurals name="pr_show_count_more_sub_issues">
+        <item quantity="other">再显示 %1$d 个子任务</item>
+    </plurals>
+    <string name="pr_loading_more_sub_issues">正在加载更多子任务…</string>
+    <string name="pr_sub_issues_load_more_error">无法加载更多子任务</string>
+    <string name="pr_section_development">开发</string>
+    <plurals name="pr_development_linked_prs">
+        <item quantity="other">%1$d 个关联的 Pull Request</item>
+    </plurals>
+    <plurals name="pr_development_closing_issues">
+        <item quantity="other">%1$d 个关联的 Issue</item>
+    </plurals>
+    <string name="pr_collapse_development_cd">收起开发关联</string>
+    <string name="pr_expand_development_cd">展开开发关联</string>
+    <string name="pr_open_linked_item_cd">打开关联项</string>
+    <string name="pr_relationships_load_error">无法加载关联项</string>
+    <string name="pr_state_open_cd">开启</string>
+    <string name="pr_state_closed_cd">已关闭</string>
+    <string name="pr_state_merged_cd">已合并</string>
+    <string name="pr_state_draft_cd">草稿</string>
 </resources>

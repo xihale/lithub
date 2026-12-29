@@ -65,11 +65,14 @@ import com.lithub.android.core.model.InboxFilterSelection
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssuePrSortOption
 import com.lithub.android.core.model.IssuePrStateFilter
+import com.lithub.android.core.model.IssueRelationships
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.IssueTemplate
 import com.lithub.android.core.model.IssueTemplateConfig
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.IssueTemplateParser
+import com.lithub.android.core.model.LinkedIssueSummary
+import com.lithub.android.core.model.LinkedPullRequestSummary
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.OfflineActionQueuedEvent
@@ -84,6 +87,7 @@ import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.PullRequestRelationships
 import com.lithub.android.core.model.PullRequestReviewThread
 import com.lithub.android.core.model.PullRequestTemplate
 import com.lithub.android.core.model.ReleaseItem
@@ -104,6 +108,7 @@ import com.lithub.android.core.model.SearchHistoryEntry
 import com.lithub.android.core.model.SearchScope
 import com.lithub.android.core.model.SecurityAlertItem
 import com.lithub.android.core.model.SimpleUser
+import com.lithub.android.core.model.SubIssuesSummary
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.ThreadSubscriptionState
 import com.lithub.android.core.model.ThreadSubscriptionStatus
@@ -4048,6 +4053,128 @@ class DefaultLitHubRepository private constructor(
         } else {
             readFreshPrDiffMetadataOrReusePending(owner, repo, number, key, forceRefresh)
                 ?: fetchPrDiffReviewMetadataNetwork(owner, repo, number, key, forceRefresh)
+        }
+    }
+
+    override suspend fun getIssueRelationships(
+        owner: String,
+        repo: String,
+        number: Int,
+        first: Int,
+    ): Result<IssueRelationships> {
+        val hasInvalidTarget = owner.isBlank() || repo.isBlank() || number <= 0
+        return when {
+            preferences.getAccessToken().isNullOrBlank() -> Result.success(IssueRelationships())
+            hasInvalidTarget ->
+                Result.failure(IllegalArgumentException("Valid repository and issue number are required"))
+            else -> {
+                val key = prCacheKey("$owner/$repo", number)
+                val forceRefresh = httpCacheController.isForceRefreshActive
+                val pageSize = first.coerceIn(1, MAX_SUB_ISSUES_PAGE_SIZE)
+                memoryCache.getOrFetchResult(
+                    namespace = "issue_relationships",
+                    cache = memoryCache.issueRelationships,
+                    key = key,
+                    forceRefresh = forceRefresh,
+                ) {
+                    val response =
+                        executeGraphQlChecked(
+                            query = GRAPHQL_FETCH_ISSUE_RELATIONSHIPS,
+                            variables =
+                                buildJsonObject {
+                                    put("owner", owner)
+                                    put("repo", repo)
+                                    put("number", number)
+                                    put("subIssuesFirst", pageSize)
+                                },
+                        )
+                    response.parseIssueRelationships(defaultRepoFullName = "$owner/$repo")
+                }
+            }
+        }
+    }
+
+    override suspend fun getMoreIssueSubIssues(
+        owner: String,
+        repo: String,
+        number: Int,
+        after: String,
+        first: Int,
+    ): Result<CursorPagedResult<LinkedIssueSummary>> {
+        val hasInvalidTarget = owner.isBlank() || repo.isBlank() || number <= 0
+        return when {
+            preferences.getAccessToken().isNullOrBlank() ->
+                Result.success(CursorPagedResult(items = emptyList(), hasNextPage = false))
+            hasInvalidTarget || after.isBlank() ->
+                Result.failure(IllegalArgumentException("Valid repository, issue number, and cursor are required"))
+            else -> {
+                val key = prCacheKey("$owner/$repo", number)
+                val pageSize = first.coerceIn(1, MAX_SUB_ISSUES_PAGE_SIZE)
+                val startGen = memoryCache.currentGeneration
+                runCatching {
+                    val response =
+                        executeGraphQlChecked(
+                            query = GRAPHQL_FETCH_ISSUE_SUB_ISSUES_PAGE,
+                            variables =
+                                buildJsonObject {
+                                    put("owner", owner)
+                                    put("repo", repo)
+                                    put("number", number)
+                                    put("first", pageSize)
+                                    put("after", after)
+                                },
+                        )
+                    val page = response.parseIssueSubIssuesPage(defaultRepoFullName = "$owner/$repo")
+                    if (memoryCache.currentGeneration == startGen) {
+                        val cached = memoryCache.issueRelationships.getStale(key)
+                        if (cached != null) {
+                            val mergedSubIssues = mergeLinkedIssues(cached.subIssues, page.items)
+                            memoryCache.issueRelationships.put(
+                                key,
+                                cached.copy(
+                                    subIssues = mergedSubIssues,
+                                    subIssuesHasNextPage = page.hasNextPage,
+                                    subIssuesEndCursor = page.endCursor,
+                                ),
+                            )
+                        }
+                    }
+                    page
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    Timber.w(error, "Failed to load more sub-issues for %s/%s#%d", owner, repo, number)
+                }
+            }
+        }
+    }
+
+    override suspend fun getPullRequestRelationships(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<PullRequestRelationships> {
+        val hasInvalidTarget = owner.isBlank() || repo.isBlank() || number <= 0
+        return when {
+            preferences.getAccessToken().isNullOrBlank() -> Result.success(PullRequestRelationships())
+            hasInvalidTarget ->
+                Result.failure(IllegalArgumentException("Valid repository and pull request number are required"))
+            else -> {
+                val key = prCacheKey("$owner/$repo", number)
+                val forceRefresh = httpCacheController.isForceRefreshActive
+                memoryCache.getOrFetchResult(
+                    namespace = "pr_relationships",
+                    cache = memoryCache.prRelationships,
+                    key = key,
+                    forceRefresh = forceRefresh,
+                ) {
+                    val response =
+                        executeGraphQlChecked(
+                            query = GRAPHQL_FETCH_PR_RELATIONSHIPS,
+                            variables = prGraphQlVariables(owner, repo, number),
+                        )
+                    response.parsePullRequestRelationships(defaultRepoFullName = "$owner/$repo")
+                }
+            }
         }
     }
 
@@ -8305,6 +8432,276 @@ mutation(${'$'}subscribableId: ID!, ${'$'}state: SubscriptionState!) {
   }
 }
 """
+
+private const val MAX_SUB_ISSUES_PAGE_SIZE = 50
+private const val PERCENT_SCALE = 100
+
+private const val GRAPHQL_FETCH_ISSUE_RELATIONSHIPS = """
+query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!, ${'$'}subIssuesFirst: Int!) {
+  repository(owner: ${'$'}owner, name: ${'$'}repo) {
+    issue(number: ${'$'}number) {
+      parent {
+        number
+        title
+        state
+        stateReason
+        repository {
+          nameWithOwner
+        }
+      }
+      subIssuesSummary {
+        total
+        completed
+        percentCompleted
+      }
+      subIssues(first: ${'$'}subIssuesFirst) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          number
+          title
+          state
+          stateReason
+          repository {
+            nameWithOwner
+          }
+        }
+      }
+      closedByPullRequestsReferences(first: 10, includeClosedPrs: true) {
+        nodes {
+          number
+          title
+          state
+          isDraft
+          repository {
+            nameWithOwner
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+private const val GRAPHQL_FETCH_ISSUE_SUB_ISSUES_PAGE = """
+query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!, ${'$'}first: Int!, ${'$'}after: String!) {
+  repository(owner: ${'$'}owner, name: ${'$'}repo) {
+    issue(number: ${'$'}number) {
+      subIssues(first: ${'$'}first, after: ${'$'}after) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          number
+          title
+          state
+          stateReason
+          repository {
+            nameWithOwner
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+private const val GRAPHQL_FETCH_PR_RELATIONSHIPS = """
+query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
+  repository(owner: ${'$'}owner, name: ${'$'}repo) {
+    pullRequest(number: ${'$'}number) {
+      closingIssuesReferences(first: 10) {
+        nodes {
+          number
+          title
+          state
+          stateReason
+          repository {
+            nameWithOwner
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+private fun JsonObject.parseLinkedIssueSummary(defaultRepoFullName: String): LinkedIssueSummary? {
+    val number = this["number"]?.jsonPrimitive?.intOrNull ?: return null
+    val title =
+        this["title"]
+            ?.jsonPrimitive
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
+    val state =
+        this["state"]
+            ?.jsonPrimitive
+            ?.contentOrNull
+            ?.trim()
+            ?.uppercase(Locale.ROOT) ?: "OPEN"
+    val stateReason =
+        this["stateReason"]
+            ?.jsonPrimitive
+            ?.contentOrNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+    val repoObj = this["repository"] as? JsonObject
+    val repoFullName =
+        repoObj
+            ?.get("nameWithOwner")
+            ?.jsonPrimitive
+            ?.contentOrNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: defaultRepoFullName
+    return LinkedIssueSummary(
+        repoFullName = repoFullName,
+        number = number,
+        title = title,
+        state = state,
+        stateReason = stateReason,
+    )
+}
+
+private fun JsonObject.parseLinkedPullRequestSummary(defaultRepoFullName: String): LinkedPullRequestSummary? {
+    val number = this["number"]?.jsonPrimitive?.intOrNull ?: return null
+    val title =
+        this["title"]
+            ?.jsonPrimitive
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
+    val isDraft = this["isDraft"]?.jsonPrimitive?.booleanOrNull ?: false
+    val rawState =
+        this["state"]
+            ?.jsonPrimitive
+            ?.contentOrNull
+            ?.trim()
+            ?.uppercase(Locale.ROOT)
+    val state =
+        when {
+            rawState == "MERGED" -> PrState.MERGED
+            rawState == "CLOSED" -> PrState.CLOSED
+            isDraft -> PrState.DRAFT
+            else -> PrState.OPEN
+        }
+    val repoObj = this["repository"] as? JsonObject
+    val repoFullName =
+        repoObj
+            ?.get("nameWithOwner")
+            ?.jsonPrimitive
+            ?.contentOrNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: defaultRepoFullName
+    return LinkedPullRequestSummary(
+        repoFullName = repoFullName,
+        number = number,
+        title = title,
+        state = state,
+        isDraft = isDraft,
+    )
+}
+
+internal fun mergeLinkedIssues(
+    existing: List<LinkedIssueSummary>,
+    incoming: List<LinkedIssueSummary>,
+): List<LinkedIssueSummary> {
+    if (incoming.isEmpty()) return existing
+    val seen = HashSet<String>(existing.size + incoming.size)
+    val merged = ArrayList<LinkedIssueSummary>(existing.size + incoming.size)
+    (existing + incoming).forEach { item ->
+        val key = "${item.repoFullName.lowercase(Locale.ROOT)}#${item.number}"
+        if (seen.add(key)) {
+            merged += item
+        }
+    }
+    return merged
+}
+
+internal fun JsonObject.parseIssueRelationships(defaultRepoFullName: String): IssueRelationships {
+    val data = this["data"] as? JsonObject
+    val repoObj = data?.get("repository") as? JsonObject
+    val issueObj =
+        repoObj?.get("issue") as? JsonObject
+            ?: error("Missing issue relationships payload")
+
+    val parent = (issueObj["parent"] as? JsonObject)?.parseLinkedIssueSummary(defaultRepoFullName)
+
+    val summaryObj = issueObj["subIssuesSummary"] as? JsonObject
+    val subIssuesObj = issueObj["subIssues"] as? JsonObject
+    val subIssuesPageInfo = subIssuesObj?.get("pageInfo") as? JsonObject
+    val subIssuesNodes =
+        (subIssuesObj?.get("nodes") as? JsonArray)
+            .orEmpty()
+            .mapNotNull { (it as? JsonObject)?.parseLinkedIssueSummary(defaultRepoFullName) }
+    val totalCount = summaryObj?.get("total")?.jsonPrimitive?.intOrNull ?: subIssuesNodes.size
+    val completedCount =
+        summaryObj?.get("completed")?.jsonPrimitive?.intOrNull
+            ?: subIssuesNodes.count { it.isClosed }
+    val percentCompleted =
+        summaryObj?.get("percentCompleted")?.jsonPrimitive?.intOrNull
+            ?: if (totalCount > 0) (completedCount * PERCENT_SCALE) / totalCount else 0
+
+    val linkedPrsObj = issueObj["closedByPullRequestsReferences"] as? JsonObject
+    val linkedPrs =
+        (linkedPrsObj?.get("nodes") as? JsonArray)
+            .orEmpty()
+            .mapNotNull { (it as? JsonObject)?.parseLinkedPullRequestSummary(defaultRepoFullName) }
+            .distinctBy { "${it.repoFullName.lowercase(Locale.ROOT)}#${it.number}" }
+
+    return IssueRelationships(
+        parent = parent,
+        subIssuesSummary =
+            SubIssuesSummary(
+                total = totalCount,
+                completed = completedCount,
+                percentCompleted = percentCompleted,
+            ),
+        subIssues = subIssuesNodes,
+        subIssuesHasNextPage = subIssuesPageInfo?.get("hasNextPage")?.jsonPrimitive?.booleanOrNull ?: false,
+        subIssuesEndCursor = subIssuesPageInfo?.get("endCursor")?.jsonPrimitive?.contentOrNull,
+        linkedPullRequests = linkedPrs,
+    )
+}
+
+internal fun JsonObject.parseIssueSubIssuesPage(defaultRepoFullName: String): CursorPagedResult<LinkedIssueSummary> {
+    val data = this["data"] as? JsonObject
+    val repoObj = data?.get("repository") as? JsonObject
+    val issueObj =
+        repoObj?.get("issue") as? JsonObject
+            ?: error("Missing issue sub-issues page payload")
+    val subIssuesObj = issueObj["subIssues"] as? JsonObject
+    val pageInfo = subIssuesObj?.get("pageInfo") as? JsonObject
+    val items =
+        (subIssuesObj?.get("nodes") as? JsonArray)
+            .orEmpty()
+            .mapNotNull { (it as? JsonObject)?.parseLinkedIssueSummary(defaultRepoFullName) }
+    return CursorPagedResult(
+        items = items,
+        hasNextPage = pageInfo?.get("hasNextPage")?.jsonPrimitive?.booleanOrNull ?: false,
+        endCursor = pageInfo?.get("endCursor")?.jsonPrimitive?.contentOrNull,
+    )
+}
+
+internal fun JsonObject.parsePullRequestRelationships(defaultRepoFullName: String): PullRequestRelationships {
+    val data = this["data"] as? JsonObject
+    val repoObj = data?.get("repository") as? JsonObject
+    val prObj =
+        repoObj?.get("pullRequest") as? JsonObject
+            ?: error("Missing pullRequest relationships payload")
+    val closingObj = prObj["closingIssuesReferences"] as? JsonObject
+    val closingIssues =
+        (closingObj?.get("nodes") as? JsonArray)
+            .orEmpty()
+            .mapNotNull { (it as? JsonObject)?.parseLinkedIssueSummary(defaultRepoFullName) }
+            .distinctBy { "${it.repoFullName.lowercase(Locale.ROOT)}#${it.number}" }
+    return PullRequestRelationships(closingIssues = closingIssues)
+}
 
 internal fun parseThreadSubscriptionState(raw: String?): ThreadSubscriptionState? =
     when (raw?.trim()?.uppercase(Locale.ROOT)) {

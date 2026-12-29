@@ -852,6 +852,64 @@ data class IssueDetail(
 )
 
 @Serializable
+data class LinkedIssueSummary(
+    val repoFullName: String,
+    val number: Int,
+    val title: String,
+    val state: String, // "OPEN" / "CLOSED"
+    val stateReason: String? = null,
+) {
+    val owner: String
+        get() = repoFullName.substringBefore('/', "")
+
+    val repo: String
+        get() = repoFullName.substringAfter('/', "")
+
+    val isClosed: Boolean
+        get() = state.equals("CLOSED", ignoreCase = true)
+}
+
+@Serializable
+data class LinkedPullRequestSummary(
+    val repoFullName: String,
+    val number: Int,
+    val title: String,
+    val state: PrState,
+    val isDraft: Boolean = false,
+)
+
+@Serializable
+data class SubIssuesSummary(
+    val total: Int = 0,
+    val completed: Int = 0,
+    val percentCompleted: Int = 0,
+)
+
+@Serializable
+data class IssueRelationships(
+    val parent: LinkedIssueSummary? = null,
+    val subIssuesSummary: SubIssuesSummary = SubIssuesSummary(),
+    val subIssues: List<LinkedIssueSummary> = emptyList(),
+    val subIssuesHasNextPage: Boolean = false,
+    val subIssuesEndCursor: String? = null,
+    val linkedPullRequests: List<LinkedPullRequestSummary> = emptyList(),
+) {
+    val hasSubIssues: Boolean
+        get() = subIssuesSummary.total > 0 || subIssues.isNotEmpty()
+
+    val isEmpty: Boolean
+        get() = parent == null && !hasSubIssues && linkedPullRequests.isEmpty()
+}
+
+@Serializable
+data class PullRequestRelationships(
+    val closingIssues: List<LinkedIssueSummary> = emptyList(),
+) {
+    val isEmpty: Boolean
+        get() = closingIssues.isEmpty()
+}
+
+@Serializable
 data class CreateRepoRequest(
     val name: String,
     val description: String = "",
