@@ -2697,6 +2697,7 @@ private fun RepoCompareSubpageHost(
                     onOpenInBrowser = openExternalUrl,
                     onRefresh = viewModel::refreshCompare,
                     onRetry = viewModel::retryCompare,
+                    onRetryRefs = viewModel::retryCompareRefs,
                     onUserClick = { login ->
                         if (!isDirectCompare) {
                             viewModel.dismissCompare()
