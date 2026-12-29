@@ -2271,6 +2271,18 @@ private fun LitHubAppShell(
                                                                     ),
                                                             )
                                                         },
+                                                        onIssueTransferred = { newOwner, newRepo, newNumber ->
+                                                            replaceIssueRouteWithTransferredIssue(
+                                                                backStack = detailBackStack,
+                                                                issueRoute = route,
+                                                                transferredRoute =
+                                                                    IssueDetailRoute(
+                                                                        owner = newOwner,
+                                                                        repo = newRepo,
+                                                                        number = newNumber,
+                                                                    ),
+                                                            )
+                                                        },
                                                     )
                                                 }
                                             }
@@ -2492,6 +2504,17 @@ internal fun replaceIssueRouteWithPrDetail(
     val index = backStack.lastIndexOf(issueRoute)
     if (index < 0) return false
     backStack[index] = prRoute
+    return true
+}
+
+internal fun replaceIssueRouteWithTransferredIssue(
+    backStack: MutableList<NavKey>,
+    issueRoute: IssueDetailRoute,
+    transferredRoute: IssueDetailRoute,
+): Boolean {
+    val index = backStack.lastIndexOf(issueRoute)
+    if (index < 0) return false
+    backStack[index] = transferredRoute
     return true
 }
 
