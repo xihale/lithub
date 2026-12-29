@@ -57,6 +57,7 @@ import com.lithub.android.core.designsystem.component.LitHubComposerScaffold
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
+import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
@@ -72,6 +73,8 @@ import com.lithub.android.core.designsystem.component.rememberSyncedTextFieldSta
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalReducedMotion
+import com.lithub.android.core.designsystem.theme.scrollToRespectingMotion
 import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUrlBuilder
@@ -157,6 +160,7 @@ internal fun NewIssueComposerFlow(
     state: RepoIssuesSheetState,
     canTriageIssues: Boolean,
     onLoadTriageOptions: (IssueComposerTriageKind, Boolean) -> Unit,
+    onRetryTemplates: () -> Unit = {},
     onOpenExternalUrl: (String) -> Unit,
     onOpenUrl: (String) -> Unit = onOpenExternalUrl,
     onUserClick: (String) -> Unit = {},
@@ -219,6 +223,7 @@ internal fun NewIssueComposerFlow(
     }
     var formValues by rememberSaveable(stateSaver = IssueFormValuesSaver) { mutableStateOf(IssueFormValues()) }
     var validationErrors by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf<Set<String>>(emptySet()) }
+    var validationAttempt by remember { mutableIntStateOf(0) }
     var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Write, 1 = Preview
 
     var selectedLabels by rememberSaveable(stateSaver = StringSetSaver) {
@@ -258,6 +263,7 @@ internal fun NewIssueComposerFlow(
     val applySelection: (PendingTemplateSelection) -> Unit = { selection ->
         activeTab = 0
         validationErrors = emptySet()
+        validationAttempt = 0
         hasAppliedInitialLabels = true
         when (selection) {
             PendingTemplateSelection.Blank -> {
@@ -385,6 +391,9 @@ internal fun NewIssueComposerFlow(
             repoFullName = repoFullName,
             templates = state.issueTemplates,
             config = state.issueTemplateConfig,
+            isLoadingTemplates = state.isLoadingTemplates,
+            templateLoadError = state.templateLoadError,
+            onRetryTemplates = onRetryTemplates,
             onSelectMarkdown = { requestSelection(PendingTemplateSelection.Markdown(it)) },
             onSelectYamlForm = { requestSelection(PendingTemplateSelection.YamlForm(it)) },
             onSelectMalformedRaw = { requestSelection(PendingTemplateSelection.RawMalformed(it)) },
@@ -439,6 +448,8 @@ internal fun NewIssueComposerFlow(
             val missing = IssueTemplateParser.validateYamlForm(activeYamlForm.elements, formValues)
             if (missing.isNotEmpty()) {
                 validationErrors = missing
+                activeTab = 0
+                validationAttempt += 1
                 haptics.reject()
             } else {
                 validationErrors = emptySet()
@@ -474,7 +485,7 @@ internal fun NewIssueComposerFlow(
         onDismiss = onCancel,
         closeContentDescription = stringResource(R.string.repo_action_close),
         actions = {
-            if (hasChooserOptions && !state.isCreatingIssue) {
+            if ((hasChooserOptions || state.templateLoadError != null) && !state.isCreatingIssue) {
                 TextButton(
                     onClick = { modeKey = ISSUE_COMPOSER_MODE_CHOOSER },
                 ) {
@@ -646,6 +657,7 @@ internal fun NewIssueComposerFlow(
                         form = activeYamlForm,
                         values = formValues,
                         validationErrors = validationErrors,
+                        validationAttempt = validationAttempt,
                         enabled = !state.isCreatingIssue,
                         baseWebUrl = baseWebUrl,
                         onOpenUrl = onOpenUrl,
@@ -713,6 +725,9 @@ private fun IssueTemplateChooserContent(
     repoFullName: String,
     templates: List<IssueTemplate>,
     config: IssueTemplateConfig,
+    isLoadingTemplates: Boolean,
+    templateLoadError: GitHubError?,
+    onRetryTemplates: () -> Unit,
     onSelectMarkdown: (IssueTemplate.Markdown) -> Unit,
     onSelectYamlForm: (IssueTemplate.YamlForm) -> Unit,
     onSelectMalformedRaw: (IssueTemplate.Malformed) -> Unit,
@@ -729,7 +744,17 @@ private fun IssueTemplateChooserContent(
         onBack = onCancel,
         navigationIcon = LitHubIcons.Close,
         navigationContentDescription = stringResource(R.string.repo_action_close),
-        topBarBanner = { LitHubHairlineDivider() },
+        topBarBanner = {
+            if (isLoadingTemplates) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = extended.codeWell,
+                )
+            } else {
+                LitHubHairlineDivider()
+            }
+        },
     ) { innerPadding ->
         LazyColumn(
             modifier =
@@ -738,6 +763,17 @@ private fun IssueTemplateChooserContent(
                     .padding(innerPadding)
                     .navigationBarsPadding(),
         ) {
+            if (templateLoadError != null) {
+                item(key = "template-load-error") {
+                    LitHubErrorState(
+                        error = templateLoadError,
+                        retryLabel = stringResource(R.string.repo_action_retry),
+                        onRetry = onRetryTemplates,
+                    )
+                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                }
+            }
+
             items(
                 items = templates,
                 key = { it.id },
@@ -968,6 +1004,7 @@ private fun YamlIssueFormBody(
     form: IssueTemplate.YamlForm,
     values: IssueFormValues,
     validationErrors: Set<String>,
+    validationAttempt: Int,
     enabled: Boolean,
     onOpenUrl: (String) -> Unit,
     onUserClick: (String) -> Unit,
@@ -976,10 +1013,19 @@ private fun YamlIssueFormBody(
     baseWebUrl: String? = null,
 ) {
     val extended = LitHubTheme.extendedColors
+    val scrollState = rememberScrollState()
+    val reducedMotion = LocalReducedMotion.current
+
+    LaunchedEffect(validationAttempt) {
+        if (validationAttempt > 0) {
+            scrollState.scrollToRespectingMotion(0, reducedMotion)
+        }
+    }
+
     Column(
         modifier =
             modifier
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

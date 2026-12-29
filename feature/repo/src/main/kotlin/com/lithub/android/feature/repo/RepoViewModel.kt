@@ -255,6 +255,7 @@ data class RepoIssuesSheetState(
     val issueTemplateConfig: IssueTemplateConfig = IssueTemplateConfig(),
     val isLoadingTemplates: Boolean = false,
     val hasLoadedTemplates: Boolean = false,
+    val templateLoadError: GitHubError? = null,
     val issues: ImmutableList<IssueSummary> = persistentListOf(),
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -3487,7 +3488,10 @@ class RepoViewModel internal constructor(
         val ref = overviewState.value.activeBranch.ifBlank { null }
         viewModelScope.launch {
             _issuesState.update {
-                it.copy(isLoadingTemplates = true)
+                it.copy(
+                    isLoadingTemplates = true,
+                    templateLoadError = null,
+                )
             }
             val result = repository.getIssueTemplates(owner = key.owner, repo = key.name, ref = ref)
             if (repoKey.value != key) return@launch
@@ -3499,13 +3503,15 @@ class RepoViewModel internal constructor(
                             issueTemplateConfig = discovery.config,
                             isLoadingTemplates = false,
                             hasLoadedTemplates = true,
+                            templateLoadError = null,
                         )
                     }
-                }.onFailure {
+                }.onFailure { error ->
                     _issuesState.update {
                         it.copy(
                             isLoadingTemplates = false,
-                            hasLoadedTemplates = true,
+                            hasLoadedTemplates = false,
+                            templateLoadError = GitHubErrorFormatter.classify(error),
                         )
                     }
                 }

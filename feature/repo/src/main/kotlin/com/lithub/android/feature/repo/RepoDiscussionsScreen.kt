@@ -115,6 +115,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
+import com.lithub.android.core.designsystem.theme.scrollToItemRespectingMotion
 import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.ComposerTriggerKind
 import com.lithub.android.core.model.DiscussionCategory
@@ -1879,6 +1880,7 @@ private fun rememberDiscussionCommentAnchorHighlight(
         remember(owner, repo, activeDiscussionNumber, targetCommentId) {
             mutableStateOf<Long?>(null)
         }
+    val currentReducedMotion by rememberUpdatedState(LitHubTheme.reducedMotion)
     LaunchedEffect(targetCommentId, targetOffsetFromEnd, hasScrolledToTargetComment) {
         val target = targetCommentId?.takeIf { it > 0L } ?: return@LaunchedEffect
         val offsetFromEnd = targetOffsetFromEnd ?: return@LaunchedEffect
@@ -1886,7 +1888,7 @@ private fun rememberDiscussionCommentAnchorHighlight(
         val totalItems = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
         val targetIndex = (totalItems - offsetFromEnd).coerceIn(0, totalItems - 1)
         hasScrolledToTargetComment = true
-        listState.animateScrollToItem(targetIndex)
+        listState.scrollToItemRespectingMotion(targetIndex, currentReducedMotion)
         highlightedCommentId = target
         delay(DISCUSSION_COMMENT_HIGHLIGHT_DURATION_MS)
         if (highlightedCommentId == target) {
