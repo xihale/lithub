@@ -90,6 +90,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -128,6 +130,7 @@ import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.scrollToItemRespectingMotion
 import com.lithub.android.core.model.GitHubEmoji
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
+import com.mikepenz.markdown.compose.components.CurrentComponentsBridge
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownParagraph
 import com.mikepenz.markdown.m3.Markdown
@@ -1175,7 +1178,7 @@ private fun MarkdownAlertCard(
             val alertLabel = stringResource(section.type.labelRes)
             Icon(
                 imageVector = icon,
-                contentDescription = alertLabel,
+                contentDescription = null,
                 tint = accentColor,
                 modifier = Modifier.size(16.dp),
             )
@@ -1250,7 +1253,19 @@ private fun MarkdownTaskCheckbox(
             visualBox(Modifier)
         }
     } else {
-        visualBox(modifier.padding(top = 4.dp, end = 8.dp))
+        val stateLabel =
+            stringResource(
+                if (checked) {
+                    com.lithub.android.core.designsystem.R.string.designsystem_markdown_checkbox_checked
+                } else {
+                    com.lithub.android.core.designsystem.R.string.designsystem_markdown_checkbox_unchecked
+                },
+            )
+        visualBox(
+            modifier
+                .padding(top = 4.dp, end = 8.dp)
+                .semantics { stateDescription = stateLabel },
+        )
     }
 }
 
@@ -1275,12 +1290,21 @@ private fun MarkdownDetailsHeader(
             animationSpec = if (reducedMotion) snap() else LitHubMotion.FastFloatSpatialSpec,
             label = "detailsChevron",
         )
+    val disclosureState =
+        stringResource(
+            if (expanded) {
+                com.lithub.android.core.designsystem.R.string.designsystem_markdown_details_expanded
+            } else {
+                com.lithub.android.core.designsystem.R.string.designsystem_markdown_details_collapsed
+            },
+        )
 
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onToggle)
+                .semantics { stateDescription = disclosureState }
+                .clickable(role = Role.Button, onClick = onToggle)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1594,6 +1618,14 @@ private fun LitHubMarkdownCore(
             hasTaskCheckboxToggle,
         ) {
             markdownComponents(
+                heading1 = { LitHubMarkdownHeading { CurrentComponentsBridge.heading1(it) } },
+                heading2 = { LitHubMarkdownHeading { CurrentComponentsBridge.heading2(it) } },
+                heading3 = { LitHubMarkdownHeading { CurrentComponentsBridge.heading3(it) } },
+                heading4 = { LitHubMarkdownHeading { CurrentComponentsBridge.heading4(it) } },
+                heading5 = { LitHubMarkdownHeading { CurrentComponentsBridge.heading5(it) } },
+                heading6 = { LitHubMarkdownHeading { CurrentComponentsBridge.heading6(it) } },
+                setextHeading1 = { LitHubMarkdownHeading { CurrentComponentsBridge.setextHeading1(it) } },
+                setextHeading2 = { LitHubMarkdownHeading { CurrentComponentsBridge.setextHeading2(it) } },
                 codeBlock = {
                     val bleed =
                         if (it.node.parent?.type == MarkdownElementTypes.MARKDOWN_FILE) {
@@ -2033,7 +2065,7 @@ private fun LitHubMarkdownCodeBlock(
                     imageVector = if (copied) LitHubIcons.Check else LitHubIcons.ContentCopy,
                     contentDescription =
                         if (copied) {
-                            copiedText
+                            null
                         } else {
                             stringResource(
                                 com.lithub.android.core.designsystem.R.string.designsystem_markdown_copy_code,
@@ -2043,7 +2075,7 @@ private fun LitHubMarkdownCodeBlock(
                     tint = if (copied) extended.emerald else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (copied) {
-                    Text(
+                    LitHubLiveRegionText(
                         text = copiedText,
                         style = LitHubMonoMetaTextStyle,
                         color = extended.emerald,

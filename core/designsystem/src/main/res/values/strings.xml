@@ -86,6 +86,10 @@
     <string name="designsystem_markdown_show_less">Show less</string>
     <string name="designsystem_markdown_show_all_lines">Show all %1$d lines</string>
     <string name="designsystem_markdown_show_all_rows">Show all %1$d rows</string>
+    <string name="designsystem_markdown_checkbox_checked">Checked</string>
+    <string name="designsystem_markdown_checkbox_unchecked">Unchecked</string>
+    <string name="designsystem_markdown_details_expanded">Expanded</string>
+    <string name="designsystem_markdown_details_collapsed">Collapsed</string>
 
     <!-- LitHubMarkdownComposer -->
     <string name="designsystem_composer_nothing_to_preview">Nothing to preview yet.</string>
