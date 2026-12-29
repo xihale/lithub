@@ -71,6 +71,7 @@ import com.lithub.android.core.network.GitHubWorkflowRunDto
 import com.lithub.android.core.network.GitHubWorkflowRunsResponseDto
 import com.lithub.android.core.network.GitHubWorkflowsResponseDto
 import com.lithub.android.core.network.GraphQlRequestDto
+import com.lithub.android.core.network.HttpCacheController
 import com.lithub.android.core.network.RepoPermissionsDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -102,11 +103,13 @@ import retrofit2.HttpException
 import retrofit2.Response
 import java.io.IOException
 import java.lang.reflect.Proxy
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 
 class DefaultLitHubRepositoryTest {
     private class InMemoryRepoDao : RepoDao {
         val state = MutableStateFlow<List<RepoEntity>>(emptyList())
+        var writeCount: Int = 0
 
         override fun observeAll(): Flow<List<RepoEntity>> = state
 
@@ -136,6 +139,7 @@ class DefaultLitHubRepositoryTest {
         ): RepoEntity? = state.value.firstOrNull { it.owner == owner && it.name == name }
 
         override suspend fun upsertAll(repos: List<RepoEntity>) {
+            writeCount++
             val map = state.value.associateBy { it.id }.toMutableMap()
             repos.forEach { map[it.id] = it }
             state.value = map.values.toList()
@@ -5488,6 +5492,172 @@ class DefaultLitHubRepositoryTest {
             }
             assertEquals(3, calls.size)
             assertEquals(0, calls.count { it == "getRepoReadme" })
+        }
+
+    private fun sampleNotificationDto(
+        id: String,
+        title: String,
+        reason: String = "mention",
+    ): GitHubNotificationDto =
+        GitHubNotificationDto(
+            id = id,
+            unread = true,
+            reason = reason,
+            updatedAt = "2026-01-02T00:00:00Z",
+            subject =
+                GitHubNotificationSubjectDto(
+                    title = title,
+                    type = "Issue",
+                    url = "https://api.github.com/repos/octocat/hello-world/issues/1",
+                ),
+            repository = sampleRepoDto(id = 1L, owner = "octocat", name = "hello-world"),
+        )
+
+    private fun failingHomeCacheDao(): HomeCacheDao =
+        Proxy.newProxyInstance(
+            HomeCacheDao::class.java.classLoader,
+            arrayOf(HomeCacheDao::class.java),
+        ) { _, method, _ ->
+            throw AssertionError("Unexpected HomeCacheDao.${method.name} call")
+        } as HomeCacheDao
+
+    private fun sampleCachedNotificationEntity(
+        id: String = "notif-1",
+        isSaved: Boolean = true,
+        isDone: Boolean = true,
+    ): NotificationEntity =
+        NotificationEntity(
+            id = id,
+            repoFullName = "octocat/hello-world",
+            title = "Old title",
+            subjectType = "Issue",
+            subjectNumber = 1,
+            reason = "MENTION",
+            authorLogin = "octocat",
+            updatedAtRelative = "1h ago",
+            isUnread = false,
+            isSaved = isSaved,
+            isDone = isDone,
+            groupSection = "Today",
+        )
+
+    @Test
+    fun `refreshNotifications fetches only notifications, skips repo and home writes, and preserves local flags`() =
+        runBlocking {
+            val repoDao = InMemoryRepoDao()
+            val notificationDao = InMemoryNotificationDao()
+            val cacheController = HttpCacheController()
+            notificationDao.upsertAll(listOf(sampleCachedNotificationEntity()))
+
+            val apiCalls = Collections.synchronizedList(mutableListOf<String>())
+            var capturedArgs: Triple<Boolean, Int, Int>? = null
+            var forceRefreshObserved = false
+            val api =
+                fakeApi { methodName, args ->
+                    apiCalls += methodName
+                    when (methodName) {
+                        "getUserRepos" -> listOf(sampleRepoDto(id = 1L, owner = "octocat", name = "hello-world"))
+                        "getNotifications" -> {
+                            capturedArgs = Triple(args?.get(0) as Boolean, args[1] as Int, args[2] as Int)
+                            forceRefreshObserved = cacheController.isForceRefreshActive
+                            listOf(
+                                sampleNotificationDto(id = "notif-1", title = "Updated title"),
+                                sampleNotificationDto(
+                                    id = "notif-2",
+                                    title = "Fresh item",
+                                    reason = "review_requested",
+                                ),
+                            )
+                        }
+                        "searchIssues" -> GitHubSearchIssuesResponseDto(items = emptyList())
+                        "getUserEvents" -> emptyList<GitHubEventDto>()
+                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                    }
+                }
+
+            val baselineRepo =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                    httpCacheController = cacheController,
+                )
+            assertTrue(baselineRepo.refreshAll().isSuccess)
+            assertEquals(setOf("getUserRepos", "getNotifications", "searchIssues", "getUserEvents"), apiCalls.toSet())
+            assertEquals(4, apiCalls.size)
+
+            apiCalls.clear()
+            capturedArgs = null
+            forceRefreshObserved = false
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = repoDao,
+                    notificationDao = notificationDao,
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                    homeCacheDao = failingHomeCacheDao(),
+                    httpCacheController = cacheController,
+                )
+            assertTrue(repository.refreshNotifications(force = true).isSuccess)
+            assertEquals(listOf("getNotifications"), apiCalls)
+            assertEquals(Triple(true, 50, 1), capturedArgs)
+            assertTrue(forceRefreshObserved)
+            assertEquals(0, repoDao.writeCount)
+
+            val stored = notificationDao.observeAll().first().associateBy { it.id }
+            assertEquals("Updated title", stored["notif-1"]?.title)
+            assertTrue(stored["notif-1"]?.isSaved == true && stored["notif-1"]?.isDone == true)
+            assertFalse(stored["notif-2"]?.isSaved ?: true)
+            assertFalse(stored["notif-2"]?.isDone ?: true)
+        }
+
+    @Test
+    fun `refreshNotifications coalesces concurrent calls and clears local data when signed out`() =
+        runBlocking {
+            val repoDao = InMemoryRepoDao()
+            val notificationDao = InMemoryNotificationDao()
+            val gate = CompletableDeferred<Unit>()
+            val started = CompletableDeferred<Unit>()
+            val notifCallCount = AtomicInteger(0)
+
+            val api =
+                fakeApi { methodName, _ ->
+                    when (methodName) {
+                        "getNotifications" -> {
+                            notifCallCount.incrementAndGet()
+                            started.complete(Unit)
+                            runBlocking { gate.await() }
+                            listOf(sampleNotificationDto(id = "notif-1", title = "Coalesced"))
+                        }
+                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                    }
+                }
+
+            val prefs = FakeUserPreferencesStore()
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = repoDao,
+                    notificationDao = notificationDao,
+                    preferences = prefs,
+                    apiService = api,
+                )
+
+            val first = async(Dispatchers.Default) { repository.refreshNotifications(force = true) }
+            started.await()
+            val second = async(Dispatchers.Default) { repository.refreshNotifications(force = true) }
+            delay(50)
+            gate.complete(Unit)
+
+            assertTrue(first.await().isSuccess)
+            assertTrue(second.await().isSuccess)
+            assertEquals(1, notifCallCount.get())
+            assertEquals(1, notificationDao.observeAll().first().size)
+
+            prefs.token = null
+            assertTrue(repository.refreshNotifications(force = true).isSuccess)
+            assertEquals(1, notifCallCount.get())
+            assertTrue(notificationDao.observeAll().first().isEmpty())
         }
 }
 

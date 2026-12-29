@@ -2458,6 +2458,42 @@ class DefaultLitHubRepository private constructor(
         }
     }
 
+    override suspend fun refreshNotifications(force: Boolean): Result<Unit> {
+        val token = preferences.getAccessToken()
+        if (token.isNullOrBlank()) {
+            clearLocalData()
+            return Result.success(Unit)
+        }
+        return refreshSingleFlight.run("refresh_notifications") {
+            if (force) {
+                httpCacheController.withForceRefresh {
+                    performRefreshNotifications()
+                }
+            } else {
+                performRefreshNotifications()
+            }
+        }
+    }
+
+    private suspend fun performRefreshNotifications(): Result<Unit> =
+        runCatchingLogged("Failed to refresh GitHub notifications") {
+            val remoteNotifs =
+                apiService.getNotifications(
+                    all = true,
+                    perPage = NOTIFICATIONS_PAGE_SIZE,
+                    page = 1,
+                )
+            if (remoteNotifs.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    val existingById = loadNotificationFlagsById(remoteNotifs)
+                    val entities = mapNotificationsToEntities(remoteNotifs, existingById)
+                    if (entities.isNotEmpty()) {
+                        notificationDao.upsertAll(entities)
+                    }
+                }
+            }
+        }
+
     private suspend fun isRefreshAllFresh(): Boolean {
         val now = clock()
         if (lastRefreshAllAtMs > 0L && now - lastRefreshAllAtMs < REFRESH_ALL_COOLDOWN_MS) {
