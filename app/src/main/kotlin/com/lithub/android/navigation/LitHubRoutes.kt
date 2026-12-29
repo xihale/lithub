@@ -59,6 +59,10 @@ sealed interface LitHubRoute : NavKey {
         val baseSha: String? = null,
         val headSha: String? = null,
         val targetReviewCommentId: Long? = null,
+        val targetFileHash: String? = null,
+        val targetDiffSide: String? = null,
+        val targetStartLine: Int? = null,
+        val targetEndLine: Int? = null,
     ) : LitHubRoute {
         override val expandedPanePreference: DetailPaneWidthPreference
             get() = DetailPaneWidthPreference.FULL_WIDTH
@@ -69,6 +73,7 @@ sealed interface LitHubRoute : NavKey {
         val owner: String,
         val repo: String,
         val sha: String,
+        val targetCommentId: Long? = null,
     ) : LitHubRoute
 
     @Serializable

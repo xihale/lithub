@@ -101,9 +101,12 @@ import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CheckStatus
+import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.WorkflowArtifact
 import com.lithub.android.core.model.WorkflowDispatchInputError
@@ -203,6 +206,31 @@ internal fun RepoActionsScreen(
 
     val selectedRun = state.selectedRun
     val selectedJob = state.selectedJob
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
+    val activeRunId = selectedRun?.id?.toLongOrNull() ?: directRunId
+    val runFallbackUrl =
+        resolveWorkflowRunExternalUrl(
+            repoFullName = repoFullName,
+            runId = activeRunId,
+            htmlUrl = selectedRun?.htmlUrl,
+            attemptNumber = state.selectedAttemptNumber,
+            webBaseUrl = webBaseUrl,
+        )
+    val jobBrowserUrl =
+        if (selectedJob != null) {
+            selectedJob.htmlUrl.trim().ifEmpty {
+                resolveWorkflowRunExternalUrl(
+                    repoFullName = repoFullName,
+                    runId = activeRunId,
+                    htmlUrl = null,
+                    attemptNumber = state.selectedAttemptNumber,
+                    jobId = selectedJob.id,
+                    webBaseUrl = webBaseUrl,
+                ).ifBlank { runFallbackUrl }
+            }
+        } else {
+            ""
+        }
 
     Box(modifier = Modifier.fillMaxSize()) {
         RepoSubpageScaffold(
@@ -221,7 +249,7 @@ internal fun RepoActionsScreen(
                                 formatWorkflowDuration(selectedJob.durationSeconds),
                                 selectedJob.runnerName?.takeIf { it.isNotBlank() },
                             ).joinToString(" · ")
-                        val browserUrl = selectedJob.htmlUrl.ifBlank { selectedRun?.htmlUrl.orEmpty() }
+                        val browserUrl = jobBrowserUrl
                         LitHubTopAppBar(
                             navigationIcon = {
                                 IconButton(onClick = onNavigateUp) {
@@ -280,6 +308,7 @@ internal fun RepoActionsScreen(
                     }
 
                     selectedRun == null && directRunId != null -> {
+                        val directRunTitle = stringResource(R.string.repo_actions_workflow_run_number, directRunId)
                         LitHubTopAppBar(
                             navigationIcon = {
                                 IconButton(onClick = onNavigateUp) {
@@ -292,11 +321,20 @@ internal fun RepoActionsScreen(
                             },
                             title = {
                                 Text(
-                                    text = stringResource(R.string.repo_actions_workflow_run_number, directRunId),
+                                    text = directRunTitle,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            actions = {
+                                LitHubDetailExternalActions(
+                                    url = runFallbackUrl,
+                                    copyLabel = "Workflow run URL",
+                                    shareSubject = "$repoFullName · $directRunTitle",
+                                    feedbackHost = clipboardFeedbackHost,
+                                    onOpenInBrowser = onOpenUrl,
                                 )
                             },
                         )
@@ -353,7 +391,7 @@ internal fun RepoActionsScreen(
                                     )
                                 }
                                 LitHubDetailExternalActions(
-                                    url = selectedRun.htmlUrl,
+                                    url = runFallbackUrl,
                                     copyLabel = "Workflow run URL",
                                     shareSubject = "$repoFullName · $runTitle",
                                     feedbackHost = clipboardFeedbackHost,
@@ -426,7 +464,7 @@ internal fun RepoActionsScreen(
             ) {
                 when {
                     selectedJob != null -> {
-                        val browserUrl = selectedJob.htmlUrl.ifBlank { selectedRun?.htmlUrl.orEmpty() }
+                        val browserUrl = jobBrowserUrl
                         when {
                             state.isLoadingLogs && state.jobLogs == null -> LitHubListSkeleton(itemCount = 8)
                             state.logsError != null && state.jobLogs == null -> {
@@ -497,8 +535,14 @@ internal fun RepoActionsScreen(
                                     }?.path
                                     ?.takeIf { it.isNotBlank() }
                             }
+                        val displayRun =
+                            if (selectedRun.htmlUrl.isBlank() && runFallbackUrl.isNotBlank()) {
+                                selectedRun.copy(htmlUrl = runFallbackUrl)
+                            } else {
+                                selectedRun
+                            }
                         WorkflowRunDetailContent(
-                            run = selectedRun,
+                            run = displayRun,
                             jobs = state.jobs,
                             isLoading = state.isLoadingJobs,
                             errorMessage = state.jobsError,
@@ -794,6 +838,35 @@ internal fun formatWorkflowRunCancelLabel(
 ): String {
     val base = run.displayTitle.ifBlank { run.name }.ifBlank { fallbackTitle }
     return if (run.runNumber > 0) "$base (#${run.runNumber})" else base
+}
+
+@Suppress("LongParameterList")
+internal fun resolveWorkflowRunExternalUrl(
+    repoFullName: String,
+    runId: Long?,
+    htmlUrl: String?,
+    attemptNumber: Int? = null,
+    jobId: Long? = null,
+    webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+): String {
+    val trimmed = htmlUrl?.trim().orEmpty()
+    val validRunId = runId?.takeIf { it > 0L }
+    val parts = repoFullName.trim().split('/')
+    val owner = parts.getOrNull(0)?.trim().orEmpty()
+    val repo = parts.getOrNull(1)?.trim().orEmpty()
+    return when {
+        trimmed.isNotEmpty() -> trimmed
+        validRunId == null || parts.size != 2 || owner.isEmpty() || repo.isEmpty() -> ""
+        else ->
+            GitHubUrlBuilder.workflowRunUrl(
+                owner = owner,
+                repo = repo,
+                runId = validRunId,
+                attemptNumber = attemptNumber,
+                jobId = jobId,
+                webBaseUrl = webBaseUrl,
+            )
+    }
 }
 
 @Composable

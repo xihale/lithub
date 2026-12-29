@@ -24,6 +24,8 @@ import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.ThreadSubscriptionState
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.TrackedItemKey
+import com.lithub.android.core.model.TransferableRepo
+import com.lithub.android.core.model.TransferredIssue
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
@@ -88,6 +90,16 @@ data class IssueDetailUiState(
     // A7: Lock / unlock conversation
     val isLockDialogOpen: Boolean = false,
     val isUpdatingLock: Boolean = false,
+    // Pin / unpin & transfer issue
+    val isUpdatingPin: Boolean = false,
+    val isTransferSheetOpen: Boolean = false,
+    val isLoadingTransferRepos: Boolean = false,
+    val transferReposError: GitHubError? = null,
+    val transferableRepos: ImmutableList<TransferableRepo> = persistentListOf(),
+    val selectedTransferRepoId: String? = null,
+    val transferCreateMissingLabels: Boolean = true,
+    val isTransferring: Boolean = false,
+    val transferredIssue: TransferredIssue? = null,
     val timelineEvents: ImmutableList<PrTimelineEvent> = persistentListOf(),
     val isLoadingTimeline: Boolean = false,
     val timelineCurrentPage: Int = 0,
@@ -399,6 +411,15 @@ class IssueDetailViewModel internal constructor(
                     userReactedContents = persistentSetOf(),
                     isLockDialogOpen = false,
                     isUpdatingLock = false,
+                    isUpdatingPin = false,
+                    isTransferSheetOpen = false,
+                    isLoadingTransferRepos = false,
+                    transferReposError = null,
+                    transferableRepos = persistentListOf(),
+                    selectedTransferRepoId = null,
+                    transferCreateMissingLabels = true,
+                    isTransferring = false,
+                    transferredIssue = null,
                     isTracked = false,
                     snackbar = null,
                     snackbarError = null,
@@ -1712,6 +1733,174 @@ class IssueDetailViewModel internal constructor(
                 }
         }
     }
+
+    fun pinIssue() {
+        updateIssuePinState(pin = true)
+    }
+
+    fun unpinIssue() {
+        updateIssuePinState(pin = false)
+    }
+
+    private fun updateIssuePinState(pin: Boolean) {
+        val state = _uiState.value
+        val issue = state.issue ?: return
+        if (!canMutateIssue(state, issue) || state.isUpdatingPin) return
+
+        scope.launch {
+            _uiState.update { it.copy(isUpdatingPin = true) }
+            val issueNodeId = issue.nodeId.ifBlank { null }
+            val result =
+                if (pin) {
+                    repository.pinIssue(state.owner, state.repo, state.issueNumber, issueNodeId = issueNodeId)
+                } else {
+                    repository.unpinIssue(state.owner, state.repo, state.issueNumber, issueNodeId = issueNodeId)
+                }
+            result
+                .onSuccess {
+                    if (!matchesIssueCoordinates(state.owner, state.repo, state.issueNumber)) return@onSuccess
+                    val messageRes = if (pin) R.string.pr_issue_pinned else R.string.pr_issue_unpinned
+                    _uiState.update { current ->
+                        current.copy(
+                            issue = current.issue?.copy(isPinned = pin),
+                            isUpdatingPin = false,
+                            snackbar = plainSnackbar(UiText.StringResource(messageRes, current.issueNumber)),
+                        )
+                    }
+                    loadIssue(state.owner, state.repo, state.issueNumber, isRefresh = true)
+                    refreshTimelineTail(state.owner, state.repo, state.issueNumber)
+                }.onFailure { error ->
+                    if (!matchesIssueCoordinates(state.owner, state.repo, state.issueNumber)) return@onFailure
+                    _uiState.update {
+                        it.copy(
+                            isUpdatingPin = false,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun openTransferSheet() {
+        val state = _uiState.value
+        val issue = state.issue ?: return
+        if (!canTransferIssue(state, issue)) return
+        _uiState.update {
+            it.copy(
+                isTransferSheetOpen = true,
+                transferReposError = null,
+                selectedTransferRepoId = null,
+                transferCreateMissingLabels = true,
+            )
+        }
+        loadTransferableRepos()
+    }
+
+    fun loadTransferableRepos() {
+        val state = _uiState.value
+        if (state.owner.isBlank() || state.repo.isBlank() || state.isLoadingTransferRepos) return
+
+        scope.launch {
+            _uiState.update { it.copy(isLoadingTransferRepos = true, transferReposError = null) }
+            repository
+                .getTransferableRepos(owner = state.owner, currentRepo = state.repo)
+                .onSuccess { repos ->
+                    if (!matchesIssueCoordinates(state.owner, state.repo, state.issueNumber)) return@onSuccess
+                    _uiState.update { current ->
+                        val retainedSelection =
+                            current.selectedTransferRepoId?.takeIf { id -> repos.any { it.id == id } }
+                        current.copy(
+                            transferableRepos = repos.toImmutableList(),
+                            selectedTransferRepoId = retainedSelection,
+                            isLoadingTransferRepos = false,
+                            transferReposError = null,
+                        )
+                    }
+                }.onFailure { error ->
+                    if (!matchesIssueCoordinates(state.owner, state.repo, state.issueNumber)) return@onFailure
+                    _uiState.update {
+                        it.copy(
+                            isLoadingTransferRepos = false,
+                            transferReposError = GitHubErrorFormatter.classify(error),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun dismissTransferSheet() {
+        if (_uiState.value.isTransferring) return
+        _uiState.update {
+            it.copy(
+                isTransferSheetOpen = false,
+                transferReposError = null,
+                selectedTransferRepoId = null,
+            )
+        }
+    }
+
+    fun selectTransferRepo(repoId: String) {
+        _uiState.update { it.copy(selectedTransferRepoId = repoId) }
+    }
+
+    fun setTransferCreateMissingLabels(enabled: Boolean) {
+        _uiState.update { it.copy(transferCreateMissingLabels = enabled) }
+    }
+
+    fun confirmTransferIssue() {
+        val state = _uiState.value
+        val issue = state.issue ?: return
+        val targetRepoId = state.selectedTransferRepoId
+        if (targetRepoId == null || !canTransferIssue(state, issue) || state.isTransferring) {
+            return
+        }
+
+        scope.launch {
+            _uiState.update { it.copy(isTransferring = true) }
+            repository
+                .transferIssue(
+                    owner = state.owner,
+                    repo = state.repo,
+                    number = state.issueNumber,
+                    issueNodeId = issue.nodeId.ifBlank { null },
+                    targetRepositoryId = targetRepoId,
+                    createLabelsIfMissing = state.transferCreateMissingLabels,
+                ).onSuccess { transferred ->
+                    if (!matchesIssueCoordinates(state.owner, state.repo, state.issueNumber)) return@onSuccess
+                    _uiState.update {
+                        it.copy(
+                            isTransferring = false,
+                            isTransferSheetOpen = false,
+                            transferredIssue = transferred,
+                        )
+                    }
+                }.onFailure { error ->
+                    if (!matchesIssueCoordinates(state.owner, state.repo, state.issueNumber)) return@onFailure
+                    _uiState.update {
+                        it.copy(
+                            isTransferring = false,
+                            snackbarError = GitHubErrorFormatter.classify(error),
+                            snackbar = null,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun consumeTransferredIssue() {
+        _uiState.update { it.copy(transferredIssue = null) }
+    }
+
+    private fun canMutateIssue(
+        state: IssueDetailUiState,
+        issue: IssueDetail,
+    ): Boolean = issue.viewerCanEdit && state.owner.isNotBlank() && state.repo.isNotBlank()
+
+    private fun canTransferIssue(
+        state: IssueDetailUiState,
+        issue: IssueDetail,
+    ): Boolean = canMutateIssue(state, issue) && state.isOpen && !issue.isPullRequest
 
     fun clearSnackbar(expectedId: Long? = null) {
         _uiState.update { current ->
