@@ -2218,8 +2218,8 @@ private fun DiscussionDetailLoadedContent(
     composerSuggestions: List<ComposerSuggestion>,
     isLoadingComposerSuggestions: Boolean,
     onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)?,
-    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val commentFocusRequester = remember(uiState.activeDiscussionNumber) { FocusRequester() }
     val onCancelReply = remember(onReplyTo) { { onReplyTo(null) } }
@@ -2343,8 +2343,8 @@ private fun DiscussionDetailList(
     onUserClick: (String) -> Unit,
     onLinkClick: (String) -> Unit,
     targetCommentId: Long?,
-    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val webBaseUrl = LocalGitHubWebBaseUrl.current
     val markdownContext =

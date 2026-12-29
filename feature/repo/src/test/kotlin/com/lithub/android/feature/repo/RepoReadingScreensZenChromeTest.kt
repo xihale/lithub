@@ -54,28 +54,7 @@ class RepoReadingScreensZenChromeTest {
     fun repoCompareScreen_collapsesTopBarOnScrollInZenModeAndRestoresOnTabSwitchOrZenOff() {
         var selectedTab by mutableIntStateOf(0)
         var zenMode by mutableStateOf(ZenModeConfig.Default)
-        val commits =
-            List(40) { index ->
-                CommitSummary(
-                    sha = "abcdef1234567890abcdef1234567890abcdef%02d".format(index),
-                    shortSha = "abcde%02d".format(index),
-                    messageHeadline = "Commit message number $index",
-                    authorName = "Alice",
-                    authorLogin = "alice",
-                    authoredAt = "2026-01-01T00:00:00Z",
-                )
-            }
-        val comparison =
-            RepoComparison(
-                baseRef = "main",
-                headRef = "feature/zen",
-                status = "ahead",
-                aheadBy = commits.size,
-                behindBy = 0,
-                totalCommits = commits.size,
-                commits = commits,
-                files = emptyList(),
-            )
+        val comparison = sampleRepoComparison()
 
         composeRule.setContent {
             LitHubTheme(reducedMotion = true, zenMode = zenMode) {
@@ -113,13 +92,11 @@ class RepoReadingScreensZenChromeTest {
         val initialTitleBounds = composeRule.onNodeWithContentDescription("Back").getBoundsInRoot()
         assertTrue(initialTitleBounds.bottom > 0.dp)
 
-        composeRule.onRoot().performTouchInput {
-            swipeUp(startY = bottom * 0.85f, endY = top + 120f, durationMillis = 150)
-        }
-        composeRule.waitForIdle()
+        swipeDownwardToScroll()
         val collapsedBounds = composeRule.onNodeWithContentDescription("Back").getBoundsInRoot()
         assertTrue(
-            "Expected Compare top bar to move up on downward scroll in Zen mode, was $collapsedBounds vs $initialTitleBounds",
+            "Expected Compare top bar to move up on downward scroll in Zen mode, " +
+                "was $collapsedBounds vs $initialTitleBounds",
             collapsedBounds.bottom < initialTitleBounds.bottom,
         )
 
@@ -135,30 +112,14 @@ class RepoReadingScreensZenChromeTest {
             zenMode = ZenModeConfig.Off
         }
         composeRule.waitForIdle()
-        composeRule.onRoot().performTouchInput {
-            swipeUp(startY = bottom * 0.85f, endY = top + 120f, durationMillis = 150)
-        }
-        composeRule.waitForIdle()
+        swipeDownwardToScroll()
         val zenOffBounds = composeRule.onNodeWithContentDescription("Back").getBoundsInRoot()
         assertEquals(initialTitleBounds.bottom.value, zenOffBounds.bottom.value, 1f)
     }
 
     @Test
     fun repoActionsScreen_collapsesTopBarOnScrollInZenModeAndRestoresOnScrollUp() {
-        val runs =
-            List(35) { index ->
-                WorkflowRunItem(
-                    id = "${1000 + index}",
-                    name = "CI",
-                    displayTitle = "Build and test run #$index",
-                    runNumber = index + 1,
-                    conclusion = "success",
-                    branch = "main",
-                    event = "push",
-                    actorLogin = "octocat",
-                    updatedAt = "2026-01-01T00:00:00Z",
-                )
-            }.toPersistentList()
+        val runs = sampleWorkflowRuns()
 
         composeRule.setContent {
             LitHubTheme(reducedMotion = true, zenMode = ZenModeConfig.Default) {
@@ -194,20 +155,14 @@ class RepoReadingScreensZenChromeTest {
         val initialTitleBounds = composeRule.onNodeWithText("Actions").getBoundsInRoot()
         assertTrue(initialTitleBounds.bottom > 0.dp)
 
-        composeRule.onRoot().performTouchInput {
-            swipeUp(startY = bottom * 0.85f, endY = top + 120f, durationMillis = 150)
-        }
-        composeRule.waitForIdle()
+        swipeDownwardToScroll()
         val collapsedBounds = composeRule.onNodeWithText("Actions").getBoundsInRoot()
         assertTrue(
             "Expected Actions title to collapse on downward scroll in Zen mode",
             collapsedBounds.bottom < initialTitleBounds.bottom,
         )
 
-        composeRule.onRoot().performTouchInput {
-            swipeDown(startY = top + 180f, endY = bottom * 0.85f, durationMillis = 150)
-        }
-        composeRule.waitForIdle()
+        swipeUpwardToScroll()
         val restoredBounds = composeRule.onNodeWithText("Actions").getBoundsInRoot()
         assertEquals(initialTitleBounds.bottom.value, restoredBounds.bottom.value, 1f)
     }
@@ -215,107 +170,41 @@ class RepoReadingScreensZenChromeTest {
     @Test
     fun codeBrowserScreen_keepsTopBarVisibleOnShortOrEmptyFileAndCollapsesOnLongFile() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val powerViewModel =
-            RepoCodePowerViewModel(
-                repository = noopRepoProxy(),
-                customScope = scope,
-            )
-        var selectedFile by mutableStateOf(
-            CodeFile(
-                repoFullName = "xihale/lithub",
-                path = "short.kt",
-                branch = "main",
-                language = "Kotlin",
-                lines = listOf("fun main() = Unit"),
-            ),
-        )
+        val powerViewModel = RepoCodePowerViewModel(repository = noopRepoProxy(), customScope = scope)
+        var selectedFile by mutableStateOf(sampleCodeFile("short.kt", listOf("fun main() = Unit")))
 
         try {
-            composeRule.setContent {
-                LitHubTheme(reducedMotion = true, zenMode = ZenModeConfig.Default) {
-                    Box(modifier = Modifier.width(360.dp).height(640.dp)) {
-                        CodeBrowserScreen(
-                            owner = "xihale",
-                            repoName = "lithub",
-                            branch = "main",
-                            browserState =
-                                RepoCodeBrowserState(
-                                    currentPath = selectedFile.path,
-                                    entries = persistentListOf(),
-                                    selectedFile = selectedFile,
-                                    isLoading = false,
-                                    isRefreshing = false,
-                                ),
-                            onNavigateUp = {},
-                            onNavigateToPath = {},
-                            onOpenItem = {},
-                            onRetry = {},
-                            onRefresh = {},
-                            onCopyFile = {},
-                            onOpenInBrowser = {},
-                            powerViewModel = powerViewModel,
-                        )
-                    }
-                }
-            }
+            setCodeBrowserContent(powerViewModel = powerViewModel, selectedFileProvider = { selectedFile })
 
             composeRule.waitForIdle()
             val initialBackBounds = composeRule.onNodeWithContentDescription("Back").getBoundsInRoot()
             assertTrue(initialBackBounds.bottom > 0.dp)
 
             // Short non-scrollable file must keep top bar visible
-            composeRule.onRoot().performTouchInput {
-                swipeUp(startY = bottom * 0.85f, endY = top + 120f, durationMillis = 150)
-            }
-            composeRule.waitForIdle()
+            swipeDownwardToScroll()
             val shortFileBounds = composeRule.onNodeWithContentDescription("Back").getBoundsInRoot()
             assertEquals(initialBackBounds.bottom.value, shortFileBounds.bottom.value, 1f)
 
             // Empty file must keep top bar visible
-            composeRule.runOnIdle {
-                selectedFile =
-                    CodeFile(
-                        repoFullName = "xihale/lithub",
-                        path = "empty.kt",
-                        branch = "main",
-                        language = "Kotlin",
-                        lines = emptyList(),
-                    )
-            }
+            composeRule.runOnIdle { selectedFile = sampleCodeFile("empty.kt", emptyList()) }
             composeRule.waitForIdle()
-            composeRule.onRoot().performTouchInput {
-                swipeUp(startY = bottom * 0.85f, endY = top + 120f, durationMillis = 150)
-            }
-            composeRule.waitForIdle()
+            swipeDownwardToScroll()
             val emptyFileBounds = composeRule.onNodeWithContentDescription("Back").getBoundsInRoot()
             assertEquals(initialBackBounds.bottom.value, emptyFileBounds.bottom.value, 1f)
 
             // Long scrollable file collapses top bar on downward scroll and restores on upward scroll
             composeRule.runOnIdle {
-                selectedFile =
-                    CodeFile(
-                        repoFullName = "xihale/lithub",
-                        path = "long.kt",
-                        branch = "main",
-                        language = "Kotlin",
-                        lines = List(120) { index -> "val line$index = $index" },
-                    )
+                selectedFile = sampleCodeFile("long.kt", List(120) { index -> "val line$index = $index" })
             }
             composeRule.waitForIdle()
-            composeRule.onRoot().performTouchInput {
-                swipeUp(startY = bottom * 0.85f, endY = top + 120f, durationMillis = 150)
-            }
-            composeRule.waitForIdle()
+            swipeDownwardToScroll()
             val collapsedBounds = composeRule.onNodeWithContentDescription("Back").getBoundsInRoot()
             assertTrue(
                 "Expected top bar to collapse on long file scroll",
                 collapsedBounds.bottom < initialBackBounds.bottom,
             )
 
-            composeRule.onRoot().performTouchInput {
-                swipeDown(startY = top + 180f, endY = bottom * 0.85f, durationMillis = 150)
-            }
-            composeRule.waitForIdle()
+            swipeUpwardToScroll()
             val restoredBounds = composeRule.onNodeWithContentDescription("Back").getBoundsInRoot()
             assertEquals(initialBackBounds.bottom.value, restoredBounds.bottom.value, 1f)
         } finally {
@@ -326,20 +215,9 @@ class RepoReadingScreensZenChromeTest {
     @Test
     fun repoDiscussionsSheet_collapsesTopBarOnScrollInZenModeAndRestoresOnScrollUpOrZenOff() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val discussions =
-            List(30) { index ->
-                DiscussionSummary(
-                    id = "D_$index",
-                    number = index + 1,
-                    title = "Discussion topic #$index about Zen reading chrome",
-                    authorLogin = "octocat",
-                    categoryName = "General",
-                    updatedAt = "2026-01-01T00:00:00Z",
-                )
-            }
         val viewModel =
             RepoDiscussionsViewModel(
-                repository = fakeDiscussionsRepo(discussions),
+                repository = fakeDiscussionsRepo(sampleDiscussions()),
                 viewModelScope = scope,
             )
         var zenMode by mutableStateOf(ZenModeConfig.Default)
@@ -362,35 +240,136 @@ class RepoReadingScreensZenChromeTest {
             val initialTitleBounds = composeRule.onNodeWithText("Discussions").getBoundsInRoot()
             assertTrue(initialTitleBounds.bottom > 0.dp)
 
-            composeRule.onRoot().performTouchInput {
-                swipeUp(startY = bottom * 0.85f, endY = top + 120f, durationMillis = 150)
-            }
-            composeRule.waitForIdle()
+            swipeDownwardToScroll()
             val collapsedBounds = composeRule.onNodeWithText("Discussions").getBoundsInRoot()
             assertTrue(
                 "Expected Discussions header to collapse on downward scroll in Zen mode",
                 collapsedBounds.bottom < initialTitleBounds.bottom,
             )
 
-            composeRule.onRoot().performTouchInput {
-                swipeDown(startY = top + 180f, endY = bottom * 0.85f, durationMillis = 150)
-            }
-            composeRule.waitForIdle()
+            swipeUpwardToScroll()
             val restoredBounds = composeRule.onNodeWithText("Discussions").getBoundsInRoot()
             assertEquals(initialTitleBounds.bottom.value, restoredBounds.bottom.value, 1f)
 
             composeRule.runOnIdle { zenMode = ZenModeConfig.Off }
             composeRule.waitForIdle()
-            composeRule.onRoot().performTouchInput {
-                swipeUp(startY = bottom * 0.85f, endY = top + 120f, durationMillis = 150)
-            }
-            composeRule.waitForIdle()
+            swipeDownwardToScroll()
             val zenOffBounds = composeRule.onNodeWithText("Discussions").getBoundsInRoot()
             assertEquals(initialTitleBounds.bottom.value, zenOffBounds.bottom.value, 1f)
         } finally {
             scope.cancel()
         }
     }
+
+    private fun swipeDownwardToScroll() {
+        composeRule.onRoot().performTouchInput {
+            swipeUp(startY = bottom * 0.85f, endY = top + 120f, durationMillis = 150)
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun swipeUpwardToScroll() {
+        composeRule.onRoot().performTouchInput {
+            swipeDown(startY = top + 180f, endY = bottom * 0.85f, durationMillis = 150)
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun setCodeBrowserContent(
+        powerViewModel: RepoCodePowerViewModel,
+        selectedFileProvider: () -> CodeFile,
+    ) {
+        composeRule.setContent {
+            val selectedFile = selectedFileProvider()
+            LitHubTheme(reducedMotion = true, zenMode = ZenModeConfig.Default) {
+                Box(modifier = Modifier.width(360.dp).height(640.dp)) {
+                    CodeBrowserScreen(
+                        owner = "xihale",
+                        repoName = "lithub",
+                        branch = "main",
+                        browserState =
+                            RepoCodeBrowserState(
+                                currentPath = selectedFile.path,
+                                entries = persistentListOf(),
+                                selectedFile = selectedFile,
+                                isLoading = false,
+                                isRefreshing = false,
+                            ),
+                        onNavigateUp = {},
+                        onNavigateToPath = {},
+                        onOpenItem = {},
+                        onRetry = {},
+                        onRefresh = {},
+                        onCopyFile = {},
+                        onOpenInBrowser = {},
+                        powerViewModel = powerViewModel,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun sampleRepoComparison(): RepoComparison {
+        val commits =
+            List(40) { index ->
+                CommitSummary(
+                    sha = "abcdef1234567890abcdef1234567890abcdef%02d".format(index),
+                    shortSha = "abcde%02d".format(index),
+                    messageHeadline = "Commit message number $index",
+                    authorName = "Alice",
+                    authorLogin = "alice",
+                    authoredAt = "2026-01-01T00:00:00Z",
+                )
+            }
+        return RepoComparison(
+            baseRef = "main",
+            headRef = "feature/zen",
+            status = "ahead",
+            aheadBy = commits.size,
+            behindBy = 0,
+            totalCommits = commits.size,
+            commits = commits,
+            files = emptyList(),
+        )
+    }
+
+    private fun sampleWorkflowRuns() =
+        List(35) { index ->
+            WorkflowRunItem(
+                id = "${1000 + index}",
+                name = "CI",
+                displayTitle = "Build and test run #$index",
+                runNumber = index + 1,
+                conclusion = "success",
+                branch = "main",
+                event = "push",
+                actorLogin = "octocat",
+                updatedAt = "2026-01-01T00:00:00Z",
+            )
+        }.toPersistentList()
+
+    private fun sampleCodeFile(
+        path: String,
+        lines: List<String>,
+    ) = CodeFile(
+        repoFullName = "xihale/lithub",
+        path = path,
+        branch = "main",
+        language = "Kotlin",
+        lines = lines,
+    )
+
+    private fun sampleDiscussions() =
+        List(30) { index ->
+            DiscussionSummary(
+                id = "D_$index",
+                number = index + 1,
+                title = "Discussion topic #$index about Zen reading chrome",
+                authorLogin = "octocat",
+                categoryName = "General",
+                updatedAt = "2026-01-01T00:00:00Z",
+            )
+        }
 
     private fun fakeDiscussionsRepo(discussions: List<DiscussionSummary>): LitHubRepository {
         val delegate = noopRepoProxy()
