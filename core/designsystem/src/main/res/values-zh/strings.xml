@@ -63,8 +63,8 @@
     <!-- LitHubComponents / LitHubInputs / LitHubMarkdown -->
     <string name="designsystem_action_back">返回</string>
     <string name="designsystem_action_close">关闭</string>
-    <string name="designsystem_action_collapse">收起</string>
-    <string name="designsystem_action_expand">展开</string>
+    <string name="designsystem_disclosure_expanded">已展开</string>
+    <string name="designsystem_disclosure_collapsed">已收起</string>
     <string name="designsystem_search_clear_cd">清除搜索</string>
     <string name="designsystem_filter_reset">清除筛选</string>
     <string name="designsystem_pagination_loading_more">正在加载更多…</string>

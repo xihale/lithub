@@ -400,8 +400,6 @@
     <string name="repo_actions_artifact_expired">已过期</string>
     <string name="repo_actions_artifact_zip">ZIP 压缩包</string>
     <string name="repo_actions_logs">日志</string>
-    <string name="repo_actions_collapse_steps_cd">收起步骤</string>
-    <string name="repo_actions_expand_steps_cd">展开步骤</string>
     <string name="repo_actions_workflow_number">工作流 #%1$d</string>
     <string name="repo_actions_filter_workflow">工作流</string>
     <string name="repo_actions_filter_all_workflows">全部工作流</string>

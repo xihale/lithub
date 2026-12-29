@@ -38,8 +38,10 @@ import androidx.compose.ui.unit.dp
 import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
+import com.lithub.android.core.designsystem.component.LitHubLiveRegionText
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.litHubHeading
 import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -156,6 +158,7 @@ internal fun ProfileSheetHeader(
             text = title,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.litHubHeading(),
         )
         TextButton(
             onClick = onSaveClick,
@@ -304,7 +307,7 @@ private fun EditProfileBioField(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (isBioOverLimit) {
-                Text(
+                LitHubLiveRegionText(
                     text =
                         stringResource(
                             R.string.profile_field_bio_too_long,

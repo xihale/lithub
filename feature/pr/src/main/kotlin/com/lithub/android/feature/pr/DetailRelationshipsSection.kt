@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubLiveRegionText
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -165,10 +166,6 @@ internal fun SubIssuesSection(
             title = stringResource(R.string.pr_section_sub_issues),
             trailingMeta = pluralStringResource(R.plurals.pr_sub_issues_progress, total, completed, total),
             expanded = expanded,
-            toggleContentDescription =
-                stringResource(
-                    if (expanded) R.string.pr_collapse_sub_issues_cd else R.string.pr_expand_sub_issues_cd,
-                ),
             chevronLabel = "sub_issues_chevron",
             onToggle = { expanded = !expanded },
         )
@@ -304,7 +301,7 @@ private fun SubIssuesLoadMoreErrorRow(onRetry: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
+        LitHubLiveRegionText(
             text = stringResource(R.string.pr_sub_issues_load_more_error),
             style = MaterialTheme.typography.bodySmall,
             color = extended.coral,
@@ -334,7 +331,7 @@ internal fun RelationshipsErrorStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
+            LitHubLiveRegionText(
                 text = stringResource(R.string.pr_relationships_load_error),
                 style = MaterialTheme.typography.bodySmall,
                 color = extended.textTertiary,

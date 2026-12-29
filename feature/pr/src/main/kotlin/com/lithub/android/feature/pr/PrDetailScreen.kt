@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -92,6 +93,7 @@ import com.lithub.android.core.designsystem.component.SyncOverlayZenStatusBar
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
+import com.lithub.android.core.designsystem.component.litHubDisclosureSemantics
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
@@ -1565,6 +1567,17 @@ private fun PrBranchOutOfDateCard(
 }
 
 @Composable
+private fun CheckStatus.localizedContentDescription(): String =
+    stringResource(
+        when (this) {
+            CheckStatus.PASSING -> R.string.pr_check_status_passing
+            CheckStatus.RUNNING -> R.string.pr_check_status_running
+            CheckStatus.FAILING -> R.string.pr_check_status_failing
+            CheckStatus.PENDING -> R.string.pr_check_status_pending
+        },
+    )
+
+@Composable
 private fun PrChecksCard(
     summary: PrCheckSummary,
     checkRuns: List<PrCheckRunItem>,
@@ -1626,14 +1639,15 @@ private fun PrChecksCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.Button, onClick = onToggleExpand)
+                    .heightIn(min = 48.dp)
+                    .litHubDisclosureSemantics(expanded = expanded, onToggle = onToggleExpand)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
                 imageVector = statusIcon,
-                contentDescription = summary.status.name,
+                contentDescription = summary.status.localizedContentDescription(),
                 tint = statusTint,
                 modifier = Modifier.size(16.dp),
             )
@@ -1653,10 +1667,7 @@ private fun PrChecksCard(
             )
             Icon(
                 imageVector = LitHubIcons.ChevronRight,
-                contentDescription =
-                    stringResource(
-                        if (expanded) R.string.pr_collapse_checks_cd else R.string.pr_expand_checks_cd,
-                    ),
+                contentDescription = null,
                 tint = extended.textTertiary,
                 modifier =
                     Modifier
@@ -1755,7 +1766,7 @@ private fun CheckRunRow(
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = item.status.name,
+                contentDescription = item.status.localizedContentDescription(),
                 tint = tint,
                 modifier = Modifier.size(16.dp),
             )

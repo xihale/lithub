@@ -94,6 +94,7 @@ import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLiveRegionText
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
@@ -112,6 +113,7 @@ import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.isImageFilePath
+import com.lithub.android.core.designsystem.component.litHubHeading
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
@@ -859,7 +861,7 @@ internal fun BranchTagSwitcherSheet(
                     text = stringResource(R.string.repo_switch_branch_or_tag),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).litHubHeading(),
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -2054,7 +2056,7 @@ private fun CreatePullRequestSheetContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(
+                            LitHubLiveRegionText(
                                 text = branchesError.asString(),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
@@ -2067,7 +2069,7 @@ private fun CreatePullRequestSheetContent(
                             }
                         }
                     } else if (sameBranchError) {
-                        Text(
+                        LitHubLiveRegionText(
                             text = stringResource(R.string.repo_pr_composer_same_branch_error),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,

@@ -411,8 +411,6 @@
     <string name="repo_actions_artifact_expired">Expired</string>
     <string name="repo_actions_artifact_zip">ZIP archive</string>
     <string name="repo_actions_logs">Logs</string>
-    <string name="repo_actions_collapse_steps_cd">Collapse steps</string>
-    <string name="repo_actions_expand_steps_cd">Expand steps</string>
     <string name="repo_actions_workflow_number">Workflow #%1$d</string>
     <string name="repo_actions_filter_workflow">Workflow</string>
     <string name="repo_actions_filter_all_workflows">All workflows</string>
