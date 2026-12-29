@@ -5538,6 +5538,31 @@ class DefaultLitHubRepositoryTest {
             groupSection = "Today",
         )
 
+    private fun recordingRefreshApi(
+        apiCalls: MutableList<String>,
+        cacheController: HttpCacheController,
+        onNotificationsCall: (Triple<Boolean, Int, Int>, Boolean) -> Unit,
+    ): GitHubApiService =
+        fakeApi { methodName, args ->
+            apiCalls += methodName
+            when (methodName) {
+                "getUserRepos" -> listOf(sampleRepoDto(id = 1L, owner = "octocat", name = "hello-world"))
+                "getNotifications" -> {
+                    onNotificationsCall(
+                        Triple(args?.get(0) as Boolean, args[1] as Int, args[2] as Int),
+                        cacheController.isForceRefreshActive,
+                    )
+                    listOf(
+                        sampleNotificationDto(id = "notif-1", title = "Updated title"),
+                        sampleNotificationDto(id = "notif-2", title = "Fresh item", reason = "review_requested"),
+                    )
+                }
+                "searchIssues" -> GitHubSearchIssuesResponseDto(items = emptyList())
+                "getUserEvents" -> emptyList<GitHubEventDto>()
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+
     @Test
     fun `refreshNotifications fetches only notifications, skips repo and home writes, and preserves local flags`() =
         runBlocking {
@@ -5550,26 +5575,9 @@ class DefaultLitHubRepositoryTest {
             var capturedArgs: Triple<Boolean, Int, Int>? = null
             var forceRefreshObserved = false
             val api =
-                fakeApi { methodName, args ->
-                    apiCalls += methodName
-                    when (methodName) {
-                        "getUserRepos" -> listOf(sampleRepoDto(id = 1L, owner = "octocat", name = "hello-world"))
-                        "getNotifications" -> {
-                            capturedArgs = Triple(args?.get(0) as Boolean, args[1] as Int, args[2] as Int)
-                            forceRefreshObserved = cacheController.isForceRefreshActive
-                            listOf(
-                                sampleNotificationDto(id = "notif-1", title = "Updated title"),
-                                sampleNotificationDto(
-                                    id = "notif-2",
-                                    title = "Fresh item",
-                                    reason = "review_requested",
-                                ),
-                            )
-                        }
-                        "searchIssues" -> GitHubSearchIssuesResponseDto(items = emptyList())
-                        "getUserEvents" -> emptyList<GitHubEventDto>()
-                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
-                    }
+                recordingRefreshApi(apiCalls, cacheController) { args, forceRefresh ->
+                    capturedArgs = args
+                    forceRefreshObserved = forceRefresh
                 }
 
             val baselineRepo =
