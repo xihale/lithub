@@ -15,6 +15,7 @@ import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.PullRequestTemplate
+import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.RepoSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +82,8 @@ class RepoComposerTemplatesAndTriageTest {
 
         val createdIssues = mutableListOf<RecordedCreateIssue>()
         val prTemplateRefsRequested = mutableListOf<String?>()
+        val requestedMilestoneStates = mutableListOf<String>()
+        var milestonesResult: Result<List<RepoMilestone>> = Result.success(emptyList())
         var issueTemplateLoadCount = 0
 
         private fun unboxResult(result: Result<*>): Any? {
@@ -133,6 +136,10 @@ class RepoComposerTemplatesAndTriageTest {
                         unboxResult(
                             Result.success(PagedResult<Any>(items = emptyList(), page = 1, hasNextPage = false)),
                         )
+                    }
+                    name.startsWith("getRepoMilestones") -> {
+                        requestedMilestoneStates += args[2] as String
+                        unboxResult(milestonesResult)
                     }
                     else ->
                         when (method.returnType) {
@@ -408,6 +415,62 @@ class RepoComposerTemplatesAndTriageTest {
                 assertNull(recoveredSheet.templateLoadError)
                 assertNotNull(recoveredSheet.issueTemplates.singleOrNull())
                 assertEquals(3, harness.issueTemplateLoadCount)
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `openIssueComposer preloads milestones when initialMilestone is set and viewer can triage`() =
+        runBlocking {
+            val milestone = RepoMilestone(number = 7, title = "v2.0")
+            val harness = Harness(viewerCanPush = false, viewerCanTriage = true)
+            harness.milestonesResult = Result.success(listOf(milestone))
+            try {
+                harness.viewModel.loadRepo(owner = "xihale", name = "lithub")
+                harness.awaitState { it.canTriageIssues }
+
+                harness.viewModel.openIssueComposer(
+                    initialTemplate = "bug_report.yml",
+                    initialAssignees = listOf("@alice"),
+                    initialMilestone = "v2.0",
+                )
+                harness.awaitState {
+                    it.issuesSheet.isComposerOpen &&
+                        it.issuesSheet.availableMilestones.size == 1 &&
+                        !it.issuesSheet.isLoadingMilestones
+                }
+
+                assertEquals(listOf("open"), harness.requestedMilestoneStates.toList())
+                assertEquals(listOf(milestone), harness.viewModel.issuesState.value.availableMilestones)
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `openIssueComposer skips milestone preload when viewer cannot triage`() =
+        runBlocking {
+            val milestone = RepoMilestone(number = 7, title = "v2.0")
+            val harness = Harness(viewerCanPush = false, viewerCanTriage = false)
+            harness.milestonesResult = Result.success(listOf(milestone))
+            try {
+                harness.viewModel.loadRepo(owner = "xihale", name = "lithub")
+                harness.awaitState { it.repo != null }
+                assertFalse(harness.viewModel.overviewState.value.canTriageIssues)
+
+                harness.viewModel.openIssueComposer(
+                    initialTemplate = "bug_report.yml",
+                    initialMilestone = "v2.0",
+                )
+                harness.awaitState { it.issuesSheet.isComposerOpen }
+                delay(50)
+
+                assertTrue(harness.requestedMilestoneStates.isEmpty())
+                assertTrue(
+                    harness.viewModel.issuesState.value.availableMilestones
+                        .isEmpty(),
+                )
             } finally {
                 harness.close()
             }

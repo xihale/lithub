@@ -133,6 +133,8 @@ class RepoViewModelDeepLinkTest {
                     name: String,
                 ): Flow<RepoSummary?> = repoFlow
 
+                override fun observeActivePullRequests(): Flow<List<PullRequestDetail>> = flowOf(emptyList())
+
                 override suspend fun getRepoOverview(
                     owner: String,
                     name: String,
@@ -630,6 +632,9 @@ class RepoViewModelDeepLinkTest {
                             initialTitle = "Bug report",
                             initialBody = "Steps to reproduce",
                             initialLabels = listOf("bug", "triage", "bug"),
+                            initialTemplate = " bug_report.yml ",
+                            initialAssignees = listOf("@alice", "bob", "alice"),
+                            initialMilestone = " v2.0 ",
                         ),
                 )
 
@@ -642,6 +647,9 @@ class RepoViewModelDeepLinkTest {
                 assertEquals("Bug report", state.composerInitialTitle)
                 assertEquals("Steps to reproduce", state.composerInitialBody)
                 assertEquals(listOf("bug", "triage"), state.composerInitialLabels)
+                assertEquals("bug_report.yml", state.composerInitialTemplate)
+                assertEquals(listOf("alice", "bob"), state.composerInitialAssignees)
+                assertEquals("v2.0", state.composerInitialMilestone)
 
                 harness.viewModel.dismissIssueComposer()
                 val dismissed = harness.viewModel.issuesState.value
@@ -649,6 +657,9 @@ class RepoViewModelDeepLinkTest {
                 assertNull(dismissed.composerInitialTitle)
                 assertNull(dismissed.composerInitialBody)
                 assertTrue(dismissed.composerInitialLabels.isEmpty())
+                assertNull(dismissed.composerInitialTemplate)
+                assertTrue(dismissed.composerInitialAssignees.isEmpty())
+                assertNull(dismissed.composerInitialMilestone)
             } finally {
                 harness.close()
             }

@@ -96,10 +96,6 @@ import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
-private const val ISSUE_COMPOSER_MODE_CHOOSER = "chooser"
-private const val ISSUE_COMPOSER_MODE_MARKDOWN = "markdown"
-private const val ISSUE_COMPOSER_MODE_YAML_PREFIX = "yaml:"
-
 private val StringSetSaver =
     listSaver<Set<String>, String>(
         save = { it.toList() },
@@ -189,13 +185,17 @@ internal fun NewIssueComposerFlow(
     val haptics = rememberLitHubHaptics()
     val baseWebUrl = remember(repoFullName) { GitHubUrlBuilder.blobBaseUrlOrNull(repoFullName) }
     val hasChooserOptions = state.issueTemplates.isNotEmpty() || state.issueTemplateConfig.contactLinks.isNotEmpty()
+    val hasRequestedTemplate = !state.composerInitialTemplate.isNullOrBlank()
     val hasInitialPrefill =
         !state.composerInitialTitle.isNullOrBlank() ||
             !state.composerInitialBody.isNullOrBlank() ||
-            state.composerInitialLabels.isNotEmpty()
+            state.composerInitialLabels.isNotEmpty() ||
+            state.composerInitialAssignees.isNotEmpty() ||
+            !state.composerInitialMilestone.isNullOrBlank()
     val startInChooser =
         state.hasLoadedTemplates &&
             hasChooserOptions &&
+            !hasRequestedTemplate &&
             (state.composerPreferChooser || !hasInitialPrefill)
 
     var modeKey by rememberSaveable {
@@ -221,7 +221,13 @@ internal fun NewIssueComposerFlow(
             else -> IssueComposerMode.Markdown
         }
     var hasAutoOpenedChooser by rememberSaveable {
-        mutableStateOf(startInChooser || (hasInitialPrefill && !state.composerPreferChooser))
+        mutableStateOf(
+            startInChooser ||
+                (!hasRequestedTemplate && hasInitialPrefill && !state.composerPreferChooser),
+        )
+    }
+    var hasResolvedInitialTemplate by rememberSaveable {
+        mutableStateOf(!hasRequestedTemplate)
     }
 
     var title by rememberSaveable { mutableStateOf(state.composerInitialTitle.orEmpty()) }
@@ -231,14 +237,42 @@ internal fun NewIssueComposerFlow(
     var validationAttempt by remember { mutableIntStateOf(0) }
     var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Write, 1 = Preview
 
+    var matchedTemplateLabels by rememberSaveable(stateSaver = StringSetSaver) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    var matchedTemplateAssignees by rememberSaveable(stateSaver = StringSetSaver) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    var baselineTitle by rememberSaveable { mutableStateOf(state.composerInitialTitle.orEmpty()) }
+    var baselineBody by rememberSaveable { mutableStateOf(state.composerInitialBody.orEmpty()) }
+    var baselineLabels by rememberSaveable(stateSaver = StringSetSaver) {
+        mutableStateOf(if (canTriageIssues) state.composerInitialLabels.toSet() else emptySet())
+    }
+    var baselineAssignees by rememberSaveable(stateSaver = StringSetSaver) {
+        mutableStateOf(if (canTriageIssues) state.composerInitialAssignees.toSet() else emptySet())
+    }
+    var baselineMilestoneNumber by rememberSaveable { mutableStateOf<Int?>(null) }
+
     var selectedLabels by rememberSaveable(stateSaver = StringSetSaver) {
         mutableStateOf(if (canTriageIssues) state.composerInitialLabels.toSet() else emptySet())
     }
     var hasAppliedInitialLabels by rememberSaveable {
         mutableStateOf(canTriageIssues || state.composerInitialLabels.isEmpty())
     }
-    var selectedAssignees by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedAssignees by rememberSaveable(stateSaver = StringSetSaver) {
+        mutableStateOf(if (canTriageIssues) state.composerInitialAssignees.toSet() else emptySet())
+    }
+    var hasAppliedInitialAssignees by rememberSaveable {
+        mutableStateOf(canTriageIssues || state.composerInitialAssignees.isEmpty())
+    }
     var selectedMilestoneNumber by rememberSaveable { mutableStateOf<Int?>(null) }
+    var hasAppliedInitialMilestone by rememberSaveable {
+        mutableStateOf(state.composerInitialMilestone.isNullOrBlank())
+    }
+    var hasUserEditedText by rememberSaveable { mutableStateOf(false) }
+    var hasUserEditedLabels by rememberSaveable { mutableStateOf(false) }
+    var hasUserEditedAssignees by rememberSaveable { mutableStateOf(false) }
+    var hasUserEditedMilestone by rememberSaveable { mutableStateOf(false) }
     var activeTriagePicker by remember { mutableStateOf<IssueComposerTriageKind?>(null) }
     var pendingSelection by remember { mutableStateOf<PendingTemplateSelection?>(null) }
 
@@ -247,17 +281,116 @@ internal fun NewIssueComposerFlow(
             bodyState.text.isNotBlank() ||
             formValues.textValues.values.any { it.isNotBlank() }
 
-    LaunchedEffect(canTriageIssues) {
-        if (canTriageIssues && !hasAppliedInitialLabels) {
-            hasAppliedInitialLabels = true
-            if (selectedLabels.isEmpty() && state.composerInitialLabels.isNotEmpty()) {
-                selectedLabels = state.composerInitialLabels.toSet()
+    LaunchedEffect(canTriageIssues, state.composerInitialMilestone) {
+        if (canTriageIssues) {
+            if (!hasAppliedInitialLabels && !hasUserEditedLabels) {
+                hasAppliedInitialLabels = true
+                val combinedLabels = matchedTemplateLabels + state.composerInitialLabels
+                if (selectedLabels.isEmpty() && combinedLabels.isNotEmpty()) {
+                    selectedLabels = combinedLabels
+                    baselineLabels = combinedLabels
+                }
+            }
+            if (!hasAppliedInitialAssignees && !hasUserEditedAssignees) {
+                hasAppliedInitialAssignees = true
+                val combinedAssignees = matchedTemplateAssignees + state.composerInitialAssignees
+                if (selectedAssignees.isEmpty() && combinedAssignees.isNotEmpty()) {
+                    selectedAssignees = combinedAssignees
+                    baselineAssignees = combinedAssignees
+                }
+            }
+            val needsInitialMilestone =
+                !state.composerInitialMilestone.isNullOrBlank() && !hasAppliedInitialMilestone
+            if (needsInitialMilestone && state.availableMilestones.isEmpty() && !state.isLoadingMilestones) {
+                onLoadTriageOptions(IssueComposerTriageKind.MILESTONE, false)
             }
         }
     }
 
-    LaunchedEffect(state.hasLoadedTemplates, hasChooserOptions) {
-        if (state.hasLoadedTemplates && hasChooserOptions && !hasAutoOpenedChooser) {
+    LaunchedEffect(canTriageIssues, state.availableMilestones, state.composerInitialMilestone) {
+        if (!canTriageIssues || hasAppliedInitialMilestone || hasUserEditedMilestone) {
+            return@LaunchedEffect
+        }
+        if (state.availableMilestones.isNotEmpty()) {
+            val resolved =
+                resolveInitialMilestoneNumber(
+                    availableMilestones = state.availableMilestones,
+                    requestedMilestone = state.composerInitialMilestone,
+                )
+            hasAppliedInitialMilestone = true
+            if (resolved != null && selectedMilestoneNumber == null) {
+                selectedMilestoneNumber = resolved
+                baselineMilestoneNumber = resolved
+            }
+        }
+    }
+
+    LaunchedEffect(state.hasLoadedTemplates, state.issueTemplates, hasChooserOptions) {
+        if (!state.hasLoadedTemplates) return@LaunchedEffect
+        if (hasRequestedTemplate && !hasResolvedInitialTemplate) {
+            hasResolvedInitialTemplate = true
+            hasAutoOpenedChooser = true
+            val userEditedBody = bodyState.text.toString() != state.composerInitialBody.orEmpty()
+            if (!hasUserEditedText && !userEditedBody) {
+                val matched =
+                    matchIssueTemplate(
+                        templates = state.issueTemplates,
+                        requestedTemplate = state.composerInitialTemplate,
+                    )
+                if (matched != null) {
+                    val resolved =
+                        resolveTemplatePrefill(
+                            template = matched,
+                            initialPrefill =
+                                IssueComposerInitialPrefill(
+                                    title = state.composerInitialTitle,
+                                    body = state.composerInitialBody,
+                                    labels = state.composerInitialLabels,
+                                    assignees = state.composerInitialAssignees,
+                                ),
+                            canTriageIssues = canTriageIssues,
+                        )
+                    matchedTemplateLabels = resolved.templateLabels
+                    matchedTemplateAssignees = resolved.templateAssignees
+                    title = resolved.title
+                    baselineTitle = resolved.title
+                    if (resolved.body.isEmpty()) {
+                        bodyState.clearText()
+                    } else {
+                        bodyState.setTextAndPlaceCursorAtEnd(resolved.body)
+                    }
+                    baselineBody = resolved.body
+                    formValues = resolved.formValues
+                    if (canTriageIssues) {
+                        hasAppliedInitialLabels = true
+                        hasAppliedInitialAssignees = true
+                        if (!hasUserEditedLabels) {
+                            selectedLabels = resolved.labels
+                            baselineLabels = resolved.labels
+                        }
+                        if (!hasUserEditedAssignees) {
+                            selectedAssignees = resolved.assignees
+                            baselineAssignees = resolved.assignees
+                        }
+                    } else {
+                        if (resolved.templateLabels.isNotEmpty()) {
+                            hasAppliedInitialLabels = false
+                        }
+                        if (resolved.templateAssignees.isNotEmpty()) {
+                            hasAppliedInitialAssignees = false
+                        }
+                    }
+                    modeKey = resolved.modeKey
+                } else {
+                    val hasNoInitialText =
+                        state.composerInitialTitle.isNullOrBlank() && state.composerInitialBody.isNullOrBlank()
+                    val isEditorEmpty = title.isBlank() && bodyState.text.isBlank()
+                    if (hasChooserOptions && hasNoInitialText && isEditorEmpty) {
+                        modeKey = ISSUE_COMPOSER_MODE_CHOOSER
+                    }
+                }
+            }
+        } else if (hasChooserOptions && !hasAutoOpenedChooser) {
             hasAutoOpenedChooser = true
             if (mode == IssueComposerMode.Markdown && title.isBlank() && bodyState.text.isBlank()) {
                 modeKey = ISSUE_COMPOSER_MODE_CHOOSER
@@ -270,6 +403,9 @@ internal fun NewIssueComposerFlow(
         validationErrors = emptySet()
         validationAttempt = 0
         hasAppliedInitialLabels = true
+        hasAppliedInitialAssignees = true
+        hasResolvedInitialTemplate = true
+        hasAutoOpenedChooser = true
         when (selection) {
             PendingTemplateSelection.Blank -> {
                 title = ""
@@ -278,15 +414,27 @@ internal fun NewIssueComposerFlow(
                 selectedLabels = emptySet()
                 selectedAssignees = emptySet()
                 selectedMilestoneNumber = null
+                hasAppliedInitialMilestone = true
+                baselineTitle = ""
+                baselineBody = ""
+                baselineLabels = emptySet()
+                baselineAssignees = emptySet()
+                baselineMilestoneNumber = null
                 modeKey = ISSUE_COMPOSER_MODE_MARKDOWN
             }
             is PendingTemplateSelection.Markdown -> {
                 title = selection.template.title
                 bodyState.setTextAndPlaceCursorAtEnd(selection.template.body)
                 formValues = IssueFormValues()
+                baselineTitle = selection.template.title
+                baselineBody = selection.template.body
                 if (canTriageIssues) {
-                    selectedLabels = selection.template.labels.toSet()
-                    selectedAssignees = selection.template.assignees.toSet()
+                    val templateLabels = selection.template.labels.toSet()
+                    val templateAssignees = selection.template.assignees.toSet()
+                    selectedLabels = templateLabels
+                    selectedAssignees = templateAssignees
+                    baselineLabels = templateLabels
+                    baselineAssignees = templateAssignees
                 }
                 modeKey = ISSUE_COMPOSER_MODE_MARKDOWN
             }
@@ -294,9 +442,15 @@ internal fun NewIssueComposerFlow(
                 title = selection.template.title
                 bodyState.clearText()
                 formValues = IssueTemplateParser.initialFormValues(selection.template.elements)
+                baselineTitle = selection.template.title
+                baselineBody = ""
                 if (canTriageIssues) {
-                    selectedLabels = selection.template.labels.toSet()
-                    selectedAssignees = selection.template.assignees.toSet()
+                    val templateLabels = selection.template.labels.toSet()
+                    val templateAssignees = selection.template.assignees.toSet()
+                    selectedLabels = templateLabels
+                    selectedAssignees = templateAssignees
+                    baselineLabels = templateLabels
+                    baselineAssignees = templateAssignees
                 }
                 modeKey = "$ISSUE_COMPOSER_MODE_YAML_PREFIX${selection.template.id}"
             }
@@ -304,6 +458,8 @@ internal fun NewIssueComposerFlow(
                 title = ""
                 bodyState.setTextAndPlaceCursorAtEnd(selection.template.rawContent)
                 formValues = IssueFormValues()
+                baselineTitle = ""
+                baselineBody = selection.template.rawContent
                 modeKey = ISSUE_COMPOSER_MODE_MARKDOWN
             }
         }
@@ -354,6 +510,7 @@ internal fun NewIssueComposerFlow(
                         availableLabels = state.availableLabels,
                         selectedLabels = selectedLabels,
                         onToggleLabel = { name ->
+                            hasUserEditedLabels = true
                             selectedLabels =
                                 if (name in selectedLabels) selectedLabels - name else selectedLabels + name
                         },
@@ -363,6 +520,7 @@ internal fun NewIssueComposerFlow(
                         availableUsers = state.availableAssignees,
                         selectedUsers = selectedAssignees,
                         onToggleUser = { login ->
+                            hasUserEditedAssignees = true
                             selectedAssignees =
                                 if (login in selectedAssignees) {
                                     selectedAssignees - login
@@ -375,7 +533,10 @@ internal fun NewIssueComposerFlow(
                     LitHubTriagePickerContent.Milestones(
                         availableMilestones = state.availableMilestones,
                         selectedMilestoneNumber = selectedMilestoneNumber,
-                        onSelectMilestone = { number -> selectedMilestoneNumber = number },
+                        onSelectMilestone = { number ->
+                            hasUserEditedMilestone = true
+                            selectedMilestoneNumber = number
+                        },
                     )
             }
         LitHubTriagePickerSheet(
@@ -413,37 +574,31 @@ internal fun NewIssueComposerFlow(
     val bodyFocusRequester = remember { FocusRequester() }
     val scrollState = rememberScrollState()
     val canSubmit = title.isNotBlank() && !state.isCreatingIssue
-    val initialTitle = state.composerInitialTitle.orEmpty()
-    val initialBody = state.composerInitialBody.orEmpty()
-    val initialLabels =
-        remember(canTriageIssues, state.composerInitialLabels) {
-            if (canTriageIssues) state.composerInitialLabels.toSet() else emptySet()
-        }
     val initialYamlValues =
         remember(activeYamlForm) {
             activeYamlForm?.let { IssueTemplateParser.initialFormValues(it.elements) }
         }
     val hasUnsavedChanges =
         if (activeYamlForm != null) {
-            title.trim() != activeYamlForm.title.trim() ||
+            title.trim() != baselineTitle.trim() ||
                 formValues != initialYamlValues ||
                 (
                     canTriageIssues &&
                         (
-                            selectedLabels != activeYamlForm.labels.toSet() ||
-                                selectedAssignees != activeYamlForm.assignees.toSet() ||
-                                selectedMilestoneNumber != null
+                            selectedLabels != baselineLabels ||
+                                selectedAssignees != baselineAssignees ||
+                                selectedMilestoneNumber != baselineMilestoneNumber
                         )
                 )
         } else {
-            title.trim() != initialTitle.trim() ||
-                bodyState.text.toString().trim() != initialBody.trim() ||
+            title.trim() != baselineTitle.trim() ||
+                bodyState.text.toString().trim() != baselineBody.trim() ||
                 (
                     canTriageIssues &&
                         (
-                            selectedLabels != initialLabels ||
-                                selectedAssignees.isNotEmpty() ||
-                                selectedMilestoneNumber != null
+                            selectedLabels != baselineLabels ||
+                                selectedAssignees != baselineAssignees ||
+                                selectedMilestoneNumber != baselineMilestoneNumber
                         )
                 )
         }
@@ -569,7 +724,12 @@ internal fun NewIssueComposerFlow(
                 val titleFieldState =
                     rememberSyncedTextFieldState(
                         value = title,
-                        onValueChange = { title = it },
+                        onValueChange = { updated ->
+                            if (updated != title) {
+                                hasUserEditedText = true
+                                title = updated
+                            }
+                        },
                     )
                 BasicTextField(
                     state = titleFieldState,

@@ -268,6 +268,9 @@ data class RepoIssuesSheetState(
     val composerInitialTitle: String? = null,
     val composerInitialBody: String? = null,
     val composerInitialLabels: ImmutableList<String> = persistentListOf(),
+    val composerInitialTemplate: String? = null,
+    val composerInitialAssignees: ImmutableList<String> = persistentListOf(),
+    val composerInitialMilestone: String? = null,
     val isCreatingIssue: Boolean = false,
     val page: Int = 1,
     val hasMore: Boolean = false,
@@ -1424,6 +1427,9 @@ class RepoViewModel internal constructor(
                         initialTitle = destination.initialTitle,
                         initialBody = destination.initialBody,
                         initialLabels = destination.initialLabels,
+                        initialTemplate = destination.initialTemplate,
+                        initialAssignees = destination.initialAssignees,
+                        initialMilestone = destination.initialMilestone,
                     )
                 }
             }
@@ -3308,6 +3314,9 @@ class RepoViewModel internal constructor(
                 composerInitialTitle = null,
                 composerInitialBody = null,
                 composerInitialLabels = persistentListOf(),
+                composerInitialTemplate = null,
+                composerInitialAssignees = persistentListOf(),
+                composerInitialMilestone = null,
             )
         }
         _activeSubpage.update {
@@ -3364,11 +3373,15 @@ class RepoViewModel internal constructor(
         loadMoreWorkItems(WorkItemKind.ISSUES)
     }
 
+    @Suppress("LongParameterList")
     fun openIssueComposer(
         preferChooser: Boolean = false,
         initialTitle: String? = null,
         initialBody: String? = null,
         initialLabels: List<String> = emptyList(),
+        initialTemplate: String? = null,
+        initialAssignees: List<String> = emptyList(),
+        initialMilestone: String? = null,
     ) {
         val normalizedTitle = initialTitle?.takeIf { it.isNotBlank() }
         val normalizedBody = initialBody?.takeIf { it.isNotBlank() }
@@ -3378,6 +3391,14 @@ class RepoViewModel internal constructor(
                 .filter { it.isNotEmpty() }
                 .distinct()
                 .toImmutableList()
+        val normalizedTemplate = initialTemplate?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedAssignees =
+            initialAssignees
+                .map { it.trim().trimStart('@').trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .toImmutableList()
+        val normalizedMilestone = initialMilestone?.trim()?.takeIf { it.isNotEmpty() }
         _issuesState.update {
             it.copy(
                 isComposerOpen = true,
@@ -3386,11 +3407,17 @@ class RepoViewModel internal constructor(
                 composerInitialTitle = normalizedTitle,
                 composerInitialBody = normalizedBody,
                 composerInitialLabels = normalizedLabels,
+                composerInitialTemplate = normalizedTemplate,
+                composerInitialAssignees = normalizedAssignees,
+                composerInitialMilestone = normalizedMilestone,
             )
         }
         loadIssueTemplates()
         if (overviewState.value.canTriageIssues) {
             ensureRepoLabelsLoaded()
+            if (normalizedMilestone != null) {
+                loadIssueComposerTriageOptions(IssueComposerTriageKind.MILESTONE)
+            }
         }
     }
 
@@ -3402,6 +3429,9 @@ class RepoViewModel internal constructor(
                 composerInitialTitle = null,
                 composerInitialBody = null,
                 composerInitialLabels = persistentListOf(),
+                composerInitialTemplate = null,
+                composerInitialAssignees = persistentListOf(),
+                composerInitialMilestone = null,
             )
         }
     }

@@ -1205,6 +1205,9 @@ private fun shareableRepoIssuesUrl(
         else -> {
             val params =
                 buildList {
+                    key.initialTemplate?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                        add("template=${GitHubUrlBuilder.encodeSegment(it)}")
+                    }
                     key.initialTitle?.takeIf { it.isNotBlank() }?.let {
                         add("title=${GitHubUrlBuilder.encodeSegment(it)}")
                     }
@@ -1218,6 +1221,17 @@ private fun shareableRepoIssuesUrl(
                             .distinct()
                     if (labels.isNotEmpty()) {
                         add("labels=${labels.joinToString(",") { GitHubUrlBuilder.encodeSegment(it) }}")
+                    }
+                    val assignees =
+                        key.initialAssignees
+                            .map { it.trim().trimStart('@').trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                    if (assignees.isNotEmpty()) {
+                        add("assignees=${assignees.joinToString(",") { GitHubUrlBuilder.encodeSegment(it) }}")
+                    }
+                    key.initialMilestone?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                        add("milestone=${GitHubUrlBuilder.encodeSegment(it)}")
                     }
                 }
             if (params.isEmpty()) {
@@ -2156,6 +2170,9 @@ private fun LitHubAppShell(
                                                             initialTitle = route.initialTitle,
                                                             initialBody = route.initialBody,
                                                             initialLabels = route.initialLabels,
+                                                            initialTemplate = route.initialTemplate,
+                                                            initialAssignees = route.initialAssignees,
+                                                            initialMilestone = route.initialMilestone,
                                                             initialQuery = route.initialQuery,
                                                         ),
                                                 )
