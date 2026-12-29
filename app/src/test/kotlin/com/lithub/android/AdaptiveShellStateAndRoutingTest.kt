@@ -151,7 +151,8 @@ class AdaptiveShellStateAndRoutingTest {
                     }
 
                 AdaptiveShellBody(
-                    isExpandedWidth = isExpandedWidth,
+                    shellWidthClass =
+                        if (isExpandedWidth) ShellWidthClass.EXPANDED else ShellWidthClass.COMPACT,
                     isShowingDetail = detailBackStack.size > 1,
                     isNavReady = true,
                     selectedTab = selectedTab,
@@ -280,7 +281,7 @@ class AdaptiveShellStateAndRoutingTest {
                     }
 
                 AdaptiveShellBody(
-                    isExpandedWidth = true,
+                    shellWidthClass = ShellWidthClass.EXPANDED,
                     isShowingDetail = detailBackStack.size > 1,
                     isNavReady = true,
                     selectedTab = selectedTab,
@@ -420,7 +421,7 @@ class AdaptiveShellStateAndRoutingTest {
             LitHubTheme {
                 Box(modifier = Modifier.size(width = 1200.dp, height = 800.dp)) {
                     AdaptiveShellBody(
-                        isExpandedWidth = true,
+                        shellWidthClass = ShellWidthClass.EXPANDED,
                         isShowingDetail = isShowingDetail,
                         isNavReady = true,
                         selectedTab = TopLevelTab.TODAY,
