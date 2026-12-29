@@ -413,6 +413,7 @@ data class RepoReleasesSheetState(
     val highlightedTag: String? = null,
     val selectLatestPending: Boolean = false,
     val autoSelectedLatestReleaseId: String? = null,
+    val autoSelectedTagReleaseId: String? = null,
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
@@ -489,6 +490,7 @@ data class RepoSubpageBackState(
     val isReleaseComposerOpen: Boolean = false,
     val selectedReleaseId: String? = null,
     val autoSelectedLatestReleaseId: String? = null,
+    val autoSelectedTagReleaseId: String? = null,
 )
 
 @Immutable
@@ -756,6 +758,7 @@ class RepoViewModel internal constructor(
         val isComposerOpen: Boolean,
         val selectedReleaseId: String?,
         val autoSelectedLatestReleaseId: String?,
+        val autoSelectedTagReleaseId: String?,
     )
 
     val subpageBackState: StateFlow<RepoSubpageBackState> =
@@ -788,6 +791,7 @@ class RepoViewModel internal constructor(
                         isComposerOpen = it.isComposerOpen,
                         selectedReleaseId = it.selectedRelease?.id,
                         autoSelectedLatestReleaseId = it.autoSelectedLatestReleaseId,
+                        autoSelectedTagReleaseId = it.autoSelectedTagReleaseId,
                     )
                 }.distinctUntilChanged(),
         ) { (hasSelectedCommit, isIssueComposerOpen, isPrComposerOpen), codeSlice, actionsSlice, releasesSlice ->
@@ -803,6 +807,7 @@ class RepoViewModel internal constructor(
                 isReleaseComposerOpen = releasesSlice.isComposerOpen,
                 selectedReleaseId = releasesSlice.selectedReleaseId,
                 autoSelectedLatestReleaseId = releasesSlice.autoSelectedLatestReleaseId,
+                autoSelectedTagReleaseId = releasesSlice.autoSelectedTagReleaseId,
             )
         }.distinctUntilChanged()
             .stateIn(
@@ -6144,37 +6149,54 @@ class RepoViewModel internal constructor(
         selectLatest: Boolean = false,
     ) {
         val current = _releasesState.value
-        val effectiveTag = highlightTag ?: current.highlightedTag
-        val matchedExisting =
+        val requestedTag = highlightTag?.trim()?.ifBlank { null }
+        val effectiveTag = requestedTag ?: current.highlightedTag
+        val matchedExistingById =
             releaseId?.let { targetId ->
                 current.releases.firstOrNull { it.id == targetId.toString() }
             }
+        val matchedExistingByTag =
+            if (releaseId == null && requestedTag != null) {
+                current.releases.firstOrNull { it.tagName == requestedTag }
+                    ?: current.releases.firstOrNull { it.tagName.equals(requestedTag, ignoreCase = true) }
+            } else {
+                null
+            }
+        val matchedExisting = matchedExistingById ?: matchedExistingByTag
+        val shouldLoadById = releaseId != null && matchedExistingById == null
+        val shouldLoadByTag = releaseId == null && requestedTag != null && matchedExistingByTag == null
         val latestExisting =
-            if (selectLatest && releaseId == null) {
+            if (selectLatest && releaseId == null && requestedTag == null) {
                 current.releases.firstOrNull { !it.isDraft && !it.isPrerelease }
                     ?: current.releases.firstOrNull { !it.isDraft }
             } else {
                 null
             }
-        val shouldDeferSelectLatest = selectLatest && releaseId == null && latestExisting == null
+        val shouldDeferSelectLatest =
+            selectLatest && releaseId == null && requestedTag == null && latestExisting == null
         _releasesState.update {
             current.copy(
-                highlightedTag = latestExisting?.tagName ?: effectiveTag,
+                highlightedTag = matchedExisting?.tagName ?: latestExisting?.tagName ?: effectiveTag,
                 selectLatestPending = shouldDeferSelectLatest,
                 autoSelectedLatestReleaseId = latestExisting?.id ?: current.autoSelectedLatestReleaseId,
-                selectedRelease = matchedExisting ?: latestExisting ?: current.selectedRelease,
+                autoSelectedTagReleaseId =
+                    matchedExistingByTag?.id ?: if (shouldLoadByTag) null else current.autoSelectedTagReleaseId,
+                selectedRelease =
+                    matchedExisting
+                        ?: latestExisting
+                        ?: if (shouldLoadById || shouldLoadByTag) null else current.selectedRelease,
                 releases = prioritizeReleaseByTag(current.releases, effectiveTag).toImmutableList(),
-                isLoading = if (releaseId != null && matchedExisting == null) true else current.isLoading,
+                isLoading = if (shouldLoadById || shouldLoadByTag) true else current.isLoading,
                 errorMessage = null,
             )
         }
         _activeSubpage.update {
             RepoActiveSubpage.RELEASES
         }
-        if (releaseId != null && matchedExisting == null) {
-            loadReleaseById(releaseId)
-        } else if (current.releases.isEmpty() && !current.isLoading) {
-            loadReleases()
+        when {
+            shouldLoadById -> loadReleaseById(releaseId)
+            shouldLoadByTag -> loadReleaseByTag(requestedTag)
+            current.releases.isEmpty() && !current.isLoading -> loadReleases()
         }
     }
 
@@ -6217,12 +6239,55 @@ class RepoViewModel internal constructor(
         }
     }
 
+    private fun loadReleaseByTag(tag: String) {
+        val key = repoKey.value ?: return
+        launchLatest("release_by_tag") {
+            repository
+                .getRepoReleaseByTag(key.owner, key.name, tag)
+                .onSuccess { release ->
+                    if (repoKey.value != key) return@onSuccess
+                    _releasesState.update { sheet ->
+                        val existing = sheet.releases
+                        val updatedList =
+                            if (existing.any { it.id == release.id }) {
+                                prioritizeReleaseByTag(existing, release.tagName).toImmutableList()
+                            } else {
+                                (listOf(release) + existing).toImmutableList()
+                            }
+                        sheet.copy(
+                            releases = updatedList,
+                            selectedRelease = release,
+                            highlightedTag = release.tagName,
+                            autoSelectedTagReleaseId = release.id,
+                            isLoading = false,
+                            errorMessage = null,
+                        )
+                    }
+                    // Warm the list behind it without blocking detail rendering
+                    if (_releasesState.value.releases.size <= 1) {
+                        loadReleases()
+                    }
+                }.onFailure {
+                    if (repoKey.value != key) return@onFailure
+                    _releasesState.update { sheet ->
+                        sheet.copy(
+                            selectedRelease = null,
+                            autoSelectedTagReleaseId = null,
+                            isLoading = false,
+                        )
+                    }
+                    loadReleases()
+                }
+        }
+    }
+
     fun dismissReleasesSheet() {
         _releasesState.update {
             it.copy(
                 highlightedTag = null,
                 selectLatestPending = false,
                 autoSelectedLatestReleaseId = null,
+                autoSelectedTagReleaseId = null,
                 selectedRelease = null,
                 isComposerOpen = false,
                 editingRelease = null,
@@ -6468,7 +6533,12 @@ class RepoViewModel internal constructor(
                 .onSuccess { paged ->
                     if (repoKey.value != key) return@onSuccess
                     _releasesState.update { sheet ->
-                        val ordered = prioritizeReleaseByTag(paged.items, sheet.highlightedTag)
+                        val baseItems =
+                            sheet.selectedRelease
+                                ?.takeIf { selected -> paged.items.none { it.id == selected.id } }
+                                ?.let { selected -> listOf(selected) + paged.items }
+                                ?: paged.items
+                        val ordered = prioritizeReleaseByTag(baseItems, sheet.highlightedTag)
                         val autoLatest =
                             if (sheet.selectLatestPending && sheet.selectedRelease == null) {
                                 ordered.firstOrNull { !it.isDraft && !it.isPrerelease }
