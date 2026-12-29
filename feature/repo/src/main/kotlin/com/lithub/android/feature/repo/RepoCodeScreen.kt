@@ -205,7 +205,7 @@ internal fun CodeBrowserScreen(
         explicitImmersiveActive ||
             (zenMode.isImmersiveReadingActive && selectedFile != null && !scrollChromeState.isChromeVisible)
 
-    LaunchedEffect(zenMode.isImmersiveReadingActive, selectedFile?.path) {
+    LaunchedEffect(zenMode.isImmersiveReadingActive, selectedFile?.path, showSource, isBlameEligible) {
         if (!zenMode.isImmersiveReadingActive || selectedFile == null) {
             isExplicitImmersive = false
         }
@@ -241,10 +241,31 @@ internal fun CodeBrowserScreen(
         )
     }
 
+    val canStepBackBlame =
+        selectedFile != null &&
+            powerState.blame.isEnabled &&
+            powerState.blame.priorRefStack.isNotEmpty()
+    val backAction =
+        resolveCodeBackAction(
+            explicitImmersiveActive = explicitImmersiveActive,
+            blameEnabled = selectedFile != null && powerState.blame.isEnabled,
+            hasPriorBlameRefs = powerState.blame.priorRefStack.isNotEmpty(),
+        )
+    val isBlameRefreshing = selectedFile != null && powerState.blame.isEnabled && powerState.blame.isRefreshing
+
     Box(modifier = Modifier.fillMaxSize()) {
         RepoSubpageScaffold(
-            isRefreshing = browserState.isRefreshing,
-            onRefresh = onRefresh,
+            isRefreshing = browserState.isRefreshing || isBlameRefreshing,
+            onRefresh = {
+                onRefresh()
+                if (selectedFile != null && powerState.blame.isEnabled) {
+                    powerViewModel.refreshBlame(
+                        owner = owner,
+                        repo = repoName,
+                        path = selectedFile.path,
+                    )
+                }
+            },
             modifier = Modifier.nestedScroll(scrollChromeState.nestedScrollConnection),
             contentModifier =
                 if (hideTopChrome) {
@@ -252,8 +273,21 @@ internal fun CodeBrowserScreen(
                 } else {
                     Modifier
                 },
-            transientBackEnabled = explicitImmersiveActive,
-            onTransientBack = { isExplicitImmersive = false },
+            transientBackEnabled = explicitImmersiveActive || canStepBackBlame,
+            onTransientBack = {
+                when (backAction) {
+                    CodeBackAction.EXIT_IMMERSIVE -> isExplicitImmersive = false
+                    CodeBackAction.STEP_BACK_BLAME ->
+                        selectedFile?.let { file ->
+                            powerViewModel.stepBackPriorBlame(
+                                owner = owner,
+                                repo = repoName,
+                                path = file.path,
+                            )
+                        }
+                    CodeBackAction.NAVIGATE_UP -> Unit
+                }
+            },
             snackbarHost = {
                 LitHubSnackbarHost(hostState = snackbarHostState)
             },
@@ -265,7 +299,22 @@ internal fun CodeBrowserScreen(
                 ) {
                     LitHubTopAppBar(
                         navigationIcon = {
-                            IconButton(onClick = onNavigateUp) {
+                            IconButton(
+                                onClick = {
+                                    when (backAction) {
+                                        CodeBackAction.EXIT_IMMERSIVE -> isExplicitImmersive = false
+                                        CodeBackAction.STEP_BACK_BLAME ->
+                                            selectedFile?.let { file ->
+                                                powerViewModel.stepBackPriorBlame(
+                                                    owner = owner,
+                                                    repo = repoName,
+                                                    path = file.path,
+                                                )
+                                            }
+                                        CodeBackAction.NAVIGATE_UP -> onNavigateUp()
+                                    }
+                                },
+                            ) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
                                     contentDescription = stringResource(R.string.repo_back_cd),
@@ -715,6 +764,7 @@ internal fun CodeBrowserScreen(
                                     path = selectedFile.path,
                                 )
                             },
+                            scrollChromeState = scrollChromeState,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()

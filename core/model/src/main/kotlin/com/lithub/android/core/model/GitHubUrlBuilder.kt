@@ -73,6 +73,21 @@ object GitHubUrlBuilder {
             "${normalizeWebBaseUrl(webBaseUrl)}/gist"
         }
 
+    fun gistUrl(
+        gistId: String,
+        ownerLogin: String? = null,
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+    ): String? {
+        val trimmedId = gistId.trim().takeIf { it.isNotEmpty() } ?: return null
+        val trimmedOwner = ownerLogin?.trim()?.takeIf { it.isNotEmpty() }
+        val gistBase = gistBaseUrl(webBaseUrl)
+        return if (trimmedOwner != null) {
+            "$gistBase/${encodeSegment(trimmedOwner)}/${encodeSegment(trimmedId)}"
+        } else {
+            "$gistBase/${encodeSegment(trimmedId)}"
+        }
+    }
+
     fun encodeSegment(segment: String): String {
         if (segment.isEmpty()) return ""
         val bytes = segment.toByteArray(StandardCharsets.UTF_8)
@@ -117,6 +132,30 @@ object GitHubUrlBuilder {
         return buildString {
             append(repoUrl(owner, repo, webBaseUrl))
             append("/blob/")
+            append(encodedRef)
+            if (encodedPath.isNotEmpty()) {
+                append('/')
+                append(encodedPath)
+            }
+            appendLineAnchor(startLine, endLine)
+        }
+    }
+
+    @Suppress("LongParameterList")
+    fun blameUrl(
+        owner: String,
+        repo: String,
+        ref: String,
+        path: String,
+        startLine: Int? = null,
+        endLine: Int? = null,
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+    ): String {
+        val encodedRef = encodePathSegments(ref.ifBlank { "HEAD" })
+        val encodedPath = encodePathSegments(path)
+        return buildString {
+            append(repoUrl(owner, repo, webBaseUrl))
+            append("/blame/")
             append(encodedRef)
             if (encodedPath.isNotEmpty()) {
                 append('/')
@@ -196,6 +235,38 @@ object GitHubUrlBuilder {
                 append('/')
                 append(encodedTail)
             }
+        }
+    }
+
+    fun commitUrl(
+        owner: String,
+        repo: String,
+        sha: String,
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+    ): String {
+        val trimmedSha = sha.trim()
+        return if (trimmedSha.isNotEmpty()) {
+            "${repoUrl(owner, repo, webBaseUrl)}/commit/${encodeSegment(trimmedSha)}"
+        } else {
+            "${repoUrl(owner, repo, webBaseUrl)}/commits"
+        }
+    }
+
+    fun compareUrl(
+        owner: String,
+        repo: String,
+        baseRef: String = "",
+        headRef: String = "",
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+    ): String {
+        val encodedBase = encodePathSegments(baseRef.trim())
+        val encodedHead = encodePathSegments(headRef.trim())
+        val baseCompareUrl = "${repoUrl(owner, repo, webBaseUrl)}/compare"
+        return when {
+            encodedBase.isNotEmpty() && encodedHead.isNotEmpty() ->
+                "$baseCompareUrl/$encodedBase...$encodedHead"
+            encodedHead.isNotEmpty() -> "$baseCompareUrl/$encodedHead"
+            else -> baseCompareUrl
         }
     }
 
@@ -279,6 +350,26 @@ object GitHubUrlBuilder {
             trimmedCategorySlug != null ->
                 "$baseDiscussionsUrl/categories/${encodePathSegments(trimmedCategorySlug)}"
             else -> baseDiscussionsUrl
+        }
+    }
+
+    fun actionsUrl(
+        owner: String,
+        repo: String,
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+    ): String = "${repoUrl(owner, repo, webBaseUrl)}/actions"
+
+    fun actionsUrlOrNull(
+        repoFullName: String,
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+    ): String? {
+        val parts = repoFullName.split('/')
+        val owner = parts.getOrNull(0)?.trim().orEmpty()
+        val repo = parts.getOrNull(1)?.trim().orEmpty()
+        return if (parts.size == 2 && owner.isNotEmpty() && repo.isNotEmpty()) {
+            actionsUrl(owner = owner, repo = repo, webBaseUrl = webBaseUrl)
+        } else {
+            null
         }
     }
 

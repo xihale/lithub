@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -64,6 +65,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -107,8 +109,11 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
+import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
+import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
+import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
@@ -116,6 +121,7 @@ import com.lithub.android.core.designsystem.component.rememberFormattedRelativeT
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
+import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.component.shareTextUrl
 import com.lithub.android.core.designsystem.component.upgradeAvatarUrlForPreview
@@ -2483,214 +2489,234 @@ internal fun GistDetailScreen(
             }.joinToString(" · ")
         }
 
+    val zenMode = LitHubTheme.zenMode
+    val scrollChromeState = rememberZenScrollChromeState(enabled = zenMode.isImmersiveReadingActive)
+    val listState = rememberLazyListState()
+    val hasLoadedContent = gist.files.any { it.content != null }
+    val gistErrorText = errorMessage?.asString()
+    val gistSectionState =
+        resolveLoadableSectionState(
+            isLoading = isLoading,
+            isEmpty = !hasLoadedContent && (isLoading || errorMessage != null || gist.files.isEmpty()),
+            errorMessage = gistErrorText,
+        )
+    val hasScrollableGistContent =
+        gistSectionState == LitHubLoadableSectionState.CONTENT ||
+            gistSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR
+    if (hasScrollableGistContent) {
+        SyncZenChromeAtTop(listState = listState, chromeState = scrollChromeState)
+    } else {
+        LaunchedEffect(scrollChromeState, gistSectionState) {
+            scrollChromeState.canScroll = false
+            scrollChromeState.show()
+        }
+    }
+    LaunchedEffect(zenMode.isImmersiveReadingActive, gist.id) {
+        scrollChromeState.show()
+    }
+    val hideTopChrome = zenMode.isImmersiveReadingActive && !scrollChromeState.isChromeVisible
+
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollChromeState.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
             LitHubSnackbarHost(hostState = effectiveSnackbarHostState)
         },
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                LitHubTopAppBar(
-                    navigationIcon = {
-                        IconButton(
-                            onClick = commentDraftGuard::requestExit,
-                            enabled = !isPostingComment,
-                        ) {
-                            Icon(
-                                imageVector = LitHubIcons.ArrowBack,
-                                contentDescription = stringResource(R.string.user_back_cd),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    },
-                    title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = primaryTitle,
-                                style =
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (topSubtitle.isNotBlank()) {
+            ZenAutoHideHeader(state = scrollChromeState) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LitHubTopAppBar(
+                        navigationIcon = {
+                            IconButton(
+                                onClick = commentDraftGuard::requestExit,
+                                enabled = !isPostingComment,
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.ArrowBack,
+                                    contentDescription = stringResource(R.string.user_back_cd),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        title = {
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text(
-                                    text = topSubtitle,
-                                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                                    color = extended.textTertiary,
+                                    text = primaryTitle,
+                                    style =
+                                        MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                            }
-                        }
-                    },
-                    actions = {
-                        val hasLoadedFiles = gist.files.any { it.content != null }
-                        if (isSingleFile &&
-                            primaryFile?.content != null &&
-                            !isLoading &&
-                            (errorMessage == null || hasLoadedFiles)
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    val copiedMessage = String.format(copiedValueFormat, primaryTitle)
-                                    val copyResult =
-                                        copyTextWithFeedback(
-                                            context = context,
-                                            request =
-                                                ClipboardCopyRequest(
-                                                    label = primaryTitle,
-                                                    text = primaryFile.content.orEmpty(),
-                                                    sensitive = true,
-                                                ),
-                                            messages =
-                                                ClipboardFeedbackMessages(
-                                                    copied = copiedMessage,
-                                                    failed = copyFailedMessage,
-                                                    truncated = "$copiedMessage (truncated to 256 KB)",
-                                                ),
-                                            feedbackHost = clipboardFeedbackHost,
-                                        )
-                                    if (copyResult.copied) {
-                                        singleFileCopied = true
-                                    }
-                                },
-                            ) {
-                                Icon(
-                                    imageVector =
-                                        if (singleFileCopied) LitHubIcons.Check else LitHubIcons.ContentCopy,
-                                    contentDescription = stringResource(R.string.user_copy_file_cd),
-                                    tint =
-                                        if (singleFileCopied) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                    modifier = Modifier.size(19.dp),
-                                )
-                            }
-                            LitHubLineWrapToggleButton(
-                                wrapped = singleFileWrap,
-                                onToggle = { singleFileWrapOverride = !singleFileWrap },
-                                iconSize = 19.dp,
-                            )
-                        }
-                        Box {
-                            IconButton(onClick = { menuExpanded = true }) {
-                                Icon(
-                                    imageVector = LitHubIcons.MoreVert,
-                                    contentDescription = stringResource(R.string.user_more_actions_cd),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            LitHubDropdownMenu(
-                                expanded = menuExpanded,
-                                onDismissRequest = { menuExpanded = false },
-                            ) {
-                                if (gist.htmlUrl.isNotBlank()) {
-                                    LitHubDropdownMenuItem(
-                                        text = stringResource(DesignSystemR.string.designsystem_action_share),
-                                        leadingIcon = LitHubIcons.Share,
-                                        onClick = {
-                                            menuExpanded = false
-                                            shareTextUrl(
-                                                context = context,
-                                                url = gist.htmlUrl,
-                                                title = shareGistTitle,
-                                                subject = primaryTitle,
-                                            )
-                                        },
+                                if (topSubtitle.isNotBlank()) {
+                                    Text(
+                                        text = topSubtitle,
+                                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                                        color = extended.textTertiary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                    val gistUrlLabel = stringResource(R.string.user_gist_url_label)
-                                    LitHubDropdownMenuItem(
-                                        text = stringResource(R.string.user_copy_link),
-                                        leadingIcon = LitHubIcons.ContentCopy,
-                                        onClick = {
-                                            menuExpanded = false
+                                }
+                            }
+                        },
+                        actions = {
+                            val hasLoadedFiles = gist.files.any { it.content != null }
+                            if (isSingleFile &&
+                                primaryFile?.content != null &&
+                                !isLoading &&
+                                (errorMessage == null || hasLoadedFiles)
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        val copiedMessage = String.format(copiedValueFormat, primaryTitle)
+                                        val copyResult =
                                             copyTextWithFeedback(
                                                 context = context,
                                                 request =
                                                     ClipboardCopyRequest(
-                                                        label = gistUrlLabel,
-                                                        text = gist.htmlUrl,
+                                                        label = primaryTitle,
+                                                        text = primaryFile.content.orEmpty(),
+                                                        sensitive = true,
                                                     ),
                                                 messages =
                                                     ClipboardFeedbackMessages(
-                                                        copied = String.format(copiedValueFormat, gist.htmlUrl),
+                                                        copied = copiedMessage,
                                                         failed = copyFailedMessage,
+                                                        truncated = "$copiedMessage (truncated to 256 KB)",
                                                     ),
-                                                feedbackHost =
-                                                    ClipboardFeedbackHost(
-                                                        coroutineScope,
-                                                        effectiveSnackbarHostState,
-                                                        haptics,
-                                                    ),
+                                                feedbackHost = clipboardFeedbackHost,
                                             )
-                                        },
-                                    )
-                                    LitHubDropdownMenuItem(
-                                        text = stringResource(R.string.user_open_in_browser),
-                                        leadingIcon = LitHubIcons.OpenInNew,
-                                        onClick = {
-                                            menuExpanded = false
-                                            externalUrlOpener?.invoke(gist.htmlUrl)
-                                                ?: onOpenUrl(gist.htmlUrl)
-                                        },
+                                        if (copyResult.copied) {
+                                            singleFileCopied = true
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector =
+                                            if (singleFileCopied) LitHubIcons.Check else LitHubIcons.ContentCopy,
+                                        contentDescription = stringResource(R.string.user_copy_file_cd),
+                                        tint =
+                                            if (singleFileCopied) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        modifier = Modifier.size(19.dp),
                                     )
                                 }
-                                if (isOwnProfile && !isLoading && (errorMessage == null || hasLoadedFiles)) {
-                                    LitHubDropdownMenuItem(
-                                        text = stringResource(R.string.user_edit_gist),
-                                        leadingIcon = LitHubIcons.Edit,
-                                        onClick = {
-                                            menuExpanded = false
-                                            onEditGist()
-                                        },
+                                LitHubLineWrapToggleButton(
+                                    wrapped = singleFileWrap,
+                                    onToggle = { singleFileWrapOverride = !singleFileWrap },
+                                    iconSize = 19.dp,
+                                )
+                            }
+                            Box {
+                                IconButton(onClick = { menuExpanded = true }) {
+                                    Icon(
+                                        imageVector = LitHubIcons.MoreVert,
+                                        contentDescription = stringResource(R.string.user_more_actions_cd),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
                                     )
-                                    LitHubDropdownMenuItem(
-                                        text = stringResource(R.string.user_delete_gist),
-                                        leadingIcon = LitHubIcons.DeleteOutline,
-                                        destructive = true,
-                                        onClick = {
-                                            menuExpanded = false
-                                            onDeleteGist()
-                                        },
-                                    )
+                                }
+                                LitHubDropdownMenu(
+                                    expanded = menuExpanded,
+                                    onDismissRequest = { menuExpanded = false },
+                                ) {
+                                    if (gist.htmlUrl.isNotBlank()) {
+                                        LitHubDropdownMenuItem(
+                                            text = stringResource(DesignSystemR.string.designsystem_action_share),
+                                            leadingIcon = LitHubIcons.Share,
+                                            onClick = {
+                                                menuExpanded = false
+                                                shareTextUrl(
+                                                    context = context,
+                                                    url = gist.htmlUrl,
+                                                    title = shareGistTitle,
+                                                    subject = primaryTitle,
+                                                )
+                                            },
+                                        )
+                                        val gistUrlLabel = stringResource(R.string.user_gist_url_label)
+                                        LitHubDropdownMenuItem(
+                                            text = stringResource(R.string.user_copy_link),
+                                            leadingIcon = LitHubIcons.ContentCopy,
+                                            onClick = {
+                                                menuExpanded = false
+                                                copyTextWithFeedback(
+                                                    context = context,
+                                                    request =
+                                                        ClipboardCopyRequest(
+                                                            label = gistUrlLabel,
+                                                            text = gist.htmlUrl,
+                                                        ),
+                                                    messages =
+                                                        ClipboardFeedbackMessages(
+                                                            copied = String.format(copiedValueFormat, gist.htmlUrl),
+                                                            failed = copyFailedMessage,
+                                                        ),
+                                                    feedbackHost =
+                                                        ClipboardFeedbackHost(
+                                                            coroutineScope,
+                                                            effectiveSnackbarHostState,
+                                                            haptics,
+                                                        ),
+                                                )
+                                            },
+                                        )
+                                        LitHubDropdownMenuItem(
+                                            text = stringResource(R.string.user_open_in_browser),
+                                            leadingIcon = LitHubIcons.OpenInNew,
+                                            onClick = {
+                                                menuExpanded = false
+                                                externalUrlOpener?.invoke(gist.htmlUrl)
+                                                    ?: onOpenUrl(gist.htmlUrl)
+                                            },
+                                        )
+                                    }
+                                    if (isOwnProfile && !isLoading && (errorMessage == null || hasLoadedFiles)) {
+                                        LitHubDropdownMenuItem(
+                                            text = stringResource(R.string.user_edit_gist),
+                                            leadingIcon = LitHubIcons.Edit,
+                                            onClick = {
+                                                menuExpanded = false
+                                                onEditGist()
+                                            },
+                                        )
+                                        LitHubDropdownMenuItem(
+                                            text = stringResource(R.string.user_delete_gist),
+                                            leadingIcon = LitHubIcons.DeleteOutline,
+                                            destructive = true,
+                                            onClick = {
+                                                menuExpanded = false
+                                                onDeleteGist()
+                                            },
+                                        )
+                                    }
                                 }
                             }
-                        }
-                    },
-                )
+                        },
+                    )
+                }
             }
         },
     ) { innerPadding ->
-        val hasLoadedContent = gist.files.any { it.content != null }
-        val gistErrorText = errorMessage?.asString()
         val webBaseUrl = LocalGitHubWebBaseUrl.current
         val gistPageWebUrl =
             remember(gist.htmlUrl, gist.ownerLogin, gist.id, webBaseUrl) {
                 gist.htmlUrl.trim().takeIf { it.isNotEmpty() }
-                    ?: gist.id.trim().takeIf { it.isNotEmpty() }?.let { id ->
-                        val owner = gist.ownerLogin.trim()
-                        val gistBase = GitHubUrlBuilder.gistBaseUrl(webBaseUrl)
-                        if (owner.isNotEmpty()) {
-                            "$gistBase/$owner/$id"
-                        } else {
-                            "$gistBase/$id"
-                        }
-                    }
+                    ?: GitHubUrlBuilder.gistUrl(
+                        gistId = gist.id,
+                        ownerLogin = gist.ownerLogin,
+                        webBaseUrl = webBaseUrl,
+                    )
             }
-        val gistSectionState =
-            resolveLoadableSectionState(
-                isLoading = isLoading,
-                isEmpty = !hasLoadedContent && (isLoading || errorMessage != null || gist.files.isEmpty()),
-                errorMessage = gistErrorText,
-            )
 
         LitHubPullToRefreshBox(
             isRefreshing = isRefreshing,
@@ -2698,7 +2724,14 @@ internal fun GistDetailScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding)
+                    .then(
+                        if (hideTopChrome) {
+                            Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
+                        } else {
+                            Modifier
+                        },
+                    ),
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
@@ -2720,6 +2753,16 @@ internal fun GistDetailScreen(
                         LitHubErrorState(
                             message = (errorMessage ?: GitHubError.Unknown).asString(),
                             onRetry = onRetry,
+                            secondaryActionLabel =
+                                if (gistPageWebUrl != null) {
+                                    stringResource(DesignSystemR.string.designsystem_action_open_in_browser)
+                                } else {
+                                    null
+                                },
+                            onSecondaryAction =
+                                gistPageWebUrl?.let { url ->
+                                    { externalUrlOpener?.invoke(url) ?: onOpenUrl(url) }
+                                },
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                         )
                     }
@@ -2733,7 +2776,6 @@ internal fun GistDetailScreen(
                     LitHubLoadableSectionState.CONTENT,
                     LitHubLoadableSectionState.CONTENT_WITH_ERROR,
                     -> {
-                        val listState = rememberLazyListState()
                         val commentsPaginationState =
                             LitHubPaginationState(
                                 hasMore = hasMoreComments,

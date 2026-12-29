@@ -2,6 +2,7 @@ package com.lithub.android.core.designsystem.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -132,8 +133,11 @@ fun LitHubSwitchRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     enabled: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(vertical = 4.dp),
+    hapticFeedback: Boolean = false,
 ) {
     val extended = LitHubTheme.extendedColors
+    val haptics = rememberLitHubHaptics()
     Row(
         modifier =
             modifier
@@ -144,8 +148,13 @@ fun LitHubSwitchRow(
                     value = checked,
                     enabled = enabled,
                     role = Role.Switch,
-                    onValueChange = onCheckedChange,
-                ).padding(vertical = 4.dp),
+                    onValueChange = { next ->
+                        if (hapticFeedback) {
+                            if (next) haptics.toggleOn() else haptics.toggleOff()
+                        }
+                        onCheckedChange(next)
+                    },
+                ).padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

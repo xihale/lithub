@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,14 +38,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
+import com.lithub.android.core.designsystem.component.ZenScrollChromeState
 import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CodeFile
+import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
 private const val CODE_VIEWER_INITIAL_MAX_LINES = 2000
@@ -67,7 +72,7 @@ private class CodeSourceViewState(
         if (clamped != null) {
             if (clamped.last + 1 > CODE_VIEWER_INITIAL_MAX_LINES) showAllLines = true
             selectedLineRange = clamped
-            scrollToLine = clamped.first + 1
+            scrollToLine = clamped.first
             scrollToLineKey = requestId
         } else {
             selectedLineRange = null
@@ -109,7 +114,7 @@ private fun rememberCodeSourcePresentation(
                 initialShowAll =
                     initialTargetRange != null && (initialTargetRange.last + 1) > CODE_VIEWER_INITIAL_MAX_LINES,
                 initialSelection = initialTargetRange,
-                initialScrollLine = initialTargetRange?.let { it.first + 1 },
+                initialScrollLine = initialTargetRange?.first,
                 initialScrollKey = targetLineRequestId,
             )
         }
@@ -149,6 +154,7 @@ internal fun CodeSourceViewer(
     navBarBottom: Dp,
     onCopyLink: (permalink: String, rangeLabel: String) -> Unit,
     onCopyLines: (content: String, lineCount: Int) -> Unit,
+    onOpenUrl: (String) -> Unit,
     blameState: BlameUiState,
     onOpenCommit: (String) -> Unit,
     onOpenPriorBlame: (String) -> Unit,
@@ -156,6 +162,7 @@ internal fun CodeSourceViewer(
     onReturnToBaseBlame: () -> Unit,
     onRetryBlame: () -> Unit,
     modifier: Modifier = Modifier,
+    scrollChromeState: ZenScrollChromeState? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val webBaseUrl = LocalGitHubWebBaseUrl.current
@@ -163,36 +170,34 @@ internal fun CodeSourceViewer(
     val activeRef = blameState.activeRef.takeIf { blameState.isEnabled && it.isNotBlank() } ?: branch
     val presentation =
         rememberCodeSourcePresentation(
-            codeFile = codeFile,
-            activeLines = activeLines,
-            branch = branch,
-            activeRef = activeRef,
-            targetStartLine = targetStartLine,
-            targetEndLine = targetEndLine,
-            targetLineRequestId = targetLineRequestId,
-            isDark = extended.isDark,
+            codeFile,
+            activeLines,
+            branch,
+            activeRef,
+            targetStartLine,
+            targetEndLine,
+            targetLineRequestId,
+            extended.isDark,
         )
     val viewState = presentation.viewState
-
+    val onOpenBlameInBrowser =
+        rememberBlameBrowserOpener(owner, repoName, activeRef, codeFile.path, webBaseUrl, onOpenUrl)
     Column(modifier = modifier.fillMaxSize().background(extended.codeWell)) {
         CodeSourceBanners(
-            blameState = blameState,
-            branch = branch,
-            showAllLines = viewState.showAllLines,
-            totalLines = activeLines.size,
-            onStepBackPriorBlame = onStepBackPriorBlame,
-            onReturnToBaseBlame = onReturnToBaseBlame,
-            onShowAll = { viewState.showAllLines = true },
-        )
+            blameState,
+            branch,
+            viewState.showAllLines,
+            activeLines.size,
+            onStepBackPriorBlame,
+            onReturnToBaseBlame,
+        ) { viewState.showAllLines = true }
         CodeSelectionActionBar(
             selectedLineRange = viewState.selectedLineRange,
-            onCopyLink = { activeRange, rangeLabel ->
-                val permalink = buildCodePermalink(owner, repoName, activeRef, codeFile.path, activeRange, webBaseUrl)
-                onCopyLink(permalink, rangeLabel)
+            onCopyLink = { range, label ->
+                onCopyLink(buildCodePermalink(owner, repoName, activeRef, codeFile.path, range, webBaseUrl), label)
             },
-            onCopyLines = { activeRange ->
-                val lineCount = activeRange.last - activeRange.first + 1
-                onCopyLines(extractSelectedLinesText(activeLines, activeRange), lineCount)
+            onCopyLines = { range ->
+                onCopyLines(extractSelectedLinesText(activeLines, range), range.last - range.first + 1)
             },
             onClear = viewState::clearSelection,
         )
@@ -211,7 +216,9 @@ internal fun CodeSourceViewer(
             onOpenCommit = onOpenCommit,
             onOpenPriorBlame = onOpenPriorBlame,
             onRetryBlame = onRetryBlame,
+            onOpenBlameInBrowser = onOpenBlameInBrowser,
             modifier = Modifier.fillMaxWidth().weight(1f),
+            scrollChromeState = scrollChromeState,
         )
     }
 }
@@ -371,6 +378,35 @@ private fun CodeSelectionActionChip(
 }
 
 @Composable
+private fun rememberBlameBrowserOpener(
+    owner: String,
+    repoName: String,
+    blameRef: String,
+    filePath: String,
+    webBaseUrl: String,
+    onOpenUrl: (String) -> Unit,
+): (() -> Unit)? {
+    val externalUrlOpener = LocalExternalUrlOpener.current
+    val blameWebUrl =
+        remember(owner, repoName, blameRef, filePath, webBaseUrl) {
+            if (owner.isNotBlank() && repoName.isNotBlank() && filePath.isNotBlank()) {
+                GitHubUrlBuilder.blameUrl(
+                    owner = owner,
+                    repo = repoName,
+                    ref = blameRef,
+                    path = filePath.trimStart('/'),
+                    webBaseUrl = webBaseUrl,
+                )
+            } else {
+                ""
+            }
+        }
+    return blameWebUrl.takeIf { it.isNotBlank() }?.let { url ->
+        { externalUrlOpener?.invoke(url) ?: onOpenUrl(url) }
+    }
+}
+
+@Composable
 private fun CodeSourceContentSurface(
     blameState: BlameUiState,
     highlightedLines: List<AnnotatedString>,
@@ -383,9 +419,15 @@ private fun CodeSourceContentSurface(
     onOpenCommit: (String) -> Unit,
     onOpenPriorBlame: (String) -> Unit,
     onRetryBlame: () -> Unit,
+    onOpenBlameInBrowser: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    scrollChromeState: ZenScrollChromeState? = null,
 ) {
     if (blameState.isEnabled) {
+        val blameListState = rememberLazyListState()
+        if (scrollChromeState != null) {
+            SyncZenChromeAtTop(listState = blameListState, chromeState = scrollChromeState)
+        }
         CodeBlameSurface(
             blameState = blameState,
             highlightedLines = highlightedLines,
@@ -395,15 +437,24 @@ private fun CodeSourceContentSurface(
             onOpenCommit = onOpenCommit,
             onOpenPriorBlame = onOpenPriorBlame,
             onRetry = onRetryBlame,
+            onOpenInBrowser = onOpenBlameInBrowser,
             contentPadding = PaddingValues(top = 0.dp, bottom = 24.dp + navBarBottom),
+            listState = blameListState,
+            scrollToLineIndex = scrollToLine,
+            scrollToLineRequestId = scrollToLineKey,
             modifier = modifier,
         )
     } else {
+        val codeListState = rememberLazyListState()
+        if (scrollChromeState != null) {
+            SyncZenChromeAtTop(listState = codeListState, chromeState = scrollChromeState)
+        }
         LitHubFreePanCodeSurface(
             lines = highlightedLines,
             wrapLines = wrapLines,
             selectedLineRange = selectedLineRange,
             onLineClick = onLineClick,
+            listState = codeListState,
             scrollToLineIndex = scrollToLine,
             scrollToLineRequestId = scrollToLineKey,
             modifier = modifier.padding(bottom = navBarBottom),

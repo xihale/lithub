@@ -605,6 +605,7 @@ fun ProfileScreen(
             UserStatusSheet(
                 currentStatus = uiState.profileDetail?.status,
                 isSaving = uiState.isSavingStatus,
+                isClearing = uiState.isClearingStatus,
                 errorMessage = uiState.statusMutationError,
                 onSave = { emoji, message, limitedAvailability, expiresAt ->
                     viewModel.saveUserStatus(

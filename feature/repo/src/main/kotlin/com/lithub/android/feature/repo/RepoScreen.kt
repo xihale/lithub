@@ -623,6 +623,10 @@ fun RepoOverviewScreen(
                     }
 
                     repo == null -> {
+                        val fallbackRepoUrl =
+                            repoUrl.takeIf {
+                                resolvedOwner.isNotBlank() && resolvedName.isNotBlank() && it.isNotBlank()
+                            }
                         Box(
                             modifier =
                                 Modifier
@@ -634,6 +638,16 @@ fun RepoOverviewScreen(
                                 title = stringResource(R.string.repo_unavailable_title),
                                 error = overviewState.errorMessage ?: GitHubError.Unknown,
                                 onRetry = viewModel::refresh,
+                                secondaryActionLabel =
+                                    if (fallbackRepoUrl != null) {
+                                        stringResource(DesignSystemR.string.designsystem_action_open_in_browser)
+                                    } else {
+                                        null
+                                    },
+                                onSecondaryAction =
+                                    fallbackRepoUrl?.let { url ->
+                                        { openExternalUrl(url) }
+                                    },
                             )
                         }
                     }

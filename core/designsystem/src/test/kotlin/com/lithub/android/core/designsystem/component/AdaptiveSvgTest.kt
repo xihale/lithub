@@ -559,4 +559,120 @@ class AdaptiveSvgTest {
         assertTrue(darkAdapted.contains("""fill="none""""))
         assertFalse(darkAdapted.contains("#432787"))
     }
+
+    @Test
+    fun `unclosed paired and single SVG tags finish in linear time`() {
+        val count = 8_000
+        val sForeign = "<svg>" + "<foreignObject>".repeat(count)
+        val sMask = "<svg>" + "<mask>".repeat(count)
+        val sStyle = "<svg>" + "<style>".repeat(count)
+        val sClipPath = "<svg>" + "<clipPath>".repeat(count)
+        val sPattern = "<svg>" + "<pattern>".repeat(count)
+        val sUnclosedSingle =
+            "<svg>" +
+                "<rect ".repeat(count) +
+                "<g fill=\"#fff\" ".repeat(count) +
+                "<text ".repeat(count) +
+                "<path ".repeat(count)
+
+        val startNanos = System.nanoTime()
+        assertEquals(sForeign, SvgDarkModeRewriter.convertSimpleForeignObjectText(sForeign))
+        SvgDarkModeRewriter.resolveDecodePlan(sMask, 2f, isOriginalSizeRequest = false)
+        SvgDarkModeRewriter.resolveDecodePlan(sStyle, 2f, isOriginalSizeRequest = false)
+        SvgDarkModeRewriter.resolveDecodePlan(sClipPath, 2f, isOriginalSizeRequest = false)
+        SvgDarkModeRewriter.resolveDecodePlan(sPattern, 2f, isOriginalSizeRequest = false)
+        SvgDarkModeRewriter.resolveDecodePlan(sUnclosedSingle, 2f, isOriginalSizeRequest = false)
+        SvgDarkModeRewriter.adapt(sStyle, isDarkTheme = true, mode = SvgAdaptationMode.AUTO)
+        SvgDarkModeRewriter.adapt(sMask, isDarkTheme = true, mode = SvgAdaptationMode.AUTO)
+        SvgDarkModeRewriter.adapt(sUnclosedSingle, isDarkTheme = true, mode = SvgAdaptationMode.AUTO)
+        val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
+
+        assertTrue("Expected linear-time SVG processing (< 2000ms), took ${elapsedMs}ms", elapsedMs < 2_000L)
+    }
+
+    @Test
+    fun `linear tag scanner handles mixed case, whitespace before close, quoted gt, self-closing, and nesting`() {
+        // Mixed-case <STYLE> with quoted '>' in attribute and whitespace before '>' in closing tag
+        val mixedCaseStyleSvg =
+            """
+            <svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+              <STYLE data-expr="a > b">
+                .ink { fill: #24292f; }
+              </Style   >
+              <text class="ink" x="10" y="40">Mixed</text>
+            </svg>
+            """.trimIndent()
+        val adaptedStyle =
+            SvgDarkModeRewriter.adapt(mixedCaseStyleSvg, isDarkTheme = true, mode = SvgAdaptationMode.AUTO)
+        assertTrue(adaptedStyle.contains("fill: #E6EDF3"))
+        assertTrue(adaptedStyle.contains("</Style   >"))
+
+        // Mixed-case <ForeignObject> with quoted '>' in attribute
+        val foreignObjSvg =
+            """
+            <svg xmlns="http://www.w3.org/2000/svg" width="200" height="50">
+              <ForeignObject data-check="x > 0" x="4" y="6" width="120" height="20"
+                style="font-size: 12px; color: #000000;">
+                <div>Hello</div>
+              </FOREIGNOBJECT >
+            </svg>
+            """.trimIndent()
+        val convertedForeign = SvgDarkModeRewriter.convertSimpleForeignObjectText(foreignObjSvg)
+        assertFalse(convertedForeign.contains("ForeignObject", ignoreCase = true))
+        assertTrue(convertedForeign.contains(">Hello</text>"))
+
+        // Self-closing <mask/> does not swallow the following canvas background <rect>
+        val selfClosingMaskSvg =
+            """
+            <svg xmlns="http://www.w3.org/2000/svg" width="300" height="150">
+              <mask id="empty" />
+              <rect width="300" height="150" fill="#ffffff"/>
+              <text x="10" y="40" fill="#000000">Visible</text>
+            </svg>
+            """.trimIndent()
+        val adaptedSelfClosing =
+            SvgDarkModeRewriter.adapt(selfClosingMaskSvg, isDarkTheme = true, mode = SvgAdaptationMode.AUTO)
+        assertTrue(adaptedSelfClosing.contains("""<rect width="300" height="150" fill="none"/>"""))
+
+        // Nested containers of different tag types keep inner white rect non-rendered
+        val nestedContainerBadge =
+            """
+            <svg xmlns="http://www.w3.org/2000/svg" width="90" height="20" role="img" aria-label="nested">
+              <clipPath id="c">
+                <mask id="m"><rect width="90" height="20" fill="#fff"/></mask>
+              </clipPath>
+              <g clip-path="url(#c)">
+                <rect width="90" height="20" fill="#4c1"/>
+              </g>
+              <g fill="#fff"><text x="45" y="14">nested</text></g>
+            </svg>
+            """.trimIndent()
+        assertEquals(
+            nestedContainerBadge,
+            SvgDarkModeRewriter.adapt(nestedContainerBadge, isDarkTheme = true, mode = SvgAdaptationMode.AUTO),
+        )
+    }
+
+    @Test
+    fun `adaptWithProfile reuses decode plan profile with identical output to adapt`() {
+        val svg =
+            """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">
+              <style>.label { fill: #24292f; }</style>
+              <rect width="400" height="200" fill="#ffffff"/>
+              <text class="label" x="20" y="40">Cached</text>
+            </svg>
+            """.trimIndent()
+
+        val plan = SvgDarkModeRewriter.resolveDecodePlan(svg, density = 2f, isOriginalSizeRequest = false)
+        assertEquals(
+            SvgDarkModeRewriter.adapt(svg, isDarkTheme = true, mode = SvgAdaptationMode.AUTO),
+            SvgDarkModeRewriter.adaptWithProfile(
+                svgXml = svg,
+                isDarkTheme = true,
+                mode = SvgAdaptationMode.AUTO,
+                profile = plan.profile,
+            ),
+        )
+    }
 }

@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
+import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
+import com.lithub.android.core.designsystem.component.ZenScrollChromeState
 import com.lithub.android.core.designsystem.component.ZoomableImageCanvas
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.isMarkdownFilePath
@@ -78,35 +81,37 @@ internal fun CodeFileViewer(
     onStepBackPriorBlame: () -> Unit = {},
     onReturnToBaseBlame: () -> Unit = {},
     onRetryBlame: () -> Unit = {},
+    scrollChromeState: ZenScrollChromeState? = null,
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val isImageFile = remember(codeFile.path) { isImageFilePath(codeFile.path) }
     val isSvgFile = remember(codeFile.path) { isSvgFilePath(codeFile.path) }
     val isMarkdownFile = remember(codeFile.path) { isMarkdownFilePath(codeFile.path) }
-
     when {
         isImageFile && (!isSvgFile || !showSource) ->
             CodeImageViewer(
-                codeFile = codeFile,
-                owner = owner,
-                repoName = repoName,
-                branch = branch,
-                navBarBottom = navBarBottom,
-                onOpenInBrowser = onOpenInBrowser,
-                modifier = modifier,
+                codeFile,
+                owner,
+                repoName,
+                branch,
+                navBarBottom,
+                onOpenInBrowser,
+                modifier,
+                scrollChromeState,
             )
         isMarkdownFile && !showSource && codeFile.lines.isNotEmpty() ->
             CodeMarkdownViewer(
-                codeFile = codeFile,
-                owner = owner,
-                repoName = repoName,
-                branch = branch,
-                navBarBottom = navBarBottom,
-                onOpenUrl = onOpenUrl,
-                onUserClick = onUserClick,
-                modifier = modifier,
+                codeFile,
+                owner,
+                repoName,
+                branch,
+                navBarBottom,
+                onOpenUrl,
+                onUserClick,
+                modifier,
+                scrollChromeState,
             )
-        codeFile.lines.isEmpty() -> CodeEmptyFileView(modifier = modifier)
+        codeFile.lines.isEmpty() -> CodeEmptyFileView(codeFile.path, modifier, scrollChromeState)
         else ->
             CodeSourceViewer(
                 codeFile = codeFile,
@@ -120,6 +125,7 @@ internal fun CodeFileViewer(
                 navBarBottom = navBarBottom,
                 onCopyLink = onCopyLink,
                 onCopyLines = onCopyLines,
+                onOpenUrl = onOpenUrl,
                 blameState = blameState,
                 onOpenCommit = onOpenCommit,
                 onOpenPriorBlame = onOpenPriorBlame,
@@ -127,8 +133,43 @@ internal fun CodeFileViewer(
                 onReturnToBaseBlame = onReturnToBaseBlame,
                 onRetryBlame = onRetryBlame,
                 modifier = modifier,
+                scrollChromeState = scrollChromeState,
             )
     }
+}
+
+@Composable
+private fun PinZenChromeVisible(
+    scrollChromeState: ZenScrollChromeState?,
+    key: String,
+) {
+    if (scrollChromeState != null) {
+        LaunchedEffect(scrollChromeState, key) {
+            scrollChromeState.canScroll = false
+            scrollChromeState.show()
+        }
+    }
+}
+
+@Composable
+private fun resolveImageViewerColors(
+    useLightBackdrop: Boolean,
+    isDark: Boolean,
+): Pair<Color, Color> {
+    val extended = LitHubTheme.extendedColors
+    val backdropColor =
+        when {
+            useLightBackdrop && !isDark -> extended.codeWell
+            !useLightBackdrop && isDark -> MaterialTheme.colorScheme.background
+            else -> MaterialTheme.colorScheme.inverseSurface
+        }
+    val contentColor =
+        when {
+            useLightBackdrop && !isDark -> MaterialTheme.colorScheme.onSurface
+            !useLightBackdrop && isDark -> MaterialTheme.colorScheme.onBackground
+            else -> MaterialTheme.colorScheme.inverseOnSurface
+        }
+    return backdropColor to contentColor
 }
 
 @Composable
@@ -140,9 +181,10 @@ private fun CodeImageViewer(
     navBarBottom: Dp,
     onOpenInBrowser: (String) -> Unit,
     modifier: Modifier = Modifier,
+    scrollChromeState: ZenScrollChromeState? = null,
 ) {
-    val extended = LitHubTheme.extendedColors
-    val isDark = extended.isDark
+    PinZenChromeVisible(scrollChromeState, codeFile.path)
+    val isDark = LitHubTheme.extendedColors.isDark
     val webBaseUrl = LocalGitHubWebBaseUrl.current
     val rawUrl =
         remember(codeFile.rawUrl, owner, repoName, branch, codeFile.path, webBaseUrl) {
@@ -160,18 +202,7 @@ private fun CodeImageViewer(
     var useLightBackdrop by remember(codeFile.path) { mutableStateOf(!isDark) }
     var currentScale by remember(codeFile.path) { mutableFloatStateOf(1f) }
     var resetSignal by remember(codeFile.path) { mutableIntStateOf(0) }
-    val backdropColor =
-        when {
-            useLightBackdrop && !isDark -> extended.codeWell
-            !useLightBackdrop && isDark -> MaterialTheme.colorScheme.background
-            else -> MaterialTheme.colorScheme.inverseSurface
-        }
-    val contentColor =
-        when {
-            useLightBackdrop && !isDark -> MaterialTheme.colorScheme.onSurface
-            !useLightBackdrop && isDark -> MaterialTheme.colorScheme.onBackground
-            else -> MaterialTheme.colorScheme.inverseOnSurface
-        }
+    val (backdropColor, contentColor) = resolveImageViewerColors(useLightBackdrop, isDark)
     val fileTitle = codeFile.path.substringAfterLast('/')
     val openPreview: () -> Unit = {
         imagePreviewer?.invoke(MediaPreviewRequest(imageUrl = rawUrl, title = fileTitle, sourceUrl = blobUrl))
@@ -316,6 +347,7 @@ private fun CodeMarkdownViewer(
     onOpenUrl: (String) -> Unit,
     onUserClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    scrollChromeState: ZenScrollChromeState? = null,
 ) {
     val urls = rememberMarkdownViewerUrls(owner, repoName, branch, codeFile.path)
     val smallMarkdown =
@@ -339,6 +371,9 @@ private fun CodeMarkdownViewer(
         )
     val detailsState = rememberMarkdownDetailsState(owner, repoName, branch, codeFile.path)
     val markdownListState = rememberLazyListState()
+    if (scrollChromeState != null) {
+        SyncZenChromeAtTop(listState = markdownListState, chromeState = scrollChromeState)
+    }
     val onMarkdownAnchorClick =
         rememberMarkdownAnchorNavigator(
             listState = markdownListState,
@@ -369,7 +404,12 @@ private fun CodeMarkdownViewer(
 }
 
 @Composable
-private fun CodeEmptyFileView(modifier: Modifier = Modifier) {
+private fun CodeEmptyFileView(
+    filePath: String,
+    modifier: Modifier = Modifier,
+    scrollChromeState: ZenScrollChromeState? = null,
+) {
+    PinZenChromeVisible(scrollChromeState, filePath)
     val extended = LitHubTheme.extendedColors
     Box(
         modifier =
