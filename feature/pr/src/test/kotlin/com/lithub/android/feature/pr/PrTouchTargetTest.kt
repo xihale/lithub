@@ -1,8 +1,19 @@
 package com.lithub.android.feature.pr
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsToggleable
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -322,5 +333,38 @@ class PrTouchTargetTest {
 
         filesNode.performClick()
         assertEquals(1, filesClicks)
+    }
+
+    @Test
+    fun transferCreateLabelsToggleRow_exposesSingleSwitchRoleAndTogglesOnLabelTap() {
+        var checked by mutableStateOf(false)
+        var enabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            LitHubTheme {
+                TransferCreateLabelsToggleRow(
+                    checked = checked,
+                    enabled = enabled,
+                    onCheckedChange = { checked = it },
+                )
+            }
+        }
+
+        val toggleRow = composeRule.onNodeWithText("Create missing labels")
+        toggleRow
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsToggleable()
+            .assertIsOff()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+
+        toggleRow.performClick()
+        composeRule.waitForIdle()
+        toggleRow.assertIsOn()
+
+        enabled = false
+        composeRule.waitForIdle()
+        toggleRow.assertIsNotEnabled().performClick()
+        composeRule.waitForIdle()
+        toggleRow.assertIsOn()
     }
 }
