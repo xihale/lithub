@@ -47,16 +47,22 @@ internal fun resolveInitialMilestoneNumber(
         ?: availableMilestones.firstOrNull { it.title.equals(target, ignoreCase = true) }?.number
 }
 
+internal data class IssueComposerInitialPrefill(
+    val title: String? = null,
+    val body: String? = null,
+    val labels: List<String> = emptyList(),
+    val assignees: List<String> = emptyList(),
+)
+
 internal fun resolveTemplatePrefill(
     template: IssueTemplate,
-    initialTitle: String?,
-    initialBody: String?,
-    initialLabels: List<String>,
-    initialAssignees: List<String>,
+    initialPrefill: IssueComposerInitialPrefill,
     canTriageIssues: Boolean,
 ): ResolvedTemplatePrefill {
-    val urlTitle = initialTitle?.takeIf { it.isNotBlank() }
-    val urlBody = initialBody?.takeIf { it.isNotBlank() }
+    val urlTitle = initialPrefill.title?.takeIf { it.isNotBlank() }
+    val urlBody = initialPrefill.body?.takeIf { it.isNotBlank() }
+    val initialLabels = initialPrefill.labels
+    val initialAssignees = initialPrefill.assignees
     return when (template) {
         is IssueTemplate.Markdown -> {
             val templateLabels = template.labels.toSet()

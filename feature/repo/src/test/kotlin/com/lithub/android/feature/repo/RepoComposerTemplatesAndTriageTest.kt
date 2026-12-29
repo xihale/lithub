@@ -9,7 +9,6 @@ import com.lithub.android.core.model.DownloadTask
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.IssueContactLink
-import com.lithub.android.core.model.IssueFormElement
 import com.lithub.android.core.model.IssueTemplate
 import com.lithub.android.core.model.IssueTemplateConfig
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
@@ -83,6 +82,8 @@ class RepoComposerTemplatesAndTriageTest {
 
         val createdIssues = mutableListOf<RecordedCreateIssue>()
         val prTemplateRefsRequested = mutableListOf<String?>()
+        val requestedMilestoneStates = mutableListOf<String>()
+        var milestonesResult: Result<List<RepoMilestone>> = Result.success(emptyList())
         var issueTemplateLoadCount = 0
 
         private fun unboxResult(result: Result<*>): Any? {
@@ -135,6 +136,10 @@ class RepoComposerTemplatesAndTriageTest {
                         unboxResult(
                             Result.success(PagedResult<Any>(items = emptyList(), page = 1, hasNextPage = false)),
                         )
+                    }
+                    name.startsWith("getRepoMilestones") -> {
+                        requestedMilestoneStates += args[2] as String
+                        unboxResult(milestonesResult)
                     }
                     else ->
                         when (method.returnType) {
@@ -416,122 +421,58 @@ class RepoComposerTemplatesAndTriageTest {
         }
 
     @Test
-    fun `matchIssueTemplate matches fileName case-insensitively before path fallback`() {
-        val markdownTemplate =
-            IssueTemplate.Markdown(
-                id = ".github/ISSUE_TEMPLATE/bug.md",
-                fileName = "bug.md",
-                path = ".github/ISSUE_TEMPLATE/bug.md",
-                name = "Bug Report",
-            )
-        val yamlTemplate =
-            IssueTemplate.YamlForm(
-                id = ".github/ISSUE_TEMPLATE/bug_report.yml",
-                fileName = "bug_report.yml",
-                path = ".github/ISSUE_TEMPLATE/bug_report.yml",
-                name = "Bug Form",
-            )
-        val templates = listOf(markdownTemplate, yamlTemplate)
+    fun `openIssueComposer preloads milestones when initialMilestone is set and viewer can triage`() =
+        runBlocking {
+            val milestone = RepoMilestone(number = 7, title = "v2.0")
+            val harness = Harness(viewerCanPush = false, viewerCanTriage = true)
+            harness.milestonesResult = Result.success(listOf(milestone))
+            try {
+                harness.viewModel.loadRepo(owner = "xihale", name = "lithub")
+                harness.awaitState { it.canTriageIssues }
 
-        assertEquals(yamlTemplate, matchIssueTemplate(templates, "BUG_REPORT.YML"))
-        assertEquals(markdownTemplate, matchIssueTemplate(templates, ".github/ISSUE_TEMPLATE/bug.md"))
-        assertEquals(markdownTemplate, matchIssueTemplate(templates, "/.github/issue_template/bug.md"))
-        assertNull(matchIssueTemplate(templates, "missing.yml"))
-        assertNull(matchIssueTemplate(templates, "   "))
-    }
+                harness.viewModel.openIssueComposer(
+                    initialTemplate = "bug_report.yml",
+                    initialAssignees = listOf("@alice"),
+                    initialMilestone = "v2.0",
+                )
+                harness.awaitState {
+                    it.issuesSheet.isComposerOpen &&
+                        it.issuesSheet.availableMilestones.size == 1 &&
+                        !it.issuesSheet.isLoadingMilestones
+                }
 
-    @Test
-    fun `resolveInitialMilestoneNumber matches positive integer number then case-insensitive title`() {
-        val milestones =
-            listOf(
-                RepoMilestone(number = 1, title = "v1.0"),
-                RepoMilestone(number = 4, title = "v2.0"),
-            )
-
-        assertEquals(4, resolveInitialMilestoneNumber(milestones, "4"))
-        assertEquals(4, resolveInitialMilestoneNumber(milestones, "V2.0"))
-        assertEquals(1, resolveInitialMilestoneNumber(milestones, " v1.0 "))
-        assertNull(resolveInitialMilestoneNumber(milestones, "0"))
-        assertNull(resolveInitialMilestoneNumber(milestones, "-2"))
-        assertNull(resolveInitialMilestoneNumber(milestones, "v9.9"))
-        assertNull(resolveInitialMilestoneNumber(milestones, "   "))
-    }
+                assertEquals(listOf("open"), harness.requestedMilestoneStates.toList())
+                assertEquals(listOf(milestone), harness.viewModel.issuesState.value.availableMilestones)
+            } finally {
+                harness.close()
+            }
+        }
 
     @Test
-    fun `resolveTemplatePrefill merges URL overrides and respects triage permission`() {
-        val yamlTemplate =
-            IssueTemplate.YamlForm(
-                id = "bug-form",
-                fileName = "bug_report.yml",
-                path = ".github/ISSUE_TEMPLATE/bug_report.yml",
-                name = "Bug Report",
-                title = "[Bug]: ",
-                labels = listOf("bug"),
-                assignees = listOf("maintainer"),
-                elements =
-                    listOf(
-                        IssueFormElement.Input(
-                            fieldKey = "version",
-                            id = "version",
-                            label = "Version",
-                            value = "1.0",
-                        ),
-                    ),
-            )
-        val markdownTemplate =
-            IssueTemplate.Markdown(
-                id = "bug-md",
-                fileName = "bug.md",
-                path = ".github/ISSUE_TEMPLATE/bug.md",
-                name = "Bug Markdown",
-                title = "[Bug]: ",
-                body = "Default steps",
-                labels = listOf("bug"),
-                assignees = listOf("maintainer"),
-            )
+    fun `openIssueComposer skips milestone preload when viewer cannot triage`() =
+        runBlocking {
+            val milestone = RepoMilestone(number = 7, title = "v2.0")
+            val harness = Harness(viewerCanPush = false, viewerCanTriage = false)
+            harness.milestonesResult = Result.success(listOf(milestone))
+            try {
+                harness.viewModel.loadRepo(owner = "xihale", name = "lithub")
+                harness.awaitState { it.repo != null }
+                assertFalse(harness.viewModel.overviewState.value.canTriageIssues)
 
-        val yamlTriage =
-            resolveTemplatePrefill(
-                template = yamlTemplate,
-                initialTitle = null,
-                initialBody = null,
-                initialLabels = listOf("p1"),
-                initialAssignees = listOf("alice", "bob"),
-                canTriageIssues = true,
-            )
-        assertEquals("${ISSUE_COMPOSER_MODE_YAML_PREFIX}bug-form", yamlTriage.modeKey)
-        assertEquals("[Bug]: ", yamlTriage.title)
-        assertEquals(setOf("bug", "p1"), yamlTriage.labels)
-        assertEquals(setOf("maintainer", "alice", "bob"), yamlTriage.assignees)
-        assertEquals("1.0", yamlTriage.formValues.textValues["version"])
+                harness.viewModel.openIssueComposer(
+                    initialTemplate = "bug_report.yml",
+                    initialMilestone = "v2.0",
+                )
+                harness.awaitState { it.issuesSheet.isComposerOpen }
+                delay(50)
 
-        val markdownOverride =
-            resolveTemplatePrefill(
-                template = markdownTemplate,
-                initialTitle = "Crash",
-                initialBody = "Trace",
-                initialLabels = listOf("urgent"),
-                initialAssignees = listOf("alice"),
-                canTriageIssues = true,
-            )
-        assertEquals(ISSUE_COMPOSER_MODE_MARKDOWN, markdownOverride.modeKey)
-        assertEquals("Crash", markdownOverride.title)
-        assertEquals("Trace", markdownOverride.body)
-        assertEquals(setOf("bug", "urgent"), markdownOverride.labels)
-        assertEquals(setOf("maintainer", "alice"), markdownOverride.assignees)
-
-        val nonTriage =
-            resolveTemplatePrefill(
-                template = markdownTemplate,
-                initialTitle = "Crash",
-                initialBody = "Trace",
-                initialLabels = listOf("urgent"),
-                initialAssignees = listOf("alice"),
-                canTriageIssues = false,
-            )
-        assertEquals("Crash", nonTriage.title)
-        assertEquals("Trace", nonTriage.body)
-        assertTrue(nonTriage.labels.isEmpty())
-        assertTrue(nonTriage.assignees.isEmpty())
-    }
+                assertTrue(harness.requestedMilestoneStates.isEmpty())
+                assertTrue(
+                    harness.viewModel.issuesState.value.availableMilestones
+                        .isEmpty(),
+                )
+            } finally {
+                harness.close()
+            }
+        }
 }

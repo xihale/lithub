@@ -299,24 +299,19 @@ internal fun NewIssueComposerFlow(
                     baselineAssignees = combinedAssignees
                 }
             }
-            if (
-                !state.composerInitialMilestone.isNullOrBlank() &&
-                !hasAppliedInitialMilestone &&
-                state.availableMilestones.isEmpty() &&
-                !state.isLoadingMilestones
-            ) {
+            val needsInitialMilestone =
+                !state.composerInitialMilestone.isNullOrBlank() && !hasAppliedInitialMilestone
+            if (needsInitialMilestone && state.availableMilestones.isEmpty() && !state.isLoadingMilestones) {
                 onLoadTriageOptions(IssueComposerTriageKind.MILESTONE, false)
             }
         }
     }
 
     LaunchedEffect(canTriageIssues, state.availableMilestones, state.composerInitialMilestone) {
-        if (
-            canTriageIssues &&
-            !hasAppliedInitialMilestone &&
-            !hasUserEditedMilestone &&
-            state.availableMilestones.isNotEmpty()
-        ) {
+        if (!canTriageIssues || hasAppliedInitialMilestone || hasUserEditedMilestone) {
+            return@LaunchedEffect
+        }
+        if (state.availableMilestones.isNotEmpty()) {
             val resolved =
                 resolveInitialMilestoneNumber(
                     availableMilestones = state.availableMilestones,
@@ -346,10 +341,13 @@ internal fun NewIssueComposerFlow(
                     val resolved =
                         resolveTemplatePrefill(
                             template = matched,
-                            initialTitle = state.composerInitialTitle,
-                            initialBody = state.composerInitialBody,
-                            initialLabels = state.composerInitialLabels,
-                            initialAssignees = state.composerInitialAssignees,
+                            initialPrefill =
+                                IssueComposerInitialPrefill(
+                                    title = state.composerInitialTitle,
+                                    body = state.composerInitialBody,
+                                    labels = state.composerInitialLabels,
+                                    assignees = state.composerInitialAssignees,
+                                ),
                             canTriageIssues = canTriageIssues,
                         )
                     matchedTemplateLabels = resolved.templateLabels
@@ -383,14 +381,13 @@ internal fun NewIssueComposerFlow(
                         }
                     }
                     modeKey = resolved.modeKey
-                } else if (
-                    hasChooserOptions &&
-                    state.composerInitialTitle.isNullOrBlank() &&
-                    state.composerInitialBody.isNullOrBlank() &&
-                    title.isBlank() &&
-                    bodyState.text.isBlank()
-                ) {
-                    modeKey = ISSUE_COMPOSER_MODE_CHOOSER
+                } else {
+                    val hasNoInitialText =
+                        state.composerInitialTitle.isNullOrBlank() && state.composerInitialBody.isNullOrBlank()
+                    val isEditorEmpty = title.isBlank() && bodyState.text.isBlank()
+                    if (hasChooserOptions && hasNoInitialText && isEditorEmpty) {
+                        modeKey = ISSUE_COMPOSER_MODE_CHOOSER
+                    }
                 }
             }
         } else if (hasChooserOptions && !hasAutoOpenedChooser) {

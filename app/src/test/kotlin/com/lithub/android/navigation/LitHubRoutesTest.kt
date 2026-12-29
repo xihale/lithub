@@ -279,7 +279,9 @@ class LitHubRoutesTest {
     }
 
     private fun shareableRoutesForRoundTrip(): List<LitHubRoute> =
-        coreShareableRoutesForRoundTrip() + deepLinkShareableRoutesForRoundTrip()
+        coreShareableRoutesForRoundTrip() +
+            deepLinkShareableRoutesForRoundTrip() +
+            searchShareableRoutesForRoundTrip()
 
     private fun coreShareableRoutesForRoundTrip(): List<LitHubRoute> =
         listOf(
@@ -412,6 +414,10 @@ class LitHubRoutesTest {
                 initialAssignees = listOf("alice", "bob"),
                 initialMilestone = "v2.0",
             ),
+        )
+
+    private fun searchShareableRoutesForRoundTrip(): List<LitHubRoute> =
+        listOf(
             LitHubRoute.Search(query = null),
             LitHubRoute.Search(query = null, scope = SearchScope.CODE),
             LitHubRoute.Search(query = "topic:kotlin"),

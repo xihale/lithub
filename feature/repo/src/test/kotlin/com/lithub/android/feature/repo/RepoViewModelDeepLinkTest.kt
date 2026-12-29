@@ -15,7 +15,6 @@ import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoLabel
-import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.WorkflowArtifact
@@ -31,7 +30,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,8 +41,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 class RepoViewModelDeepLinkTest {
     private class DeepLinkHarness(
-        viewerCanPush: Boolean = true,
-        viewerCanTriage: Boolean? = null,
         endpointProvider: GitHubEndpointProvider = GitHubEndpointProvider.Default,
     ) {
         val repoSummary =
@@ -61,8 +57,7 @@ class RepoViewModelDeepLinkTest {
                 openPrsCount = 5,
                 defaultBranch = "main",
                 readmePreview = "# LitHub",
-                viewerCanPush = viewerCanPush,
-                viewerCanTriage = viewerCanTriage,
+                viewerCanPush = true,
                 isStarred = false,
             )
 
@@ -80,7 +75,6 @@ class RepoViewModelDeepLinkTest {
         var workflowAttemptJobsResult: Result<List<WorkflowJobItem>> = Result.success(emptyList())
         var jobLogsResult: Result<String> = Result.success("Step 1: passed")
         var readmeResult: Result<String?> = Result.success("# Hydrated README")
-        var milestonesResult: Result<List<RepoMilestone>> = Result.success(emptyList())
         var releasesPagedResult: Result<PagedResult<ReleaseItem>> =
             Result.success(PagedResult(items = emptyList(), page = 1, hasNextPage = false))
         var releaseByTagHandler: (String) -> Result<ReleaseItem> = {
@@ -95,7 +89,6 @@ class RepoViewModelDeepLinkTest {
         val requestedReleasesPages = CopyOnWriteArrayList<Int>()
         val overviewIncludeReadmeCalls = CopyOnWriteArrayList<Boolean>()
         val readmeCalls = CopyOnWriteArrayList<String?>()
-        val requestedMilestoneStates = CopyOnWriteArrayList<String>()
 
         private fun unboxResult(result: Result<*>): Any? {
             val valueField = Result::class.java.getDeclaredField("value")
@@ -219,15 +212,6 @@ class RepoViewModelDeepLinkTest {
                     owner: String,
                     repo: String,
                 ): Result<List<RepoLabel>> = Result.success(emptyList())
-
-                override suspend fun getRepoMilestones(
-                    owner: String,
-                    repo: String,
-                    state: String,
-                ): Result<List<RepoMilestone>> {
-                    requestedMilestoneStates.add(state)
-                    return milestonesResult
-                }
 
                 override suspend fun getWorkflowJobLogs(
                     owner: String,
@@ -612,67 +596,6 @@ class RepoViewModelDeepLinkTest {
                 assertNull(dismissed.composerInitialMilestone)
             } finally {
                 harness.close()
-            }
-        }
-
-    @Test
-    fun `openIssueComposer preloads milestones when initialMilestone is set and viewer can triage`() =
-        runBlocking {
-            val milestone = RepoMilestone(number = 7, title = "v2.0")
-            val triageHarness = DeepLinkHarness(viewerCanPush = false, viewerCanTriage = true)
-            triageHarness.milestonesResult = Result.success(listOf(milestone))
-            val triageCollector = triageHarness.scope.launch { triageHarness.viewModel.overviewState.collect {} }
-            try {
-                triageHarness.viewModel.loadRepo(owner = "xihale", name = "lithub")
-                repeat(80) {
-                    if (triageHarness.viewModel.overviewState.value.canTriageIssues) return@repeat
-                    delay(15)
-                }
-                assertTrue(triageHarness.viewModel.overviewState.value.canTriageIssues)
-
-                triageHarness.viewModel.openIssueComposer(
-                    initialTemplate = "bug_report.yml",
-                    initialAssignees = listOf("@alice"),
-                    initialMilestone = "v2.0",
-                )
-                triageHarness.awaitIssues {
-                    it.isComposerOpen && it.availableMilestones.size == 1 && !it.isLoadingMilestones
-                }
-
-                assertEquals(listOf("open"), triageHarness.requestedMilestoneStates.toList())
-                assertEquals(listOf(milestone), triageHarness.viewModel.issuesState.value.availableMilestones)
-            } finally {
-                triageCollector.cancel()
-                triageHarness.close()
-            }
-
-            val nonTriageHarness = DeepLinkHarness(viewerCanPush = false, viewerCanTriage = false)
-            nonTriageHarness.milestonesResult = Result.success(listOf(milestone))
-            val nonTriageCollector =
-                nonTriageHarness.scope.launch { nonTriageHarness.viewModel.overviewState.collect {} }
-            try {
-                nonTriageHarness.viewModel.loadRepo(owner = "xihale", name = "lithub")
-                repeat(80) {
-                    if (nonTriageHarness.viewModel.overviewState.value.repo != null) return@repeat
-                    delay(15)
-                }
-                assertFalse(nonTriageHarness.viewModel.overviewState.value.canTriageIssues)
-
-                nonTriageHarness.viewModel.openIssueComposer(
-                    initialTemplate = "bug_report.yml",
-                    initialMilestone = "v2.0",
-                )
-                nonTriageHarness.awaitIssues { it.isComposerOpen }
-                delay(50)
-
-                assertTrue(nonTriageHarness.requestedMilestoneStates.isEmpty())
-                assertTrue(
-                    nonTriageHarness.viewModel.issuesState.value.availableMilestones
-                        .isEmpty(),
-                )
-            } finally {
-                nonTriageCollector.cancel()
-                nonTriageHarness.close()
             }
         }
 
