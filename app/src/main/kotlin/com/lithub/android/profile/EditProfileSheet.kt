@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -306,8 +307,9 @@ private fun EditProfileBioField(
             if (isBioOverLimit) {
                 Text(
                     text =
-                        stringResource(
-                            R.string.profile_field_bio_too_long,
+                        pluralStringResource(
+                            R.plurals.profile_field_bio_too_long,
+                            UserProfileDetail.MAX_BIO_LENGTH,
                             UserProfileDetail.MAX_BIO_LENGTH,
                         ),
                     style = MaterialTheme.typography.labelSmall,

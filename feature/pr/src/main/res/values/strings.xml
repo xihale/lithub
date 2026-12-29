@@ -251,9 +251,6 @@
     <string name="pr_triage_milestone_updated">Updated milestone</string>
     <string name="pr_triage_milestone_cleared">Cleared milestone</string>
     <string name="pr_triage_reviewers_updated">Updated reviewers</string>
-    <string name="pr_logs_copy_failed">Failed to copy job logs</string>
-    <string name="pr_logs_copied_truncated">Copied job logs (truncated to 256 KB)</string>
-    <string name="pr_logs_copied">Copied job logs</string>
     <string name="pr_rerun_failed_jobs_requested">Re-running failed jobs</string>
     <string name="pr_rerun_requested">Re-run requested</string>
     <string name="pr_conversation_locked">Locked conversation on PR #%1$d</string>

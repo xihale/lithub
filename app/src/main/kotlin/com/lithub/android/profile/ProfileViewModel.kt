@@ -775,8 +775,9 @@ class ProfileViewModel
                 mutationState.update {
                     it.copy(
                         profileEditError =
-                            resolveString(
-                                R.string.profile_field_bio_too_long,
+                            resolvePlural(
+                                R.plurals.profile_field_bio_too_long,
+                                UserProfileDetail.MAX_BIO_LENGTH,
                                 "Bio must be ${UserProfileDetail.MAX_BIO_LENGTH} characters or fewer",
                                 UserProfileDetail.MAX_BIO_LENGTH,
                             ),
@@ -896,6 +897,18 @@ class ProfileViewModel
             appContext?.let { ctx ->
                 runCatching {
                     if (args.isEmpty()) ctx.getString(resId) else ctx.getString(resId, *args)
+                }.getOrDefault(fallback)
+            } ?: fallback
+
+        private fun resolvePlural(
+            resId: Int,
+            quantity: Int,
+            fallback: String,
+            vararg args: Any,
+        ): String =
+            appContext?.let { ctx ->
+                runCatching {
+                    ctx.resources.getQuantityString(resId, quantity, *args)
                 }.getOrDefault(fallback)
             } ?: fallback
 

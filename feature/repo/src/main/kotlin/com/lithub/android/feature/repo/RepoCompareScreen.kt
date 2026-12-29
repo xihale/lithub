@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,22 +34,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -67,14 +62,8 @@ import com.lithub.android.core.designsystem.component.LitHubLineWrapToggleButton
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
-import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
-import com.lithub.android.core.designsystem.component.LitHubTopAppBar
-import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
-import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
-import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -98,7 +87,7 @@ private enum class ComparePickerTarget {
     HEAD,
 }
 
-private val RepoComparison.isIdentical: Boolean
+internal val RepoComparison.isIdentical: Boolean
     get() =
         status.equals("identical", ignoreCase = true) ||
             (commits.isEmpty() && files.isEmpty() && totalCommits == 0)
@@ -135,12 +124,6 @@ internal fun RepoCompareScreen(
     onDismiss: () -> Unit,
     onRetryRefs: () -> Unit = {},
 ) {
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val haptics = rememberLitHubHaptics()
-    val feedbackHost =
-        remember(scope, snackbarHostState, haptics) { ClipboardFeedbackHost(scope, snackbarHostState, haptics) }
     var activePickerTarget by remember { mutableStateOf<ComparePickerTarget?>(null) }
     var wrapLinesOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val wrapLines = wrapLinesOverride ?: LocalCodeWordWrapDefault.current
@@ -148,81 +131,38 @@ internal fun RepoCompareScreen(
     val scrollChromeState = rememberZenScrollChromeState(enabled = zenMode.isImmersiveReadingActive)
     val commitsListState = rememberLazyListState()
     val filesListState = rememberLazyListState()
-    val comparison = state.comparison
-    val activeListState =
-        when {
-            comparison == null || comparison.isIdentical -> null
-            state.selectedTab == 0 && comparison.commits.isNotEmpty() -> commitsListState
-            state.selectedTab != 0 && comparison.files.isNotEmpty() -> filesListState
-            else -> null
-        }
-    if (activeListState != null) {
-        SyncZenChromeAtTop(listState = activeListState, chromeState = scrollChromeState)
-    } else {
-        LaunchedEffect(scrollChromeState) {
-            scrollChromeState.canScroll = false
-            scrollChromeState.show()
-        }
-    }
-    LaunchedEffect(zenMode.isImmersiveReadingActive, state.selectedTab, state.baseRef, state.headRef) {
-        scrollChromeState.show()
-    }
+    SyncCompareZenChrome(
+        state = state,
+        commitsListState = commitsListState,
+        filesListState = filesListState,
+        isImmersiveReadingActive = zenMode.isImmersiveReadingActive,
+        scrollChromeState = scrollChromeState,
+    )
     val hideTopChrome = zenMode.isImmersiveReadingActive && !scrollChromeState.isChromeVisible
 
-    RepoSubpageScaffold(
-        isRefreshing = state.isRefreshing,
+    RepoCompareScaffold(
+        owner = owner,
+        repoName = repoName,
+        defaultBranch = defaultBranch,
+        state = state,
+        wrapLines = wrapLines,
+        hideTopChrome = hideTopChrome,
+        scrollChromeState = scrollChromeState,
+        commitsListState = commitsListState,
+        filesListState = filesListState,
+        onToggleWrapLines = { wrapLinesOverride = !wrapLines },
+        onOpenBasePicker = { activePickerTarget = ComparePickerTarget.BASE },
+        onOpenHeadPicker = { activePickerTarget = ComparePickerTarget.HEAD },
+        onSwapRefs = onSwapRefs,
+        onSelectTab = onSelectTab,
+        onSelectCommit = onSelectCommit,
+        onCreatePullRequest = onCreatePullRequest,
         onRefresh = onRefresh,
-        modifier = Modifier.nestedScroll(scrollChromeState.nestedScrollConnection),
-        contentModifier =
-            if (hideTopChrome) {
-                Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
-            } else {
-                Modifier
-            },
-        snackbarHost = { LitHubSnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            ZenAutoHideHeader(state = scrollChromeState) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    LitHubTopAppBar(
-                        title = stringResource(R.string.repo_compare_title),
-                        subtitle = "$owner/$repoName",
-                        onBack = onDismiss,
-                        actions = {
-                            RepoCompareTopBarActions(
-                                owner = owner,
-                                repoName = repoName,
-                                state = state,
-                                wrapLines = wrapLines,
-                                onToggleWrapLines = { wrapLinesOverride = !wrapLines },
-                                clipboardFeedbackHost = feedbackHost,
-                                onOpenInBrowser = onOpenInBrowser,
-                            )
-                        },
-                    )
-                    LitHubHairlineDivider()
-                }
-            }
-        },
-    ) {
-        RepoCompareScaffoldContent(
-            owner = owner,
-            repoName = repoName,
-            defaultBranch = defaultBranch,
-            state = state,
-            wrapLines = wrapLines,
-            navBarBottom = navBarBottom,
-            commitsListState = commitsListState,
-            filesListState = filesListState,
-            onOpenPicker = { activePickerTarget = it },
-            onSwapRefs = onSwapRefs,
-            onSelectTab = onSelectTab,
-            onSelectCommit = onSelectCommit,
-            onCreatePullRequest = onCreatePullRequest,
-            onRetry = onRetry,
-            onOpenInBrowser = onOpenInBrowser,
-            onUserClick = onUserClick,
-        )
-    }
+        onRetry = onRetry,
+        onOpenInBrowser = onOpenInBrowser,
+        onUserClick = onUserClick,
+        onDismiss = onDismiss,
+    )
 
     activePickerTarget?.let { target ->
         CompareRefPickerSheet(
@@ -239,7 +179,7 @@ internal fun RepoCompareScreen(
 }
 
 @Composable
-private fun RepoCompareTopBarActions(
+internal fun RepoCompareTopBarActions(
     owner: String,
     repoName: String,
     state: RepoCompareSheetState,
@@ -282,7 +222,7 @@ private fun RepoCompareTopBarActions(
 }
 
 @Composable
-private fun RepoCompareScaffoldContent(
+internal fun RepoCompareScaffoldContent(
     owner: String,
     repoName: String,
     defaultBranch: String,
@@ -291,7 +231,8 @@ private fun RepoCompareScaffoldContent(
     navBarBottom: Dp,
     commitsListState: LazyListState,
     filesListState: LazyListState,
-    onOpenPicker: (ComparePickerTarget) -> Unit,
+    onOpenBasePicker: () -> Unit,
+    onOpenHeadPicker: () -> Unit,
     onSwapRefs: () -> Unit,
     onSelectTab: (Int) -> Unit,
     onSelectCommit: (String) -> Unit,
@@ -309,8 +250,8 @@ private fun RepoCompareScaffoldContent(
             isLoadingRefs = state.isLoadingRefs,
             isTagBase = state.baseRef in tagNames && state.baseRef !in branchNames,
             isTagHead = state.headRef in tagNames && state.headRef !in branchNames,
-            onClickBase = { onOpenPicker(ComparePickerTarget.BASE) },
-            onClickHead = { onOpenPicker(ComparePickerTarget.HEAD) },
+            onClickBase = onOpenBasePicker,
+            onClickHead = onOpenHeadPicker,
             onSwap = onSwapRefs,
         )
         LitHubHairlineDivider()
