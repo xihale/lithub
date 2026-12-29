@@ -2178,6 +2178,7 @@ private fun LitHubAppShell(
                                                     initialDestination =
                                                         RepoInitialDestination.Commits(
                                                             branch = route.branch,
+                                                            refAndPath = route.refAndPath,
                                                         ),
                                                 )
                                             }

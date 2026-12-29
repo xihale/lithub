@@ -186,6 +186,7 @@ internal fun RepoCommitsScreen(
     val hasCommitCommentDraft by powerViewModel.hasCommitCommentDraft.collectAsStateWithLifecycle()
     val resolvedOwner = owner.ifBlank { repoIdentity?.owner.orEmpty() }
     val resolvedRepo = repoName.ifBlank { repoIdentity?.name.orEmpty() }
+    val displayBranch = state.loadedBranch?.ifBlank { null } ?: activeBranch
     val handleBack: () -> Unit = {
         if (selectedSha != null) onCloseCommitDetail() else onDismiss()
     }
@@ -446,7 +447,7 @@ internal fun RepoCommitsScreen(
                                         )
                                     }
                                 }
-                                val canSwitchBranch = onOpenBranchSwitcher != null && activeBranch.isNotBlank()
+                                val canSwitchBranch = onOpenBranchSwitcher != null && displayBranch.isNotBlank()
                                 val switchBranchLabel = stringResource(R.string.repo_switch_branch_or_tag_cd)
                                 Row(
                                     modifier =
@@ -455,7 +456,7 @@ internal fun RepoCommitsScreen(
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(LitHubControlShape)
                                             .then(
-                                                if (onOpenBranchSwitcher != null && activeBranch.isNotBlank()) {
+                                                if (onOpenBranchSwitcher != null && displayBranch.isNotBlank()) {
                                                     Modifier.clickable(
                                                         role = Role.Button,
                                                         onClickLabel = switchBranchLabel,
@@ -480,7 +481,7 @@ internal fun RepoCommitsScreen(
                                         modifier = Modifier.size(13.dp),
                                     )
                                     Text(
-                                        text = activeBranch,
+                                        text = displayBranch,
                                         style = LitHubMonoMetaTextStyle,
                                         color =
                                             if (canSwitchBranch) {
@@ -592,20 +593,40 @@ internal fun RepoCommitsScreen(
                             .weight(1f),
                 )
             } else {
+                val activePathFilter = state.pathFilter?.takeIf { it.isNotBlank() }
+                if (activePathFilter != null) {
+                    CommitsPathFilterBar(
+                        pathFilter = activePathFilter,
+                        onClear = repoViewModel::clearCommitsPathFilter,
+                    )
+                    LitHubHairlineDivider()
+                }
+                val webBaseUrl = LocalGitHubWebBaseUrl.current
+                val deepLinkFallbackUrl =
+                    remember(resolvedOwner, resolvedRepo, state.rawRefAndPath, webBaseUrl) {
+                        val tail = state.rawRefAndPath?.takeIf { it.isNotBlank() }
+                        if (tail != null && resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()) {
+                            GitHubUrlBuilder.commitsUrlFromTail(
+                                owner = resolvedOwner,
+                                repo = resolvedRepo,
+                                refAndPath = tail,
+                                webBaseUrl = webBaseUrl,
+                            )
+                        } else {
+                            null
+                        }
+                    }
                 when {
                     state.isLoading && state.commits.isEmpty() -> LitHubListSkeleton(itemCount = 7)
                     state.errorMessage != null && state.commits.isEmpty() ->
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                        ) {
-                            LitHubErrorState(
-                                error = state.errorMessage,
-                                onRetry = onRetryCommits,
-                            )
-                        }
+                        CommitsEmptyErrorState(
+                            error = state.errorMessage,
+                            onRetry = onRetryCommits,
+                            onOpenInBrowser =
+                                deepLinkFallbackUrl?.let { url ->
+                                    { onOpenCommitInBrowser(url) }
+                                },
+                        )
                     state.commits.isEmpty() ->
                         Box(
                             modifier =
@@ -615,7 +636,16 @@ internal fun RepoCommitsScreen(
                         ) {
                             LitHubEmptyState(
                                 title = stringResource(R.string.repo_commits_empty_title),
-                                subtitle = stringResource(R.string.repo_commits_empty_subtitle, activeBranch),
+                                subtitle =
+                                    if (activePathFilter != null) {
+                                        stringResource(
+                                            R.string.repo_commits_empty_path_subtitle,
+                                            activePathFilter,
+                                            displayBranch,
+                                        )
+                                    } else {
+                                        stringResource(R.string.repo_commits_empty_subtitle, displayBranch)
+                                    },
                                 icon = LitHubIcons.Commit,
                             )
                         }

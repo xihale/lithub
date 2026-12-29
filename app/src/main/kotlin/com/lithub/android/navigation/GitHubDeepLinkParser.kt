@@ -323,9 +323,14 @@ object GitHubDeepLinkParser {
                 when {
                     segments.size == 3 -> LitHubRoute.RepoCommits(owner = owner, repo = repo)
                     segments.size >= 4 -> {
-                        val branch = segments.drop(3).joinToString("/").takeIf { it.isNotBlank() }
-                        if (branch != null) {
-                            LitHubRoute.RepoCommits(owner = owner, repo = repo, branch = branch)
+                        val refAndPath = segments.drop(3).joinToString("/").takeIf { it.isNotBlank() }
+                        if (refAndPath != null) {
+                            LitHubRoute.RepoCommits(
+                                owner = owner,
+                                repo = repo,
+                                branch = refAndPath,
+                                refAndPath = refAndPath,
+                            )
                         } else {
                             null
                         }

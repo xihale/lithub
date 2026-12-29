@@ -97,6 +97,9 @@
     <string name="repo_commits_compare_cd">Compare branches or tags</string>
     <string name="repo_commits_empty_title">No commits found</string>
     <string name="repo_commits_empty_subtitle">No commits were returned for %1$s.</string>
+    <string name="repo_commits_empty_path_subtitle">No commits were returned for %1$s on %2$s.</string>
+    <string name="repo_commits_path_filter_label">Path: %1$s</string>
+    <string name="repo_commits_clear_path_filter_cd">Clear path filter</string>
     <string name="repo_commits_no_message">(no commit message)</string>
     <string name="repo_commits_unavailable_title">Commit unavailable</string>
     <string name="repo_commits_unavailable_subtitle">Unable to load diff details for %1$s.</string>
