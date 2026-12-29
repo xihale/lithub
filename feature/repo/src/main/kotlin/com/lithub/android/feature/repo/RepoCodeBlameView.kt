@@ -3,9 +3,6 @@ package com.lithub.android.feature.repo
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,12 +54,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.component.FreePan2DController
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.formatRelativeTime
+import com.lithub.android.core.designsystem.component.litHubFreePan2DScroll
+import com.lithub.android.core.designsystem.component.rememberFloatStateHorizontalScrollAdapter
+import com.lithub.android.core.designsystem.component.rememberFreePan2DController
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
@@ -86,6 +88,8 @@ internal fun CodeBlameSurface(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    scrollToLineIndex: Int? = null,
+    scrollToLineRequestId: Int = 0,
 ) {
     val visibleGroups =
         remember(blameState.ranges, highlightedLines.size) {
@@ -131,6 +135,8 @@ internal fun CodeBlameSurface(
                 onOpenPriorBlame = onOpenPriorBlame,
                 contentPadding = contentPadding,
                 listState = listState,
+                scrollToLineIndex = scrollToLineIndex,
+                scrollToLineRequestId = scrollToLineRequestId,
                 modifier = modifier,
             )
         }
@@ -139,13 +145,14 @@ internal fun CodeBlameSurface(
 
 private data class BlameLayoutMetrics(
     val gutterWidthDp: Dp,
-    val longestLineWidthPx: Int,
+    val maxHorizontalScrollPx: Float,
 )
 
 @Composable
 private fun rememberBlameLayoutMetrics(
     highlightedLines: List<AnnotatedString>,
     wrapLines: Boolean,
+    viewportWidthPx: Int,
 ): BlameLayoutMetrics {
     val codeTextStyle = LitHubTheme.codeTextStyle
     val density = LocalDensity.current
@@ -172,7 +179,17 @@ private fun rememberBlameLayoutMetrics(
                     .size.width
             }
         }
-    return BlameLayoutMetrics(gutterWidthDp = gutterWidthDp, longestLineWidthPx = longestLineWidthPx)
+    val gutterAndBarPx = with(density) { (gutterWidthDp + 24.dp).roundToPx() }
+    val maxHorizontalScrollPx =
+        remember(longestLineWidthPx, viewportWidthPx, gutterAndBarPx, wrapLines) {
+            if (wrapLines || viewportWidthPx <= 0) {
+                0f
+            } else {
+                val availableCodeWidth = (viewportWidthPx - gutterAndBarPx).coerceAtLeast(0)
+                (longestLineWidthPx - availableCodeWidth).coerceAtLeast(0).toFloat()
+            }
+        }
+    return BlameLayoutMetrics(gutterWidthDp = gutterWidthDp, maxHorizontalScrollPx = maxHorizontalScrollPx)
 }
 
 private data class BlameListRenderConfig(
@@ -180,11 +197,44 @@ private data class BlameListRenderConfig(
     val gutterWidthDp: Dp,
     val selectedLineRange: IntRange?,
     val wrapLines: Boolean,
-    val horizontalScrollPx: Float,
+    val horizontalScrollX: () -> Float,
     val onLineClick: (Int) -> Unit,
     val onOpenCommit: (String) -> Unit,
     val onOpenPriorBlame: (String) -> Unit,
 )
+
+@Composable
+private fun BlameScrollEffects(
+    fileKey: String?,
+    scrollToLineIndex: Int?,
+    scrollToLineRequestId: Int,
+    visibleGroups: List<VisibleBlameGroup>,
+    maxHorizontalScrollPx: Float,
+    scrollXState: MutableFloatState,
+    listState: LazyListState,
+    freePanController: FreePan2DController,
+) {
+    LaunchedEffect(maxHorizontalScrollPx) {
+        val current = scrollXState.floatValue
+        val clamped = if (current.isFinite()) current.coerceIn(0f, maxHorizontalScrollPx) else 0f
+        if (clamped != current) scrollXState.floatValue = clamped
+    }
+
+    LaunchedEffect(fileKey) {
+        freePanController.cancelFlings()
+        scrollXState.floatValue = 0f
+        if (scrollToLineIndex == null) {
+            listState.scrollToItem(0)
+        }
+    }
+
+    LaunchedEffect(scrollToLineIndex, scrollToLineRequestId, visibleGroups) {
+        val targetLineIndex = scrollToLineIndex ?: return@LaunchedEffect
+        val targetItemIndex = resolveBlameListItemIndex(visibleGroups, targetLineIndex) ?: return@LaunchedEffect
+        freePanController.cancelFlings()
+        listState.scrollToItem((targetItemIndex - 1).coerceAtLeast(0))
+    }
+}
 
 @Composable
 private fun CodeBlameGroupsList(
@@ -198,41 +248,40 @@ private fun CodeBlameGroupsList(
     onOpenPriorBlame: (String) -> Unit,
     contentPadding: PaddingValues,
     listState: LazyListState,
+    scrollToLineIndex: Int?,
+    scrollToLineRequestId: Int,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val colorScheme = MaterialTheme.colorScheme
-    val density = LocalDensity.current
-    val metrics = rememberBlameLayoutMetrics(highlightedLines, wrapLines)
-
     var viewportWidthPx by remember { mutableIntStateOf(0) }
-    var horizontalScrollPx by remember(fileKey, wrapLines) { mutableFloatStateOf(0f) }
-    val gutterAndBarPx = with(density) { (metrics.gutterWidthDp + 24.dp).roundToPx() }
-    val maxHorizontalScrollPx =
-        remember(metrics.longestLineWidthPx, viewportWidthPx, gutterAndBarPx, wrapLines) {
-            if (wrapLines || viewportWidthPx <= 0) {
-                0f
-            } else {
-                val availableCodeWidth = (viewportWidthPx - gutterAndBarPx).coerceAtLeast(0)
-                (metrics.longestLineWidthPx - availableCodeWidth).coerceAtLeast(0).toFloat()
-            }
-        }
+    val metrics = rememberBlameLayoutMetrics(highlightedLines, wrapLines, viewportWidthPx)
+    val scrollXState = remember(fileKey, wrapLines) { mutableFloatStateOf(0f) }
+    val freePanController = rememberFreePan2DController()
+    val horizontalAdapter =
+        rememberFloatStateHorizontalScrollAdapter(
+            scrollXState = scrollXState,
+            maxScrollX = { metrics.maxHorizontalScrollPx },
+        )
 
-    LaunchedEffect(maxHorizontalScrollPx) {
-        if (horizontalScrollPx > maxHorizontalScrollPx) horizontalScrollPx = maxHorizontalScrollPx
-    }
+    BlameScrollEffects(
+        fileKey = fileKey,
+        scrollToLineIndex = scrollToLineIndex,
+        scrollToLineRequestId = scrollToLineRequestId,
+        visibleGroups = visibleGroups,
+        maxHorizontalScrollPx = metrics.maxHorizontalScrollPx,
+        scrollXState = scrollXState,
+        listState = listState,
+        freePanController = freePanController,
+    )
 
-    val horizontalDragState =
-        rememberDraggableState { delta ->
-            horizontalScrollPx = (horizontalScrollPx - delta).coerceIn(0f, maxHorizontalScrollPx)
-        }
     val renderConfig =
         BlameListRenderConfig(
             highlightedLines = highlightedLines,
             gutterWidthDp = metrics.gutterWidthDp,
             selectedLineRange = selectedLineRange,
             wrapLines = wrapLines,
-            horizontalScrollPx = horizontalScrollPx,
+            horizontalScrollX = { scrollXState.floatValue },
             onLineClick = onLineClick,
             onOpenCommit = onOpenCommit,
             onOpenPriorBlame = onOpenPriorBlame,
@@ -240,16 +289,18 @@ private fun CodeBlameGroupsList(
 
     LazyColumn(
         state = listState,
+        userScrollEnabled = wrapLines,
         contentPadding = contentPadding,
         modifier =
             modifier
                 .fillMaxSize()
                 .background(extended.codeWell)
                 .onSizeChanged { viewportWidthPx = it.width }
-                .draggable(
-                    orientation = Orientation.Horizontal,
-                    state = horizontalDragState,
-                    enabled = !wrapLines && maxHorizontalScrollPx > 0f,
+                .litHubFreePan2DScroll(
+                    listState = listState,
+                    horizontalAdapter = horizontalAdapter,
+                    enabled = !wrapLines,
+                    controller = freePanController,
                 ),
     ) {
         visibleGroups.forEachIndexed { groupIndex, group ->
@@ -293,7 +344,7 @@ private fun LazyListScope.blameGroupItems(
             ageColor = ageColor,
             isSelected = isSelected,
             wrapLines = config.wrapLines,
-            horizontalScrollPx = config.horizontalScrollPx,
+            horizontalScrollX = config.horizontalScrollX,
             onClick = { config.onLineClick(lineIndex) },
         )
     }
@@ -445,7 +496,7 @@ private fun BlameCodeLineRow(
     ageColor: Color,
     isSelected: Boolean,
     wrapLines: Boolean,
-    horizontalScrollPx: Float,
+    horizontalScrollX: () -> Float,
     onClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -485,7 +536,7 @@ private fun BlameCodeLineRow(
         BlameCodeLineText(
             line = line,
             wrapLines = wrapLines,
-            horizontalScrollPx = horizontalScrollPx,
+            horizontalScrollX = horizontalScrollX,
             modifier = Modifier.weight(1f),
         )
     }
@@ -495,7 +546,7 @@ private fun BlameCodeLineRow(
 private fun BlameCodeLineText(
     line: AnnotatedString,
     wrapLines: Boolean,
-    horizontalScrollPx: Float,
+    horizontalScrollX: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val codeTextStyle = LitHubTheme.codeTextStyle
@@ -517,7 +568,7 @@ private fun BlameCodeLineText(
                 softWrap = false,
                 maxLines = 1,
                 overflow = TextOverflow.Visible,
-                modifier = Modifier.graphicsLayer { translationX = -horizontalScrollPx },
+                modifier = Modifier.graphicsLayer { translationX = -horizontalScrollX() },
             )
         }
     }

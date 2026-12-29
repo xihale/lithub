@@ -301,6 +301,8 @@
     <string name="pr_transfer_create_missing_labels">Create missing labels</string>
     <string name="pr_transfer_cancel">Cancel</string>
     <string name="pr_transfer_confirm">Transfer issue</string>
+    <string name="pr_transfer_confirm_title">Transfer issue?</string>
+    <string name="pr_transfer_confirm_message">Transfer #%1$d to %2$s? Old links will redirect automatically.</string>
     <string name="pr_transfer_close_cd">Close</string>
     <string name="pr_transfer_selected_cd">Selected</string>
     <string name="pr_transfer_empty_title">No transferable repositories</string>

@@ -1,6 +1,11 @@
 package com.lithub.android.feature.repo
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -149,5 +154,30 @@ class RepoCodeTouchTargetTest {
         clearNode.performClick()
 
         assertEquals(1, clearClicks)
+    }
+
+    @Test
+    fun blameToggleButton_preserves48dpTouchTargetAndToggleSemantics() {
+        var active by mutableStateOf(false)
+
+        composeRule.setContent {
+            LitHubTheme {
+                BlameToggleButton(
+                    active = active,
+                    onToggle = { active = !active },
+                )
+            }
+        }
+
+        val blameNode = composeRule.onNodeWithText("Blame")
+        blameNode
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsOff()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(active)
+        blameNode.assertIsOn()
     }
 }

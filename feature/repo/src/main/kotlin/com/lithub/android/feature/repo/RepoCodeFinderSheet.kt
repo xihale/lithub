@@ -104,27 +104,59 @@ internal fun CodeFinderSheet(
                 onSubmitCodeSearch = onSubmitCodeSearch,
             )
             Spacer(modifier = Modifier.height(6.dp))
-            if (state.finderMode == CodeFinderMode.FILES) {
-                CodeFinderFilesContent(
-                    branch = branch,
-                    state = state,
-                    fileQuery = fileQuery,
-                    filteredPaths = filteredPaths,
-                    onFileQueryChange = onFileQueryChange,
-                    onRetryTree = onRetryTree,
-                    onOpenFilePath = onOpenFilePath,
-                )
-            } else {
-                CodeFinderCodeSearchContent(
-                    owner = owner,
-                    repoName = repoName,
-                    state = state,
-                    codeQuery = codeQuery,
-                    onSubmitCodeSearch = onSubmitCodeSearch,
-                    onOpenFilePath = onOpenFilePath,
-                )
-            }
+            CodeFinderModeContent(
+                owner = owner,
+                repoName = repoName,
+                branch = branch,
+                state = state,
+                fileQuery = fileQuery,
+                codeQuery = codeQuery,
+                filteredPaths = filteredPaths,
+                onFileQueryChange = onFileQueryChange,
+                onCodeQueryChange = onCodeQueryChange,
+                onSubmitCodeSearch = onSubmitCodeSearch,
+                onRetryTree = onRetryTree,
+                onOpenFilePath = onOpenFilePath,
+            )
         }
+    }
+}
+
+@Composable
+private fun ColumnScope.CodeFinderModeContent(
+    owner: String,
+    repoName: String,
+    branch: String,
+    state: RepoCodePowerUiState,
+    fileQuery: String,
+    codeQuery: String,
+    filteredPaths: List<String>,
+    onFileQueryChange: (String) -> Unit,
+    onCodeQueryChange: (String) -> Unit,
+    onSubmitCodeSearch: () -> Unit,
+    onRetryTree: () -> Unit,
+    onOpenFilePath: (String, Int?) -> Unit,
+) {
+    if (state.finderMode == CodeFinderMode.FILES) {
+        CodeFinderFilesContent(
+            branch = branch,
+            state = state,
+            fileQuery = fileQuery,
+            filteredPaths = filteredPaths,
+            onFileQueryChange = onFileQueryChange,
+            onRetryTree = onRetryTree,
+            onOpenFilePath = onOpenFilePath,
+        )
+    } else {
+        CodeFinderCodeSearchContent(
+            owner = owner,
+            repoName = repoName,
+            state = state,
+            codeQuery = codeQuery,
+            onCodeQueryChange = onCodeQueryChange,
+            onSubmitCodeSearch = onSubmitCodeSearch,
+            onOpenFilePath = onOpenFilePath,
+        )
     }
 }
 
@@ -364,6 +396,7 @@ private fun ColumnScope.CodeFinderCodeSearchContent(
     repoName: String,
     state: RepoCodePowerUiState,
     codeQuery: String,
+    onCodeQueryChange: (String) -> Unit,
     onSubmitCodeSearch: () -> Unit,
     onOpenFilePath: (String, Int?) -> Unit,
 ) {
@@ -382,19 +415,12 @@ private fun ColumnScope.CodeFinderCodeSearchContent(
                 )
             }
         state.codeMatches.isEmpty() ->
-            Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                LitHubEmptyState(
-                    title = stringResource(R.string.repo_code_no_matches_title),
-                    subtitle =
-                        stringResource(
-                            R.string.repo_code_no_matches_subtitle,
-                            codeQuery,
-                            owner,
-                            repoName,
-                        ),
-                    icon = LitHubIcons.Search,
-                )
-            }
+            CodeFinderNoCodeMatchesEmptyState(
+                owner = owner,
+                repoName = repoName,
+                codeQuery = codeQuery,
+                onCodeQueryChange = onCodeQueryChange,
+            )
         else ->
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -419,5 +445,37 @@ private fun ColumnScope.CodeFinderCodeSearchContent(
                     }
                 }
             }
+    }
+}
+
+@Composable
+private fun ColumnScope.CodeFinderNoCodeMatchesEmptyState(
+    owner: String,
+    repoName: String,
+    codeQuery: String,
+    onCodeQueryChange: (String) -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+    ) {
+        val hasQuery = codeQuery.isNotBlank()
+        LitHubEmptyState(
+            title = stringResource(R.string.repo_code_no_matches_title),
+            subtitle =
+                stringResource(
+                    R.string.repo_code_no_matches_subtitle,
+                    codeQuery,
+                    owner,
+                    repoName,
+                ),
+            icon = LitHubIcons.Search,
+            actionLabel = if (hasQuery) stringResource(R.string.repo_clear_search_cd) else null,
+            onAction = if (hasQuery) ({ onCodeQueryChange("") }) else null,
+        )
     }
 }
