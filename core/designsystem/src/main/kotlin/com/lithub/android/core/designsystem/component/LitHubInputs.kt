@@ -415,6 +415,7 @@ fun LitHubSearchField(
     state: TextFieldState,
     placeholder: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onSearch: (() -> Unit)? = null,
     onClear: (() -> Unit)? = null,
     clearContentDescription: String = stringResource(R.string.designsystem_search_clear_cd),
@@ -434,7 +435,7 @@ fun LitHubSearchField(
         textStyle ?: if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium
     val borderStroke =
         litHubSearchFieldBorder(
-            isFocused = isFocused,
+            isFocused = isFocused && enabled,
             contrast = contrast,
             focusedBorderColor = MaterialTheme.colorScheme.primary,
             unfocusedContrastBorderColor = extended.cardBorder,
@@ -455,7 +456,7 @@ fun LitHubSearchField(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LitHubSearchFieldLeadingIcon(
-                isFocused = isFocused,
+                isFocused = isFocused && enabled,
                 compact = compact,
                 leadingIcon = leadingIcon,
             )
@@ -464,6 +465,7 @@ fun LitHubSearchField(
                 state = state,
                 placeholder = placeholder,
                 textStyle = resolvedTextStyle,
+                enabled = enabled,
                 compact = compact,
                 onSearch = onSearch,
                 outputTransformation = outputTransformation,
@@ -476,6 +478,7 @@ fun LitHubSearchField(
             )
             LitHubSearchFieldClearButton(
                 state = state,
+                enabled = enabled,
                 compact = compact,
                 clearContentDescription = clearContentDescription,
                 onClear = onClear,
@@ -508,6 +511,7 @@ private fun RowScope.LitHubSearchFieldTextInput(
     state: TextFieldState,
     placeholder: String,
     textStyle: TextStyle,
+    enabled: Boolean,
     compact: Boolean,
     onSearch: (() -> Unit)?,
     outputTransformation: OutputTransformation?,
@@ -518,10 +522,17 @@ private fun RowScope.LitHubSearchFieldTextInput(
     val extended = LitHubTheme.extendedColors
     val keyboardController = LocalSoftwareKeyboardController.current
     val verticalTextPadding = if (compact) 8.dp else 10.dp
+    val textColor =
+        if (enabled) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        }
     BasicTextField(
         state = state,
+        enabled = enabled,
         lineLimits = TextFieldLineLimits.SingleLine,
-        textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
+        textStyle = textStyle.copy(color = textColor),
         outputTransformation = outputTransformation,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = keyboardOptions,
@@ -561,6 +572,7 @@ private fun RowScope.LitHubSearchFieldTextInput(
 @Composable
 private fun LitHubSearchFieldClearButton(
     state: TextFieldState,
+    enabled: Boolean,
     compact: Boolean,
     clearContentDescription: String,
     onClear: (() -> Unit)?,
@@ -574,11 +586,17 @@ private fun LitHubSearchFieldClearButton(
                 state.edit { replace(0, length, "") }
             }
         },
+        enabled = enabled,
     ) {
         Icon(
             imageVector = LitHubIcons.Close,
             contentDescription = clearContentDescription,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint =
+                if (enabled) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                },
             modifier = Modifier.size(if (compact) 16.dp else 18.dp),
         )
     }
@@ -593,6 +611,7 @@ fun LitHubSearchField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onSearch: (() -> Unit)? = null,
     onClear: (() -> Unit)? = null,
     clearContentDescription: String = stringResource(R.string.designsystem_search_clear_cd),
@@ -610,6 +629,7 @@ fun LitHubSearchField(
         state = textFieldState,
         placeholder = placeholder,
         modifier = modifier,
+        enabled = enabled,
         onSearch = onSearch,
         onClear =
             onClear ?: {
