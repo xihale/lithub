@@ -4,7 +4,9 @@ import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.download.FileDownloadController
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.DownloadTask
+import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
@@ -17,6 +19,7 @@ import com.lithub.android.core.model.WorkflowArtifact
 import com.lithub.android.core.model.WorkflowJobItem
 import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowSummary
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,7 +38,9 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 
 class RepoViewModelDeepLinkTest {
-    private class DeepLinkHarness {
+    private class DeepLinkHarness(
+        endpointProvider: GitHubEndpointProvider = GitHubEndpointProvider.Default,
+    ) {
         val repoSummary =
             RepoSummary(
                 id = "1",
@@ -62,11 +67,14 @@ class RepoViewModelDeepLinkTest {
         val downloadsFlow = MutableStateFlow<List<DownloadTask>>(emptyList())
 
         var workflowsResult: Result<List<WorkflowSummary>> = Result.success(emptyList())
+        var workflowRunByIdHandler: suspend (owner: String, repo: String, runId: Long) -> Result<WorkflowRunItem> =
+            { _, _, _ -> Result.failure(UnsupportedOperationException("Not configured")) }
         var workflowJobsResult: Result<List<WorkflowJobItem>> = Result.success(emptyList())
         var workflowAttemptJobsResult: Result<List<WorkflowJobItem>> = Result.success(emptyList())
         var jobLogsResult: Result<String> = Result.success("Step 1: passed")
         var readmeResult: Result<String?> = Result.success("# Hydrated README")
         val requestedWorkflowFilterIds = CopyOnWriteArrayList<Long?>()
+        val requestedWorkflowRunByIds = CopyOnWriteArrayList<Triple<String, String, Long>>()
         val requestedLatestJobRunIds = CopyOnWriteArrayList<Long>()
         val requestedAttemptJobsCalls = CopyOnWriteArrayList<Pair<Long, Int>>()
         val requestedJobLogIds = CopyOnWriteArrayList<Long>()
@@ -150,6 +158,15 @@ class RepoViewModelDeepLinkTest {
                     return Result.success(PagedResult(items = emptyList(), page = 1, hasNextPage = false))
                 }
 
+                override suspend fun getWorkflowRunById(
+                    owner: String,
+                    repo: String,
+                    runId: Long,
+                ): Result<WorkflowRunItem> {
+                    requestedWorkflowRunByIds.add(Triple(owner, repo, runId))
+                    return workflowRunByIdHandler(owner, repo, runId)
+                }
+
                 override suspend fun getWorkflowRunJobs(
                     owner: String,
                     name: String,
@@ -230,6 +247,7 @@ class RepoViewModelDeepLinkTest {
                 authRepository = authRepository,
                 downloadController = downloadController,
                 viewModelScope = scope,
+                endpointProvider = endpointProvider,
             )
 
         suspend fun awaitActions(predicate: (RepoActionsSheetState) -> Boolean) {
@@ -593,6 +611,178 @@ class RepoViewModelDeepLinkTest {
                 assertNull(state.composerInitialBody)
                 assertTrue(state.composerInitialLabels.isEmpty())
             } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `uncached workflow run deep link populates fallback url and hydrates metadata`() =
+        runBlocking {
+            val ghesEndpoint =
+                object : GitHubEndpointProvider {
+                    override val apiBaseUrl: String = "https://git.corp.example/api/v3/"
+                    override val webBaseUrl: String = "https://git.corp.example/"
+                }
+            val harness = DeepLinkHarness(endpointProvider = ghesEndpoint)
+            val releaseHydration = CompletableDeferred<Unit>()
+            try {
+                harness.workflowRunByIdHandler = { _, _, runId ->
+                    releaseHydration.await()
+                    Result.success(
+                        WorkflowRunItem(
+                            id = runId.toString(),
+                            name = "Android CI",
+                            displayTitle = "Release build #412",
+                            runNumber = 412,
+                            branch = "release/2.0",
+                            event = "push",
+                            status = CheckStatus.PASSING,
+                            conclusion = "success",
+                            actorLogin = "octocat",
+                            updatedAt = "2026-06-01T10:15:00Z",
+                            htmlUrl = "https://git.corp.example/xihale/lithub/actions/runs/$runId",
+                        ),
+                    )
+                }
+
+                harness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination = RepoInitialDestination.Actions(runId = 555123L, attemptNumber = 2),
+                )
+
+                // Fallback URL is available immediately before getWorkflowRunById completes.
+                harness.awaitActions { it.selectedRun?.id == "555123" }
+                assertEquals(
+                    "https://git.corp.example/xihale/lithub/actions/runs/555123/attempts/2",
+                    harness.viewModel.actionsState.value.selectedRun
+                        ?.htmlUrl,
+                )
+
+                releaseHydration.complete(Unit)
+
+                harness.awaitActions { it.selectedRun?.displayTitle == "Release build #412" }
+                val hydrated = harness.viewModel.actionsState.value.selectedRun!!
+                assertEquals("Android CI", hydrated.name)
+                assertEquals("Release build #412", hydrated.displayTitle)
+                assertEquals(412, hydrated.runNumber)
+                assertEquals("release/2.0", hydrated.branch)
+                assertEquals("push", hydrated.event)
+                assertEquals(CheckStatus.PASSING, hydrated.status)
+                assertEquals("success", hydrated.conclusion)
+                assertEquals("octocat", hydrated.actorLogin)
+                assertEquals("2026-06-01T10:15:00Z", hydrated.updatedAt)
+                assertEquals("https://git.corp.example/xihale/lithub/actions/runs/555123", hydrated.htmlUrl)
+                assertEquals(listOf(Triple("xihale", "lithub", 555123L)), harness.requestedWorkflowRunByIds)
+            } finally {
+                releaseHydration.complete(Unit)
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `uncached workflow run deep link retains fallback url on hydration error or blank url`() =
+        runBlocking {
+            val harness = DeepLinkHarness()
+            try {
+                harness.workflowRunByIdHandler = { _, _, _ ->
+                    Result.failure(IllegalStateException("HTTP 404 Not Found"))
+                }
+
+                harness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination = RepoInitialDestination.Actions(runId = 777001L),
+                )
+
+                harness.awaitActions {
+                    it.selectedRun?.id == "777001" &&
+                        !it.isLoadingJobs &&
+                        harness.requestedWorkflowRunByIds.isNotEmpty()
+                }
+
+                assertEquals(
+                    "https://github.com/xihale/lithub/actions/runs/777001",
+                    harness.viewModel.actionsState.value.selectedRun
+                        ?.htmlUrl,
+                )
+
+                // Now test API returning blank htmlUrl preserves fallback URL.
+                harness.workflowRunByIdHandler = { _, _, runId ->
+                    Result.success(
+                        WorkflowRunItem(
+                            id = runId.toString(),
+                            name = "Nightly",
+                            displayTitle = "Nightly checks",
+                            runNumber = 88,
+                            branch = "main",
+                            event = "schedule",
+                            status = CheckStatus.PASSING,
+                            conclusion = "success",
+                            actorLogin = "bot",
+                            updatedAt = "2026-06-02T00:00:00Z",
+                            htmlUrl = "",
+                        ),
+                    )
+                }
+                harness.viewModel.retryJobs()
+
+                harness.awaitActions { it.selectedRun?.displayTitle == "Nightly checks" }
+                assertEquals(
+                    "https://github.com/xihale/lithub/actions/runs/777001",
+                    harness.viewModel.actionsState.value.selectedRun
+                        ?.htmlUrl,
+                )
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `stale getWorkflowRunById response is ignored after switching runs or repos`() =
+        runBlocking {
+            val harness = DeepLinkHarness()
+            val run1Gate = CompletableDeferred<Unit>()
+            val run2Gate = CompletableDeferred<Unit>()
+            try {
+                harness.workflowRunByIdHandler = { owner, _, runId ->
+                    if (runId == 1001L) run1Gate.await() else run2Gate.await()
+                    Result.success(
+                        WorkflowRunItem(
+                            id = runId.toString(),
+                            name = "Run $runId",
+                            displayTitle = "Hydrated Run $runId",
+                            updatedAt = "2026-06-01T00:00:00Z",
+                            htmlUrl = "https://github.com/$owner/lithub/actions/runs/$runId",
+                        ),
+                    )
+                }
+
+                harness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination = RepoInitialDestination.Actions(runId = 1001L),
+                )
+                harness.awaitActions { it.selectedRun?.id == "1001" }
+
+                harness.viewModel.openWorkflowRun(WorkflowRunItem(id = "2002", name = "Workflow Run #2002"))
+                harness.awaitActions { it.selectedRun?.id == "2002" }
+
+                run1Gate.complete(Unit)
+                delay(50)
+                assertEquals(
+                    "2002",
+                    harness.viewModel.actionsState.value.selectedRun
+                        ?.id,
+                )
+
+                harness.viewModel.loadRepo(owner = "other-org", name = "other-repo")
+                run2Gate.complete(Unit)
+                delay(50)
+                assertNull(harness.viewModel.actionsState.value.selectedRun)
+            } finally {
+                run1Gate.complete(Unit)
+                run2Gate.complete(Unit)
                 harness.close()
             }
         }

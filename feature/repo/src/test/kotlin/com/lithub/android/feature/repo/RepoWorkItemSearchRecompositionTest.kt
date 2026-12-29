@@ -481,18 +481,19 @@ private class WorkItemSearchRecompHarness {
             override suspend fun searchRepoIssuesPaged(
                 owner: String,
                 repo: String,
-                isPullRequest: Boolean,
+                isPullRequest: Boolean?,
                 state: String?,
                 query: String,
                 label: String?,
                 author: String?,
                 sort: String?,
                 page: Int,
+                perPage: Int,
             ): Result<PagedResult<IssueSummary>> {
                 searchQueries += query
                 return Result.success(
                     PagedResult(
-                        items = listOf(sampleIssue.copy(isPullRequest = isPullRequest)),
+                        items = listOf(sampleIssue.copy(isPullRequest = isPullRequest == true)),
                         page = page,
                         hasNextPage = false,
                     ),

@@ -1454,6 +1454,13 @@ interface GitHubApiService {
         @Query("status") status: String? = null,
     ): Response<GitHubWorkflowRunsResponseDto>
 
+    @GET("repos/{owner}/{repo}/actions/runs/{run_id}")
+    suspend fun getWorkflowRunById(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("run_id") runId: Long,
+    ): GitHubWorkflowRunDto
+
     @GET("repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs")
     suspend fun getWorkflowRunsByWorkflowPaged(
         @Path("owner") owner: String,

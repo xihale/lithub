@@ -1367,14 +1367,27 @@ class RepoViewModel internal constructor(
                 }
                 val targetRunId = destination.runId
                 if (targetRunId != null) {
+                    val key = repoKey.value
                     val existing =
                         _actionsState.value.runs.firstOrNull {
                             it.id == targetRunId.toString()
                         }
+                    val fallbackHtmlUrl =
+                        key
+                            ?.let {
+                                GitHubUrlBuilder.workflowRunUrl(
+                                    owner = it.owner,
+                                    repo = it.name,
+                                    runId = targetRunId,
+                                    attemptNumber = destination.attemptNumber,
+                                    webBaseUrl = endpointProvider.webBaseUrl,
+                                )
+                            }.orEmpty()
                     val targetRun =
                         existing ?: WorkflowRunItem(
                             id = targetRunId.toString(),
                             name = "Workflow Run #$targetRunId",
+                            htmlUrl = fallbackHtmlUrl,
                         )
                     openWorkflowRun(
                         targetRun,
@@ -5158,29 +5171,23 @@ class RepoViewModel internal constructor(
         val normalizedAttempt = attemptNumber?.takeIf { it > 0 }
         val runId = run.id.toLongOrNull()
         if (runId == null) {
-            _actionsState.update {
-                it.copy(
-                    selectedRun = run,
-                    selectedAttemptNumber = normalizedAttempt,
-                    jobs = persistentListOf(),
-                    isLoadingJobs = false,
-                    jobsError = GitHubError.Unknown,
-                    selectedJob = null,
-                    jobLogs = null,
-                    isLoadingLogs = false,
-                    logsError = null,
-                    artifacts = persistentListOf(),
-                    isLoadingArtifacts = false,
-                    artifactsError = null,
-                    downloadingArtifactId = null,
-                )
-            }
+            selectInvalidWorkflowRun(run = run, attemptNumber = normalizedAttempt)
             return
         }
+        val fallbackHtmlUrl =
+            GitHubUrlBuilder.workflowRunUrl(
+                owner = key.owner,
+                repo = key.name,
+                runId = runId,
+                attemptNumber = normalizedAttempt,
+                webBaseUrl = endpointProvider.webBaseUrl,
+            )
+        val shouldHydrateRun = run.needsMetadataHydration()
+        val initialRun = if (run.htmlUrl.isBlank()) run.copy(htmlUrl = fallbackHtmlUrl) else run
         launchLatest("workflowRun") {
             _actionsState.update {
                 it.copy(
-                    selectedRun = run,
+                    selectedRun = initialRun,
                     selectedAttemptNumber = normalizedAttempt,
                     jobs = persistentListOf(),
                     isLoadingJobs = true,
@@ -5195,17 +5202,82 @@ class RepoViewModel internal constructor(
                     downloadingArtifactId = null,
                 )
             }
+            if (shouldHydrateRun) {
+                launch {
+                    fetchWorkflowRunDetails(
+                        key = key,
+                        run = initialRun,
+                        runId = runId,
+                        fallbackHtmlUrl = fallbackHtmlUrl,
+                    )
+                }
+            }
             launch {
                 fetchWorkflowRunJobs(
                     key = key,
-                    run = run,
+                    run = initialRun,
                     runId = runId,
                     targetJobId = targetJobId,
                     attemptNumber = normalizedAttempt,
                 )
             }
-            launch { fetchWorkflowRunArtifacts(key = key, run = run, runId = runId) }
+            launch { fetchWorkflowRunArtifacts(key = key, run = initialRun, runId = runId) }
         }
+    }
+
+    private fun selectInvalidWorkflowRun(
+        run: WorkflowRunItem,
+        attemptNumber: Int?,
+    ) {
+        _actionsState.update {
+            it.copy(
+                selectedRun = run,
+                selectedAttemptNumber = attemptNumber,
+                jobs = persistentListOf(),
+                isLoadingJobs = false,
+                jobsError = GitHubError.Unknown,
+                selectedJob = null,
+                jobLogs = null,
+                isLoadingLogs = false,
+                logsError = null,
+                artifacts = persistentListOf(),
+                isLoadingArtifacts = false,
+                artifactsError = null,
+                downloadingArtifactId = null,
+            )
+        }
+    }
+
+    private fun WorkflowRunItem.needsMetadataHydration(): Boolean =
+        displayTitle.isBlank() || updatedAt.isBlank() || htmlUrl.isBlank()
+
+    private suspend fun fetchWorkflowRunDetails(
+        key: RepoKey,
+        run: WorkflowRunItem,
+        runId: Long,
+        fallbackHtmlUrl: String,
+    ) {
+        repository
+            .getWorkflowRunById(key.owner, key.name, runId)
+            .onSuccess { hydrated ->
+                if (repoKey.value != key || _actionsState.value.selectedRun?.id != run.id) {
+                    return@onSuccess
+                }
+                _actionsState.update { state ->
+                    val current = state.selectedRun
+                    if (repoKey.value != key || current?.id != run.id) {
+                        state
+                    } else {
+                        val resolvedRun =
+                            if (hydrated.htmlUrl.isBlank()) {
+                                hydrated.copy(htmlUrl = current.htmlUrl.ifBlank { fallbackHtmlUrl })
+                            } else {
+                                hydrated
+                            }
+                        state.copy(selectedRun = resolvedRun)
+                    }
+                }
+            }
     }
 
     private suspend fun fetchWorkflowRunJobs(

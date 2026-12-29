@@ -4868,6 +4868,15 @@ class DefaultLitHubRepository private constructor(
         )
     }
 
+    override suspend fun getWorkflowRunById(
+        owner: String,
+        repo: String,
+        runId: Long,
+    ): Result<WorkflowRunItem> =
+        runCatchingLogged("Failed to fetch workflow run %d for %s/%s", runId, owner, repo) {
+            apiService.getWorkflowRunById(owner = owner, repo = repo, runId = runId).toWorkflowRunItem()
+        }
+
     override suspend fun getCommitRangeDiffFiles(
         repoFullName: String,
         baseSha: String,
