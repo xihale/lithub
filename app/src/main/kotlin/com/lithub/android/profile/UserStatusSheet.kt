@@ -2,7 +2,6 @@ package com.lithub.android.profile
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -40,8 +40,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.R
-import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
@@ -369,7 +369,8 @@ private fun UserStatusEmojiPicker(
                                 } else {
                                     extended.surfaceInset
                                 },
-                            ).clickable(
+                            ).selectable(
+                                selected = isSelected,
                                 enabled = enabled,
                                 role = Role.RadioButton,
                             ) {

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,8 +28,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -42,10 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -55,7 +48,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -76,7 +68,6 @@ import com.lithub.android.core.designsystem.component.LitHubDetailExternalAction
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
-import com.lithub.android.core.designsystem.component.LitHubFreePanCodeSurface
 import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
@@ -89,25 +80,15 @@ import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
-import com.lithub.android.core.designsystem.component.LocalImagePreviewer
-import com.lithub.android.core.designsystem.component.MediaPreviewRequest
-import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
-import com.lithub.android.core.designsystem.component.ZenScrollChromeState
-import com.lithub.android.core.designsystem.component.ZoomableImageCanvas
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.isMarkdownFilePath
 import com.lithub.android.core.designsystem.component.isSvgFilePath
-import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
-import com.lithub.android.core.designsystem.component.rememberHighlightedCodeLines
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
-import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
-import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
-import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
@@ -123,15 +104,11 @@ import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.scrollToRespectingMotion
-import com.lithub.android.core.designsystem.theme.tabularNumbers
-import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.RepoContentItem
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
@@ -1192,585 +1169,6 @@ private fun CodeDirectoryRow(
     }
 }
 
-private const val CODE_VIEWER_INITIAL_MAX_LINES = 2000
-
-@Composable
-private fun CodeFileViewer(
-    codeFile: CodeFile,
-    owner: String,
-    repoName: String,
-    branch: String,
-    wrapLines: Boolean,
-    showSource: Boolean,
-    targetStartLine: Int? = null,
-    targetEndLine: Int? = null,
-    targetLineRequestId: Int = 0,
-    onCopyLink: (permalink: String, rangeLabel: String) -> Unit = { _, _ -> },
-    onCopyLines: (content: String, lineCount: Int) -> Unit = { _, _ -> },
-    onOpenUrl: (String) -> Unit,
-    onUserClick: (String) -> Unit,
-    onOpenInBrowser: (String) -> Unit,
-    blameState: BlameUiState = BlameUiState(),
-    onOpenCommit: (String) -> Unit = {},
-    onOpenPriorBlame: (String) -> Unit = {},
-    onStepBackPriorBlame: () -> Unit = {},
-    onReturnToBaseBlame: () -> Unit = {},
-    onRetryBlame: () -> Unit = {},
-    scrollChromeState: ZenScrollChromeState? = null,
-    modifier: Modifier = Modifier,
-) {
-    val extended = LitHubTheme.extendedColors
-    val isDark = extended.isDark
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val activeLines =
-        if (blameState.isEnabled && blameState.overrideLines != null) {
-            blameState.overrideLines
-        } else {
-            codeFile.lines
-        }
-    val activeRef =
-        if (blameState.isEnabled && blameState.activeRef.isNotBlank()) {
-            blameState.activeRef
-        } else {
-            branch
-        }
-    val totalLines = activeLines.size
-    val initialTargetRange =
-        remember(codeFile.path, branch, targetStartLine, targetEndLine, totalLines) {
-            clampTargetLineRange(targetStartLine, targetEndLine, totalLines)
-        }
-    var showAllLines by remember(codeFile.path, branch, activeRef) {
-        mutableStateOf(
-            initialTargetRange != null && (initialTargetRange.last + 1) > CODE_VIEWER_INITIAL_MAX_LINES,
-        )
-    }
-    var selectedLineRange by remember(codeFile.path, branch, activeRef) {
-        mutableStateOf(initialTargetRange)
-    }
-    var scrollToLine by remember(codeFile.path, branch) {
-        mutableStateOf(initialTargetRange?.first)
-    }
-    var scrollToLineKey by remember(codeFile.path, branch) {
-        mutableIntStateOf(targetLineRequestId)
-    }
-    LaunchedEffect(codeFile.path, branch, targetStartLine, targetEndLine, targetLineRequestId, totalLines) {
-        val clamped = clampTargetLineRange(targetStartLine, targetEndLine, totalLines)
-        if (clamped != null) {
-            if (clamped.last + 1 > CODE_VIEWER_INITIAL_MAX_LINES) {
-                showAllLines = true
-            }
-            selectedLineRange = clamped
-            scrollToLine = clamped.first
-            scrollToLineKey = targetLineRequestId
-        } else {
-            selectedLineRange = null
-            scrollToLine = null
-        }
-    }
-
-    val isImageFile = remember(codeFile.path) { isImageFilePath(codeFile.path) }
-    val isSvgFile = remember(codeFile.path) { isSvgFilePath(codeFile.path) }
-    val isMarkdownFile = remember(codeFile.path) { isMarkdownFilePath(codeFile.path) }
-
-    val webBaseUrl = LocalGitHubWebBaseUrl.current
-    if (isImageFile && (!isSvgFile || !showSource)) {
-        if (scrollChromeState != null) {
-            LaunchedEffect(scrollChromeState, codeFile.path) {
-                scrollChromeState.canScroll = false
-                scrollChromeState.show()
-            }
-        }
-        val rawUrl =
-            remember(codeFile.rawUrl, owner, repoName, branch, codeFile.path, webBaseUrl) {
-                codeFile.rawUrl?.takeIf { it.isNotBlank() }
-                    ?: (
-                        GitHubUrlBuilder.rawBaseUrl(owner, repoName, branch, webBaseUrl = webBaseUrl) +
-                            codeFile.path.trimStart('/')
-                    )
-            }
-        val blobUrl =
-            remember(owner, repoName, branch, codeFile.path, webBaseUrl) {
-                GitHubUrlBuilder.blobUrl(owner, repoName, branch, codeFile.path, webBaseUrl = webBaseUrl)
-            }
-        val imagePreviewer = LocalImagePreviewer.current
-        var useLightBackdrop by remember(codeFile.path) { mutableStateOf(!isDark) }
-        var currentScale by remember(codeFile.path) { mutableFloatStateOf(1f) }
-        var resetSignal by remember(codeFile.path) { mutableIntStateOf(0) }
-        val backdropColor =
-            when {
-                useLightBackdrop && !isDark -> extended.codeWell
-                useLightBackdrop && isDark -> MaterialTheme.colorScheme.inverseSurface
-                !useLightBackdrop && isDark -> MaterialTheme.colorScheme.background
-                else -> MaterialTheme.colorScheme.inverseSurface
-            }
-        val contentColor =
-            when {
-                useLightBackdrop && !isDark -> MaterialTheme.colorScheme.onSurface
-                useLightBackdrop && isDark -> MaterialTheme.colorScheme.inverseOnSurface
-                !useLightBackdrop && isDark -> MaterialTheme.colorScheme.onBackground
-                else -> MaterialTheme.colorScheme.inverseOnSurface
-            }
-
-        Box(
-            modifier =
-                modifier
-                    .fillMaxSize()
-                    .background(backdropColor)
-                    .padding(bottom = navBarBottom),
-        ) {
-            ZoomableImageCanvas(
-                imageUrl = rawUrl,
-                contentDescription = codeFile.path.substringAfterLast('/'),
-                applySvgDarkModeAdaptation = !useLightBackdrop,
-                contentColor = contentColor,
-                resetSignal = resetSignal,
-                onTap = {
-                    imagePreviewer?.invoke(
-                        MediaPreviewRequest(
-                            imageUrl = rawUrl,
-                            title = codeFile.path.substringAfterLast('/'),
-                            sourceUrl = blobUrl,
-                        ),
-                    )
-                },
-                onScaleChanged = { currentScale = it },
-                onOpenExternal = { onOpenInBrowser(blobUrl) },
-                modifier = Modifier.fillMaxSize(),
-            )
-
-            Row(
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    onClick = { useLightBackdrop = !useLightBackdrop },
-                    shape = RoundedCornerShape(0.dp),
-                    color = Color.Black.copy(alpha = 0.68f),
-                ) {
-                    Text(
-                        text =
-                            if (useLightBackdrop) {
-                                stringResource(DesignSystemR.string.designsystem_image_backdrop_light)
-                            } else {
-                                stringResource(DesignSystemR.string.designsystem_image_backdrop_dark)
-                            },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
-                }
-                if (currentScale > 1.02f) {
-                    Surface(
-                        onClick = { resetSignal++ },
-                        shape = RoundedCornerShape(0.dp),
-                        color = Color.Black.copy(alpha = 0.68f),
-                    ) {
-                        Text(
-                            text =
-                                stringResource(
-                                    R.string.repo_code_zoom_reset,
-                                    (currentScale * ZOOM_PERCENT_MULTIPLIER).toInt(),
-                                ),
-                            style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        )
-                    }
-                } else if (imagePreviewer != null) {
-                    Surface(
-                        onClick = {
-                            imagePreviewer(
-                                MediaPreviewRequest(
-                                    imageUrl = rawUrl,
-                                    title = codeFile.path.substringAfterLast('/'),
-                                    sourceUrl = blobUrl,
-                                ),
-                            )
-                        },
-                        shape = RoundedCornerShape(0.dp),
-                        color = Color.Black.copy(alpha = 0.68f),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.repo_code_fullscreen),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        )
-                    }
-                }
-            }
-        }
-        return
-    }
-
-    if (isMarkdownFile && !showSource && codeFile.lines.isNotEmpty()) {
-        val smallMarkdown =
-            remember(codeFile.lines) {
-                if (codeFile.lines.size <= 200) codeFile.lines.joinToString("\n") else null
-            }
-        val markdownText by produceState(
-            initialValue = smallMarkdown.orEmpty(),
-            codeFile.lines,
-            smallMarkdown,
-        ) {
-            if (smallMarkdown != null) {
-                value = smallMarkdown
-                return@produceState
-            }
-            value =
-                withContext(Dispatchers.Default) {
-                    codeFile.lines.joinToString("\n")
-                }
-        }
-        val parentDir =
-            remember(codeFile.path) {
-                codeFile.path.substringBeforeLast('/', missingDelimiterValue = "")
-            }
-        val repoRootRawImageUrl =
-            remember(owner, repoName, branch, webBaseUrl) {
-                GitHubUrlBuilder.rawBaseUrl(owner, repoName, branch, webBaseUrl = webBaseUrl)
-            }
-        val repoRootWebUrl =
-            remember(owner, repoName, branch, webBaseUrl) {
-                GitHubUrlBuilder.blobBaseUrl(owner, repoName, branch, webBaseUrl = webBaseUrl)
-            }
-        val baseRawImageUrl =
-            remember(owner, repoName, branch, parentDir, webBaseUrl) {
-                GitHubUrlBuilder.rawBaseUrl(owner, repoName, branch, parentDir, webBaseUrl = webBaseUrl)
-            }
-        val baseWebUrl =
-            remember(owner, repoName, branch, parentDir, webBaseUrl) {
-                GitHubUrlBuilder.blobBaseUrl(owner, repoName, branch, parentDir, webBaseUrl = webBaseUrl)
-            }
-        val markdownBlocks =
-            rememberParsedMarkdown(
-                markdown = markdownText,
-                baseRawImageUrl = baseRawImageUrl,
-                baseWebUrl = baseWebUrl,
-                repoRootRawImageUrl = repoRootRawImageUrl,
-                repoRootWebUrl = repoRootWebUrl,
-            )
-        val fileBlobUrl =
-            remember(owner, repoName, branch, codeFile.path, webBaseUrl) {
-                GitHubUrlBuilder.blobUrl(
-                    owner = owner,
-                    repo = repoName,
-                    ref = branch,
-                    path = codeFile.path.trimStart('/'),
-                    webBaseUrl = webBaseUrl,
-                )
-            }
-        val detailsState = rememberMarkdownDetailsState(owner, repoName, branch, codeFile.path)
-        val markdownListState = rememberLazyListState()
-        if (scrollChromeState != null) {
-            SyncZenChromeAtTop(listState = markdownListState, chromeState = scrollChromeState)
-        }
-        val onMarkdownAnchorClick =
-            rememberMarkdownAnchorNavigator(
-                listState = markdownListState,
-                blocks = markdownBlocks,
-                keyPrefix = "code_md",
-                headerItemCount = { 0 },
-                detailsState = detailsState,
-            )
-        LazyColumn(
-            state = markdownListState,
-            modifier = modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp + navBarBottom),
-        ) {
-            litHubMarkdownItems(
-                blocks = markdownBlocks,
-                keyPrefix = "code_md",
-                onLinkClick = onOpenUrl,
-                onUserClick = onUserClick,
-                onAnchorClick = onMarkdownAnchorClick,
-                baseRawImageUrl = baseRawImageUrl,
-                baseWebUrl = baseWebUrl,
-                pageWebUrl = fileBlobUrl,
-                webBaseUrl = webBaseUrl,
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                detailsState = detailsState,
-            )
-        }
-        return
-    }
-
-    if (codeFile.lines.isEmpty()) {
-        if (scrollChromeState != null) {
-            LaunchedEffect(scrollChromeState, codeFile.path) {
-                scrollChromeState.canScroll = false
-                scrollChromeState.show()
-            }
-        }
-        Box(
-            modifier =
-                modifier
-                    .fillMaxSize()
-                    .background(extended.codeWell)
-                    .padding(16.dp),
-        ) {
-            LitHubEmptyState(
-                title = stringResource(R.string.repo_code_empty_file_title),
-                subtitle = stringResource(R.string.repo_code_empty_file_subtitle),
-                icon = LitHubIcons.Description,
-            )
-        }
-        return
-    }
-
-    val hasMoreLines = !showAllLines && totalLines > CODE_VIEWER_INITIAL_MAX_LINES
-    val visibleLines =
-        remember(activeLines, showAllLines) {
-            if (showAllLines || totalLines <= CODE_VIEWER_INITIAL_MAX_LINES) {
-                activeLines
-            } else {
-                activeLines.take(CODE_VIEWER_INITIAL_MAX_LINES)
-            }
-        }
-    val fileName = codeFile.path.ifBlank { codeFile.language }
-    val highlightedLines =
-        rememberHighlightedCodeLines(
-            lines = visibleLines,
-            languageOrFileName = fileName,
-            isDark = isDark,
-        )
-
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(extended.codeWell),
-    ) {
-        if (blameState.isEnabled && blameState.priorRefStack.isNotEmpty()) {
-            BlamePriorRefBanner(
-                activeRef = blameState.activeRef,
-                baseRef = blameState.baseRef.ifBlank { branch },
-                canStepBack = blameState.priorRefStack.size > 1,
-                onStepBack = onStepBackPriorBlame,
-                onReturnToBase = onReturnToBaseBlame,
-            )
-        }
-        if (hasMoreLines) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(extended.codeWell)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text =
-                        pluralStringResource(
-                            R.plurals.repo_commits_showing_first_lines,
-                            totalLines,
-                            CODE_VIEWER_INITIAL_MAX_LINES,
-                            totalLines,
-                        ),
-                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                FilledTonalButton(
-                    onClick = { showAllLines = true },
-                    shape = LitHubControlShape,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = pluralStringResource(R.plurals.repo_commits_show_all_lines, totalLines, totalLines),
-                        style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                    )
-                }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = selectedLineRange != null,
-            enter = LitHubMotion.expandEnter(),
-            exit = LitHubMotion.collapseExit(),
-        ) {
-            val activeRange = selectedLineRange ?: return@AnimatedVisibility
-            val rangeLabel = remember(activeRange) { formatLineRangeLabel(activeRange) }
-            val lineCount = activeRange.last - activeRange.first + 1
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(extended.surfaceInset),
-            ) {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .clip(LitHubControlShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer)
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = rangeLabel,
-                            style = LitHubMonoMetaTextStyle.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                        )
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    Surface(
-                        onClick = {
-                            val permalink =
-                                buildCodePermalink(
-                                    owner = owner,
-                                    repoName = repoName,
-                                    ref = activeRef,
-                                    path = codeFile.path,
-                                    selectedLineRange = activeRange,
-                                    webBaseUrl = webBaseUrl,
-                                )
-                            onCopyLink(permalink, rangeLabel)
-                        },
-                        shape = LitHubControlShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        Text(
-                            text = stringResource(DesignSystemR.string.designsystem_image_copy_link),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        )
-                    }
-                    Surface(
-                        onClick = {
-                            val text = extractSelectedLinesText(activeLines, activeRange)
-                            onCopyLines(text, lineCount)
-                        },
-                        shape = LitHubControlShape,
-                        color = extended.cardSurface,
-                        border = BorderStroke(0.5.dp, extended.cardBorder),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.repo_code_copy_lines),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        )
-                    }
-                    Surface(
-                        onClick = {
-                            selectedLineRange = null
-                            scrollToLine = null
-                        },
-                        shape = LitHubControlShape,
-                        color = Color.Transparent,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.repo_action_clear),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-                LitHubHairlineDivider()
-            }
-        }
-
-        if (blameState.isEnabled) {
-            val externalUrlOpener = LocalExternalUrlOpener.current
-            val blameRef = blameState.activeRef.ifBlank { branch }
-            val blameWebUrl =
-                remember(owner, repoName, blameRef, codeFile.path, webBaseUrl) {
-                    if (owner.isNotBlank() && repoName.isNotBlank() && codeFile.path.isNotBlank()) {
-                        GitHubUrlBuilder.blameUrl(
-                            owner = owner,
-                            repo = repoName,
-                            ref = blameRef,
-                            path = codeFile.path.trimStart('/'),
-                            webBaseUrl = webBaseUrl,
-                        )
-                    } else {
-                        ""
-                    }
-                }
-            val blameListState = rememberLazyListState()
-            if (scrollChromeState != null) {
-                SyncZenChromeAtTop(listState = blameListState, chromeState = scrollChromeState)
-            }
-            CodeBlameSurface(
-                blameState = blameState,
-                highlightedLines = highlightedLines,
-                wrapLines = wrapLines,
-                selectedLineRange = selectedLineRange,
-                onLineClick = { clickedIndex ->
-                    selectedLineRange =
-                        toggleCodeLineSelection(
-                            current = selectedLineRange,
-                            clickedIndex = clickedIndex,
-                            totalLines = visibleLines.size,
-                        )
-                },
-                onOpenCommit = onOpenCommit,
-                onOpenPriorBlame = onOpenPriorBlame,
-                onRetry = onRetryBlame,
-                onOpenInBrowser =
-                    blameWebUrl.takeIf { it.isNotBlank() }?.let { url ->
-                        { externalUrlOpener?.invoke(url) ?: onOpenUrl(url) }
-                    },
-                contentPadding = PaddingValues(top = 0.dp, bottom = 24.dp + navBarBottom),
-                listState = blameListState,
-                scrollToLineIndex = scrollToLine,
-                scrollToLineRequestId = scrollToLineKey,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-            )
-        } else {
-            val codeListState = rememberLazyListState()
-            if (scrollChromeState != null) {
-                SyncZenChromeAtTop(listState = codeListState, chromeState = scrollChromeState)
-            }
-            LitHubFreePanCodeSurface(
-                lines = highlightedLines,
-                wrapLines = wrapLines,
-                selectedLineRange = selectedLineRange,
-                onLineClick = { clickedIndex ->
-                    selectedLineRange =
-                        toggleCodeLineSelection(
-                            current = selectedLineRange,
-                            clickedIndex = clickedIndex,
-                            totalLines = visibleLines.size,
-                        )
-                },
-                listState = codeListState,
-                scrollToLineIndex = scrollToLine,
-                scrollToLineRequestId = scrollToLineKey,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(bottom = navBarBottom),
-            )
-        }
-    }
-}
-
 @Composable
 internal fun RepoCodeSearchResultRow(
     match: CodeSearchMatch,
@@ -1957,5 +1355,3 @@ private fun FileCommitHistorySheet(
         }
     }
 }
-
-private const val ZOOM_PERCENT_MULTIPLIER = 100

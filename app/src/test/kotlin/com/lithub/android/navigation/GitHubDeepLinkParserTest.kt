@@ -280,7 +280,7 @@ class GitHubDeepLinkParserTest {
     }
 
     @Test
-    fun `parses repo issues, pulls, commits, and discussions list routes`() {
+    fun `parses repo issues and pulls list routes with query filters`() {
         assertEquals(
             LitHubRoute.RepoIssues(owner = "square", repo = "okhttp"),
             GitHubDeepLinkParser.parse("https://github.com/square/okhttp/issues"),
@@ -289,15 +289,16 @@ class GitHubDeepLinkParserTest {
             LitHubRoute.RepoIssues(owner = "square", repo = "okhttp", initialQuery = "is:open"),
             GitHubDeepLinkParser.parse("https://www.github.com/square/okhttp/issues/?q=is%3Aopen"),
         )
+        val issuesFilterUrl =
+            "https://github.com/square/okhttp/issues" +
+                "?q=is%3Aclosed+label%3A%22good+first+issue%22+author%3Aoctocat+crash"
         assertEquals(
             LitHubRoute.RepoIssues(
                 owner = "square",
                 repo = "okhttp",
                 initialQuery = """is:closed label:"good first issue" author:octocat crash""",
             ),
-            GitHubDeepLinkParser.parse(
-                "https://github.com/square/okhttp/issues?q=is%3Aclosed+label%3A%22good+first+issue%22+author%3Aoctocat+crash",
-            ),
+            GitHubDeepLinkParser.parse(issuesFilterUrl),
         )
         assertEquals(
             LitHubRoute.RepoIssues(owner = "square", repo = "okhttp", initialQuery = null),
@@ -326,6 +327,10 @@ class GitHubDeepLinkParserTest {
             GitHubDeepLinkParser.parse("https://github.com/square/okhttp/pulls?q=+"),
         )
         assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/pull"))
+    }
+
+    @Test
+    fun `parses repo commits and discussions list routes`() {
         assertEquals(
             LitHubRoute.RepoCommits(owner = "square", repo = "okhttp"),
             GitHubDeepLinkParser.parse("https://github.com/square/okhttp/commits"),
