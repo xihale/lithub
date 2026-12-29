@@ -1406,7 +1406,7 @@ class DiffReviewViewModelTest {
             return combinedDiffMetadataResult
                 ?: (threadsResult ?: Result.success(threads)).fold(
                     onSuccess = { resolvedThreads ->
-                        (pendingReviewResult ?: pendingReviewFlow.value).map { resolvedPending ->
+                        (pendingReviewResult ?: Result.success(pendingReviewFlow.value)).map { resolvedPending ->
                             PullRequestDiffReviewMetadata(
                                 reviewThreads = resolvedThreads,
                                 pendingReview = resolvedPending,
