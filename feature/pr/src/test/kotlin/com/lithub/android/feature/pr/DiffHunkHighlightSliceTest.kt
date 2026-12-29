@@ -3,6 +3,7 @@ package com.lithub.android.feature.pr
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
 import com.lithub.android.core.model.CodeTheme
 import com.lithub.android.core.model.DiffFile
+import com.lithub.android.core.model.DiffHunk
 import com.lithub.android.core.model.DiffLine
 import com.lithub.android.core.model.DiffLineType
 import com.lithub.android.core.model.PullRequestReviewThread
@@ -349,6 +350,104 @@ class DiffHunkHighlightSliceTest {
         assertEquals(
             EmptyDiffHunkReason.UNAVAILABLE,
             resolveEmptyDiffHunkReason(file("modified", additions = 500, deletions = 20)),
+        )
+    }
+
+    @Test
+    fun `target diff anchor locates hunk expands capped hunks and highlights unified and split lines`() {
+        val hunk0 =
+            DiffHunk(
+                header = "@@ -1,2 +1,2 @@",
+                lines =
+                    listOf(
+                        DiffLine(
+                            oldLineNumber = 1,
+                            newLineNumber = 1,
+                            content = "val a = 1",
+                            type = DiffLineType.CONTEXT,
+                        ),
+                        DiffLine(
+                            oldLineNumber = 2,
+                            newLineNumber = null,
+                            content = "val old = 2",
+                            type = DiffLineType.DELETE,
+                        ),
+                    ),
+            )
+        val hunk1 =
+            DiffHunk(
+                header = "@@ -10,2 +40,3 @@",
+                lines =
+                    listOf(
+                        DiffLine(
+                            oldLineNumber = 10,
+                            newLineNumber = 40,
+                            content = "val c = 10",
+                            type = DiffLineType.CONTEXT,
+                        ),
+                        DiffLine(
+                            oldLineNumber = null,
+                            newLineNumber = 41,
+                            content = "val added = 41",
+                            type = DiffLineType.ADD,
+                        ),
+                        DiffLine(
+                            oldLineNumber = null,
+                            newLineNumber = 42,
+                            content = "val added2 = 42",
+                            type = DiffLineType.ADD,
+                        ),
+                    ),
+            )
+        val hunks = listOf(hunk0, hunk1)
+
+        assertEquals(1, findTargetDiffAnchorHunkIndex(hunks, targetSide = "RIGHT", targetStartLine = 42))
+        assertEquals(0, findTargetDiffAnchorHunkIndex(hunks, targetSide = "LEFT", targetStartLine = 2))
+        assertEquals(null, findTargetDiffAnchorHunkIndex(hunks, targetSide = "RIGHT", targetStartLine = 2))
+        assertEquals(
+            1,
+            findTargetDiffAnchorHunkIndex(hunks, targetSide = "RIGHT", targetStartLine = 39, targetEndLine = 41),
+        )
+
+        val rightRange = DiffLineAnchorHighlight(side = "RIGHT", startLine = 40, endLine = 42)
+        val leftSingle = DiffLineAnchorHighlight(side = "LEFT", startLine = 10)
+        val contextLine = hunk1.lines[0]
+        val addedLine = hunk1.lines[1]
+        val deletedLine = hunk0.lines[1]
+
+        // Unified mode (sideOverride = null)
+        assertTrue(isDiffLineMatchingAnchor(contextLine, rightRange))
+        assertTrue(isDiffLineMatchingAnchor(addedLine, rightRange))
+        assertFalse(isDiffLineMatchingAnchor(deletedLine, rightRange))
+        assertTrue(isDiffLineMatchingAnchor(contextLine, leftSingle))
+
+        // Split mode respects sideOverride
+        assertTrue(isDiffLineMatchingAnchor(contextLine, rightRange, sideOverride = "RIGHT"))
+        assertFalse(isDiffLineMatchingAnchor(contextLine, rightRange, sideOverride = "LEFT"))
+        assertTrue(isDiffLineMatchingAnchor(contextLine, leftSingle, sideOverride = "LEFT"))
+        assertFalse(isDiffLineMatchingAnchor(contextLine, leftSingle, sideOverride = "RIGHT"))
+
+        // Capped hunk expands when target line sits beyond DIFF_HUNK_MAX_INITIAL_LINES
+        val longHunkLines =
+            List(260) { idx ->
+                DiffLine(
+                    oldLineNumber = idx + 1,
+                    newLineNumber = idx + 101,
+                    content = "line $idx",
+                    type = DiffLineType.CONTEXT,
+                )
+            }
+        assertTrue(
+            hasDiffHunkTargetAnchorBeyondCap(
+                lines = longHunkLines,
+                targetAnchor = DiffLineAnchorHighlight(side = "RIGHT", startLine = 340, endLine = 345),
+            ),
+        )
+        assertFalse(
+            hasDiffHunkTargetAnchorBeyondCap(
+                lines = longHunkLines,
+                targetAnchor = DiffLineAnchorHighlight(side = "RIGHT", startLine = 110, endLine = 115),
+            ),
         )
     }
 }

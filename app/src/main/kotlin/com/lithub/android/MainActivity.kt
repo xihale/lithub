@@ -977,6 +977,38 @@ private fun LitHubApp(
     }
 }
 
+private val DIFF_ANCHOR_HASH_REGEX = Regex("^[0-9a-fA-F]{64}$|^[0-9a-fA-F]{32}$")
+
+private fun formatDiffReviewAnchorFragment(route: LitHubRoute.DiffReview): String? {
+    val hash =
+        route.targetFileHash
+            ?.trim()
+            ?.takeIf { DIFF_ANCHOR_HASH_REGEX.matches(it) }
+            ?.lowercase(java.util.Locale.ROOT)
+            ?: return null
+    val sideChar =
+        when {
+            route.targetDiffSide.equals("LEFT", ignoreCase = true) -> 'L'
+            route.targetDiffSide.equals("RIGHT", ignoreCase = true) -> 'R'
+            else -> null
+        }
+    val startLine = route.targetStartLine?.takeIf { it > 0 }
+    val endLine = route.targetEndLine?.takeIf { it > 0 }
+    return buildString {
+        append("diff-")
+        append(hash)
+        if (sideChar != null && startLine != null) {
+            append(sideChar)
+            append(startLine)
+            if (endLine != null) {
+                append('-')
+                append(sideChar)
+                append(endLine)
+            }
+        }
+    }
+}
+
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 internal fun shareableGitHubUrlFor(
     key: NavKey?,
@@ -991,13 +1023,17 @@ internal fun shareableGitHubUrlFor(
                 PrInitialSection.CHECKS -> "$base/${key.repoFullName}/pull/${key.number}/checks"
                 PrInitialSection.CONVERSATION -> "$base/${key.repoFullName}/pull/${key.number}"
             }
-        is LitHubRoute.DiffReview ->
-            if (key.baseSha != null && key.headSha != null) {
-                "$base/${key.repoFullName}/pull/${key.number}/changes/" +
-                    "${GitHubUrlBuilder.encodeSegment(key.baseSha)}..${GitHubUrlBuilder.encodeSegment(key.headSha)}"
-            } else {
-                "$base/${key.repoFullName}/pull/${key.number}/files"
-            }
+        is LitHubRoute.DiffReview -> {
+            val baseDiffUrl =
+                if (key.baseSha != null && key.headSha != null) {
+                    "$base/${key.repoFullName}/pull/${key.number}/changes/" +
+                        "${GitHubUrlBuilder.encodeSegment(key.baseSha)}..${GitHubUrlBuilder.encodeSegment(key.headSha)}"
+                } else {
+                    "$base/${key.repoFullName}/pull/${key.number}/files"
+                }
+            val diffFragment = formatDiffReviewAnchorFragment(key)
+            if (diffFragment != null) "$baseDiffUrl#$diffFragment" else baseDiffUrl
+        }
         is IssueDetailRoute ->
             "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/issues/${key.number}"
         is GistDetailRoute -> {
@@ -2245,6 +2281,10 @@ private fun LitHubAppShell(
                                                         baseSha = route.baseSha,
                                                         headSha = route.headSha,
                                                         targetReviewCommentId = route.targetReviewCommentId,
+                                                        targetFileHash = route.targetFileHash,
+                                                        targetDiffSide = route.targetDiffSide,
+                                                        targetStartLine = route.targetStartLine,
+                                                        targetEndLine = route.targetEndLine,
                                                         onBack = popBack,
                                                         onUserClick = onOpenUser,
                                                         onOpenUrl = currentOnOpenUrl,
