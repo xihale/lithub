@@ -1807,7 +1807,6 @@
     <ID>ReturnCount:UserPreferencesDataStore.kt$CacheEnvelopeCodecs$fun decodeTrackedItemsMap(raw: String?): Map&lt;String, TrackedItemsCacheEntry&gt;</ID>
     <ID>ReturnCount:UserPreferencesDataStore.kt$CacheEnvelopeCodecs$fun decodeWidgetSpotlight( raw: String?, expectedAccountKey: String, ): WidgetSpotlightCacheEntry?</ID>
     <ID>ReturnCount:UserPreferencesDataStore.kt$CacheEnvelopeCodecs$fun decodeWidgetTracked( raw: String?, expectedAccountKey: String, ): WidgetTrackedCacheEntry?</ID>
-    <ID>ReturnCount:UserPreferencesDataStore.kt$ContributionCalendarCacheCodec$fun decode( raw: String?, expectedLogin: String, ): ContributionCalendar?</ID>
     <ID>ReturnCount:UserPreferencesDataStore.kt$ContributionCalendarCacheCodec$fun decodeEntry( raw: String?, expectedAccountKey: String, ): ContributionCalendarCacheEntry?</ID>
     <ID>ReturnCount:UserPreferencesDataStore.kt$ContributionCalendarCacheCodec$private fun parseDay(token: String): ContributionDay?</ID>
     <ID>ReturnCount:UserPreferencesDataStore.kt$UserPreferencesDataStore$private suspend fun ensureAccountsLoadedLocked(): Throwable?</ID>

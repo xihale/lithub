@@ -346,10 +346,8 @@ class UserPreferencesCacheTest {
         // Different host with same login must NOT match
         assertNull(ContributionCalendarCacheCodec.decodeEntry(encoded, "github.com/octocat"))
         // Legacy plain format is ignored by decodeEntry
-        val legacy = ContributionCalendarCacheCodec.encode("octocat", cal)
+        val legacy = "octocat|25|2026-04-14:25:4"
         assertNull(ContributionCalendarCacheCodec.decodeEntry(legacy, "github.com/octocat"))
-        // Legacy decode() still reads v2 by login for backwards compatibility
-        assertEquals(cal, ContributionCalendarCacheCodec.decode(encoded, "OctoCat"))
     }
 
     @Test
