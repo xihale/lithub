@@ -1,6 +1,8 @@
 package com.lithub.android.feature.repo
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,8 +38,10 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,6 +100,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
+import com.lithub.android.core.designsystem.theme.scrollToItemRespectingMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitDetail
@@ -106,7 +111,9 @@ import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.SavedReply
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import java.util.Locale
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
@@ -172,6 +179,7 @@ internal fun RepoCommitsScreen(
     onDismiss: () -> Unit,
     onOpenSavedReplies: (() -> Unit)? = null,
     isDirectCommitDetail: Boolean = false,
+    targetCommentId: Long? = null,
     owner: String = "",
     repoName: String = "",
     repoViewModel: RepoViewModel = hiltViewModel(),
@@ -556,6 +564,7 @@ internal fun RepoCommitsScreen(
                             force = true,
                         )
                     },
+                    targetCommentId = targetCommentId,
                     onFocusComposer =
                         if (canComment) {
                             { composerFocusRequester.requestFocus() }
@@ -792,6 +801,70 @@ internal fun CommitHistoryRow(
     }
 }
 
+internal fun findTargetCommitCommentIndex(
+    comments: List<CommitCommentItem>,
+    targetCommentId: Long?,
+): Int? {
+    val target = targetCommentId?.takeIf { it > 0L } ?: return null
+    return comments.indexOfFirst { it.id == target }.takeIf { it >= 0 }
+}
+
+private const val COMMIT_COMMENT_HIGHLIGHT_DURATION_MS = 2_400L
+private const val COMMIT_COMMENT_HIGHLIGHT_ANIM_MS = 360
+private const val COMMIT_COMMENT_ANCHOR_HIGHLIGHT_ALPHA = 0.35f
+private const val COMMIT_DETAIL_FIXED_HEADER_ITEMS = 2
+
+@Composable
+private fun rememberCommitCommentAnchorHighlight(
+    sha: String,
+    detail: CommitDetail?,
+    comments: List<CommitCommentItem>,
+    targetCommentId: Long?,
+    listState: LazyListState,
+): Long? {
+    val targetOffsetFromEnd =
+        remember(comments, targetCommentId) {
+            findTargetCommitCommentIndex(comments, targetCommentId)?.let { comments.size - it }
+        }
+    val expectedMinItems =
+        remember(detail, comments.size) {
+            detail?.let { commitDetail ->
+                val diffItems =
+                    if (commitDetail.files.isEmpty()) {
+                        1
+                    } else {
+                        commitDetail.files.sumOf { 1 + it.hunks.size }
+                    }
+                COMMIT_DETAIL_FIXED_HEADER_ITEMS + diffItems + comments.size
+            }
+        }
+    var hasScrolledToTargetComment by
+        rememberSaveable(sha, targetCommentId) {
+            mutableStateOf(false)
+        }
+    var highlightedCommentId by
+        remember(sha, targetCommentId) {
+            mutableStateOf<Long?>(null)
+        }
+    val currentReducedMotion by rememberUpdatedState(LitHubTheme.reducedMotion)
+    LaunchedEffect(expectedMinItems, targetCommentId, targetOffsetFromEnd, hasScrolledToTargetComment) {
+        val target = targetCommentId?.takeIf { it > 0L } ?: return@LaunchedEffect
+        val offsetFromEnd = targetOffsetFromEnd ?: return@LaunchedEffect
+        val minTotalItems = expectedMinItems ?: return@LaunchedEffect
+        if (hasScrolledToTargetComment) return@LaunchedEffect
+        val totalItems = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it >= minTotalItems }
+        val targetIndex = (totalItems - offsetFromEnd).coerceIn(0, totalItems - 1)
+        hasScrolledToTargetComment = true
+        listState.scrollToItemRespectingMotion(targetIndex, currentReducedMotion)
+        highlightedCommentId = target
+        delay(COMMIT_COMMENT_HIGHLIGHT_DURATION_MS)
+        if (highlightedCommentId == target) {
+            highlightedCommentId = null
+        }
+    }
+    return highlightedCommentId
+}
+
 @Composable
 private fun CommitDetailDiffView(
     sha: String,
@@ -809,12 +882,21 @@ private fun CommitDetailDiffView(
     baseWebUrl: String?,
     pageWebUrl: String? = null,
     bottomPadding: Dp,
+    targetCommentId: Long? = null,
     wrapLines: Boolean = LocalCodeWordWrapDefault.current,
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
     val uriHandler = LocalUriHandler.current
+    val highlightedCommentId =
+        rememberCommitCommentAnchorHighlight(
+            sha = sha,
+            detail = if (!isLoading && errorMessage == null) detail else null,
+            comments = comments,
+            targetCommentId = targetCommentId,
+            listState = listState,
+        )
 
     when {
         isLoading -> LitHubListSkeleton(itemCount = 6)
@@ -860,6 +942,7 @@ private fun CommitDetailDiffView(
                                 onOpenUrl ?: { url ->
                                     runCatching { uriHandler.openUri(url) }.getOrElse {}
                                 },
+                            highlightedCommentId = highlightedCommentId,
                         ),
                 )
             }
@@ -877,6 +960,7 @@ private data class CommitDetailCommentSection(
     val pageWebUrl: String?,
     val onUserClick: (String) -> Unit,
     val onLinkClick: (String) -> Unit,
+    val highlightedCommentId: Long? = null,
 )
 
 @Composable
@@ -1027,6 +1111,7 @@ private fun LazyListScope.commitDetailCommentItems(section: CommitDetailCommentS
                     comment = comment,
                     baseWebUrl = section.baseWebUrl,
                     pageWebUrl = section.pageWebUrl,
+                    isHighlighted = section.highlightedCommentId == comment.id,
                     onUserClick = section.onUserClick,
                     onLinkClick = section.onLinkClick,
                 )
@@ -1100,17 +1185,29 @@ private fun CommitCommentRow(
     comment: CommitCommentItem,
     baseWebUrl: String?,
     pageWebUrl: String? = null,
+    isHighlighted: Boolean = false,
     onUserClick: (String) -> Unit,
     onLinkClick: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
     val relativeTime = rememberFormattedRelativeTime(comment.createdAt)
     val author = comment.authorLogin.ifBlank { "ghost" }
+    val containerColor by animateColorAsState(
+        targetValue =
+            if (isHighlighted) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = COMMIT_COMMENT_ANCHOR_HIGHLIGHT_ALPHA)
+            } else {
+                Color.Transparent
+            },
+        animationSpec = LitHubMotion.specOrSnap(tween(durationMillis = COMMIT_COMMENT_HIGHLIGHT_ANIM_MS)),
+        label = "commitCommentHighlight",
+    )
 
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .background(containerColor)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

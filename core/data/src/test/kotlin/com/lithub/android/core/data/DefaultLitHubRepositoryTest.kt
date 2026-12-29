@@ -52,6 +52,7 @@ import com.lithub.android.core.network.GitHubPullRequestFileDto
 import com.lithub.android.core.network.GitHubReactionItemDto
 import com.lithub.android.core.network.GitHubReactionsDto
 import com.lithub.android.core.network.GitHubReadmeDto
+import com.lithub.android.core.network.GitHubReleaseDto
 import com.lithub.android.core.network.GitHubRepoDto
 import com.lithub.android.core.network.GitHubRepoSubscriptionDto
 import com.lithub.android.core.network.GitHubRepoSubscriptionRequestDto
@@ -6286,6 +6287,88 @@ class DefaultLitHubRepositoryTest {
             assertTrue(repository.refreshNotifications(force = true).isSuccess)
             assertEquals(1, notifCallCount.get())
             assertTrue(notificationDao.observeAll().first().isEmpty())
+        }
+
+    @Test
+    fun `getRepoReleaseByTag encodes segments while preserving slashes and maps release`() =
+        runBlocking {
+            val requestedTags = Collections.synchronizedList(mutableListOf<String>())
+            val api =
+                fakeApi { methodName, args ->
+                    when (methodName) {
+                        "getReleaseByTag" -> {
+                            val tagArg = args?.get(2) as String
+                            requestedTags.add(tagArg)
+                            GitHubReleaseDto(
+                                id = 42L,
+                                tagName = "releases/v1.2.3+build 1#rc",
+                                name = "Release 1.2.3",
+                                body = "Notes",
+                                author = GitHubOwnerDto(login = "xihale"),
+                                publishedAt = "2026-01-15T10:00:00Z",
+                                htmlUrl = "https://github.com/xihale/lithub/releases/tag/releases/v1.2.3",
+                            )
+                        }
+                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                    }
+                }
+
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            val plainResult = repository.getRepoReleaseByTag("xihale", "lithub", "v1.2.3")
+            val slashResult = repository.getRepoReleaseByTag("xihale", "lithub", "releases/v1.2.3")
+            val specialResult =
+                repository.getRepoReleaseByTag("xihale", "lithub", "releases/v1.2.3+build 1#rc")
+            val blankResult = repository.getRepoReleaseByTag("xihale", "lithub", "   ")
+
+            assertTrue(plainResult.isSuccess)
+            assertTrue(slashResult.isSuccess)
+            assertTrue(specialResult.isSuccess)
+            assertEquals("42", specialResult.getOrThrow().id)
+            assertEquals("Release 1.2.3", specialResult.getOrThrow().name)
+            assertEquals(
+                listOf("v1.2.3", "releases/v1.2.3", "releases/v1.2.3%2Bbuild%201%23rc"),
+                requestedTags,
+            )
+            assertTrue(blankResult.isFailure)
+        }
+
+    @Test
+    fun `getRepoReleaseByTag returns failure on 404`() =
+        runBlocking {
+            val api =
+                fakeApi { methodName, _ ->
+                    when (methodName) {
+                        "getReleaseByTag" -> {
+                            throw HttpException(
+                                Response.error<GitHubReleaseDto>(
+                                    404,
+                                    """{"message":"Not Found"}""".toResponseBody("application/json".toMediaType()),
+                                ),
+                            )
+                        }
+                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                    }
+                }
+
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            val result = repository.getRepoReleaseByTag("xihale", "lithub", "missing-tag")
+            assertTrue(result.isFailure)
+            val error = result.exceptionOrNull()
+            assertTrue(error is HttpException && error.code() == 404)
         }
 }
 

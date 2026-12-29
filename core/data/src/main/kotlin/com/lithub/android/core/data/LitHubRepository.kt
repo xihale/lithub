@@ -847,6 +847,12 @@ interface LitHubRepository {
         releaseId: Long,
     ): Result<ReleaseItem> = Result.failure(UnsupportedOperationException("Release lookup by ID not supported"))
 
+    suspend fun getRepoReleaseByTag(
+        owner: String,
+        repo: String,
+        tag: String,
+    ): Result<ReleaseItem> = Result.failure(UnsupportedOperationException("Release lookup by tag not supported"))
+
     suspend fun getRepoWorkflowRunsPaged(
         owner: String,
         repo: String,

@@ -1967,6 +1967,13 @@ interface GitHubApiService {
         @Path("release_id") releaseId: Long,
     ): GitHubReleaseDto
 
+    @GET("repos/{owner}/{repo}/releases/tags/{tag}")
+    suspend fun getReleaseByTag(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path(value = "tag", encoded = true) tag: String,
+    ): GitHubReleaseDto
+
     @PATCH("repos/{owner}/{repo}/releases/{release_id}")
     suspend fun updateRelease(
         @Path("owner") owner: String,

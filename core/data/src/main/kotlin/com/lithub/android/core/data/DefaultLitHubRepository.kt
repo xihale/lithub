@@ -4816,6 +4816,20 @@ class DefaultLitHubRepository private constructor(
             apiService.getReleaseById(owner = owner, repo = repo, releaseId = releaseId).toReleaseItem()
         }
 
+    override suspend fun getRepoReleaseByTag(
+        owner: String,
+        repo: String,
+        tag: String,
+    ): Result<ReleaseItem> {
+        val encodedTag = GitHubUrlBuilder.encodePathSegments(tag.trim())
+        if (encodedTag.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Release tag must not be blank"))
+        }
+        return runCatchingLogged("Failed to fetch release tag %s for %s/%s", tag, owner, repo) {
+            apiService.getReleaseByTag(owner = owner, repo = repo, tag = encodedTag).toReleaseItem()
+        }
+    }
+
     override suspend fun getRepoWorkflowRunsPaged(
         owner: String,
         repo: String,

@@ -11,6 +11,7 @@ import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.PagedResult
+import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoSummary
@@ -73,11 +74,18 @@ class RepoViewModelDeepLinkTest {
         var workflowAttemptJobsResult: Result<List<WorkflowJobItem>> = Result.success(emptyList())
         var jobLogsResult: Result<String> = Result.success("Step 1: passed")
         var readmeResult: Result<String?> = Result.success("# Hydrated README")
+        var releasesPagedResult: Result<PagedResult<ReleaseItem>> =
+            Result.success(PagedResult(items = emptyList(), page = 1, hasNextPage = false))
+        var releaseByTagHandler: (String) -> Result<ReleaseItem> = {
+            Result.failure(IllegalStateException("Release not found"))
+        }
         val requestedWorkflowFilterIds = CopyOnWriteArrayList<Long?>()
         val requestedWorkflowRunByIds = CopyOnWriteArrayList<Triple<String, String, Long>>()
         val requestedLatestJobRunIds = CopyOnWriteArrayList<Long>()
         val requestedAttemptJobsCalls = CopyOnWriteArrayList<Pair<Long, Int>>()
         val requestedJobLogIds = CopyOnWriteArrayList<Long>()
+        val requestedReleaseTags = CopyOnWriteArrayList<String>()
+        val requestedReleasesPages = CopyOnWriteArrayList<Int>()
         val overviewIncludeReadmeCalls = CopyOnWriteArrayList<Boolean>()
         val readmeCalls = CopyOnWriteArrayList<String?>()
 
@@ -216,6 +224,25 @@ class RepoViewModelDeepLinkTest {
                     repo: String,
                     ref: String?,
                 ): Result<IssueTemplateDiscoveryResult> = Result.success(IssueTemplateDiscoveryResult())
+
+                override suspend fun getRepoReleasesPaged(
+                    owner: String,
+                    repo: String,
+                    page: Int,
+                    perPage: Int,
+                ): Result<PagedResult<ReleaseItem>> {
+                    requestedReleasesPages.add(page)
+                    return releasesPagedResult
+                }
+
+                override suspend fun getRepoReleaseByTag(
+                    owner: String,
+                    repo: String,
+                    tag: String,
+                ): Result<ReleaseItem> {
+                    requestedReleaseTags.add(tag)
+                    return releaseByTagHandler(tag)
+                }
             }
 
         val authRepository: AuthRepository =
@@ -269,6 +296,17 @@ class RepoViewModelDeepLinkTest {
             assertTrue(
                 "Timed out waiting for RepoIssuesSheetState condition: ${viewModel.issuesState.value}",
                 predicate(viewModel.issuesState.value),
+            )
+        }
+
+        suspend fun awaitReleases(predicate: (RepoReleasesSheetState) -> Boolean) {
+            repeat(80) {
+                if (predicate(viewModel.releasesState.value)) return
+                delay(15)
+            }
+            assertTrue(
+                "Timed out waiting for RepoReleasesSheetState condition: ${viewModel.releasesState.value}",
+                predicate(viewModel.releasesState.value),
             )
         }
 
@@ -786,4 +824,163 @@ class RepoViewModelDeepLinkTest {
                 harness.close()
             }
         }
+
+    @Test
+    fun `release tag deep link fetches older release and preserves it when warming page 1`() =
+        runBlocking {
+            val harness = DeepLinkHarness()
+            try {
+                val olderRelease =
+                    ReleaseItem(
+                        id = "100",
+                        tagName = "v1.0.0",
+                        name = "Release 1.0.0",
+                        body = "Old release notes",
+                    )
+                val page1Releases =
+                    listOf(
+                        ReleaseItem(id = "202", tagName = "v2.2.0", name = "Release 2.2.0"),
+                        ReleaseItem(id = "201", tagName = "v2.1.0", name = "Release 2.1.0"),
+                    )
+                harness.releaseByTagHandler = { tag ->
+                    if (tag == "v1.0.0") Result.success(olderRelease) else Result.failure(IllegalStateException("404"))
+                }
+                harness.releasesPagedResult =
+                    Result.success(PagedResult(items = page1Releases, page = 1, hasNextPage = true))
+
+                harness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination = RepoInitialDestination.Releases(tag = "v1.0.0"),
+                )
+
+                harness.awaitReleases { state ->
+                    !state.isLoading &&
+                        state.selectedRelease?.id == "100" &&
+                        state.releases.size == 3
+                }
+
+                val state = harness.viewModel.releasesState.value
+                assertEquals(RepoActiveSubpage.RELEASES, harness.viewModel.activeSubpage.value)
+                assertEquals(listOf("v1.0.0"), harness.requestedReleaseTags)
+                assertEquals(listOf(1), harness.requestedReleasesPages)
+                assertEquals("100", state.selectedRelease?.id)
+                assertEquals("100", state.autoSelectedTagReleaseId)
+                assertEquals("v1.0.0", state.highlightedTag)
+                assertEquals(listOf("100", "202", "201"), state.releases.map { it.id })
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `release tag deep link supports slash-delimited tags and already-loaded lookup`() =
+        runBlocking {
+            val harness = DeepLinkHarness()
+            try {
+                val slashRelease =
+                    ReleaseItem(
+                        id = "300",
+                        tagName = "releases/v1.2.3",
+                        name = "Slash Release",
+                    )
+                harness.releaseByTagHandler = { tag ->
+                    if (tag == "releases/v1.2.3") {
+                        Result.success(slashRelease)
+                    } else {
+                        Result.failure(IllegalStateException("404"))
+                    }
+                }
+                harness.releasesPagedResult =
+                    Result.success(PagedResult(items = listOf(slashRelease), page = 1, hasNextPage = false))
+
+                harness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination = RepoInitialDestination.Releases(tag = "releases/v1.2.3"),
+                )
+
+                harness.awaitReleases { state ->
+                    !state.isLoading && state.selectedRelease?.id == "300"
+                }
+
+                assertEquals(listOf("releases/v1.2.3"), harness.requestedReleaseTags)
+                assertEquals("300", harness.viewModel.releasesState.value.autoSelectedTagReleaseId)
+
+                harness.viewModel.dismissReleaseDetail()
+                assertNull(harness.viewModel.releasesState.value.selectedRelease)
+
+                // Re-opening with the already loaded tag selects it from memory without a second tag lookup
+                harness.viewModel.openReleasesSheet(highlightTag = "releases/v1.2.3")
+                assertEquals(
+                    "300",
+                    harness.viewModel.releasesState.value.selectedRelease
+                        ?.id,
+                )
+                assertEquals("300", harness.viewModel.releasesState.value.autoSelectedTagReleaseId)
+                assertEquals(listOf("releases/v1.2.3"), harness.requestedReleaseTags)
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `release tag deep link falls back to releases list on 404 without stale selection`() =
+        runBlocking {
+            val harness = DeepLinkHarness()
+            try {
+                val page1Releases =
+                    listOf(
+                        ReleaseItem(id = "401", tagName = "v2.0.0", name = "Release 2.0.0"),
+                    )
+                harness.releaseByTagHandler = { Result.failure(IllegalStateException("HTTP 404 Not Found")) }
+                harness.releasesPagedResult =
+                    Result.success(PagedResult(items = page1Releases, page = 1, hasNextPage = false))
+
+                harness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination = RepoInitialDestination.Releases(tag = "tag-without-release"),
+                )
+
+                harness.awaitReleases { state ->
+                    !state.isLoading && state.releases.size == 1
+                }
+
+                val state = harness.viewModel.releasesState.value
+                assertEquals(RepoActiveSubpage.RELEASES, harness.viewModel.activeSubpage.value)
+                assertEquals(listOf("tag-without-release"), harness.requestedReleaseTags)
+                assertEquals(listOf(1), harness.requestedReleasesPages)
+                assertFalse(state.isLoading)
+                assertNull(state.selectedRelease)
+                assertNull(state.autoSelectedTagReleaseId)
+                assertEquals(listOf("401"), state.releases.map { it.id })
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `isAtReleasesDirectExit exits immediately for auto-selected tag releases and respects overrides`() {
+        val tagDestination = RepoInitialDestination.Releases(tag = "releases/v1.0.0")
+        val autoTagBackState = RepoSubpageBackState(selectedReleaseId = "100", autoSelectedTagReleaseId = "100")
+
+        assertTrue(isAtReleasesDirectExit(tagDestination, autoTagBackState))
+        assertTrue(isAtReleasesDirectExit(tagDestination, RepoSubpageBackState(selectedReleaseId = null)))
+        assertFalse(isAtReleasesDirectExit(tagDestination, autoTagBackState.copy(isReleaseComposerOpen = true)))
+        assertFalse(isAtReleasesDirectExit(tagDestination, autoTagBackState.copy(selectedReleaseId = "202")))
+        assertTrue(
+            isAtReleasesDirectExit(
+                RepoInitialDestination.Releases(releaseId = 55L),
+                RepoSubpageBackState(selectedReleaseId = "55"),
+            ),
+        )
+        assertTrue(
+            isAtReleasesDirectExit(
+                RepoInitialDestination.Releases(selectLatest = true),
+                RepoSubpageBackState(selectedReleaseId = "77", autoSelectedLatestReleaseId = "77"),
+            ),
+        )
+        assertFalse(isAtReleasesDirectExit(null, autoTagBackState))
+    }
 }
