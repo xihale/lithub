@@ -173,162 +173,29 @@ fun ProfileHeroHeader(
     onEditProfileClick: (() -> Unit)? = null,
     trailingAction: (@Composable () -> Unit)? = null,
 ) {
-    val extended = LitHubTheme.extendedColors
     val zenMode = LitHubTheme.zenMode
-    var bioExpanded by remember(login) { mutableStateOf(false) }
-
-    val rawName = name.trim()
-    val hasDistinctName = rawName.isNotEmpty() && !rawName.equals(login, ignoreCase = true)
-    val displayName = if (hasDistinctName) rawName else login
-    val trimmedBio = bio.trim()
-
-    val trimmedCompany = company.trim()
-    val trimmedLocation = location.trim()
-    val rawBlog = blog.trim()
-    val displayBlog =
-        remember(rawBlog) {
-            rawBlog
-                .removePrefix("https://")
-                .removePrefix("http://")
-                .trimEnd('/')
-        }
-    val normalizedBlogUrl =
-        remember(rawBlog) {
-            if (rawBlog.isBlank()) {
-                ""
-            } else if (
-                rawBlog.startsWith("http://", ignoreCase = true) ||
-                rawBlog.startsWith("https://", ignoreCase = true)
-            ) {
-                rawBlog
-            } else {
-                "https://$rawBlog"
-            }
-        }
-
-    val joinedYear =
-        remember(createdAt) {
-            createdAt.trim().take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
-        }
-
     val metaEntries =
-        remember(trimmedCompany, trimmedLocation, displayBlog, normalizedBlogUrl, joinedYear) {
-            buildList {
-                if (trimmedCompany.isNotBlank()) add(HeroMetaEntry(text = trimmedCompany))
-                if (trimmedLocation.isNotBlank()) add(HeroMetaEntry(text = trimmedLocation))
-                if (displayBlog.isNotBlank()) add(HeroMetaEntry(text = displayBlog, url = normalizedBlogUrl))
-                if (joinedYear != null) add(HeroMetaEntry(text = "Joined $joinedYear"))
-            }
-        }
-
+        rememberHeroMetaEntries(company = company, location = location, blog = blog, createdAt = createdAt)
     val showSocialLinks = !isOrganization || followers > 0 || following > 0
     val hasQuickStrip = onOpenRepos != null || onOpenGists != null
+    val activeStatus = status?.takeUnless { it.isEmpty }
+    val showStatusRow = !isOrganization && (activeStatus != null || onStatusClick != null || onEditProfileClick != null)
 
     Column(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 8.dp,
-                        bottom = if (hasQuickStrip) 6.dp else 14.dp,
-                    ),
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (hasQuickStrip) 6.dp else 14.dp),
         ) {
-            // Identity Row: 56dp Avatar + Deduplicated Name + Trailing Action
-            val imagePreviewer = LocalImagePreviewer.current
-            val webBaseUrl = LocalGitHubWebBaseUrl.current
-            val previewableAvatarUrl =
-                remember(avatarUrl, login, webBaseUrl) {
-                    val normalizedBase = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
-                    val raw =
-                        avatarUrl.takeIf { it.isNotBlank() }
-                            ?: login.takeIf { it.isNotBlank() }?.let { "$normalizedBase/$it.png?size=512" }
-                    raw?.let(::upgradeAvatarUrlForPreview)
-                }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                LitHubAvatar(
-                    avatarUrl = avatarUrl,
-                    fallbackName = displayName,
-                    size = 56.dp,
-                    onClick =
-                        if (imagePreviewer != null && previewableAvatarUrl != null) {
-                            {
-                                imagePreviewer(
-                                    MediaPreviewRequest(
-                                        imageUrl = previewableAvatarUrl,
-                                        title = displayName,
-                                        sourceUrl = previewableAvatarUrl,
-                                        applySvgDarkModeAdaptation = false,
-                                    ),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                )
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = displayName,
-                            style =
-                                MaterialTheme.typography.headlineSmall.copy(
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    lineHeight = 28.sp,
-                                ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (isOrganization) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .clip(RoundedCornerShape(0.dp))
-                                        .background(extended.surfaceInset)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.user_badge_org),
-                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                    if (hasDistinctName) {
-                        Text(
-                            text = "@$login",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = extended.textTertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                trailingAction?.invoke()
-            }
-
-            // Status strip + optional Edit profile action row
-            val activeStatus = status?.takeUnless { it.isEmpty }
-            val hasStatusOrActions = activeStatus != null || onStatusClick != null || onEditProfileClick != null
-            if (!isOrganization && hasStatusOrActions) {
+            ProfileHeroIdentityRow(
+                login = login,
+                name = name,
+                avatarUrl = avatarUrl,
+                isOrganization = isOrganization,
+                trailingAction = trailingAction,
+            )
+            if (showStatusRow) {
                 Spacer(modifier = Modifier.height(6.dp))
                 ProfileStatusAndActionRow(
                     status = activeStatus,
@@ -336,195 +203,395 @@ fun ProfileHeroHeader(
                     onEditProfileClick = onEditProfileClick,
                 )
             }
+            ProfileHeroBio(login = login, bio = bio)
+            ProfileHeroMetaRow(metaEntries = metaEntries, onOpenUrl = onOpenUrl)
+            if (!hasQuickStrip && showSocialLinks) {
+                ProfileHeroSocialRow(
+                    followers = followers,
+                    following = following,
+                    hideSocialMetrics = zenMode.isHideSocialMetricsActive,
+                    onOpenFollowers = onOpenFollowers,
+                    onOpenFollowing = onOpenFollowing,
+                )
+            }
+        }
+        if (hasQuickStrip) {
+            ProfileHeroQuickStrip(
+                publicRepos = publicRepos,
+                publicGists = publicGists,
+                followers = followers,
+                following = following,
+                showSocialLinks = showSocialLinks,
+                hideSocialMetrics = zenMode.isHideSocialMetricsActive,
+                onOpenRepos = onOpenRepos,
+                onOpenFollowers = onOpenFollowers,
+                onOpenFollowing = onOpenFollowing,
+                onOpenGists = onOpenGists,
+            )
+        }
+    }
+}
 
-            // Editorial Bio
-            if (trimmedBio.isNotBlank()) {
-                Spacer(modifier = Modifier.height(12.dp))
+@Composable
+private fun rememberHeroMetaEntries(
+    company: String,
+    location: String,
+    blog: String,
+    createdAt: String,
+): List<HeroMetaEntry> {
+    val trimmedCompany = company.trim()
+    val trimmedLocation = location.trim()
+    val rawBlog = blog.trim()
+    val displayBlog =
+        remember(rawBlog) {
+            rawBlog.removePrefix("https://").removePrefix("http://").trimEnd('/')
+        }
+    val normalizedBlogUrl = remember(rawBlog) { normalizeHeroBlogUrl(rawBlog) }
+    val joinedYear =
+        remember(createdAt) {
+            createdAt.trim().take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
+        }
+    return remember(trimmedCompany, trimmedLocation, displayBlog, normalizedBlogUrl, joinedYear) {
+        buildList {
+            if (trimmedCompany.isNotBlank()) add(HeroMetaEntry(text = trimmedCompany))
+            if (trimmedLocation.isNotBlank()) add(HeroMetaEntry(text = trimmedLocation))
+            if (displayBlog.isNotBlank()) add(HeroMetaEntry(text = displayBlog, url = normalizedBlogUrl))
+            if (joinedYear != null) add(HeroMetaEntry(text = "Joined $joinedYear"))
+        }
+    }
+}
+
+private fun normalizeHeroBlogUrl(rawBlog: String): String =
+    when {
+        rawBlog.isBlank() -> ""
+        rawBlog.startsWith("http://", ignoreCase = true) ||
+            rawBlog.startsWith("https://", ignoreCase = true) -> rawBlog
+        else -> "https://$rawBlog"
+    }
+
+@Composable
+private fun rememberPreviewableAvatarUrl(
+    avatarUrl: String,
+    login: String,
+): String? {
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
+    return remember(avatarUrl, login, webBaseUrl) {
+        val normalizedBase = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+        val raw =
+            avatarUrl.takeIf { it.isNotBlank() }
+                ?: login.takeIf { it.isNotBlank() }?.let { "$normalizedBase/$it.png?size=512" }
+        raw?.let(::upgradeAvatarUrlForPreview)
+    }
+}
+
+@Composable
+private fun ProfileHeroIdentityRow(
+    login: String,
+    name: String,
+    avatarUrl: String,
+    isOrganization: Boolean,
+    trailingAction: (@Composable () -> Unit)?,
+) {
+    val rawName = name.trim()
+    val hasDistinctName = rawName.isNotEmpty() && !rawName.equals(login, ignoreCase = true)
+    val displayName = if (hasDistinctName) rawName else login
+    val imagePreviewer = LocalImagePreviewer.current
+    val previewableAvatarUrl = rememberPreviewableAvatarUrl(avatarUrl = avatarUrl, login = login)
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        LitHubAvatar(
+            avatarUrl = avatarUrl,
+            fallbackName = displayName,
+            size = 56.dp,
+            onClick =
+                if (imagePreviewer != null && previewableAvatarUrl != null) {
+                    {
+                        imagePreviewer(
+                            MediaPreviewRequest(
+                                imageUrl = previewableAvatarUrl,
+                                title = displayName,
+                                sourceUrl = previewableAvatarUrl,
+                                applySvgDarkModeAdaptation = false,
+                            ),
+                        )
+                    }
+                } else {
+                    null
+                },
+        )
+        ProfileHeroIdentityText(
+            displayName = displayName,
+            login = login,
+            hasDistinctName = hasDistinctName,
+            isOrganization = isOrganization,
+            modifier = Modifier.weight(1f),
+        )
+        trailingAction?.invoke()
+    }
+}
+
+@Composable
+private fun ProfileHeroIdentityText(
+    displayName: String,
+    login: String,
+    hasDistinctName: Boolean,
+    isOrganization: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = displayName,
+                style =
+                    MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 28.sp,
+                    ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (isOrganization) {
+                Box(
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(0.dp))
+                            .background(extended.surfaceInset)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.user_badge_org),
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        if (hasDistinctName) {
+            Text(
+                text = "@$login",
+                style = MaterialTheme.typography.bodyMedium,
+                color = extended.textTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileHeroBio(
+    login: String,
+    bio: String,
+) {
+    val trimmedBio = bio.trim()
+    if (trimmedBio.isBlank()) return
+    var bioExpanded by remember(login) { mutableStateOf(false) }
+    Spacer(modifier = Modifier.height(12.dp))
+    Text(
+        text = trimmedBio,
+        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+        maxLines = if (bioExpanded) Int.MAX_VALUE else 3,
+        overflow = TextOverflow.Ellipsis,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(0.dp))
+                .clickable { bioExpanded = !bioExpanded },
+    )
+}
+
+@Composable
+private fun ProfileHeroMetaRow(
+    metaEntries: List<HeroMetaEntry>,
+    onOpenUrl: (String) -> Unit,
+) {
+    if (metaEntries.isEmpty()) return
+    val extended = LitHubTheme.extendedColors
+    Spacer(modifier = Modifier.height(10.dp))
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        metaEntries.forEachIndexed { index, entry ->
+            if (index > 0) {
                 Text(
-                    text = trimmedBio,
-                    style =
-                        MaterialTheme.typography.bodyMedium.copy(
-                            lineHeight = 21.sp,
-                        ),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
-                    maxLines = if (bioExpanded) Int.MAX_VALUE else 3,
+                    text = "·",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.textTertiary,
+                )
+            }
+            if (entry.url != null) {
+                Text(
+                    text = entry.text,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier =
                         Modifier
-                            .fillMaxWidth()
                             .clip(RoundedCornerShape(0.dp))
-                            .clickable { bioExpanded = !bioExpanded },
+                            .clickable(role = Role.Button) { onOpenUrl(entry.url) }
+                            .padding(vertical = 1.dp),
+                )
+            } else {
+                Text(
+                    text = entry.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-
-            // Quiet editorial metadata line (company · location · website) — zero icon soup
-            if (metaEntries.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    metaEntries.forEachIndexed { index, entry ->
-                        if (index > 0) {
-                            Text(
-                                text = "·",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = extended.textTertiary,
-                            )
-                        }
-                        if (entry.url != null) {
-                            Text(
-                                text = entry.text,
-                                style =
-                                    MaterialTheme.typography.bodySmall.copy(
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier =
-                                    Modifier
-                                        .clip(RoundedCornerShape(0.dp))
-                                        .clickable(role = Role.Button) { onOpenUrl(entry.url) }
-                                        .padding(vertical = 1.dp),
-                            )
-                        } else {
-                            Text(
-                                text = entry.text,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Inline social row for user-profile screens (no Repos/Gists quick strip).
-            // Under Zen Mode hideSocialMetrics, hide counts while keeping tappable Followers/Following links.
-            if (!hasQuickStrip && showSocialLinks) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (zenMode.isHideSocialMetricsActive) {
-                        InlineZenSocialLink(
-                            label = stringResource(R.string.user_quick_strip_followers),
-                            onClick = onOpenFollowers,
-                        )
-                        Text(
-                            text = "·",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = extended.textTertiary,
-                        )
-                        InlineZenSocialLink(
-                            label = stringResource(R.string.user_quick_strip_following),
-                            onClick = onOpenFollowing,
-                        )
-                    } else {
-                        InlineEditorialStat(
-                            count = formatCompactCount(followers),
-                            label = stringResource(R.string.user_followers_label),
-                            onClick = onOpenFollowers,
-                        )
-                        Text(
-                            text = "·",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = extended.textTertiary,
-                        )
-                        InlineEditorialStat(
-                            count = formatCompactCount(following),
-                            label = stringResource(R.string.user_following_label),
-                            onClick = onOpenFollowing,
-                        )
-                    }
-                }
-            }
         }
+    }
+}
 
-        // Quick navigation strip for own-profile screens (Repos · Followers · Following · Gists).
-        // Under Zen Mode hideSocialMetrics, render count-free inline links with 48dp touch height.
-        if (hasQuickStrip) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = if (zenMode.isHideSocialMetricsActive) 0.dp else 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (onOpenRepos != null) {
-                    if (zenMode.isHideSocialMetricsActive) {
-                        ProfileQuickStripZenLink(
-                            label = stringResource(R.string.user_quick_strip_repos),
-                            accent = false,
-                            onClick = onOpenRepos,
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        ProfileQuickStripStatCell(
-                            count = formatCompactCount(publicRepos ?: 0),
-                            label = stringResource(R.string.user_quick_strip_repos),
-                            onClick = onOpenRepos,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                if (showSocialLinks) {
-                    if (zenMode.isHideSocialMetricsActive) {
-                        ProfileQuickStripZenLink(
-                            label = stringResource(R.string.user_quick_strip_followers),
-                            accent = true,
-                            onClick = onOpenFollowers,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ProfileQuickStripZenLink(
-                            label = stringResource(R.string.user_quick_strip_following),
-                            accent = true,
-                            onClick = onOpenFollowing,
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        ProfileQuickStripStatCell(
-                            count = formatCompactCount(followers),
-                            label = stringResource(R.string.user_quick_strip_followers),
-                            onClick = onOpenFollowers,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ProfileQuickStripStatCell(
-                            count = formatCompactCount(following),
-                            label = stringResource(R.string.user_quick_strip_following),
-                            onClick = onOpenFollowing,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                if (onOpenGists != null) {
-                    if (zenMode.isHideSocialMetricsActive) {
-                        ProfileQuickStripZenLink(
-                            label = stringResource(R.string.user_quick_strip_gists),
-                            accent = false,
-                            onClick = onOpenGists,
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        ProfileQuickStripStatCell(
-                            count = formatCompactCount(publicGists ?: 0),
-                            label = stringResource(R.string.user_quick_strip_gists),
-                            onClick = onOpenGists,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-            if (zenMode.isHideSocialMetricsActive) {
-                LitHubHairlineDivider()
-            }
+@Composable
+private fun ProfileHeroSocialRow(
+    followers: Int,
+    following: Int,
+    hideSocialMetrics: Boolean,
+    onOpenFollowers: () -> Unit,
+    onOpenFollowing: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    Spacer(modifier = Modifier.height(4.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (hideSocialMetrics) {
+            InlineZenSocialLink(
+                label = stringResource(R.string.user_quick_strip_followers),
+                onClick = onOpenFollowers,
+            )
+            Text(text = "·", style = MaterialTheme.typography.bodySmall, color = extended.textTertiary)
+            InlineZenSocialLink(
+                label = stringResource(R.string.user_quick_strip_following),
+                onClick = onOpenFollowing,
+            )
+        } else {
+            InlineEditorialStat(
+                count = formatCompactCount(followers),
+                label = stringResource(R.string.user_followers_label),
+                onClick = onOpenFollowers,
+            )
+            Text(text = "·", style = MaterialTheme.typography.bodySmall, color = extended.textTertiary)
+            InlineEditorialStat(
+                count = formatCompactCount(following),
+                label = stringResource(R.string.user_following_label),
+                onClick = onOpenFollowing,
+            )
         }
+    }
+}
+
+@Composable
+private fun ProfileHeroQuickStrip(
+    publicRepos: Int?,
+    publicGists: Int?,
+    followers: Int,
+    following: Int,
+    showSocialLinks: Boolean,
+    hideSocialMetrics: Boolean,
+    onOpenRepos: (() -> Unit)?,
+    onOpenFollowers: () -> Unit,
+    onOpenFollowing: () -> Unit,
+    onOpenGists: (() -> Unit)?,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (hideSocialMetrics) 0.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onOpenRepos != null) {
+            ProfileQuickStripItem(
+                count = publicRepos ?: 0,
+                label = stringResource(R.string.user_quick_strip_repos),
+                hideSocialMetrics = hideSocialMetrics,
+                accent = false,
+                onClick = onOpenRepos,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (showSocialLinks) {
+            ProfileQuickStripItem(
+                count = followers,
+                label = stringResource(R.string.user_quick_strip_followers),
+                hideSocialMetrics = hideSocialMetrics,
+                accent = true,
+                onClick = onOpenFollowers,
+                modifier = Modifier.weight(1f),
+            )
+            ProfileQuickStripItem(
+                count = following,
+                label = stringResource(R.string.user_quick_strip_following),
+                hideSocialMetrics = hideSocialMetrics,
+                accent = true,
+                onClick = onOpenFollowing,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (onOpenGists != null) {
+            ProfileQuickStripItem(
+                count = publicGists ?: 0,
+                label = stringResource(R.string.user_quick_strip_gists),
+                hideSocialMetrics = hideSocialMetrics,
+                accent = false,
+                onClick = onOpenGists,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+    if (hideSocialMetrics) {
+        LitHubHairlineDivider()
+    }
+}
+
+@Composable
+private fun ProfileQuickStripItem(
+    count: Int,
+    label: String,
+    hideSocialMetrics: Boolean,
+    accent: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (hideSocialMetrics) {
+        ProfileQuickStripZenLink(
+            label = label,
+            accent = accent,
+            onClick = onClick,
+            modifier = modifier,
+        )
+    } else {
+        ProfileQuickStripStatCell(
+            count = formatCompactCount(count),
+            label = label,
+            onClick = onClick,
+            modifier = modifier,
+        )
     }
 }
 

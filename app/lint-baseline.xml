@@ -1,59 +1,26 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<issues format="6" by="lint 8.13.2" type="baseline" client="gradle" dependencies="true" name="AGP (8.13.2)" variant="all" version="8.13.2">
+<issues format="6" by="lint 9.5.3" type="baseline" client="gradle" dependencies="true" name="AGP (9.5.3)" variant="all" version="9.5.3">
+
+    <issue
+        id="OldTargetApi"
+        message="Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the `android.os.Build.VERSION_CODES` javadoc for details."
+        errorLine1="        targetSdk = 36"
+        errorLine2="        ~~~~~~~~~~~~~~">
+        <location
+            file="build.gradle.kts"
+            line="241"
+            column="9"/>
+    </issue>
 
     <issue
         id="AndroidGradlePluginVersion"
-        message="A newer version of Gradle than 8.13 is available: 8.14.9"
-        errorLine1="distributionUrl=https\://services.gradle.org/distributions/gradle-8.13-bin.zip"
-        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        message="A newer version of Gradle than 9.6.0 is available: 9.9.4"
+        errorLine1="distributionUrl=https\://services.gradle.org/distributions/gradle-9.6.0-bin.zip"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="../gradle/wrapper/gradle-wrapper.properties"
             line="4"
             column="17"/>
-    </issue>
-
-    <issue
-        id="AndroidGradlePluginVersion"
-        message="A newer version of com.android.application than 8.13.2 is available: 9.5.3"
-        errorLine1="agp = &quot;8.13.2&quot;"
-        errorLine2="      ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="3"
-            column="7"/>
-    </issue>
-
-    <issue
-        id="AndroidGradlePluginVersion"
-        message="A newer version of com.android.library than 8.13.2 is available: 9.5.3"
-        errorLine1="agp = &quot;8.13.2&quot;"
-        errorLine2="      ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="3"
-            column="7"/>
-    </issue>
-
-    <issue
-        id="AndroidGradlePluginVersion"
-        message="A newer version of com.android.tools.build:gradle than 8.13.2 is available: 9.5.3"
-        errorLine1="agp = &quot;8.13.2&quot;"
-        errorLine2="      ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="3"
-            column="7"/>
-    </issue>
-
-    <issue
-        id="GradleDependency"
-        message="A newer version of androidx.core:core-ktx than 1.17.0 is available: 1.20.0"
-        errorLine1="androidxCore = &quot;1.17.0&quot;"
-        errorLine2="               ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="9"
-            column="16"/>
     </issue>
 
     <issue
@@ -63,7 +30,7 @@
         errorLine2="                   ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="12"
+            line="13"
             column="20"/>
     </issue>
 
@@ -74,7 +41,7 @@
         errorLine2="                    ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="13"
+            line="14"
             column="21"/>
     </issue>
 
@@ -85,7 +52,7 @@
         errorLine2="                    ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="13"
+            line="14"
             column="21"/>
     </issue>
 
@@ -96,7 +63,7 @@
         errorLine2="                    ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="13"
+            line="14"
             column="21"/>
     </issue>
 
@@ -107,7 +74,7 @@
         errorLine2="                    ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="13"
+            line="14"
             column="21"/>
     </issue>
 
@@ -157,13 +124,13 @@
 
     <issue
         id="GradleDependency"
-        message="A newer version of androidx.compose.material3:material3 than 1.5.0-alpha17 is available: 1.5.0"
-        errorLine1="material3 = &quot;1.5.0-alpha17&quot;"
-        errorLine2="            ~~~~~~~~~~~~~~~">
+        message="A newer version of org.jetbrains.kotlinx:kotlinx-collections-immutable than 0.4.0 is available: 0.5.2"
+        errorLine1="kotlinxCollectionsImmutable = &quot;0.4.0&quot;"
+        errorLine2="                              ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="22"
-            column="13"/>
+            line="41"
+            column="31"/>
     </issue>
 
     <issue
@@ -175,39 +142,6 @@
             file="../gradle/libs.versions.toml"
             line="54"
             column="20"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of org.jetbrains.kotlin.jvm than 2.3.20 is available: 2.5.0"
-        errorLine1="kotlin = &quot;2.3.20&quot;"
-        errorLine2="         ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="4"
-            column="10"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of org.jetbrains.kotlin.plugin.compose than 2.3.20 is available: 2.5.0"
-        errorLine1="kotlin = &quot;2.3.20&quot;"
-        errorLine2="         ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="4"
-            column="10"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of org.jetbrains.kotlin.plugin.serialization than 2.3.20 is available: 2.5.0"
-        errorLine1="kotlin = &quot;2.3.20&quot;"
-        errorLine2="         ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="4"
-            column="10"/>
     </issue>
 
     <issue
@@ -228,7 +162,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/pr/DiffReviewScreen.kt"
-            line="163"
+            line="318"
             column="5"/>
     </issue>
 
@@ -239,7 +173,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/inbox/InboxScreen.kt"
-            line="201"
+            line="219"
             column="5"/>
     </issue>
 
@@ -250,7 +184,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/inbox/InboxScreen.kt"
-            line="1364"
+            line="1394"
             column="5"/>
     </issue>
 
@@ -261,7 +195,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/pr/IssueDetailScreen.kt"
-            line="137"
+            line="95"
             column="5"/>
     </issue>
 
@@ -272,7 +206,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubAvatar.kt"
-            line="79"
+            line="87"
             column="5"/>
     </issue>
 
@@ -283,7 +217,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubCommentComponents.kt"
-            line="79"
+            line="84"
             column="5"/>
     </issue>
 
@@ -294,7 +228,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubCommentComponents.kt"
-            line="124"
+            line="129"
             column="5"/>
     </issue>
 
@@ -305,7 +239,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubCommentComponents.kt"
-            line="161"
+            line="166"
             column="5"/>
     </issue>
 
@@ -316,7 +250,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubComponents.kt"
-            line="388"
+            line="415"
             column="5"/>
     </issue>
 
@@ -327,19 +261,19 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubComponents.kt"
-            line="450"
+            line="477"
             column="5"/>
     </issue>
 
     <issue
         id="ModifierParameter"
         message="Modifier parameter should be the first optional parameter"
-        errorLine1="fun LitHubLabelChip(name: String, colorHex: String? = null, modifier: Modifier = Modifier) {"
-        errorLine2="                                                            ~~~~~~~~">
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubLabelChip.kt"
-            line="27"
-            column="61"/>
+            line="30"
+            column="5"/>
     </issue>
 
     <issue
@@ -371,7 +305,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubSkeleton.kt"
-            line="164"
+            line="170"
             column="5"/>
     </issue>
 
@@ -382,7 +316,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubSkeleton.kt"
-            line="405"
+            line="444"
             column="5"/>
     </issue>
 
@@ -393,7 +327,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubSkeleton.kt"
-            line="547"
+            line="597"
             column="5"/>
     </issue>
 
@@ -404,7 +338,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubSkeleton.kt"
-            line="606"
+            line="661"
             column="5"/>
     </issue>
 
@@ -415,7 +349,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/core/designsystem/component/LitHubSkeleton.kt"
-            line="626"
+            line="686"
             column="5"/>
     </issue>
 
@@ -426,7 +360,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/pr/PrCollabComponents.kt"
-            line="230"
+            line="240"
             column="5"/>
     </issue>
 
@@ -437,7 +371,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/pr/PrCollabComponents.kt"
-            line="481"
+            line="628"
             column="5"/>
     </issue>
 
@@ -448,7 +382,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/pr/PrCollabComponents.kt"
-            line="643"
+            line="799"
             column="5"/>
     </issue>
 
@@ -470,7 +404,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/pr/PrDetailScreen.kt"
-            line="176"
+            line="141"
             column="5"/>
     </issue>
 
@@ -481,19 +415,19 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/pr/PrDetailScreen.kt"
-            line="1729"
+            line="1779"
             column="5"/>
     </issue>
 
     <issue
         id="ModifierParameter"
         message="Modifier parameter should be the first optional parameter"
-        errorLine1="internal fun FlatDetailSkeleton(sectionCount: Int = 4, modifier: Modifier = Modifier) {"
-        errorLine2="                                                       ~~~~~~~~">
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/pr/PrSyntaxAndMarkdown.kt"
-            line="132"
-            column="56"/>
+            line="131"
+            column="5"/>
     </issue>
 
     <issue
@@ -503,7 +437,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/profile/ProfileScreen.kt"
-            line="122"
+            line="121"
             column="5"/>
     </issue>
 
@@ -514,7 +448,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/repo/RepoCodeScreen.kt"
-            line="1031"
+            line="1102"
             column="5"/>
     </issue>
 
@@ -525,7 +459,18 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/repo/RepoCommitsScreen.kt"
-            line="637"
+            line="888"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/kotlin/com/lithub/android/feature/repo/RepoIssueComposer.kt"
+            line="1016"
             column="5"/>
     </issue>
 
@@ -536,7 +481,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/repo/RepoScreen.kt"
-            line="190"
+            line="236"
             column="5"/>
     </issue>
 
@@ -547,7 +492,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/repo/RepoScreen.kt"
-            line="227"
+            line="271"
             column="5"/>
     </issue>
 
@@ -558,7 +503,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/repo/RepoSheets.kt"
-            line="3827"
+            line="4148"
             column="5"/>
     </issue>
 
@@ -580,7 +525,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/search/SearchScreen.kt"
-            line="163"
+            line="165"
             column="5"/>
     </issue>
 
@@ -591,7 +536,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/search/SearchScreen.kt"
-            line="197"
+            line="202"
             column="5"/>
     </issue>
 
@@ -602,18 +547,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/search/SearchScreen.kt"
-            line="2488"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="ModifierParameter"
-        message="Modifier parameter should be the first optional parameter"
-        errorLine1="    modifier: Modifier = Modifier,"
-        errorLine2="    ~~~~~~~~">
-        <location
-            file="src/main/kotlin/com/lithub/android/feature/search/SearchScreen.kt"
-            line="2841"
+            line="3302"
             column="5"/>
     </issue>
 
@@ -624,7 +558,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/profile/settings/SettingsComponents.kt"
-            line="336"
+            line="340"
             column="5"/>
     </issue>
 
@@ -646,19 +580,8 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/today/TodayScreen.kt"
-            line="148"
+            line="161"
             column="5"/>
-    </issue>
-
-    <issue
-        id="ModifierParameter"
-        message="Modifier parameter should be the first optional parameter"
-        errorLine1="internal fun WidgetConfigSectionLabel(text: String, trailing: String? = null, modifier: Modifier = Modifier) {"
-        errorLine2="                                                                              ~~~~~~~~">
-        <location
-            file="src/main/kotlin/com/lithub/android/widget/WidgetConfigScaffold.kt"
-            line="446"
-            column="79"/>
     </issue>
 
     <issue
@@ -668,7 +591,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/widget/WidgetConfigScaffold.kt"
-            line="587"
+            line="447"
             column="5"/>
     </issue>
 
@@ -679,7 +602,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/widget/WidgetPreviewCards.kt"
-            line="200"
+            line="206"
             column="5"/>
     </issue>
 
@@ -690,7 +613,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/widget/WidgetPreviewCards.kt"
-            line="317"
+            line="326"
             column="5"/>
     </issue>
 
@@ -701,7 +624,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/widget/WidgetPreviewCards.kt"
-            line="414"
+            line="425"
             column="5"/>
     </issue>
 
@@ -712,7 +635,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/widget/WidgetPreviewCards.kt"
-            line="532"
+            line="548"
             column="5"/>
     </issue>
 
@@ -723,8 +646,41 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/widget/WidgetPreviewCards.kt"
-            line="628"
+            line="646"
             column="5"/>
+    </issue>
+
+    <issue
+        id="StateFlowValueCalledInComposition"
+        message="StateFlow.value should not be called within composition"
+        errorLine1="    unreadNotificationCountFlow.value = unreadNotificationCount"
+        errorLine2="                                ~~~~~">
+        <location
+            file="src/main/kotlin/com/lithub/android/MainActivity.kt"
+            line="2631"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="StateFlowValueCalledInComposition"
+        message="StateFlow.value should not be called within composition"
+        errorLine1="        }.collectAsStateWithLifecycle(initialValue = searchQueryFlow.value.isNotBlank())"
+        errorLine2="                                                                     ~~~~~">
+        <location
+            file="src/main/kotlin/com/lithub/android/feature/repo/RepoWorkItemListScaffold.kt"
+            line="324"
+            column="70"/>
+    </issue>
+
+    <issue
+        id="UnusedMaterial3ScaffoldPaddingParameter"
+        message="Content padding parameter _ is not used"
+        errorLine1="                ) { _ ->"
+        errorLine2="                    ~">
+        <location
+            file="src/test/kotlin/com/lithub/android/ShellChromeRecompositionTest.kt"
+            line="546"
+            column="21"/>
     </issue>
 
     <issue
@@ -734,7 +690,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="5"
+            line="6"
             column="5"/>
     </issue>
 
@@ -756,7 +712,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="23"
+            line="22"
             column="5"/>
     </issue>
 
@@ -767,7 +723,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="24"
+            line="23"
             column="5"/>
     </issue>
 
@@ -789,7 +745,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="30"
+            line="29"
             column="5"/>
     </issue>
 
@@ -833,7 +789,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="42"
+            line="39"
             column="5"/>
     </issue>
 
@@ -861,23 +817,12 @@
 
     <issue
         id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;open&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;pr_milestone_counts&quot;>%1$d open · %2$d closed&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="67"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
         message="Formatting %d followed by words (&quot;lines&quot;): This should probably be a plural rather than a string"
         errorLine1="    &lt;string name=&quot;designsystem_markdown_show_all_lines&quot;>Show all %1$d lines&lt;/string>"
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="76"
+            line="87"
             column="5"/>
     </issue>
 
@@ -888,7 +833,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="77"
+            line="88"
             column="5"/>
     </issue>
 
@@ -998,7 +943,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="167"
+            line="175"
             column="5"/>
     </issue>
 
@@ -1009,7 +954,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="168"
+            line="176"
             column="5"/>
     </issue>
 
@@ -1020,7 +965,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="176"
+            line="184"
             column="5"/>
     </issue>
 
@@ -1031,7 +976,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="178"
+            line="186"
             column="5"/>
     </issue>
 
@@ -1042,7 +987,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="180"
+            line="188"
             column="5"/>
     </issue>
 
@@ -1053,7 +998,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="275"
+            line="300"
             column="5"/>
     </issue>
 
@@ -1064,7 +1009,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="301"
+            line="326"
             column="5"/>
     </issue>
 
@@ -1075,7 +1020,7 @@
         errorLine2="                          ~~~~~~~~~~~">
         <location
             file="build.gradle.kts"
-            line="227"
+            line="248"
             column="27"/>
     </issue>
 
@@ -1086,19 +1031,8 @@
         errorLine2="                                                 ~~~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/com/lithub/android/feature/repo/RepoActionsScreen.kt"
-            line="174"
+            line="204"
             column="50"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    var activeWidgetCount by remember { mutableStateOf(queryTotalActiveWidgets(context)) }"
-        errorLine2="                                        ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/com/lithub/android/profile/settings/SettingsHubScreen.kt"
-            line="69"
-            column="41"/>
     </issue>
 
     <issue
@@ -1110,6 +1044,358 @@
             file="src/main/res/values/colors.xml"
             line="14"
             column="12"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.pr_logs_copy_failed` appears to be unused"
+        errorLine1="    &lt;string name=&quot;pr_logs_copy_failed&quot;>Failed to copy job logs&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../feature/pr/src/main/res/values/strings.xml"
+            line="254"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.pr_logs_copied_truncated` appears to be unused"
+        errorLine1="    &lt;string name=&quot;pr_logs_copied_truncated&quot;>Copied job logs (truncated to 256 KB)&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../feature/pr/src/main/res/values/strings.xml"
+            line="255"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.pr_logs_copied` appears to be unused"
+        errorLine1="    &lt;string name=&quot;pr_logs_copied&quot;>Copied job logs&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../feature/pr/src/main/res/values/strings.xml"
+            line="256"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_section_notifications` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_section_notifications&quot;>Notifications&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="486"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_notifications_desc` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_notifications_desc&quot;>Alerts for mentions, PR reviews, and downloads&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="487"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_permission_allowed` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_permission_allowed&quot;>Allowed&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="488"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_live_updates_title` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_live_updates_title&quot;>Live Updates&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="489"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_live_updates_desc` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_live_updates_desc&quot;>Ongoing status bar progress for syncs and downloads&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="490"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_live_updates_unsupported` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_live_updates_unsupported&quot;>Live Updates are not supported on this system&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="491"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_day_mon` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_day_mon&quot;>Mon&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="511"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_day_tue` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_day_tue&quot;>Tue&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="512"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_day_wed` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_day_wed&quot;>Wed&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="513"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_day_thu` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_day_thu&quot;>Thu&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="514"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_day_fri` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_day_fri&quot;>Fri&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="515"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_day_sat` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_day_sat&quot;>Sat&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="516"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_day_sun` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_day_sun&quot;>Sun&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="517"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_days_weekdays` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_days_weekdays&quot;>Mon–Fri&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="518"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_days_every_day` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_days_every_day&quot;>Every day&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="519"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_alert_reason_review_requested` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_alert_reason_review_requested&quot;>Pull requests awaiting your review&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="520"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_alert_reason_mention` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_alert_reason_mention&quot;>Direct @mentions in issues, PRs, or comments&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="521"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_alert_reason_team_mention` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_alert_reason_team_mention&quot;>Mentions of teams you belong to&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="522"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_alert_reason_assign` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_alert_reason_assign&quot;>Issues or pull requests assigned to you&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="523"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_alert_reason_approval_requested` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_alert_reason_approval_requested&quot;>Deployment or workflow approval requests&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="524"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_alert_reason_security_alert` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_alert_reason_security_alert&quot;>Dependabot and repository security advisories&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="525"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_alert_reason_comment` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_alert_reason_comment&quot;>New comments on threads you participate in&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="526"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_alert_reason_author` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_alert_reason_author&quot;>Activity on issues or PRs you created&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="527"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_alert_reason_ci_activity` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_alert_reason_ci_activity&quot;>Workflow and CI status updates&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="528"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_alert_reason_state_change` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_alert_reason_state_change&quot;>Opened, closed, or merged thread updates&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="529"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_alert_reason_invitation` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_alert_reason_invitation&quot;>Repository and organization invitations&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="530"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_alert_reason_subscribed` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_alert_reason_subscribed&quot;>Updates on watched repositories and threads&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="531"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_alert_reason_manual` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_alert_reason_manual&quot;>Threads you subscribed to manually&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="532"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.settings_alert_reason_other` appears to be unused"
+        errorLine1="    &lt;string name=&quot;settings_alert_reason_other&quot;>Other GitHub notification events&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="533"
+            column="13"/>
     </issue>
 
 </issues>

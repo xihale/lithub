@@ -566,7 +566,9 @@
     <string name="profile_field_bio">简介</string>
     <string name="profile_field_bio_placeholder">介绍一下你自己</string>
     <string name="profile_field_bio_counter">%1$d / %2$d</string>
-    <string name="profile_field_bio_too_long">简介不能超过 %1$d 个字符</string>
+    <plurals name="profile_field_bio_too_long">
+        <item quantity="other">简介不能超过 %1$d 个字符</item>
+    </plurals>
     <string name="profile_field_company">公司</string>
     <string name="profile_field_location">所在地</string>
     <string name="profile_field_website">网站</string>

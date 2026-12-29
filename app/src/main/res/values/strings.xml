@@ -572,7 +572,10 @@
     <string name="profile_field_bio">Bio</string>
     <string name="profile_field_bio_placeholder">Tell others a bit about yourself</string>
     <string name="profile_field_bio_counter">%1$d / %2$d</string>
-    <string name="profile_field_bio_too_long">Bio must be %1$d characters or fewer</string>
+    <plurals name="profile_field_bio_too_long">
+        <item quantity="one">Bio must be %1$d character or fewer</item>
+        <item quantity="other">Bio must be %1$d characters or fewer</item>
+    </plurals>
     <string name="profile_field_company">Company</string>
     <string name="profile_field_location">Location</string>
     <string name="profile_field_website">Website</string>
