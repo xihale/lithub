@@ -1008,12 +1008,12 @@ internal fun YamlIssueFormBody(
     form: IssueTemplate.YamlForm,
     values: IssueFormValues,
     validationErrors: Set<String>,
-    validationAttempt: Int = 0,
     enabled: Boolean,
     onOpenUrl: (String) -> Unit,
     onUserClick: (String) -> Unit,
     onValuesChange: (IssueFormValues, changedKey: String) -> Unit,
     modifier: Modifier = Modifier,
+    validationAttempt: Int = 0,
     baseWebUrl: String? = null,
 ) {
     val extended = LitHubTheme.extendedColors

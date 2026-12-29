@@ -130,12 +130,12 @@ private class QueryParseAccumulator(
     }
 
     private fun consumeAuthorQualifier(value: String): Boolean {
-        if (value.isEmpty()) return true
-        if (value.equals("@me", ignoreCase = true)) return false
         val normalized = value.removePrefix("@").trim()
-        if (normalized.isEmpty()) return true
         val existing = authorFilter
         return when {
+            value.isEmpty() -> true
+            value.equals("@me", ignoreCase = true) -> false
+            normalized.isEmpty() -> true
             existing == null -> {
                 authorFilter = normalized
                 true

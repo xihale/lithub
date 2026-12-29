@@ -1954,6 +1954,9 @@ internal fun normalizeGitHubCommitUrl(url: String): String {
     return web.replace(GITHUB_COMMITS_PATH_REGEX, "/commit/$1")
 }
 
+private val SEARCH_STATE_QUALIFIERS =
+    setOf("is:open", "is:closed", "is:merged", "state:open", "state:closed")
+
 internal fun buildRepoIssuesSearchQuery(
     owner: String,
     repo: String,
@@ -1982,15 +1985,7 @@ internal fun buildRepoIssuesSearchQuery(
         }
     }
     val normalizedState = state?.trim()?.lowercase()
-    val hasStateQualifier =
-        queryQualifiers.any { token ->
-            val lower = token.lowercase()
-            lower == "is:open" ||
-                lower == "is:closed" ||
-                lower == "is:merged" ||
-                lower == "state:open" ||
-                lower == "state:closed"
-        }
+    val hasStateQualifier = queryQualifiers.any { it.lowercase() in SEARCH_STATE_QUALIFIERS }
     if ((normalizedState == "open" || normalizedState == "closed") && !hasStateQualifier) {
         parts.add("is:$normalizedState")
     }
