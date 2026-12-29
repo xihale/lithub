@@ -571,6 +571,12 @@
     <string name="repo_branch_empty_branches_subtitle">此仓库没有可见分支。</string>
     <string name="repo_branch_empty_tags_title">未找到标签</string>
     <string name="repo_branch_empty_tags_subtitle">尚未发布任何 Git 标签。</string>
+    <string name="repo_branch_filter_branches_placeholder">筛选分支…</string>
+    <string name="repo_branch_filter_tags_placeholder">筛选标签…</string>
+    <string name="repo_branch_no_match_branches_title">没有匹配的分支</string>
+    <string name="repo_branch_no_match_tags_title">没有匹配的标签</string>
+    <string name="repo_branch_no_match_subtitle">尝试其他名称或清除筛选条件。</string>
+    <string name="repo_branch_clear_filter">清除筛选</string>
     <string name="repo_branch_delete_title">删除分支？</string>
     <string name="repo_branch_delete_message">确定要从此仓库删除分支“%1$s”吗？</string>
     <string name="repo_branch_badge_default">默认</string>

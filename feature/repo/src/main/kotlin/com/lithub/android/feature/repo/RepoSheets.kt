@@ -101,6 +101,7 @@ import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
+import com.lithub.android.core.designsystem.component.LitHubSearchField
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubSwitchRow
@@ -819,6 +820,7 @@ internal fun BranchTagSwitcherSheet(
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     var showCreateBranchForm by remember { mutableStateOf(false) }
     var newBranchName by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
     var branchToDelete by remember { mutableStateOf<String?>(null) }
     var wasDeletingPendingBranch by remember { mutableStateOf(false) }
 
@@ -835,9 +837,10 @@ internal fun BranchTagSwitcherSheet(
     }
 
     LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!state.isMutatingBranch) onDismiss() },
         sheetState = sheetState,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        dismissEnabled = !state.isMutatingBranch,
     ) {
         Column(
             modifier =
@@ -975,6 +978,35 @@ internal fun BranchTagSwitcherSheet(
 
             val isLoading = if (state.selectedTab == 0) state.isLoadingBranches else state.isLoadingTags
             val items = if (state.selectedTab == 0) state.branches else state.tags
+            val filteredItems =
+                remember(items, searchQuery) {
+                    val trimmed = searchQuery.trim()
+                    if (trimmed.isEmpty()) {
+                        items
+                    } else {
+                        items.filter { it.name.contains(trimmed, ignoreCase = true) }
+                    }
+                }
+
+            if (items.isNotEmpty()) {
+                LitHubSearchField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder =
+                        stringResource(
+                            if (state.selectedTab == 0) {
+                                R.string.repo_branch_filter_branches_placeholder
+                            } else {
+                                R.string.repo_branch_filter_tags_placeholder
+                            },
+                        ),
+                    enabled = !state.isMutatingBranch,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                )
+            }
 
             when {
                 isLoading && items.isEmpty() -> {
@@ -1014,6 +1046,25 @@ internal fun BranchTagSwitcherSheet(
                     }
                 }
 
+                filteredItems.isEmpty() -> {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        LitHubEmptyState(
+                            title =
+                                stringResource(
+                                    if (state.selectedTab == 0) {
+                                        R.string.repo_branch_no_match_branches_title
+                                    } else {
+                                        R.string.repo_branch_no_match_tags_title
+                                    },
+                                ),
+                            subtitle = stringResource(R.string.repo_branch_no_match_subtitle),
+                            icon = if (state.selectedTab == 0) LitHubIcons.AccountTree else LitHubIcons.LocalOffer,
+                            actionLabel = stringResource(R.string.repo_branch_clear_filter),
+                            onAction = { searchQuery = "" },
+                        )
+                    }
+                }
+
                 else -> {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         LazyColumn(
@@ -1023,10 +1074,10 @@ internal fun BranchTagSwitcherSheet(
                                     .heightIn(max = 420.dp),
                         ) {
                             itemsIndexed(
-                                items = items,
+                                items = filteredItems,
                                 key = { _, item -> "${state.selectedTab}_${item.name}" },
                                 contentType = { _, _ -> "branch_tag" },
-                            ) { index, item ->
+                            ) { _, item ->
                                 BranchTagRow(
                                     item = item,
                                     isTag = state.selectedTab == 1,

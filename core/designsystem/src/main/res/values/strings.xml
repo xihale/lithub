@@ -152,6 +152,16 @@
     <string name="designsystem_triage_empty_users">No assignable users found.</string>
     <string name="designsystem_triage_empty_reviewers">No assignable users or teams found.</string>
     <string name="designsystem_triage_empty_milestones">No open milestones in this repository.</string>
+    <string name="designsystem_triage_search_labels_placeholder">Filter labels…</string>
+    <string name="designsystem_triage_search_users_placeholder">Filter assignees…</string>
+    <string name="designsystem_triage_search_reviewers_placeholder">Filter reviewers…</string>
+    <string name="designsystem_triage_search_milestones_placeholder">Filter milestones…</string>
+    <string name="designsystem_triage_no_match_labels">No matching labels</string>
+    <string name="designsystem_triage_no_match_users">No matching assignees</string>
+    <string name="designsystem_triage_no_match_reviewers">No matching reviewers</string>
+    <string name="designsystem_triage_no_match_milestones">No matching milestones</string>
+    <string name="designsystem_triage_no_match_subtitle">Try a different search term or clear the filter.</string>
+    <string name="designsystem_triage_clear_filter">Clear filter</string>
     <plurals name="designsystem_triage_milestone_counts">
         <item quantity="one">%1$d open · %2$d closed</item>
         <item quantity="other">%1$d open · %2$d closed</item>

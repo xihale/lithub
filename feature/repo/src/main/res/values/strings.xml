@@ -584,6 +584,12 @@
     <string name="repo_branch_empty_branches_subtitle">This repository has no visible branches.</string>
     <string name="repo_branch_empty_tags_title">No tags found</string>
     <string name="repo_branch_empty_tags_subtitle">No Git tags have been published yet.</string>
+    <string name="repo_branch_filter_branches_placeholder">Filter branches…</string>
+    <string name="repo_branch_filter_tags_placeholder">Filter tags…</string>
+    <string name="repo_branch_no_match_branches_title">No matching branches</string>
+    <string name="repo_branch_no_match_tags_title">No matching tags</string>
+    <string name="repo_branch_no_match_subtitle">Try a different name or clear the filter.</string>
+    <string name="repo_branch_clear_filter">Clear filter</string>
     <string name="repo_branch_delete_title">Delete branch?</string>
     <string name="repo_branch_delete_message">Delete branch \"%1$s\" from this repository?</string>
     <string name="repo_branch_badge_default">Default</string>
