@@ -1543,8 +1543,8 @@ internal fun DiscussionsListBody(
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onNewDiscussion: () -> Unit,
-    onOpenInBrowser: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onOpenInBrowser: (() -> Unit)? = null,
 ) {
     Column(modifier = modifier) {
         if (uiState.categories.isNotEmpty()) {
