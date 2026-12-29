@@ -323,6 +323,47 @@ class GitHubDeepLinkParserTest {
             LitHubRoute.CommitDetail(owner = "torvalds", repo = "linux", sha = "deadbeef1234"),
             GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234?w=1#diff-0"),
         )
+        assertEquals(
+            LitHubRoute.CommitDetail(
+                owner = "torvalds",
+                repo = "linux",
+                sha = "deadbeef1234",
+                targetCommentId = 123L,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234#commitcomment-123"),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(
+                owner = "torvalds",
+                repo = "linux",
+                sha = "deadbeef1234",
+                targetCommentId = 456L,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234#COMMITCOMMENT-456"),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "torvalds", repo = "linux", sha = "deadbeef1234", targetCommentId = null),
+            GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234#commitcomment-0"),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "torvalds", repo = "linux", sha = "deadbeef1234", targetCommentId = null),
+            GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234#commitcomment--5"),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "torvalds", repo = "linux", sha = "deadbeef1234", targetCommentId = null),
+            GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234#commitcomment-abc"),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "torvalds", repo = "linux", sha = "deadbeef1234", targetCommentId = null),
+            GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234#commitcomment-"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234.patch"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234.diff"))
+        assertNull(
+            GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234.patch#commitcomment-123"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/bad..sha"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/bad%20sha"))
     }
 
     @Test
@@ -1715,8 +1756,27 @@ class GitHubDeepLinkParserTest {
             LitHubRoute.CommitDetail(owner = "google", repo = "guava", sha = "deadbeef1234"),
             GitHubDeepLinkParser.parse("https://www.github.com/google/guava/pulls/1234/COMMITS/deadbeef1234/"),
         )
+        assertEquals(
+            LitHubRoute.CommitDetail(
+                owner = "google",
+                repo = "guava",
+                sha = fullSha,
+                targetCommentId = 123L,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/42/commits/$fullSha#commitcomment-123"),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "google", repo = "guava", sha = fullSha, targetCommentId = null),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/42/commits/$fullSha#commitcomment-0"),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "google", repo = "guava", sha = fullSha, targetCommentId = null),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/42/commits/$fullSha#commitcomment-abc"),
+        )
         assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/0/commits/$fullSha"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/abc/commits/$fullSha"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/$fullSha.patch"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/$fullSha.diff"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/bad..sha"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/bad%20sha"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/$fullSha/extra"))

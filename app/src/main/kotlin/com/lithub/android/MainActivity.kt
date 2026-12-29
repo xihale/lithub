@@ -1011,9 +1011,13 @@ internal fun shareableGitHubUrlFor(
             }
         }
         is UserProfileRoute -> GitHubUrlBuilder.userUrl(key.username, webBaseUrl = webBaseUrl)
-        is LitHubRoute.CommitDetail ->
-            "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/commit/" +
-                GitHubUrlBuilder.encodeSegment(key.sha)
+        is LitHubRoute.CommitDetail -> {
+            val commitUrl =
+                "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/commit/" +
+                    GitHubUrlBuilder.encodeSegment(key.sha)
+            val validCommentId = key.targetCommentId?.takeIf { it > 0L }
+            if (validCommentId != null) "$commitUrl#commitcomment-$validCommentId" else commitUrl
+        }
         is LitHubRoute.CodeViewer ->
             GitHubUrlBuilder.blobUrl(
                 owner = key.owner,
@@ -2022,6 +2026,7 @@ private fun LitHubAppShell(
                                                     initialDestination =
                                                         RepoInitialDestination.CommitDetail(
                                                             sha = route.sha,
+                                                            targetCommentId = route.targetCommentId,
                                                         ),
                                                 )
                                             }

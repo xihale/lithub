@@ -69,6 +69,7 @@ sealed interface LitHubRoute : NavKey {
         val owner: String,
         val repo: String,
         val sha: String,
+        val targetCommentId: Long? = null,
     ) : LitHubRoute
 
     @Serializable

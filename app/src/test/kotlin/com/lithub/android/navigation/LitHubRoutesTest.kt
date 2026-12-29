@@ -164,6 +164,29 @@ class LitHubRoutesTest {
     }
 
     @Test
+    fun commitDetailRoutePreservesTargetCommentIdAcrossSerialization() {
+        val withAnchor =
+            LitHubRoute.CommitDetail(
+                owner = "xihale",
+                repo = "lithub",
+                sha = "deadbeef1234",
+                targetCommentId = 987654L,
+            )
+        val decodedWithAnchor = Json.decodeFromString<LitHubRoute>(Json.encodeToString<LitHubRoute>(withAnchor))
+        assertEquals(withAnchor, decodedWithAnchor)
+
+        val withoutAnchor = LitHubRoute.CommitDetail(owner = "xihale", repo = "lithub", sha = "deadbeef1234")
+        assertEquals(null, withoutAnchor.targetCommentId)
+        val decodedWithoutAnchor = Json.decodeFromString<LitHubRoute>(Json.encodeToString<LitHubRoute>(withoutAnchor))
+        assertEquals(withoutAnchor, decodedWithoutAnchor)
+
+        val legacyCommitDetailJson =
+            """{"type":"com.lithub.android.navigation.LitHubRoute.CommitDetail",""" +
+                """"owner":"xihale","repo":"lithub","sha":"deadbeef1234"}"""
+        assertEquals(withoutAnchor, Json.decodeFromString<LitHubRoute>(legacyCommitDetailJson))
+    }
+
+    @Test
     fun workflowActionsAndIssuesRoutesPreserveSerializationDefaults() {
         val legacyWorkflowRunJson =
             """{"type":"com.lithub.android.navigation.LitHubRoute.WorkflowRunDetail",""" +
@@ -303,6 +326,12 @@ class LitHubRoutesTest {
             ),
             LitHubRoute.RepoActions(owner = "xihale", repo = "lithub"),
             LitHubRoute.RepoActions(owner = "xihale", repo = "lithub", workflowFile = "ci.yml"),
+            LitHubRoute.CommitDetail(
+                owner = "xihale",
+                repo = "lithub",
+                sha = "deadbeef1234",
+                targetCommentId = 987654L,
+            ),
             LitHubRoute.RepoDiscussions(
                 owner = "xihale",
                 repo = "lithub",
