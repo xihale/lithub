@@ -237,8 +237,6 @@
     <string name="repo_code_immersive_reading_cd">沉浸式阅读</string>
     <string name="repo_code_preview_file_cd">预览文件</string>
     <string name="repo_code_view_source_cd">查看源码</string>
-    <string name="repo_code_disable_line_wrap_cd">关闭自动换行</string>
-    <string name="repo_code_wrap_lines_cd">自动换行</string>
     <string name="repo_code_file_history">文件历史</string>
     <string name="repo_code_jump_to_file_or_search">跳转文件 / 搜索</string>
     <string name="repo_code_copy_file">复制文件</string>

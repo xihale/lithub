@@ -37,7 +37,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -83,6 +82,7 @@ import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaff
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
+import com.lithub.android.core.designsystem.component.LitHubLineWrapToggleButton
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
@@ -253,32 +253,10 @@ internal fun RepoActionsScreen(
                                 }
                             },
                             actions = {
-                                IconButton(
-                                    onClick = { wrapLogs = !wrapLogs },
-                                    colors =
-                                        if (wrapLogs) {
-                                            IconButtonDefaults.iconButtonColors(
-                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.primary,
-                                            )
-                                        } else {
-                                            IconButtonDefaults.iconButtonColors(
-                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        },
-                                ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.WrapText,
-                                        contentDescription =
-                                            stringResource(
-                                                if (wrapLogs) {
-                                                    R.string.repo_code_disable_line_wrap_cd
-                                                } else {
-                                                    R.string.repo_code_wrap_lines_cd
-                                                },
-                                            ),
-                                    )
-                                }
+                                LitHubLineWrapToggleButton(
+                                    wrapped = wrapLogs,
+                                    onToggle = { wrapLogs = !wrapLogs },
+                                )
                                 if (!state.jobLogs.isNullOrEmpty()) {
                                     IconButton(
                                         onClick = { onCopyLogs(state.jobLogs) },

@@ -8,7 +8,6 @@
     <string name="pr_viewed">已审阅</string>
     <string name="pr_not_viewed">未审阅</string>
     <string name="pr_range_label">行范围</string>
-    <string name="pr_wrap_label">换行</string>
     <string name="pr_action_cancel">取消</string>
     <string name="pr_show_all_lines">显示全部 %1$d 行</string>
     <string name="pr_badge_outdated">已过时</string>

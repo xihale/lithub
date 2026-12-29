@@ -91,6 +91,11 @@
     <string name="designsystem_markdown_details_expanded">已展开</string>
     <string name="designsystem_markdown_details_collapsed">已收起</string>
 
+    <!-- LitHubLineWrapToggleButton -->
+    <string name="designsystem_line_wrap_enable_cd">开启自动换行</string>
+    <string name="designsystem_line_wrap_disable_cd">关闭自动换行</string>
+    <string name="designsystem_line_wrap_label">换行</string>
+
     <!-- LitHubMarkdownComposer -->
     <string name="designsystem_composer_nothing_to_preview">暂无可预览的内容。</string>
     <string name="designsystem_composer_format_heading_cd">标题</string>

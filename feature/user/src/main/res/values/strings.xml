@@ -28,8 +28,6 @@
     <string name="user_file_count_one">1 file</string>
     <string name="user_file_count_many">%1$d files</string>
     <string name="user_copy_file_cd">Copy file</string>
-    <string name="user_disable_line_wrap_cd">Disable line wrap</string>
-    <string name="user_wrap_lines_cd">Wrap lines</string>
     <string name="user_more_actions_cd">More actions</string>
     <string name="user_copy_link">Copy link</string>
     <string name="user_edit_gist">Edit gist</string>

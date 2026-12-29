@@ -31,7 +31,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
@@ -60,6 +59,7 @@ import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
+import com.lithub.android.core.designsystem.component.LitHubLineWrapToggleButton
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
@@ -199,28 +199,10 @@ private fun RepoCompareTopBarActions(
     onOpenInBrowser: (String) -> Unit,
 ) {
     if (showWrapLinesToggle) {
-        IconButton(
-            onClick = onToggleWrapLines,
-            colors =
-                if (wrapLines) {
-                    IconButtonDefaults.iconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                    )
-                } else {
-                    IconButtonDefaults.iconButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-        ) {
-            Icon(
-                imageVector = LitHubIcons.WrapText,
-                contentDescription =
-                    stringResource(
-                        if (wrapLines) R.string.repo_code_disable_line_wrap_cd else R.string.repo_code_wrap_lines_cd,
-                    ),
-            )
-        }
+        LitHubLineWrapToggleButton(
+            wrapped = wrapLines,
+            onToggle = onToggleWrapLines,
+        )
     }
     if (owner.isNotBlank() && repoName.isNotBlank()) {
         val cleanBase = baseRef.trim()

@@ -8,7 +8,6 @@
     <string name="pr_viewed">Viewed</string>
     <string name="pr_not_viewed">Not viewed</string>
     <string name="pr_range_label">Range</string>
-    <string name="pr_wrap_label">Wrap</string>
     <string name="pr_action_cancel">Cancel</string>
     <string name="pr_show_all_lines">Show all %1$d lines</string>
     <string name="pr_badge_outdated">Outdated</string>

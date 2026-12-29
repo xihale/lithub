@@ -246,8 +246,6 @@
     <string name="repo_code_immersive_reading_cd">Immersive reading</string>
     <string name="repo_code_preview_file_cd">Preview file</string>
     <string name="repo_code_view_source_cd">View source</string>
-    <string name="repo_code_disable_line_wrap_cd">Disable line wrap</string>
-    <string name="repo_code_wrap_lines_cd">Wrap lines</string>
     <string name="repo_code_file_history">File history</string>
     <string name="repo_code_jump_to_file_or_search">Jump to file / Search</string>
     <string name="repo_code_copy_file">Copy file</string>
