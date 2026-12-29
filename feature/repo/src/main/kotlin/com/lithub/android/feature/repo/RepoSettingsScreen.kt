@@ -323,12 +323,14 @@ fun RepoSettingsScreen(
         fieldKey: String,
         request: UpdateRepoSettingsRequest,
         successMessage: String,
+        onComplete: () -> Unit = {},
     ) {
         viewModel.updateSetting(
             fieldKey = fieldKey,
             request = request,
             successMessage = successMessage,
         ) { success, message, error, updated ->
+            onComplete()
             onShowMessage(message ?: error?.resolve(context).orEmpty())
             if (success) {
                 onRepoSettingsUpdated(
@@ -963,40 +965,34 @@ fun RepoSettingsScreen(
     }
 
     pendingDefaultBranch?.let { targetBranch ->
-        LitHubAlertDialog(
-            onDismissRequest = { pendingDefaultBranch = null },
-            title = { Text(stringResource(R.string.repo_settings_switch_default_branch_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.repo_settings_switch_default_branch_message,
-                        targetBranch,
-                        owner,
-                        repo,
-                    ),
+        val isSwitchingDefaultBranch = uiState.savingField == RepoSettingsViewModel.FIELD_DEFAULT_BRANCH
+        LitHubDestructiveConfirmDialog(
+            title = stringResource(R.string.repo_settings_switch_default_branch_title),
+            message =
+                stringResource(
+                    R.string.repo_settings_switch_default_branch_message,
+                    targetBranch,
+                    owner,
+                    repo,
+                ),
+            confirmLabel = stringResource(R.string.repo_settings_action_switch),
+            dismissLabel = stringResource(R.string.repo_action_cancel),
+            isLoading = isSwitchingDefaultBranch,
+            onConfirm = {
+                applySetting(
+                    fieldKey = RepoSettingsViewModel.FIELD_DEFAULT_BRANCH,
+                    request = UpdateRepoSettingsRequest(defaultBranch = targetBranch),
+                    successMessage =
+                        resources.getString(
+                            R.string.repo_settings_default_branch_switched,
+                            targetBranch,
+                        ),
+                    onComplete = { pendingDefaultBranch = null },
                 )
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        pendingDefaultBranch = null
-                        applySetting(
-                            fieldKey = RepoSettingsViewModel.FIELD_DEFAULT_BRANCH,
-                            request = UpdateRepoSettingsRequest(defaultBranch = targetBranch),
-                            successMessage =
-                                resources.getString(
-                                    R.string.repo_settings_default_branch_switched,
-                                    targetBranch,
-                                ),
-                        )
-                    },
-                ) {
-                    Text(stringResource(R.string.repo_settings_action_switch))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDefaultBranch = null }) {
-                    Text(stringResource(R.string.repo_action_cancel))
+            onDismiss = {
+                if (!isSwitchingDefaultBranch) {
+                    pendingDefaultBranch = null
                 }
             },
         )
@@ -1004,6 +1000,7 @@ fun RepoSettingsScreen(
 
     if (showVisibilityConfirmDialog && settings != null) {
         val nextPrivate = !settings.isPrivate
+        val isSavingVisibility = uiState.savingField == RepoSettingsViewModel.FIELD_VISIBILITY
         LitHubDestructiveConfirmDialog(
             title =
                 stringResource(
@@ -1031,8 +1028,9 @@ fun RepoSettingsScreen(
                         R.string.repo_settings_make_public
                     },
                 ),
+            dismissLabel = stringResource(R.string.repo_action_cancel),
+            isLoading = isSavingVisibility,
             onConfirm = {
-                showVisibilityConfirmDialog = false
                 applySetting(
                     fieldKey = RepoSettingsViewModel.FIELD_VISIBILITY,
                     request = UpdateRepoSettingsRequest(isPrivate = nextPrivate),
@@ -1044,14 +1042,20 @@ fun RepoSettingsScreen(
                                 R.string.repo_settings_now_public
                             },
                         ),
+                    onComplete = { showVisibilityConfirmDialog = false },
                 )
             },
-            onDismiss = { showVisibilityConfirmDialog = false },
+            onDismiss = {
+                if (!isSavingVisibility) {
+                    showVisibilityConfirmDialog = false
+                }
+            },
         )
     }
 
     if (showArchiveConfirmDialog && settings != null) {
         val nextArchived = !settings.isArchived
+        val isSavingArchive = uiState.savingField == RepoSettingsViewModel.FIELD_ARCHIVE
         LitHubDestructiveConfirmDialog(
             title =
                 stringResource(
@@ -1079,8 +1083,9 @@ fun RepoSettingsScreen(
                         R.string.repo_settings_action_unarchive
                     },
                 ),
+            dismissLabel = stringResource(R.string.repo_action_cancel),
+            isLoading = isSavingArchive,
             onConfirm = {
-                showArchiveConfirmDialog = false
                 applySetting(
                     fieldKey = RepoSettingsViewModel.FIELD_ARCHIVE,
                     request = UpdateRepoSettingsRequest(isArchived = nextArchived),
@@ -1092,9 +1097,14 @@ fun RepoSettingsScreen(
                                 R.string.repo_settings_unarchived_success
                             },
                         ),
+                    onComplete = { showArchiveConfirmDialog = false },
                 )
             },
-            onDismiss = { showArchiveConfirmDialog = false },
+            onDismiss = {
+                if (!isSavingArchive) {
+                    showArchiveConfirmDialog = false
+                }
+            },
         )
     }
 }

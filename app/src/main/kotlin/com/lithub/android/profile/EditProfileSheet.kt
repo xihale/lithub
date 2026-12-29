@@ -1,8 +1,6 @@
 package com.lithub.android.profile
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,7 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -40,12 +37,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
-import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.UserProfileDetail
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -204,7 +201,10 @@ private fun EditProfileFormContent(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (!errorMessage.isNullOrBlank()) {
-            ProfileSheetErrorBanner(message = errorMessage)
+            LitHubInlineStatusPill(
+                message = errorMessage,
+                maxLines = 4,
+            )
         }
         ProfileSingleLineField(
             label = stringResource(R.string.profile_field_name),
@@ -350,24 +350,5 @@ internal fun ProfileLabeledField(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         content()
-    }
-}
-
-@Composable
-internal fun ProfileSheetErrorBanner(message: String) {
-    val extended = LitHubTheme.extendedColors
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(LitHubControlShape)
-                .background(extended.coralContainer)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodySmall,
-            color = extended.coral,
-        )
     }
 }

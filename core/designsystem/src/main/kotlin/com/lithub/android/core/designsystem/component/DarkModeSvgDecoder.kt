@@ -77,10 +77,11 @@ class DarkModeSvgDecoder(
 
                 val adaptedXml =
                     if (isDarkTheme && mode != SvgAdaptationMode.OFF) {
-                        SvgDarkModeRewriter.adapt(
+                        SvgDarkModeRewriter.adaptWithProfile(
                             svgXml = normalizedXml,
                             isDarkTheme = true,
                             mode = mode,
+                            profile = plan.profile,
                         )
                     } else {
                         normalizedXml
