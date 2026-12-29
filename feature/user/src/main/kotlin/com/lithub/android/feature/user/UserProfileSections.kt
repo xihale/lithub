@@ -136,6 +136,7 @@ import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -167,6 +168,9 @@ fun ProfileHeroHeader(
     publicGists: Int? = null,
     onOpenRepos: (() -> Unit)? = null,
     onOpenGists: (() -> Unit)? = null,
+    status: UserStatus? = null,
+    onStatusClick: (() -> Unit)? = null,
+    onEditProfileClick: (() -> Unit)? = null,
     trailingAction: (@Composable () -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -319,6 +323,18 @@ fun ProfileHeroHeader(
                 }
 
                 trailingAction?.invoke()
+            }
+
+            // Status strip + optional Edit profile action row
+            val activeStatus = status?.takeUnless { it.isEmpty }
+            val hasStatusOrActions = activeStatus != null || onStatusClick != null || onEditProfileClick != null
+            if (!isOrganization && hasStatusOrActions) {
+                Spacer(modifier = Modifier.height(6.dp))
+                ProfileStatusAndActionRow(
+                    status = activeStatus,
+                    onStatusClick = onStatusClick,
+                    onEditProfileClick = onEditProfileClick,
+                )
             }
 
             // Editorial Bio
@@ -533,6 +549,7 @@ internal fun UserProfileHeroCard(
         isOrganization = profile.type.equals("Organization", ignoreCase = true),
         followers = profile.followers,
         following = profile.following,
+        status = profile.status,
         onOpenUrl = onOpenUrl,
         onOpenFollowers = { onOpenSocial(UserSocialSegment.FOLLOWERS) },
         onOpenFollowing = { onOpenSocial(UserSocialSegment.FOLLOWING) },
@@ -556,6 +573,148 @@ private data class HeroMetaEntry(
     val text: String,
     val url: String? = null,
 )
+
+@Composable
+private fun ProfileStatusAndActionRow(
+    status: UserStatus?,
+    onStatusClick: (() -> Unit)?,
+    onEditProfileClick: (() -> Unit)?,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (status != null || onStatusClick != null) {
+            ProfileStatusPill(
+                status = status,
+                onStatusClick = onStatusClick,
+                fillAvailableWidth = onEditProfileClick != null,
+                modifier = if (onEditProfileClick != null) Modifier.weight(1f) else Modifier,
+            )
+        }
+        if (onEditProfileClick != null) {
+            ProfileEditActionButton(onClick = onEditProfileClick)
+        }
+    }
+}
+
+@Composable
+private fun ProfileStatusPill(
+    status: UserStatus?,
+    onStatusClick: (() -> Unit)?,
+    fillAvailableWidth: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val clickableModifier =
+        if (onStatusClick != null) {
+            Modifier
+                .clip(CircleShape)
+                .litHubMinTouchTarget()
+                .clickable(role = Role.Button, onClick = onStatusClick)
+        } else {
+            Modifier
+        }
+    Box(
+        modifier = modifier.then(clickableModifier),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .then(if (fillAvailableWidth) Modifier.fillMaxWidth() else Modifier)
+                    .clip(CircleShape)
+                    .background(extended.surfaceInset)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (status != null) {
+                ProfileStatusContent(status = status)
+            } else {
+                Icon(
+                    imageVector = LitHubIcons.AddReaction,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stringResource(R.string.user_status_set_prompt),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.ProfileStatusContent(status: UserStatus) {
+    val extended = LitHubTheme.extendedColors
+    if (status.emoji.isNotBlank()) {
+        Text(
+            text = status.emoji,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp),
+            maxLines = 1,
+        )
+    }
+    if (status.message.isNotBlank()) {
+        Text(
+            text = status.message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+    }
+    if (status.indicatesLimitedAvailability) {
+        Box(
+            modifier =
+                Modifier
+                    .clip(CircleShape)
+                    .background(extended.amberContainer)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.user_status_busy_badge),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                color = extended.amber,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileEditActionButton(onClick: () -> Unit) {
+    val extended = LitHubTheme.extendedColors
+    Box(
+        modifier =
+            Modifier
+                .clip(CircleShape)
+                .litHubMinTouchTarget()
+                .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, extended.cardBorder),
+        ) {
+            Text(
+                text = stringResource(R.string.user_action_edit_profile),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            )
+        }
+    }
+}
 
 @Composable
 private fun InlineZenSocialLink(

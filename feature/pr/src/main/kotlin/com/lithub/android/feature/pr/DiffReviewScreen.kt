@@ -108,6 +108,7 @@ import com.lithub.android.core.designsystem.component.ClipboardFeedbackMessages
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
+import com.lithub.android.core.designsystem.component.LitHubDetailExternalActions
 import com.lithub.android.core.designsystem.component.LitHubDiffSkeleton
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
@@ -142,6 +143,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.scrollToItemRespectingMotion
@@ -168,6 +170,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 private const val REVIEW_COMMENT_HIGHLIGHT_DURATION_MS = 2400L
 private const val DIFF_LINE_NUMBER_FONT_DELTA_SP = 1.5f
@@ -451,6 +454,25 @@ fun DiffReviewScreen(
     )
 
     val webBaseUrl = LocalGitHubWebBaseUrl.current
+    val externalUrlOpener = LocalExternalUrlOpener.current
+    val openInBrowser: (String) -> Unit = { url ->
+        externalUrlOpener?.invoke(url) ?: onOpenUrl(url)
+    }
+    val useFullDiffFallback = uiState.isRangeFallback && uiState.currentFile != null
+    val effectiveBaseSha = if (useFullDiffFallback) null else uiState.baseSha ?: baseSha
+    val effectiveHeadSha = if (useFullDiffFallback) null else uiState.headSha ?: headSha
+    val diffWebUrl =
+        remember(repoFullName, prNumber, effectiveBaseSha, effectiveHeadSha, webBaseUrl) {
+            GitHubUrlBuilder
+                .pullDiffUrl(
+                    repoFullName = repoFullName,
+                    prNumber = prNumber,
+                    baseSha = effectiveBaseSha,
+                    headSha = effectiveHeadSha,
+                    webBaseUrl = webBaseUrl,
+                ).orEmpty()
+        }
+    val diffShareSubject = "$repoFullName#$prNumber"
     val baseRawImageUrl =
         remember(repoFullName, webBaseUrl) {
             repoFullName.takeIf { it.contains("/") }?.let { full ->
@@ -520,6 +542,10 @@ fun DiffReviewScreen(
                     onToggleWrap = viewModel::toggleWrapLines,
                     onToggleRangeSelect = viewModel::toggleRangeSelectionMode,
                     onCancelRangeSelect = viewModel::cancelRangeSelection,
+                    externalUrl = diffWebUrl,
+                    shareSubject = diffShareSubject,
+                    clipboardFeedbackHost = clipboardFeedbackHost,
+                    onOpenInBrowser = openInBrowser,
                 )
             }
 
@@ -577,6 +603,16 @@ fun DiffReviewScreen(
                                 message = errorMessage,
                                 retryLabel = stringResource(R.string.pr_action_retry),
                                 onRetry = viewModel::retry,
+                                secondaryActionLabel =
+                                    if (diffWebUrl.isNotBlank()) {
+                                        stringResource(DesignSystemR.string.designsystem_action_open_in_browser)
+                                    } else {
+                                        null
+                                    },
+                                onSecondaryAction =
+                                    diffWebUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                        { openInBrowser(url) }
+                                    },
                             )
                         }
                     }
@@ -1174,6 +1210,10 @@ internal fun DiffStickyHeader(
     onToggleWrap: () -> Unit,
     onToggleRangeSelect: () -> Unit,
     onCancelRangeSelect: () -> Unit,
+    externalUrl: String = "",
+    shareSubject: String? = null,
+    clipboardFeedbackHost: ClipboardFeedbackHost? = null,
+    onOpenInBrowser: ((String) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val isViewed = file?.isViewed == true
@@ -1344,6 +1384,17 @@ internal fun DiffStickyHeader(
                             color = viewedTextColor,
                         )
                     }
+                }
+
+                if (externalUrl.isNotBlank() && clipboardFeedbackHost != null && onOpenInBrowser != null) {
+                    LitHubDetailExternalActions(
+                        url = externalUrl,
+                        copyLabel = "Diff URL",
+                        shareSubject = shareSubject,
+                        feedbackHost = clipboardFeedbackHost,
+                        onOpenInBrowser = onOpenInBrowser,
+                        showShareButton = false,
+                    )
                 }
             }
 

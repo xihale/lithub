@@ -429,6 +429,37 @@ data class CreatedIssue(
 )
 
 @Serializable
+data class UserStatus(
+    val emoji: String = "",
+    val message: String = "",
+    val indicatesLimitedAvailability: Boolean = false,
+    val expiresAt: String = "",
+    val organizationLogin: String = "",
+) {
+    val isEmpty: Boolean
+        get() = emoji.isBlank() && message.isBlank() && !indicatesLimitedAvailability
+}
+
+@Serializable
+data class UpdateUserProfileRequest(
+    val name: String? = null,
+    val bio: String? = null,
+    val company: String? = null,
+    val location: String? = null,
+    val blog: String? = null,
+    val twitterUsername: String? = null,
+) {
+    val hasChanges: Boolean
+        get() =
+            name != null ||
+                bio != null ||
+                company != null ||
+                location != null ||
+                blog != null ||
+                twitterUsername != null
+}
+
+@Serializable
 data class UserProfileDetail(
     val login: String,
     val name: String,
@@ -448,9 +479,14 @@ data class UserProfileDetail(
     val createdAt: String = "",
     val isFollowing: Boolean = false,
     val isCurrentUser: Boolean = false,
+    val status: UserStatus? = null,
 ) {
     val totalGists: Int
         get() = publicGists + privateGists
+
+    companion object {
+        const val MAX_BIO_LENGTH = 160
+    }
 }
 
 @Serializable
@@ -709,6 +745,20 @@ data class CommitSummary(
     val authorLogin: String = "",
     val authorAvatarUrl: String = "",
     val authoredAt: String = "",
+)
+
+@Serializable
+data class BlameRange(
+    val startingLine: Int,
+    val endingLine: Int,
+    val age: Int,
+    val commitSha: String,
+    val abbreviatedSha: String,
+    val messageHeadline: String,
+    val committedDate: String,
+    val authorName: String,
+    val authorAvatarUrl: String = "",
+    val parentCommitSha: String? = null,
 )
 
 @Serializable

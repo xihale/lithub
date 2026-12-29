@@ -1265,6 +1265,7 @@ internal fun RepoIssuesScreen(
         showTopBarDivider = true,
         tintFilterIconWhenExpanded = false,
         centerErrorState = true,
+        initialFiltersExpanded = state.initialFiltersExpanded,
         loadingMoreKey = "issues_loading_more",
         headerContent =
             if (showPinnedStrip) {
@@ -1746,6 +1747,7 @@ internal fun RepoPullRequestsScreen(
         showTopBarDivider = false,
         tintFilterIconWhenExpanded = true,
         centerErrorState = false,
+        initialFiltersExpanded = state.initialFiltersExpanded,
         loadingMoreKey = "prs_loading_more",
         primaryAction = {
             FilledTonalButton(

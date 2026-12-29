@@ -1737,4 +1737,39 @@ class GitHubMappersTest {
         assertEquals("org/repo", mapped[3].referenceRepoFullName)
         assertTrue(mapped[3].referenceIsPullRequest)
     }
+
+    @Test
+    fun `buildRepoIssuesSearchQuery omits duplicate repo, type, and state qualifiers`() {
+        assertEquals(
+            """repo:xihale/lithub is:pr label:"release blocker" is:merged assignee:octocat""",
+            buildRepoIssuesSearchQuery(
+                owner = "xihale",
+                repo = "lithub",
+                isPullRequest = true,
+                state = "open",
+                query = "is:merged assignee:octocat",
+                label = "release blocker",
+            ),
+        )
+        assertEquals(
+            "repo:xihale/lithub is:issue is:closed crash",
+            buildRepoIssuesSearchQuery(
+                owner = "xihale",
+                repo = "lithub",
+                isPullRequest = false,
+                state = "closed",
+                query = "repo:xihale/lithub is:issue is:closed crash",
+            ),
+        )
+        assertEquals(
+            """repo:xihale/lithub is:issue is:open "is:closed" crash""",
+            buildRepoIssuesSearchQuery(
+                owner = "xihale",
+                repo = "lithub",
+                isPullRequest = false,
+                state = "open",
+                query = """"is:closed" crash""",
+            ),
+        )
+    }
 }

@@ -267,6 +267,108 @@ class GitHubUrlBuilderTest {
     }
 
     @Test
+    fun `pullDiffUrl builds files and commit range URLs with GHES support`() {
+        val ghes = "https://git.corp.example:8443/"
+        assertEquals(
+            "https://github.com/xihale/lithub/pull/42/files",
+            GitHubUrlBuilder.pullDiffUrl(owner = "xihale", repo = "lithub", prNumber = 42),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/pull/42/changes/abc1234..def5678",
+            GitHubUrlBuilder.pullDiffUrl(
+                owner = "xihale",
+                repo = "lithub",
+                prNumber = 42,
+                baseSha = "abc1234",
+                headSha = "def5678",
+            ),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/pull/42/files",
+            GitHubUrlBuilder.pullDiffUrl(
+                owner = "xihale",
+                repo = "lithub",
+                prNumber = 42,
+                baseSha = "abc1234",
+                headSha = "  ",
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/pull/19/changes/base%201..head%232",
+            GitHubUrlBuilder.pullDiffUrl(
+                owner = "acme",
+                repo = "service",
+                prNumber = 19,
+                baseSha = "base 1",
+                headSha = "head#2",
+                webBaseUrl = ghes,
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/pull/19/files",
+            GitHubUrlBuilder.pullDiffUrl(
+                repoFullName = "acme/service",
+                prNumber = 19,
+                webBaseUrl = ghes,
+            ),
+        )
+        assertEquals(
+            null,
+            GitHubUrlBuilder.pullDiffUrl(repoFullName = "invalid", prNumber = 19),
+        )
+    }
+
+    @Test
+    fun `discussionsUrl builds root, category, detail, and comment anchor URLs with GHES support`() {
+        val ghes = "https://git.corp.example:8443/"
+        assertEquals(
+            "https://github.com/xihale/lithub/discussions",
+            GitHubUrlBuilder.discussionsUrl(owner = "xihale", repo = "lithub"),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/discussions/categories/q-a",
+            GitHubUrlBuilder.discussionsUrl(owner = "xihale", repo = "lithub", categorySlug = "q-a"),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/discussions/categories/show%20and%20tell",
+            GitHubUrlBuilder.discussionsUrl(owner = "xihale", repo = "lithub", categorySlug = "show and tell"),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/discussions/17",
+            GitHubUrlBuilder.discussionsUrl(owner = "xihale", repo = "lithub", discussionNumber = 17),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/discussions/17#discussioncomment-9001",
+            GitHubUrlBuilder.discussionsUrl(
+                owner = "xihale",
+                repo = "lithub",
+                discussionNumber = 17,
+                commentId = 9001L,
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/discussions/categories/announcements",
+            GitHubUrlBuilder.discussionsUrl(
+                owner = "acme",
+                repo = "service",
+                categorySlug = "announcements",
+                webBaseUrl = ghes,
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/discussions/8#discussioncomment-42",
+            GitHubUrlBuilder.discussionsUrl(
+                owner = "acme",
+                repo = "service",
+                categorySlug = "announcements",
+                discussionNumber = 8,
+                commentId = 42L,
+                webBaseUrl = ghes,
+            ),
+        )
+    }
+
+    @Test
     fun `tracked item helpers honor custom GHES webBaseUrl and default to github com`() {
         val prKey = TrackedItemKey(owner = "acme", repo = "service", number = 42, isPullRequest = true)
         val issueKey = TrackedItemKey(owner = "acme", repo = "service", number = 7, isPullRequest = false)

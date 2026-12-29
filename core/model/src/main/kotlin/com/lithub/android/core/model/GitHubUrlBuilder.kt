@@ -207,6 +207,82 @@ object GitHubUrlBuilder {
     ): String = "${repoUrl(owner, repo, webBaseUrl)}/releases/tag/${encodePathSegments(tag)}"
 
     @Suppress("LongParameterList")
+    fun pullDiffUrl(
+        owner: String,
+        repo: String,
+        prNumber: Int,
+        baseSha: String? = null,
+        headSha: String? = null,
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+    ): String {
+        val base = baseSha?.trim()?.takeIf { it.isNotEmpty() }
+        val head = headSha?.trim()?.takeIf { it.isNotEmpty() }
+        return buildString {
+            append(repoUrl(owner, repo, webBaseUrl))
+            append("/pull/")
+            append(prNumber)
+            if (base != null && head != null) {
+                append("/changes/")
+                append(encodeSegment(base))
+                append("..")
+                append(encodeSegment(head))
+            } else {
+                append("/files")
+            }
+        }
+    }
+
+    fun pullDiffUrl(
+        repoFullName: String,
+        prNumber: Int,
+        baseSha: String? = null,
+        headSha: String? = null,
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+    ): String? {
+        val parts = repoFullName.split('/')
+        val owner = parts.getOrNull(0)?.trim().orEmpty()
+        val repo = parts.getOrNull(1)?.trim().orEmpty()
+        return if (parts.size == 2 && owner.isNotEmpty() && repo.isNotEmpty()) {
+            pullDiffUrl(
+                owner = owner,
+                repo = repo,
+                prNumber = prNumber,
+                baseSha = baseSha,
+                headSha = headSha,
+                webBaseUrl = webBaseUrl,
+            )
+        } else {
+            null
+        }
+    }
+
+    @Suppress("LongParameterList")
+    fun discussionsUrl(
+        owner: String,
+        repo: String,
+        categorySlug: String? = null,
+        discussionNumber: Int? = null,
+        commentId: Long? = null,
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+    ): String {
+        val baseDiscussionsUrl = "${repoUrl(owner, repo, webBaseUrl)}/discussions"
+        val validNumber = discussionNumber?.takeIf { it > 0 }
+        val validCommentId = commentId?.takeIf { it > 0L }
+        val trimmedCategorySlug = categorySlug?.trim()?.takeIf { it.isNotEmpty() }
+        return when {
+            validNumber != null ->
+                if (validCommentId != null) {
+                    "$baseDiscussionsUrl/$validNumber#discussioncomment-$validCommentId"
+                } else {
+                    "$baseDiscussionsUrl/$validNumber"
+                }
+            trimmedCategorySlug != null ->
+                "$baseDiscussionsUrl/categories/${encodePathSegments(trimmedCategorySlug)}"
+            else -> baseDiscussionsUrl
+        }
+    }
+
+    @Suppress("LongParameterList")
     fun workflowRunUrl(
         owner: String,
         repo: String,

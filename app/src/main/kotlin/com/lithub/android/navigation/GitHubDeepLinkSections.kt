@@ -58,7 +58,17 @@ internal fun parseIssuesPath(
     parseCommentId: (String?) -> Long?,
 ): LitHubRoute? =
     when {
-        segments.size == SECTION_ROOT_SEGMENT_COUNT -> LitHubRoute.RepoIssues(owner = owner, repo = repo)
+        segments.size == SECTION_ROOT_SEGMENT_COUNT -> {
+            val initialQuery =
+                extractQueryParams(uri.rawQuery, "q")
+                    .firstOrNull()
+                    ?.takeIf { it.isNotBlank() }
+            LitHubRoute.RepoIssues(
+                owner = owner,
+                repo = repo,
+                initialQuery = initialQuery,
+            )
+        }
         segments.size == ISSUE_NEW_SEGMENT_COUNT &&
             segments[SECTION_SUBSEGMENT_INDEX].equals("new", ignoreCase = true) ->
             parseNewIssueRoute(owner, repo, uri.rawQuery)

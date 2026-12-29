@@ -243,7 +243,15 @@ object GitHubDeepLinkParser {
 
             "pull", "pulls" -> {
                 if (section == "pulls" && segments.size == 3) {
-                    return LitHubRoute.RepoPullRequests(owner = owner, repo = repo)
+                    val initialQuery =
+                        extractQueryParams(uri.rawQuery, "q")
+                            .firstOrNull()
+                            ?.takeIf { it.isNotBlank() }
+                    return LitHubRoute.RepoPullRequests(
+                        owner = owner,
+                        repo = repo,
+                        initialQuery = initialQuery,
+                    )
                 }
                 val number = segments.getOrNull(3)?.toIntOrNull()
                 if (number == null || number <= 0) return null
