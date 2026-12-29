@@ -1,5 +1,6 @@
 package com.lithub.android.profile.settings
 
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.lithub.android.BuildConfig
 import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubAvatar
@@ -69,19 +72,30 @@ fun SettingsHubScreen(
     onOpenCategory: (SettingsCategory) -> Unit,
     onOpenAccountSwitcher: () -> Unit,
     modifier: Modifier = Modifier,
+    areNotificationsEnabled: (Context) -> Boolean = OnboardingPermissionHelper::areNotificationsEffectivelyEnabled,
 ) {
     val extended = LitHubTheme.extendedColors
     val haptics = rememberLitHubHaptics()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    val currentAreNotificationsEnabled by rememberUpdatedState(areNotificationsEnabled)
     var activeWidgetCount by remember { mutableIntStateOf(0) }
     var notificationsGranted by remember(context) {
-        mutableStateOf(OnboardingPermissionHelper.areNotificationsEffectivelyEnabled(context))
+        mutableStateOf(currentAreNotificationsEnabled(context))
     }
+    val skipInitialNotificationRefresh =
+        remember(context, lifecycleOwner) {
+            booleanArrayOf(true)
+        }
     val widgetCountRefreshJob = remember { mutableStateOf<Job?>(null) }
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        notificationsGranted = OnboardingPermissionHelper.areNotificationsEffectivelyEnabled(context)
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME, lifecycleOwner = lifecycleOwner) {
+        if (skipInitialNotificationRefresh[0]) {
+            skipInitialNotificationRefresh[0] = false
+        } else {
+            notificationsGranted = currentAreNotificationsEnabled(context)
+        }
         widgetCountRefreshJob.value?.cancel()
         widgetCountRefreshJob.value =
             scope.launch {
