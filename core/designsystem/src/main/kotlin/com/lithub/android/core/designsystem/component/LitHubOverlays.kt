@@ -68,6 +68,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -538,6 +539,7 @@ fun LitHubModalBottomSheet(
     // stretch + bounce back after finger lift. Disabling ModalBottomSheet's internal gesture
     // connection and handling downward-only drag-to-dismiss here preserves native LazyColumn
     // scroll/overscroll physics while keeping drag-to-dismiss smooth.
+    val parentSaveableStateRegistry = LocalSaveableStateRegistry.current
     val dragController =
         rememberModalSheetDragController(
             sheetState = sheetState,
@@ -575,22 +577,24 @@ fun LitHubModalBottomSheet(
             },
     ) {
         SyncOverlayZenStatusBar()
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .then(
-                        if (LocalZenStatusBarHidden.current) {
-                            Modifier.consumeWindowInsets(
-                                WindowInsets.statusBars.only(WindowInsetsSides.Top),
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ).nestedScroll(dragController.nestedScrollConnection),
-            content = content,
-        )
+        CompositionLocalProvider(LocalSaveableStateRegistry provides parentSaveableStateRegistry) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .then(
+                            if (LocalZenStatusBarHidden.current) {
+                                Modifier.consumeWindowInsets(
+                                    WindowInsets.statusBars.only(WindowInsetsSides.Top),
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ).nestedScroll(dragController.nestedScrollConnection),
+                content = content,
+            )
+        }
     }
 }
 

@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -249,6 +250,18 @@ internal fun ManageInboxFiltersSheet(
     }
 }
 
+private val InboxFilterSaver: Saver<InboxFilter, String> =
+    Saver(
+        save = { it.name },
+        restore = { saved -> InboxFilter.entries.firstOrNull { it.name == saved } ?: InboxFilter.ALL },
+    )
+
+private val NullableNotificationReasonSaver: Saver<NotificationReason?, String> =
+    Saver(
+        save = { it?.name.orEmpty() },
+        restore = { saved -> NotificationReason.entries.firstOrNull { it.name == saved } },
+    )
+
 @Composable
 internal fun SaveInboxFilterDialog(
     draft: InboxFilterEditorDraft,
@@ -264,9 +277,17 @@ internal fun SaveInboxFilterDialog(
     ) -> Unit,
 ) {
     var name by rememberSaveable(draft.editingId, draft.initialName) { mutableStateOf(draft.initialName) }
-    var baseFilter by remember(draft.editingId, draft.baseFilter) { mutableStateOf(draft.baseFilter) }
-    var selectedRepo by remember(draft.editingId, draft.repoFullName) { mutableStateOf(draft.repoFullName) }
-    var selectedReason by remember(draft.editingId, draft.reason) { mutableStateOf(draft.reason) }
+    var baseFilter by rememberSaveable(draft.editingId, draft.baseFilter, stateSaver = InboxFilterSaver) {
+        mutableStateOf(draft.baseFilter)
+    }
+    var selectedRepo by rememberSaveable(draft.editingId, draft.repoFullName) { mutableStateOf(draft.repoFullName) }
+    var selectedReason by rememberSaveable(
+        draft.editingId,
+        draft.reason,
+        stateSaver = NullableNotificationReasonSaver,
+    ) {
+        mutableStateOf(draft.reason)
+    }
     var searchQuery by rememberSaveable(draft.editingId, draft.searchQuery) { mutableStateOf(draft.searchQuery) }
 
     val repoOptions =

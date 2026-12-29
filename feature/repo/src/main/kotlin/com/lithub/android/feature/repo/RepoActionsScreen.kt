@@ -95,6 +95,7 @@ import com.lithub.android.core.designsystem.component.LitHubSearchField
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.StringMapSaver
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
@@ -2831,8 +2832,8 @@ private fun DispatchWorkflowSheetContent(
             }.distinct()
         }
 
-    var selectedWorkflowId by remember { mutableStateOf(workflows.firstOrNull()?.id) }
-    var selectedBranch by remember(activeBranch, defaultBranch) {
+    var selectedWorkflowId by rememberSaveable { mutableStateOf(workflows.firstOrNull()?.id) }
+    var selectedBranch by rememberSaveable(activeBranch, defaultBranch) {
         mutableStateOf(activeBranch.ifBlank { defaultBranch })
     }
 
@@ -2852,7 +2853,12 @@ private fun DispatchWorkflowSheetContent(
         onLoadWorkflowInputs(selectedWorkflowPath, selectedBranch)
     }
 
-    var inputValues by remember(inputsState.workflowPath, inputsState.ref, inputsState.inputs) {
+    var inputValues by rememberSaveable(
+        inputsState.workflowPath,
+        inputsState.ref,
+        inputsState.inputs,
+        stateSaver = StringMapSaver,
+    ) {
         mutableStateOf(WorkflowDispatchParser.initialValues(inputsState.inputs))
     }
     var validationErrors by remember(inputsState.workflowPath, inputsState.ref, inputsState.inputs) {

@@ -47,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -581,8 +582,8 @@ internal fun RepoListFilterBar(
     onClearFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showLabelSheet by remember { mutableStateOf(false) }
-    var showAuthorDialog by remember { mutableStateOf(false) }
+    var showLabelSheet by rememberSaveable { mutableStateOf(false) }
+    var showAuthorDialog by rememberSaveable { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -809,7 +810,7 @@ private fun RepoLabelFilterPickerContent(
     onSelectLabel: (String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var customInput by remember(selectedLabel) { mutableStateOf(selectedLabel.orEmpty()) }
+    var customInput by rememberSaveable(selectedLabel) { mutableStateOf(selectedLabel.orEmpty()) }
     val filteredLabels =
         remember(availableLabels, customInput) {
             val q = customInput.trim()
@@ -971,7 +972,7 @@ private fun RepoAuthorFilterDialog(
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var authorInput by remember(initialAuthor) { mutableStateOf(initialAuthor) }
+    var authorInput by rememberSaveable(initialAuthor) { mutableStateOf(initialAuthor) }
     LitHubAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.repo_work_items_filter_by_author_title)) },

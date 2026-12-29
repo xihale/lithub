@@ -1415,7 +1415,7 @@ internal fun RepoSettingsTextEditDialog(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
 ) {
-    var text by remember(initialValue) { mutableStateOf(initialValue) }
+    var text by rememberSaveable(initialValue) { mutableStateOf(initialValue) }
     val guard =
         rememberLitHubUnsavedDraftGuard(
             hasUnsavedChanges = text != initialValue,

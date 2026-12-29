@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,55 +79,17 @@ class WidgetConfigActivity : AppCompatActivity() {
             appLockManager = appLockManager,
             expectedProvider = ComponentName(this, RepoSpotlightWidgetReceiver::class.java),
         ) { appWidgetId, darkTheme ->
-            val allRepos by repository
-                .observeAllRepos()
-                .collectAsStateWithLifecycle(initialValue = emptyList())
-            val pinnedRepoIds by repository
-                .observePinnedRepoIds()
-                .collectAsStateWithLifecycle(initialValue = emptyList())
-            val pinnedRepos =
-                remember(allRepos, pinnedRepoIds) {
-                    LitHubWidgetLogic.resolvePinnedRepos(all = allRepos, pinnedIds = pinnedRepoIds)
-                }
-
-            var manualInput by remember { mutableStateOf("") }
-            var isSaving by remember { mutableStateOf(false) }
-
-            LaunchedEffect(appWidgetId) {
-                val savedRepo =
-                    runCatching {
-                        userPreferencesDataStore.getWidgetRepo(appWidgetId)
-                    }.getOrNull()
-                manualInput = savedRepo.orEmpty()
-            }
-
-            val displayRepos =
-                remember(pinnedRepos, allRepos) {
-                    LitHubWidgetLogic.selectDisplayRepos(
-                        pinned = pinnedRepos,
-                        all = allRepos,
-                        limit = 50,
-                    )
-                }
-
-            WidgetConfigScreen(
-                manualInput = manualInput,
-                pinnedRepos = pinnedRepos,
-                allRepos = allRepos,
-                displayRepos = displayRepos,
-                isSaving = isSaving,
-                initialPreviewDark = darkTheme,
-                onManualInputChange = { manualInput = it },
-                onSelectRepo = { manualInput = it.orEmpty() },
+            WidgetConfigActivityContent(
+                appWidgetId = appWidgetId,
+                darkTheme = darkTheme,
+                repository = repository,
+                userPreferencesDataStore = userPreferencesDataStore,
                 onClose = { finish() },
                 onSave = { repoToSave ->
-                    if (!isSaving) {
-                        isSaving = true
-                        saveSelectionAndFinish(
-                            appWidgetId = appWidgetId,
-                            selectedRepoFullName = repoToSave,
-                        )
-                    }
+                    saveSelectionAndFinish(
+                        appWidgetId = appWidgetId,
+                        selectedRepoFullName = repoToSave,
+                    )
                 },
             )
         }
@@ -167,6 +130,68 @@ class WidgetConfigActivity : AppCompatActivity() {
             finish()
         }
     }
+}
+
+@Composable
+private fun WidgetConfigActivityContent(
+    appWidgetId: Int,
+    darkTheme: Boolean,
+    repository: LitHubRepository,
+    userPreferencesDataStore: UserPreferencesDataStore,
+    onClose: () -> Unit,
+    onSave: (String?) -> Unit,
+) {
+    val allRepos by repository
+        .observeAllRepos()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val pinnedRepoIds by repository
+        .observePinnedRepoIds()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val pinnedRepos =
+        remember(allRepos, pinnedRepoIds) {
+            LitHubWidgetLogic.resolvePinnedRepos(all = allRepos, pinnedIds = pinnedRepoIds)
+        }
+
+    var manualInput by rememberSaveable(appWidgetId) { mutableStateOf("") }
+    var hydratedWidgetId by rememberSaveable(appWidgetId) { mutableStateOf<Int?>(null) }
+    var isSaving by remember { mutableStateOf(false) }
+
+    LaunchedEffect(appWidgetId) {
+        if (hydratedWidgetId == appWidgetId) return@LaunchedEffect
+        val savedRepo =
+            runCatching {
+                userPreferencesDataStore.getWidgetRepo(appWidgetId)
+            }.getOrNull()
+        manualInput = savedRepo.orEmpty()
+        hydratedWidgetId = appWidgetId
+    }
+
+    val displayRepos =
+        remember(pinnedRepos, allRepos) {
+            LitHubWidgetLogic.selectDisplayRepos(
+                pinned = pinnedRepos,
+                all = allRepos,
+                limit = 50,
+            )
+        }
+
+    WidgetConfigScreen(
+        manualInput = manualInput,
+        pinnedRepos = pinnedRepos,
+        allRepos = allRepos,
+        displayRepos = displayRepos,
+        isSaving = isSaving,
+        initialPreviewDark = darkTheme,
+        onManualInputChange = { manualInput = it },
+        onSelectRepo = { manualInput = it.orEmpty() },
+        onClose = onClose,
+        onSave = { repoToSave ->
+            if (!isSaving) {
+                isSaving = true
+                onSave(repoToSave)
+            }
+        },
+    )
 }
 
 internal data class SpotlightRepoInputState(
