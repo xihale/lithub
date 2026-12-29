@@ -105,8 +105,10 @@
     <string name="pr_status_changes_requested">Changes requested</string>
     <string name="pr_auto_merge_enabled">Auto-merge enabled</string>
     <string name="pr_checks_passing">%1$d/%2$d checks passing</string>
-    <string name="pr_collapse_checks_cd">Collapse checks</string>
-    <string name="pr_expand_checks_cd">Expand checks</string>
+    <string name="pr_check_status_passing">Passing</string>
+    <string name="pr_check_status_running">Running</string>
+    <string name="pr_check_status_failing">Failing</string>
+    <string name="pr_check_status_pending">Pending</string>
     <string name="pr_view_check_details_cd">View check details</string>
     <string name="pr_status_queued">Queued</string>
     <string name="pr_review_merge_actions_cd">Review and merge actions</string>
@@ -317,8 +319,6 @@
         <item quantity="one">%1$d of %2$d completed</item>
         <item quantity="other">%1$d of %2$d completed</item>
     </plurals>
-    <string name="pr_collapse_sub_issues_cd">Collapse sub-issues</string>
-    <string name="pr_expand_sub_issues_cd">Expand sub-issues</string>
     <string name="pr_show_more_sub_issues">Show more sub-issues</string>
     <plurals name="pr_show_count_more_sub_issues">
         <item quantity="one">Show %1$d more sub-issue</item>
@@ -335,8 +335,6 @@
         <item quantity="one">%1$d linked issue</item>
         <item quantity="other">%1$d linked issues</item>
     </plurals>
-    <string name="pr_collapse_development_cd">Collapse development links</string>
-    <string name="pr_expand_development_cd">Expand development links</string>
     <string name="pr_open_linked_item_cd">Open linked item</string>
     <string name="pr_relationships_load_error">Couldn\'t load linked items</string>
     <string name="pr_state_open_cd">Open</string>

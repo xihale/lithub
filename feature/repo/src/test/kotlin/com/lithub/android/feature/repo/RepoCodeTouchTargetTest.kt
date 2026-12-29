@@ -1,28 +1,44 @@
 package com.lithub.android.feature.repo
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsToggleable
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.WorkflowDispatchInput
 import com.lithub.android.core.model.WorkflowDispatchInputType
+import com.lithub.android.core.model.ZenModeConfig
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -31,6 +47,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -323,5 +340,113 @@ class RepoCodeTouchTargetTest {
 
         assertTrue(active)
         blameNode.assertIsOn()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun codeBrowserScreen_360dpViewport_limitsInlineTopBarActionsAndPreservesTitleWidth() {
+        var branchClicks = 0
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+        try {
+            set360dpMarkdownCodeBrowserContent(
+                scope = scope,
+                onOpenBranchSwitcher = { branchClicks++ },
+            )
+
+            val backNode = composeRule.onNodeWithContentDescription("Back").assertIsDisplayed()
+            val previewNode = composeRule.onNodeWithContentDescription("Preview file").assertIsDisplayed()
+            val wrapNode = composeRule.onNodeWithContentDescription("Wrap lines").assertIsDisplayed()
+            val moreNode = composeRule.onNodeWithContentDescription("More options").assertIsDisplayed()
+            with(composeRule.density) {
+                listOf(backNode, previewNode, wrapNode, moreNode).forEach { node ->
+                    val touchBounds = node.fetchSemanticsNode().touchBoundsInRoot
+                    assertTrue(
+                        "Expected touch width >= 48.dp, was ${touchBounds.width.toDp()}",
+                        touchBounds.width.toDp() >= 48.dp,
+                    )
+                    assertTrue(
+                        "Expected touch height >= 48.dp, was ${touchBounds.height.toDp()}",
+                        touchBounds.height.toDp() >= 48.dp,
+                    )
+                }
+            }
+            composeRule.onNodeWithText("Blame").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("Edit file").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("File history").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("Immersive reading").assertDoesNotExist()
+
+            val titleNode = composeRule.onAllNodesWithText("README.md").onFirst().assertIsDisplayed()
+            val branchNode = composeRule.onNodeWithText("release/v2").assertIsDisplayed()
+            val titleBounds = titleNode.getBoundsInRoot()
+            val branchBounds = branchNode.getBoundsInRoot()
+            val backBounds = backNode.getBoundsInRoot()
+            val previewBounds = previewNode.getBoundsInRoot()
+            val titleSlotWidth = previewBounds.left - backBounds.right
+            assertTrue("Expected title width > 0", titleBounds.right > titleBounds.left)
+            assertTrue("Expected branch switcher not to overlap action icons", branchBounds.right <= previewBounds.left)
+            assertTrue(
+                "Expected >= 168dp title slot between back and first action, was $titleSlotWidth",
+                titleSlotWidth >= MIN_TITLE_SLOT_WIDTH_DP,
+            )
+            branchNode.performClick()
+            assertEquals(1, branchClicks)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun set360dpMarkdownCodeBrowserContent(
+        scope: CoroutineScope,
+        onOpenBranchSwitcher: () -> Unit,
+    ) {
+        val noopRepo =
+            Proxy.newProxyInstance(
+                LitHubRepository::class.java.classLoader,
+                arrayOf(LitHubRepository::class.java),
+            ) { _, _, _ -> null } as LitHubRepository
+        val powerViewModel = RepoCodePowerViewModel(repository = noopRepo, customScope = scope)
+        val browserState =
+            RepoCodeBrowserState(
+                currentPath = "docs/README.md",
+                selectedFile =
+                    CodeFile(
+                        repoFullName = "xihale/lithub",
+                        branch = "release/v2",
+                        path = "docs/README.md",
+                        language = "Markdown",
+                        lines = listOf("# LitHub", "Readable code viewer"),
+                    ),
+                targetStartLine = 1,
+            )
+
+        composeRule.setContent {
+            LitHubTheme(reducedMotion = true, zenMode = ZenModeConfig.Default) {
+                Box(modifier = Modifier.width(VIEWPORT_WIDTH_360_DP).height(VIEWPORT_HEIGHT_640_DP)) {
+                    CodeBrowserScreen(
+                        owner = "xihale",
+                        repoName = "lithub",
+                        branch = "release/v2",
+                        browserState = browserState,
+                        canEditCode = true,
+                        onNavigateUp = {},
+                        onNavigateToPath = {},
+                        onOpenItem = {},
+                        onOpenBranchSwitcher = onOpenBranchSwitcher,
+                        onRetry = {},
+                        onRefresh = {},
+                        onCopyFile = {},
+                        onOpenInBrowser = {},
+                        powerViewModel = powerViewModel,
+                    )
+                }
+            }
+        }
+    }
+
+    private companion object {
+        val VIEWPORT_WIDTH_360_DP = 360.dp
+        val VIEWPORT_HEIGHT_640_DP = 640.dp
+        val MIN_TITLE_SLOT_WIDTH_DP = 168.dp
     }
 }

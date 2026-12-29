@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -113,7 +112,6 @@ import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
-import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
@@ -132,6 +130,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
+import com.lithub.android.core.designsystem.theme.litHubAnimateItem
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.GistCommentItem
@@ -1805,7 +1804,7 @@ private fun LazyListScope.loadableRepoListContentItems(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .animateItem(),
+                    .then(litHubAnimateItem()),
         )
     }
     litHubPaginationFooter(
@@ -1979,7 +1978,7 @@ internal fun SocialTabContent(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .animateItem(),
+                                    .then(litHubAnimateItem()),
                         ) {
                             UserSummaryRow(
                                 user = user,
@@ -2178,7 +2177,7 @@ private fun LazyListScope.gistListRowsAndFooter(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .animateItem(),
+                    .then(litHubAnimateItem()),
         ) {
             GistListRow(
                 gist = gist,
@@ -2514,7 +2513,6 @@ internal fun GistDetailScreen(
     LaunchedEffect(zenMode.isImmersiveReadingActive, gist.id) {
         scrollChromeState.show()
     }
-    val hideTopChrome = zenMode.isImmersiveReadingActive && !scrollChromeState.isChromeVisible
 
     Scaffold(
         modifier =
@@ -2527,7 +2525,10 @@ internal fun GistDetailScreen(
             LitHubSnackbarHost(hostState = effectiveSnackbarHostState)
         },
         topBar = {
-            ZenAutoHideHeader(state = scrollChromeState) {
+            ZenAutoHideHeader(
+                state = scrollChromeState,
+                preserveTopInsets = true,
+            ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     LitHubTopAppBar(
                         navigationIcon = {
@@ -2724,14 +2725,7 @@ internal fun GistDetailScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
-                    .then(
-                        if (hideTopChrome) {
-                            Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
-                        } else {
-                            Modifier
-                        },
-                    ),
+                    .padding(innerPadding),
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),

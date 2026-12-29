@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
+import com.lithub.android.core.designsystem.component.LitHubLiveRegionText
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSwitchRow
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -41,6 +42,15 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.WorkflowDispatchInput
 import com.lithub.android.core.model.WorkflowDispatchInputError
 import com.lithub.android.core.model.WorkflowDispatchInputType
+import com.lithub.android.core.model.WorkflowDispatchMalformedReason
+
+private val WORKFLOW_DISPATCH_PARSE_ERROR_RES: Map<WorkflowDispatchMalformedReason, Int> =
+    mapOf(
+        WorkflowDispatchMalformedReason.INVALID_YAML_SYNTAX to R.string.repo_dispatch_inputs_parse_failed_syntax,
+        WorkflowDispatchMalformedReason.INVALID_ROOT_STRUCTURE to R.string.repo_dispatch_inputs_parse_failed_structure,
+        WorkflowDispatchMalformedReason.INVALID_TRIGGER_STRUCTURE to R.string.repo_dispatch_inputs_parse_failed_trigger,
+        WorkflowDispatchMalformedReason.INVALID_INPUTS_STRUCTURE to R.string.repo_dispatch_inputs_parse_failed_inputs,
+    )
 
 @Composable
 internal fun DispatchWorkflowInputsSection(
@@ -83,7 +93,7 @@ internal fun DispatchWorkflowInputsSection(
             )
         inputsState.parseError != null ->
             DispatchInputsNoticeCard(
-                message = stringResource(R.string.repo_dispatch_inputs_parse_failed, inputsState.parseError),
+                message = stringResource(WORKFLOW_DISPATCH_PARSE_ERROR_RES.getValue(inputsState.parseError)),
                 showRetry = true,
                 showViewYaml = inputsState.workflowPath.isNotBlank(),
                 enabled = enabled,
@@ -355,7 +365,7 @@ private fun DispatchTextInputField(
                 } else {
                     R.string.repo_dispatch_input_number_error
                 }
-            Text(
+            LitHubLiveRegionText(
                 text = stringResource(errorRes),
                 style = MaterialTheme.typography.bodySmall,
                 color = extended.coral,
@@ -422,7 +432,7 @@ private fun DispatchDropdownInputField(
                 } else {
                     R.string.repo_dispatch_input_number_error
                 }
-            Text(
+            LitHubLiveRegionText(
                 text = stringResource(errorRes),
                 style = MaterialTheme.typography.bodySmall,
                 color = extended.coral,

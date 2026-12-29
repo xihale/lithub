@@ -62,9 +62,14 @@
 
     <!-- LitHubComponents / LitHubInputs / LitHubMarkdown -->
     <string name="designsystem_action_back">返回</string>
+    <string name="designsystem_action_cancel">取消</string>
     <string name="designsystem_action_close">关闭</string>
-    <string name="designsystem_action_collapse">收起</string>
-    <string name="designsystem_action_expand">展开</string>
+    <string name="designsystem_disclosure_expanded">已展开</string>
+    <string name="designsystem_disclosure_collapsed">已收起</string>
+    <string name="designsystem_unsaved_changes_title">放弃未保存的更改？</string>
+    <string name="designsystem_unsaved_changes_message">您的更改尚未保存。如果现在离开，草稿将会丢失。</string>
+    <string name="designsystem_unsaved_changes_keep_editing">继续编辑</string>
+    <string name="designsystem_unsaved_changes_discard">放弃</string>
     <string name="designsystem_search_clear_cd">清除搜索</string>
     <string name="designsystem_filter_reset">清除筛选</string>
     <string name="designsystem_pagination_loading_more">正在加载更多…</string>
@@ -149,6 +154,16 @@
     <string name="designsystem_triage_empty_users">未找到可指派的用户。</string>
     <string name="designsystem_triage_empty_reviewers">未找到可指派的用户或团队。</string>
     <string name="designsystem_triage_empty_milestones">此仓库中没有打开的里程碑。</string>
+    <string name="designsystem_triage_search_labels_placeholder">筛选标签…</string>
+    <string name="designsystem_triage_search_users_placeholder">筛选指派人…</string>
+    <string name="designsystem_triage_search_reviewers_placeholder">筛选审阅者…</string>
+    <string name="designsystem_triage_search_milestones_placeholder">筛选里程碑…</string>
+    <string name="designsystem_triage_no_match_labels">没有匹配的标签</string>
+    <string name="designsystem_triage_no_match_users">没有匹配的指派人</string>
+    <string name="designsystem_triage_no_match_reviewers">没有匹配的审阅者</string>
+    <string name="designsystem_triage_no_match_milestones">没有匹配的里程碑</string>
+    <string name="designsystem_triage_no_match_subtitle">尝试其他关键词或清除筛选条件。</string>
+    <string name="designsystem_triage_clear_filter">清除筛选</string>
     <plurals name="designsystem_triage_milestone_counts">
         <item quantity="other">%1$d 打开 · %2$d 已关闭</item>
     </plurals>

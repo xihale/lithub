@@ -2,6 +2,7 @@ package com.lithub.android.feature.repo
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -162,7 +163,9 @@ class RepoDraftStateRestorationTest {
 
         composeRule.onNodeWithText("New branch").performClick()
         composeRule.waitForIdle()
-        composeRule.onNode(hasSetTextAction()).performTextInput("feat/saveable")
+        composeRule
+            .onNode(hasSetTextAction() and hasText("New branch name"))
+            .performTextInput("feat/saveable")
         composeRule.waitForIdle()
 
         restorationTester.emulateSavedInstanceStateRestore()

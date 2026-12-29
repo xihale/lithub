@@ -12,7 +12,10 @@
     <string name="repo_dispatch_inputs_section_title">输入参数</string>
     <string name="repo_dispatch_inputs_loading">正在加载工作流输入参数…</string>
     <string name="repo_dispatch_inputs_load_failed">无法加载该分支的工作流 YAML 文件。</string>
-    <string name="repo_dispatch_inputs_parse_failed">无法解析工作流 YAML 输入参数：%1$s</string>
+    <string name="repo_dispatch_inputs_parse_failed_syntax">该工作流文件包含无效的 YAML 语法，无法加载输入参数。</string>
+    <string name="repo_dispatch_inputs_parse_failed_structure">该工作流文件结构无效，无法加载输入参数。</string>
+    <string name="repo_dispatch_inputs_parse_failed_trigger">该工作流文件的手动触发器配置有误。</string>
+    <string name="repo_dispatch_inputs_parse_failed_inputs">该工作流文件的输入参数定义配置有误。</string>
     <string name="repo_dispatch_inputs_no_trigger">此工作流在当前分支未声明 workflow_dispatch 触发器。</string>
     <plurals name="repo_dispatch_inputs_truncated_notice">
         <item quantity="other">仅显示前 25 个输入参数（根据 GitHub 限制已省略其余 %1$d 个）。</item>
@@ -170,6 +173,10 @@
     <string name="repo_code_edit_pr_title_label">拉取请求标题</string>
     <string name="repo_code_edit_pr_title_placeholder">默认使用提交说明</string>
     <string name="repo_code_edit_pr_description_label">拉取请求描述（可选）</string>
+    <string name="repo_code_edit_error_invalid_file_path">请输入有效的文件路径。</string>
+    <string name="repo_code_edit_error_missing_branch_name">请输入新分支名称。</string>
+    <string name="repo_code_edit_error_branch_same_as_base">新分支名称不能与 %1$s 相同。</string>
+    <string name="repo_code_edit_error_file_version_unavailable">无法获取 %1$s 分支上该文件的最新版本，请刷新后重试。</string>
 
     <!-- RepoDiscussionsScreen -->
     <string name="repo_action_new">新建</string>
@@ -217,7 +224,10 @@
     <string name="repo_issue_composer_other_resources">其他资源</string>
     <string name="repo_issue_composer_open_blank_title">创建空白议题</string>
     <string name="repo_issue_composer_open_blank_subtitle">使用空白 Markdown 编辑器创建议题。</string>
-    <string name="repo_issue_composer_malformed_error">无法解析 YAML 表单：%1$s</string>
+    <string name="repo_issue_composer_malformed_invalid_syntax">该议题模板包含无效的 YAML 语法，无法以表单形式加载。</string>
+    <string name="repo_issue_composer_malformed_invalid_structure">该议题模板结构无效，无法以表单形式加载。</string>
+    <string name="repo_issue_composer_malformed_missing_fields">该议题模板缺少必需的表单字段。</string>
+    <string name="repo_issue_composer_malformed_unsupported_elements">该议题模板不包含受支持的表单字段。</string>
     <string name="repo_issue_composer_edit_raw_template">编辑原始模板</string>
     <string name="repo_issue_composer_open_blank_action">创建空白议题</string>
     <string name="repo_issue_composer_required_fields_error">请填写所有标有 * 的必填项。</string>
@@ -400,8 +410,6 @@
     <string name="repo_actions_artifact_expired">已过期</string>
     <string name="repo_actions_artifact_zip">ZIP 压缩包</string>
     <string name="repo_actions_logs">日志</string>
-    <string name="repo_actions_collapse_steps_cd">收起步骤</string>
-    <string name="repo_actions_expand_steps_cd">展开步骤</string>
     <string name="repo_actions_workflow_number">工作流 #%1$d</string>
     <string name="repo_actions_filter_workflow">工作流</string>
     <string name="repo_actions_filter_all_workflows">全部工作流</string>
@@ -571,6 +579,12 @@
     <string name="repo_branch_empty_branches_subtitle">此仓库没有可见分支。</string>
     <string name="repo_branch_empty_tags_title">未找到标签</string>
     <string name="repo_branch_empty_tags_subtitle">尚未发布任何 Git 标签。</string>
+    <string name="repo_branch_filter_branches_placeholder">筛选分支…</string>
+    <string name="repo_branch_filter_tags_placeholder">筛选标签…</string>
+    <string name="repo_branch_no_match_branches_title">没有匹配的分支</string>
+    <string name="repo_branch_no_match_tags_title">没有匹配的标签</string>
+    <string name="repo_branch_no_match_subtitle">尝试其他名称或清除筛选条件。</string>
+    <string name="repo_branch_clear_filter">清除筛选</string>
     <string name="repo_branch_delete_title">删除分支？</string>
     <string name="repo_branch_delete_message">确定要从此仓库删除分支“%1$s”吗？</string>
     <string name="repo_branch_badge_default">默认</string>

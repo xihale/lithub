@@ -46,10 +46,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
@@ -75,7 +73,6 @@ import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -101,6 +98,7 @@ import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
+import com.lithub.android.core.designsystem.component.LitHubWavyProgressIndicator
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copySensitiveTextToClipboard
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -802,7 +800,6 @@ internal fun LitHubMark(modifier: Modifier = Modifier) {
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DeviceApprovalCard(
     state: AuthState.AwaitingDeviceApproval,
@@ -811,14 +808,6 @@ private fun DeviceApprovalCard(
     onCancel: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    val density = LocalDensity.current
-    val wavyStroke =
-        remember(density) {
-            Stroke(
-                width = with(density) { 2.dp.toPx() },
-                cap = StrokeCap.Round,
-            )
-        }
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
     val fastEffectsColorSpec = LitHubMotion.colorSpec()
@@ -1013,12 +1002,10 @@ private fun DeviceApprovalCard(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        LinearWavyProgressIndicator(
+        LitHubWavyProgressIndicator(
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.primary,
             trackColor = extended.hairline,
-            stroke = wavyStroke,
-            trackStroke = wavyStroke,
         )
 
         Spacer(modifier = Modifier.height(8.dp))

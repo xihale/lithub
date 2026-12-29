@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -83,7 +82,6 @@ import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSp
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
-import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.isMarkdownFilePath
 import com.lithub.android.core.designsystem.component.isSvgFilePath
@@ -201,9 +199,6 @@ internal fun CodeBrowserScreen(
             enabled = zenMode.isImmersiveReadingActive && selectedFile != null,
         )
     val explicitImmersiveActive = zenMode.isImmersiveReadingActive && isExplicitImmersive && selectedFile != null
-    val hideTopChrome =
-        explicitImmersiveActive ||
-            (zenMode.isImmersiveReadingActive && selectedFile != null && !scrollChromeState.isChromeVisible)
 
     LaunchedEffect(zenMode.isImmersiveReadingActive, selectedFile?.path, showSource, isBlameEligible) {
         if (!zenMode.isImmersiveReadingActive || selectedFile == null) {
@@ -267,12 +262,6 @@ internal fun CodeBrowserScreen(
                 }
             },
             modifier = Modifier.nestedScroll(scrollChromeState.nestedScrollConnection),
-            contentModifier =
-                if (hideTopChrome) {
-                    Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
-                } else {
-                    Modifier
-                },
             transientBackEnabled = explicitImmersiveActive || canStepBackBlame,
             onTransientBack = {
                 when (backAction) {
@@ -296,6 +285,7 @@ internal fun CodeBrowserScreen(
                     state = scrollChromeState,
                     forceVisible = selectedFile == null,
                     forceHidden = explicitImmersiveActive,
+                    preserveTopInsets = true,
                 ) {
                     LitHubTopAppBar(
                         navigationIcon = {
@@ -413,18 +403,6 @@ internal fun CodeBrowserScreen(
                                     remember(selectedFile.path, browserState.entries) {
                                         browserState.entries.firstOrNull { it.path == selectedFile.path }?.sha
                                     }
-                                if (zenMode.isImmersiveReadingActive) {
-                                    IconButton(
-                                        onClick = { isExplicitImmersive = true },
-                                    ) {
-                                        Icon(
-                                            imageVector = LitHubIcons.Zen,
-                                            contentDescription =
-                                                stringResource(R.string.repo_code_immersive_reading_cd),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
                                 if (canTogglePreviewSource) {
                                     IconButton(
                                         onClick = { showSource = !showSource },
@@ -457,52 +435,6 @@ internal fun CodeBrowserScreen(
                                         onToggle = { wrapLinesOverride = !wrapLines },
                                     )
                                 }
-                                if (isBlameEligible) {
-                                    BlameToggleButton(
-                                        active = powerState.blame.isEnabled,
-                                        onToggle = {
-                                            powerViewModel.toggleBlame(
-                                                owner = owner,
-                                                repo = repoName,
-                                                path = selectedFile.path,
-                                                ref = branch,
-                                            )
-                                        },
-                                    )
-                                }
-                                if (canEditCode && !isBinaryImage) {
-                                    IconButton(
-                                        onClick = {
-                                            powerViewModel.openEditFileSheet(
-                                                path = selectedFile.path,
-                                                content = selectedFile.lines.joinToString("\n"),
-                                                knownSha = knownSha,
-                                            )
-                                        },
-                                    ) {
-                                        Icon(
-                                            imageVector = LitHubIcons.Edit,
-                                            contentDescription = stringResource(R.string.repo_code_edit_edit_file),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                                IconButton(
-                                    onClick = {
-                                        powerViewModel.openFileHistory(
-                                            owner = owner,
-                                            repo = repoName,
-                                            path = selectedFile.path,
-                                            ref = branch,
-                                        )
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.History,
-                                        contentDescription = stringResource(R.string.repo_code_file_history),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
                                 LitHubDetailExternalActions(
                                     url = currentExternalUrl,
                                     copyLabel = "File URL",
@@ -511,6 +443,86 @@ internal fun CodeBrowserScreen(
                                     onOpenInBrowser = openExternalBrowser,
                                     showShareButton = false,
                                     leadingMenuItems = { dismiss ->
+                                        if (isBlameEligible) {
+                                            val blameEnabled = powerState.blame.isEnabled
+                                            LitHubDropdownMenuItem(
+                                                text =
+                                                    stringResource(
+                                                        if (blameEnabled) {
+                                                            R.string.repo_code_blame_disable_cd
+                                                        } else {
+                                                            R.string.repo_code_blame_enable_cd
+                                                        },
+                                                    ),
+                                                leadingIcon = LitHubIcons.Commit,
+                                                leadingIconTint =
+                                                    if (blameEnabled) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        null
+                                                    },
+                                                trailingIcon =
+                                                    if (blameEnabled) {
+                                                        {
+                                                            Icon(
+                                                                imageVector = LitHubIcons.Check,
+                                                                contentDescription = null,
+                                                                tint = MaterialTheme.colorScheme.primary,
+                                                                modifier = Modifier.size(16.dp),
+                                                            )
+                                                        }
+                                                    } else {
+                                                        null
+                                                    },
+                                                selected = blameEnabled,
+                                                onClick = {
+                                                    dismiss()
+                                                    powerViewModel.toggleBlame(
+                                                        owner = owner,
+                                                        repo = repoName,
+                                                        path = selectedFile.path,
+                                                        ref = branch,
+                                                    )
+                                                },
+                                            )
+                                        }
+                                        if (canEditCode && !isBinaryImage) {
+                                            LitHubDropdownMenuItem(
+                                                text = stringResource(R.string.repo_code_edit_edit_file),
+                                                leadingIcon = LitHubIcons.Edit,
+                                                onClick = {
+                                                    dismiss()
+                                                    powerViewModel.openEditFileSheet(
+                                                        path = selectedFile.path,
+                                                        content = selectedFile.lines.joinToString("\n"),
+                                                        knownSha = knownSha,
+                                                    )
+                                                },
+                                            )
+                                        }
+                                        LitHubDropdownMenuItem(
+                                            text = stringResource(R.string.repo_code_file_history),
+                                            leadingIcon = LitHubIcons.History,
+                                            onClick = {
+                                                dismiss()
+                                                powerViewModel.openFileHistory(
+                                                    owner = owner,
+                                                    repo = repoName,
+                                                    path = selectedFile.path,
+                                                    ref = branch,
+                                                )
+                                            },
+                                        )
+                                        if (zenMode.isImmersiveReadingActive) {
+                                            LitHubDropdownMenuItem(
+                                                text = stringResource(R.string.repo_code_immersive_reading_cd),
+                                                leadingIcon = LitHubIcons.Zen,
+                                                onClick = {
+                                                    dismiss()
+                                                    isExplicitImmersive = true
+                                                },
+                                            )
+                                        }
                                         LitHubDropdownMenuItem(
                                             text = stringResource(R.string.repo_code_jump_to_file_or_search),
                                             leadingIcon = LitHubIcons.Search,

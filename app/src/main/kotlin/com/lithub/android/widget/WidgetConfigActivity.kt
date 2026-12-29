@@ -49,6 +49,7 @@ import androidx.lifecycle.lifecycleScope
 import com.lithub.android.R
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.LitHubLiveRegionText
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -339,7 +340,7 @@ private fun WidgetConfigScreen(
             )
             if (inputState.isInvalid) {
                 Spacer(modifier = Modifier.height(6.dp))
-                Text(
+                LitHubLiveRegionText(
                     text = stringResource(R.string.widget_spotlight_config_custom_error),
                     style = MaterialTheme.typography.bodySmall,
                     color = extended.coral,

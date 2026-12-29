@@ -9,12 +9,15 @@ import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.DownloadTask
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubErrorException
+import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.WorkflowRunItem
 import kotlinx.coroutines.CoroutineScope
@@ -639,4 +642,55 @@ class RepoViewModelErrorAndPaginationTest {
                 status = CheckStatus.PASSING,
             )
     }
+
+    @Test
+    fun `invalid workflow run and release IDs fail with typed ValidationFailed error`() =
+        runBlocking {
+            val harness = TestHarness()
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
+
+                var runFailure: Throwable? = null
+                harness.viewModel.rerunWorkflowFailedJobs(
+                    run = sampleWorkflowRun(1).copy(id = "non-numeric-run-id"),
+                ) { result ->
+                    runFailure = result.exceptionOrNull()
+                }
+                assertTrue(runFailure is GitHubErrorException)
+                assertEquals(GitHubError.ValidationFailed, GitHubErrorFormatter.classify(runFailure))
+
+                val invalidRelease =
+                    ReleaseItem(
+                        id = "bad-release-id",
+                        tagName = "v1.0.0",
+                        name = "Release 1.0",
+                        body = "",
+                        authorLogin = "alice",
+                        publishedAt = "2026-01-01T00:00:00Z",
+                    )
+                var updateFailure: Throwable? = null
+                harness.viewModel.updateRelease(
+                    release = invalidRelease,
+                    tagName = "v1.0.0",
+                    name = "Release 1.0",
+                    body = "",
+                    draft = false,
+                    prerelease = false,
+                ) { result ->
+                    updateFailure = result.exceptionOrNull()
+                }
+                assertTrue(updateFailure is GitHubErrorException)
+                assertEquals(GitHubError.ValidationFailed, GitHubErrorFormatter.classify(updateFailure))
+
+                var deleteFailure: Throwable? = null
+                harness.viewModel.deleteRelease(release = invalidRelease) { result ->
+                    deleteFailure = result.exceptionOrNull()
+                }
+                assertTrue(deleteFailure is GitHubErrorException)
+                assertEquals(GitHubError.ValidationFailed, GitHubErrorFormatter.classify(deleteFailure))
+            } finally {
+                harness.close()
+            }
+        }
 }

@@ -53,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -752,9 +753,19 @@ private fun buildKeyboardActionHandler(
     }
 }
 
+/**
+ * Indicates that an enclosing container (such as `ZenAutoHideHeader(preserveTopInsets = true)`)
+ * has already reserved [defaultLitHubTopAppBarWindowInsets] outside the collapsible bar, so nested
+ * [LitHubTopAppBar] instances should receive zero window insets without manual overrides.
+ */
+val LocalTopAppBarInsetsHandledByParent = staticCompositionLocalOf { false }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun defaultLitHubTopAppBarWindowInsets(): WindowInsets {
+    if (LocalTopAppBarInsetsHandledByParent.current) {
+        return WindowInsets(0, 0, 0, 0)
+    }
     val defaultInsets = TopAppBarDefaults.windowInsets
     return if (LocalZenStatusBarHidden.current) {
         defaultInsets.only(WindowInsetsSides.Horizontal)

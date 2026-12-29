@@ -453,7 +453,10 @@ fun RepoOverviewScreen(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                ZenAutoHideHeader(state = chromeState) {
+                ZenAutoHideHeader(
+                    state = chromeState,
+                    preserveTopInsets = true,
+                ) {
                     LitHubTopAppBar(
                         title = resolvedName.ifBlank { stringResource(R.string.repo_default_title) },
                         onBack = onBack,

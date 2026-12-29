@@ -83,6 +83,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -96,6 +97,7 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.lithub.android.core.designsystem.R
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubDialogShape
 import com.lithub.android.core.designsystem.theme.LitHubMenuShape
@@ -893,10 +895,10 @@ fun LitHubUnsavedChangesDialog(
     onKeepEditing: () -> Unit,
     onDiscard: () -> Unit,
     modifier: Modifier = Modifier,
-    title: String = "Discard unsaved changes?",
-    message: String = "Your changes haven't been saved yet. If you leave now, your draft will be lost.",
-    keepEditingLabel: String = "Keep editing",
-    discardLabel: String = "Discard",
+    title: String = stringResource(R.string.designsystem_unsaved_changes_title),
+    message: String = stringResource(R.string.designsystem_unsaved_changes_message),
+    keepEditingLabel: String = stringResource(R.string.designsystem_unsaved_changes_keep_editing),
+    discardLabel: String = stringResource(R.string.designsystem_unsaved_changes_discard),
 ) {
     LitHubAlertDialog(
         onDismissRequest = onKeepEditing,
@@ -950,7 +952,7 @@ fun LitHubDestructiveConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    dismissLabel: String = "Cancel",
+    dismissLabel: String = stringResource(R.string.designsystem_action_cancel),
     isLoading: Boolean = false,
 ) {
     val extended = LitHubTheme.extendedColors

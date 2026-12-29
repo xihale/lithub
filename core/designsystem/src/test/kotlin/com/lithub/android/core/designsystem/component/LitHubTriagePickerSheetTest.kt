@@ -1,15 +1,22 @@
 package com.lithub.android.core.designsystem.component
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.OrgTeamSummary
@@ -423,5 +430,240 @@ class LitHubTriagePickerSheetTest {
         composeRule.onNodeWithText("Done").assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertEquals(1, primaryClicks)
+    }
+
+    @Test
+    fun labelsMode_filtersByNameAndDescriptionPreservesSelectionAndClearsFilter() {
+        var selectedLabels by mutableStateOf(setOf("bug"))
+        val labels =
+            listOf(
+                RepoLabel(name = "bug", colorHex = "d73a4a", description = "Something isn't working"),
+                RepoLabel(name = "enhancement", colorHex = "a2eeef", description = "New feature request"),
+                RepoLabel(name = "docs", colorHex = "0075ca", description = "Documentation updates"),
+            )
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubTriagePickerSheet(
+                    title = "Labels",
+                    primaryActionLabel = "Save",
+                    content =
+                        LitHubTriagePickerContent.Labels(
+                            availableLabels = labels,
+                            selectedLabels = selectedLabels,
+                            onToggleLabel = { label ->
+                                selectedLabels =
+                                    if (label in selectedLabels) selectedLabels - label else selectedLabels + label
+                            },
+                        ),
+                    isLoading = false,
+                    errorMessage = null,
+                    onRetry = {},
+                    onPrimaryAction = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        // Filter by description (case-insensitive)
+        composeRule.onNode(hasSetTextAction()).performTextInput("FEATURE")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("enhancement").assertIsDisplayed()
+        composeRule.onNodeWithText("bug").assertDoesNotExist()
+        composeRule.onNodeWithText("docs").assertDoesNotExist()
+
+        // Selecting a filtered item preserves previously selected hidden items
+        composeRule.onNodeWithText("enhancement").performClick()
+        composeRule.waitForIdle()
+        assertEquals(setOf("bug", "enhancement"), selectedLabels)
+
+        // Non-matching query shows localized empty state and clear-filter restores list
+        composeRule.onNode(hasSetTextAction()).performTextInput("zzz")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("No matching labels").assertIsDisplayed()
+        composeRule.onNodeWithText("Clear filter").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("bug").assertIsDisplayed()
+        composeRule.onNodeWithText("enhancement").assertIsDisplayed()
+        composeRule.onNodeWithText("docs").assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription("Selected").assertCountEquals(2)
+    }
+
+    @Test
+    fun reviewersMode_filtersTeamsByNameAndSlugAndPeopleByLogin() {
+        val teams =
+            listOf(
+                OrgTeamSummary(id = 1L, slug = "android-core", name = "Mobile Platform"),
+                OrgTeamSummary(id = 2L, slug = "design-sys", name = "Design Systems"),
+            )
+        val users =
+            listOf(
+                SimpleUser(login = "octocat", avatarUrl = ""),
+                SimpleUser(login = "hubot", avatarUrl = ""),
+            )
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubTriagePickerSheet(
+                    title = "Reviewers",
+                    primaryActionLabel = "Save",
+                    content =
+                        LitHubTriagePickerContent.Users(
+                            availableUsers = users,
+                            selectedUsers = emptySet(),
+                            onToggleUser = {},
+                            availableTeams = teams,
+                            selectedTeams = emptySet(),
+                            onToggleTeam = {},
+                            showTeamSections = true,
+                        ),
+                    isLoading = false,
+                    errorMessage = null,
+                    onRetry = {},
+                    onPrimaryAction = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        // Match team by name
+        composeRule.onNode(hasSetTextAction()).performTextInput("Platform")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("android-core").assertIsDisplayed()
+        composeRule.onNodeWithText("design-sys").assertDoesNotExist()
+        composeRule.onNodeWithText("octocat").assertDoesNotExist()
+
+        // Clear via search clear button and match user login
+        composeRule.onNodeWithContentDescription("Clear search").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(hasSetTextAction()).performTextInput("OCTO")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("octocat").assertIsDisplayed()
+        composeRule.onNodeWithText("hubot").assertDoesNotExist()
+        composeRule.onNodeWithText("android-core").assertDoesNotExist()
+    }
+
+    @Test
+    fun milestonesMode_filtersByTitleAndResetsQueryOnPickerKindSwitch() {
+        var content by mutableStateOf<LitHubTriagePickerContent>(
+            LitHubTriagePickerContent.Milestones(
+                availableMilestones =
+                    listOf(
+                        RepoMilestone(number = 1, title = "v1.0", openIssues = 3, closedIssues = 7),
+                        RepoMilestone(number = 2, title = "v2.0", openIssues = 1, closedIssues = 0),
+                    ),
+                selectedMilestoneNumber = null,
+                onSelectMilestone = {},
+            ),
+        )
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubTriagePickerSheet(
+                    title = "Triage",
+                    primaryActionLabel = "Save",
+                    content = content,
+                    isLoading = false,
+                    errorMessage = null,
+                    onRetry = {},
+                    onPrimaryAction = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNode(hasSetTextAction()).performTextInput("v2")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("v2.0").assertIsDisplayed()
+        composeRule.onNodeWithText("v1.0").assertDoesNotExist()
+
+        // Switching picker kind resets the local filter query
+        composeRule.runOnIdle {
+            content =
+                LitHubTriagePickerContent.Labels(
+                    availableLabels = listOf(RepoLabel(name = "bug", colorHex = "d73a4a")),
+                    selectedLabels = emptySet(),
+                    onToggleLabel = {},
+                )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("bug").assertIsDisplayed()
+    }
+
+    @Test
+    fun savingState_locksSwipeDismissalAndDisablesSearchField() {
+        var dismissCount = 0
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubTriagePickerSheet(
+                    title = "Labels",
+                    primaryActionLabel = "Save",
+                    content =
+                        LitHubTriagePickerContent.Labels(
+                            availableLabels = listOf(RepoLabel(name = "bug", colorHex = "d73a4a")),
+                            selectedLabels = setOf("bug"),
+                            onToggleLabel = {},
+                        ),
+                    isLoading = false,
+                    errorMessage = null,
+                    onRetry = {},
+                    onPrimaryAction = {},
+                    onDismiss = { dismissCount++ },
+                    primaryActionEnabled = false,
+                    isPrimaryActionLoading = true,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Filter labels…").assertIsDisplayed()
+        composeRule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        composeRule.onNodeWithText("bug").performTouchInput {
+            swipeDown(startY = top, endY = bottom + 400f, durationMillis = 200)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, dismissCount)
+        composeRule.onNodeWithText("Labels").assertIsDisplayed()
+    }
+
+    @Test
+    fun shouldInterceptDismiss_forwardsToModalBottomSheet() {
+        var exitCount = 0
+        composeRule.setContent {
+            LitHubTheme {
+                val guard =
+                    rememberLitHubUnsavedDraftGuard(
+                        hasUnsavedChanges = true,
+                        onConfirmExit = { exitCount++ },
+                        interceptSystemBack = false,
+                    )
+                LitHubTriagePickerSheet(
+                    title = "Labels",
+                    primaryActionLabel = "Save",
+                    content =
+                        LitHubTriagePickerContent.Labels(
+                            availableLabels = listOf(RepoLabel(name = "bug", colorHex = "d73a4a")),
+                            selectedLabels = setOf("bug"),
+                            onToggleLabel = {},
+                        ),
+                    isLoading = false,
+                    errorMessage = null,
+                    onRetry = {},
+                    onPrimaryAction = {},
+                    onDismiss = guard::requestExit,
+                    shouldInterceptDismiss = { true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("bug").performTouchInput {
+            swipeDown(startY = top, endY = bottom + 400f, durationMillis = 200)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, exitCount)
+        composeRule.onNodeWithText("Discard unsaved changes?").assertIsDisplayed()
+        composeRule.onNodeWithText("Labels").assertIsDisplayed()
     }
 }

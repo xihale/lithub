@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
@@ -55,7 +54,6 @@ import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
-import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolve
@@ -252,12 +250,11 @@ fun UserProfileScreen(
                     LitHubSnackbarHost(hostState = snackbarHostState)
                 },
                 topBar = {
-                    ZenAutoHideHeader(state = chromeState) {
-                        // Applies defaultLitHubTopAppBarWindowInsets() via modifier for ZenAutoHideHeader layout.
-                        @Suppress("LitHubDesignSystemGuardrail")
+                    ZenAutoHideHeader(
+                        state = chromeState,
+                        preserveTopInsets = true,
+                    ) {
                         LitHubTopAppBar(
-                            modifier = Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets()),
-                            windowInsets = WindowInsets(0, 0, 0, 0),
                             navigationIcon = {
                                 IconButton(
                                     onClick = {

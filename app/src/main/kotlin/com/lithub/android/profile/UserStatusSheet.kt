@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.R
@@ -55,6 +56,7 @@ import com.lithub.android.core.model.UserStatus
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalTime
+import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
@@ -67,10 +69,12 @@ private const val STATUS_EXPIRE_FOUR_HOURS = 4L
 private const val END_OF_DAY_HOUR = 23
 private const val END_OF_DAY_MINUTE = 59
 private const val END_OF_DAY_SECOND = 59
+private const val ASCII_UPPER_BOUND = 128
 
 internal enum class StatusExpirationPreset(
     @param:StringRes val labelResId: Int,
 ) {
+    KEEP_CURRENT(R.string.profile_status_expire_keep_current),
     NEVER(R.string.profile_status_expire_never),
     THIRTY_MINUTES(R.string.profile_status_expire_30m),
     ONE_HOUR(R.string.profile_status_expire_1h),
@@ -82,9 +86,11 @@ internal enum class StatusExpirationPreset(
     fun computeExpiresAtIso(
         now: Instant = Instant.now(),
         zoneId: ZoneId = ZoneId.systemDefault(),
+        existingExpiresAt: String? = null,
     ): String? {
         val endOfDay = LocalTime.of(END_OF_DAY_HOUR, END_OF_DAY_MINUTE, END_OF_DAY_SECOND)
         return when (this) {
+            KEEP_CURRENT -> existingExpiresAt?.trim()?.takeIf { it.isNotEmpty() }
             NEVER -> null
             THIRTY_MINUTES -> now.plus(STATUS_EXPIRE_THIRTY_MINUTES, ChronoUnit.MINUTES).toString()
             ONE_HOUR -> now.plus(STATUS_EXPIRE_ONE_HOUR, ChronoUnit.HOURS).toString()
@@ -106,6 +112,64 @@ internal enum class StatusExpirationPreset(
     }
 }
 
+internal fun resolveActiveExpiresAt(
+    expiresAt: String?,
+    now: Instant = Instant.now(),
+): String? {
+    val trimmed = expiresAt?.trim()?.takeIf { it.isNotEmpty() }
+    val parsed = trimmed?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() }
+    return trimmed?.takeIf { parsed == null || parsed.isAfter(now) }
+}
+
+private data class UserStatusDraftState(
+    val activeEmoji: String?,
+    val selectedEmoji: String,
+    val message: String,
+    val isBusy: Boolean,
+    val selectedExpiration: StatusExpirationPreset,
+    val preservedExpiresAt: String?,
+    val hasActiveStatus: Boolean,
+    val hasUnsavedChanges: Boolean,
+    val onEmojiToggle: (String) -> Unit,
+    val onMessageChange: (String) -> Unit,
+    val onBusyChange: (Boolean) -> Unit,
+    val onExpirationSelect: (StatusExpirationPreset) -> Unit,
+)
+
+@Composable
+private fun rememberUserStatusDraftState(activeStatus: UserStatus?): UserStatusDraftState {
+    val preservedExpiresAt = remember(activeStatus?.expiresAt) { resolveActiveExpiresAt(activeStatus?.expiresAt) }
+    val initialExpiration =
+        if (preservedExpiresAt != null) StatusExpirationPreset.KEEP_CURRENT else StatusExpirationPreset.NEVER
+    var selectedEmoji by rememberSaveable(activeStatus?.emoji) { mutableStateOf(activeStatus?.emoji.orEmpty()) }
+    var message by rememberSaveable(activeStatus?.message) { mutableStateOf(activeStatus?.message.orEmpty()) }
+    var isBusy by rememberSaveable(activeStatus?.indicatesLimitedAvailability) {
+        mutableStateOf(activeStatus?.indicatesLimitedAvailability ?: false)
+    }
+    var expirationPresetName by rememberSaveable(activeStatus?.expiresAt) { mutableStateOf(initialExpiration.name) }
+    val selectedExpiration =
+        StatusExpirationPreset.entries
+            .firstOrNull { it.name == expirationPresetName }
+            ?.takeUnless { it == StatusExpirationPreset.KEEP_CURRENT && preservedExpiresAt == null }
+            ?: initialExpiration
+    val hasUnsavedChanges =
+        hasUnsavedStatusChanges(activeStatus, selectedEmoji, message, isBusy, selectedExpiration != initialExpiration)
+    return UserStatusDraftState(
+        activeEmoji = activeStatus?.emoji,
+        selectedEmoji = selectedEmoji,
+        message = message,
+        isBusy = isBusy,
+        selectedExpiration = selectedExpiration,
+        preservedExpiresAt = preservedExpiresAt,
+        hasActiveStatus = activeStatus != null,
+        hasUnsavedChanges = hasUnsavedChanges,
+        onEmojiToggle = { preset -> selectedEmoji = if (selectedEmoji == preset) "" else preset },
+        onMessageChange = { message = it },
+        onBusyChange = { isBusy = it },
+        onExpirationSelect = { expirationPresetName = it.name },
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UserStatusSheet(
@@ -118,58 +182,41 @@ fun UserStatusSheet(
     onDismiss: () -> Unit,
 ) {
     val activeStatus = currentStatus?.takeUnless { it.isEmpty }
-    var selectedEmoji by rememberSaveable(activeStatus?.emoji) { mutableStateOf(activeStatus?.emoji.orEmpty()) }
-    var message by rememberSaveable(activeStatus?.message) { mutableStateOf(activeStatus?.message.orEmpty()) }
-    var isBusy by rememberSaveable(activeStatus?.indicatesLimitedAvailability) {
-        mutableStateOf(activeStatus?.indicatesLimitedAvailability ?: false)
-    }
-    var expirationPresetName by rememberSaveable { mutableStateOf(StatusExpirationPreset.NEVER.name) }
+    val draft = rememberUserStatusDraftState(activeStatus)
     var showClearConfirmDialog by rememberSaveable { mutableStateOf(false) }
-    val selectedExpiration =
-        StatusExpirationPreset.entries.firstOrNull { it.name == expirationPresetName } ?: StatusExpirationPreset.NEVER
-    val hasUnsavedChanges =
-        hasUnsavedStatusChanges(activeStatus, selectedEmoji, message, isBusy, selectedExpiration)
     val guard =
         rememberLitHubUnsavedDraftGuard(
-            hasUnsavedChanges = hasUnsavedChanges,
+            hasUnsavedChanges = draft.hasUnsavedChanges,
             isSubmitting = isSaving,
             onConfirmExit = onDismiss,
             interceptSystemBack = false,
         )
     val sheetState =
         rememberGuardedProfileSheetState(
-            hasUnsavedChanges = hasUnsavedChanges,
+            hasUnsavedChanges = draft.hasUnsavedChanges,
             isSaving = isSaving,
             onInterceptDismiss = guard::requestExit,
         )
     val titleResId =
-        if (activeStatus != null) R.string.profile_status_sheet_edit_title else R.string.profile_status_sheet_title
+        if (draft.hasActiveStatus) R.string.profile_status_sheet_edit_title else R.string.profile_status_sheet_title
     val isMutating = isSaving || isClearing
-    val canSave = !isClearing && (selectedEmoji.isNotBlank() || message.isNotBlank() || isBusy)
+    val canSave = !isClearing && (draft.selectedEmoji.isNotBlank() || draft.message.isNotBlank() || draft.isBusy)
 
     LitHubModalBottomSheet(
         onDismissRequest = guard::requestExit,
         sheetState = sheetState,
         dismissEnabled = !isMutating,
-        shouldInterceptDismiss = { hasUnsavedChanges || isSaving },
+        shouldInterceptDismiss = { draft.hasUnsavedChanges || isSaving },
         contentWindowInsets = { WindowInsets.navigationBars.union(WindowInsets.ime) },
     ) {
         UserStatusSheetBody(
             title = stringResource(titleResId),
-            selectedEmoji = selectedEmoji,
-            message = message,
-            isBusy = isBusy,
-            selectedExpiration = selectedExpiration,
-            hasActiveStatus = activeStatus != null,
+            draft = draft,
             isSaving = isSaving,
             isMutating = isMutating,
             canSave = canSave,
             errorMessage = errorMessage,
             onSave = onSave,
-            onEmojiToggle = { preset -> selectedEmoji = if (selectedEmoji == preset) "" else preset },
-            onMessageChange = { message = it },
-            onBusyChange = { isBusy = it },
-            onExpirationSelect = { expirationPresetName = it.name },
             onClear = { showClearConfirmDialog = true },
         )
     }
@@ -207,24 +254,15 @@ private fun UserStatusClearConfirmDialog(
     )
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun UserStatusSheetBody(
     title: String,
-    selectedEmoji: String,
-    message: String,
-    isBusy: Boolean,
-    selectedExpiration: StatusExpirationPreset,
-    hasActiveStatus: Boolean,
+    draft: UserStatusDraftState,
     isSaving: Boolean,
     isMutating: Boolean,
     canSave: Boolean,
     errorMessage: String?,
     onSave: (emoji: String?, message: String?, limitedAvailability: Boolean, expiresAt: String?) -> Unit,
-    onEmojiToggle: (String) -> Unit,
-    onMessageChange: (String) -> Unit,
-    onBusyChange: (Boolean) -> Unit,
-    onExpirationSelect: (StatusExpirationPreset) -> Unit,
     onClear: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -234,26 +272,18 @@ private fun UserStatusSheetBody(
             saveEnabled = canSave,
             onSaveClick = {
                 onSave(
-                    selectedEmoji.ifBlank { null },
-                    message.trim().ifBlank { null },
-                    isBusy,
-                    selectedExpiration.computeExpiresAtIso(),
+                    draft.selectedEmoji.ifBlank { null },
+                    draft.message.trim().ifBlank { null },
+                    draft.isBusy,
+                    draft.selectedExpiration.computeExpiresAtIso(existingExpiresAt = draft.preservedExpiresAt),
                 )
             },
         )
         LitHubHairlineDivider()
         UserStatusSheetContent(
-            selectedEmoji = selectedEmoji,
-            message = message,
-            isBusy = isBusy,
-            selectedExpiration = selectedExpiration,
-            hasActiveStatus = hasActiveStatus,
+            draft = draft,
             isMutating = isMutating,
             errorMessage = errorMessage,
-            onEmojiToggle = onEmojiToggle,
-            onMessageChange = onMessageChange,
-            onBusyChange = onBusyChange,
-            onExpirationSelect = onExpirationSelect,
             onClear = onClear,
         )
     }
@@ -264,27 +294,18 @@ private fun hasUnsavedStatusChanges(
     selectedEmoji: String,
     message: String,
     isBusy: Boolean,
-    selectedExpiration: StatusExpirationPreset,
+    expirationChanged: Boolean,
 ): Boolean =
     selectedEmoji != activeStatus?.emoji.orEmpty() ||
         message != activeStatus?.message.orEmpty() ||
         isBusy != (activeStatus?.indicatesLimitedAvailability ?: false) ||
-        selectedExpiration != StatusExpirationPreset.NEVER
+        expirationChanged
 
-@Suppress("LongParameterList")
 @Composable
 private fun UserStatusSheetContent(
-    selectedEmoji: String,
-    message: String,
-    isBusy: Boolean,
-    selectedExpiration: StatusExpirationPreset,
-    hasActiveStatus: Boolean,
+    draft: UserStatusDraftState,
     isMutating: Boolean,
     errorMessage: String?,
-    onEmojiToggle: (String) -> Unit,
-    onMessageChange: (String) -> Unit,
-    onBusyChange: (Boolean) -> Unit,
-    onExpirationSelect: (StatusExpirationPreset) -> Unit,
     onClear: () -> Unit,
 ) {
     Column(
@@ -296,16 +317,18 @@ private fun UserStatusSheetContent(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (!errorMessage.isNullOrBlank()) {
-            LitHubInlineStatusPill(
-                message = errorMessage,
-                maxLines = 4,
-            )
+            LitHubInlineStatusPill(message = errorMessage, maxLines = 4)
         }
-        UserStatusEmojiPicker(selectedEmoji = selectedEmoji, enabled = !isMutating, onEmojiToggle = onEmojiToggle)
+        UserStatusEmojiPicker(
+            activeEmoji = draft.activeEmoji,
+            selectedEmoji = draft.selectedEmoji,
+            enabled = !isMutating,
+            onEmojiToggle = draft.onEmojiToggle,
+        )
         ProfileLabeledField(label = stringResource(R.string.profile_status_message_label)) {
             LitHubOutlinedTextField(
-                value = message,
-                onValueChange = onMessageChange,
+                value = draft.message,
+                onValueChange = draft.onMessageChange,
                 enabled = !isMutating,
                 singleLine = true,
                 shape = LitHubControlShape,
@@ -317,47 +340,61 @@ private fun UserStatusSheetContent(
         LitHubSwitchRow(
             title = stringResource(R.string.profile_status_busy_title),
             subtitle = stringResource(R.string.profile_status_busy_subtitle),
-            checked = isBusy,
-            onCheckedChange = onBusyChange,
+            checked = draft.isBusy,
+            onCheckedChange = draft.onBusyChange,
             enabled = !isMutating,
         )
         UserStatusExpirationPicker(
-            selectedExpiration = selectedExpiration,
+            selectedExpiration = draft.selectedExpiration,
             enabled = !isMutating,
-            onExpirationSelect = onExpirationSelect,
+            onExpirationSelect = draft.onExpirationSelect,
+            hasExistingExpiration = draft.preservedExpiresAt != null,
         )
-        if (hasActiveStatus) {
-            OutlinedButton(
-                onClick = onClear,
-                enabled = !isMutating,
-                shape = LitHubControlShape,
-                modifier = Modifier.fillMaxWidth().litHubMinTouchTarget(),
-            ) {
-                Text(
-                    text = stringResource(R.string.profile_status_action_clear),
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
+        if (draft.hasActiveStatus) {
+            UserStatusClearButton(enabled = !isMutating, onClick = onClear)
         }
         Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
 @Composable
+private fun UserStatusClearButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = LitHubControlShape,
+        modifier = Modifier.fillMaxWidth().litHubMinTouchTarget(),
+    ) {
+        Text(
+            text = stringResource(R.string.profile_status_action_clear),
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+@Composable
 private fun UserStatusEmojiPicker(
+    activeEmoji: String?,
     selectedEmoji: String,
     enabled: Boolean,
     onEmojiToggle: (String) -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
+    val customEmoji = activeEmoji?.takeIf { it.isNotBlank() && it !in STATUS_EMOJI_PRESETS }
+    val emojiOptions =
+        if (customEmoji != null) listOf(customEmoji) + STATUS_EMOJI_PRESETS else STATUS_EMOJI_PRESETS
     ProfileLabeledField(label = stringResource(R.string.profile_status_emoji_label)) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            STATUS_EMOJI_PRESETS.forEach { preset ->
+            emojiOptions.forEach { preset ->
                 val isSelected = selectedEmoji == preset
+                val isShortcode = preset.all { it.code < ASCII_UPPER_BOUND }
                 Box(
                     modifier =
                         Modifier
@@ -378,10 +415,22 @@ private fun UserStatusEmojiPicker(
                             },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = preset,
-                        fontSize = 20.sp,
-                    )
+                    if (isShortcode) {
+                        Text(
+                            text = preset,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    } else {
+                        Text(
+                            text = preset,
+                            fontSize = 20.sp,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -393,14 +442,21 @@ internal fun UserStatusExpirationPicker(
     selectedExpiration: StatusExpirationPreset,
     enabled: Boolean,
     onExpirationSelect: (StatusExpirationPreset) -> Unit,
+    hasExistingExpiration: Boolean = false,
 ) {
+    val presets =
+        if (hasExistingExpiration) {
+            StatusExpirationPreset.entries
+        } else {
+            StatusExpirationPreset.entries.filterNot { it == StatusExpirationPreset.KEEP_CURRENT }
+        }
     ProfileLabeledField(label = stringResource(R.string.profile_status_clear_after_label)) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            StatusExpirationPreset.entries.forEach { preset ->
+            presets.forEach { preset ->
                 val isSelected = selectedExpiration == preset
                 LitHubFilterChip(
                     selected = isSelected,

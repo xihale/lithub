@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.R
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -890,7 +891,7 @@ fun LitHubZenDisclosureRow(
                 .heightIn(min = 48.dp)
                 .clip(rowShape)
                 .background(containerColor)
-                .clickable(onClick = onToggle)
+                .litHubDisclosureSemantics(expanded = expanded, onToggle = onToggle)
                 .padding(horizontal = 16.dp, vertical = if (subtitle.isNullOrBlank()) 10.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -936,14 +937,7 @@ fun LitHubZenDisclosureRow(
         }
         Icon(
             imageVector = LitHubIcons.ChevronRight,
-            contentDescription =
-                stringResource(
-                    if (expanded) {
-                        com.lithub.android.core.designsystem.R.string.designsystem_action_collapse
-                    } else {
-                        com.lithub.android.core.designsystem.R.string.designsystem_action_expand
-                    },
-                ),
+            contentDescription = null,
             tint = extended.textTertiary,
             modifier =
                 Modifier
@@ -956,7 +950,7 @@ fun LitHubZenDisclosureRow(
 @Composable
 fun LitHubPaginationLoadingFooter(
     modifier: Modifier = Modifier,
-    label: String = "Loading more…",
+    label: String = stringResource(R.string.designsystem_pagination_loading_more),
     verticalPadding: Dp = 14.dp,
     textStyle: TextStyle = MaterialTheme.typography.bodySmall,
     textColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
