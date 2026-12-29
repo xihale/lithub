@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -122,7 +121,7 @@ internal fun BlameToggleButton(
         modifier =
             modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clip(CircleShape)
+                .clip(LitHubControlShape)
                 .semantics { toggleableState = ToggleableState(active) }
                 .clickable(
                     role = Role.Button,
@@ -132,7 +131,7 @@ internal fun BlameToggleButton(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = CircleShape,
+            shape = LitHubControlShape,
             color = containerColor,
             border = if (active) null else BorderStroke(0.5.dp, extended.cardBorder),
         ) {

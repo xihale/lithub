@@ -120,6 +120,7 @@ internal fun CodeFinderSheet(
                     repoName = repoName,
                     state = state,
                     codeQuery = codeQuery,
+                    onCodeQueryChange = onCodeQueryChange,
                     onSubmitCodeSearch = onSubmitCodeSearch,
                     onOpenFilePath = onOpenFilePath,
                 )
@@ -364,6 +365,7 @@ private fun ColumnScope.CodeFinderCodeSearchContent(
     repoName: String,
     state: RepoCodePowerUiState,
     codeQuery: String,
+    onCodeQueryChange: (String) -> Unit,
     onSubmitCodeSearch: () -> Unit,
     onOpenFilePath: (String, Int?) -> Unit,
 ) {
@@ -382,7 +384,15 @@ private fun ColumnScope.CodeFinderCodeSearchContent(
                 )
             }
         state.codeMatches.isEmpty() ->
-            Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+            ) {
+                val hasQuery = codeQuery.isNotBlank()
                 LitHubEmptyState(
                     title = stringResource(R.string.repo_code_no_matches_title),
                     subtitle =
@@ -393,6 +403,8 @@ private fun ColumnScope.CodeFinderCodeSearchContent(
                             repoName,
                         ),
                     icon = LitHubIcons.Search,
+                    actionLabel = if (hasQuery) stringResource(R.string.repo_clear_search_cd) else null,
+                    onAction = if (hasQuery) ({ onCodeQueryChange("") }) else null,
                 )
             }
         else ->

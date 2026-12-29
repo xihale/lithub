@@ -316,6 +316,81 @@ class SearchResultsStateAndRoutingTest {
         assertEquals(1, orgToggles)
     }
 
+    @Test
+    fun activeSearchResultsPane_emptyRepositories_rendersLocalizedEnglishSubtitleAndClearAction() {
+        var clearClicks = 0
+        val uiState =
+            SearchUiState(
+                hasQuery = true,
+                lastExecutedQuery = "kotlin-compose",
+                activeScope = SearchScope.REPOSITORIES,
+                isLoading = false,
+                hasSearched = true,
+            )
+
+        composeRule.setContent {
+            LitHubTheme {
+                ActiveSearchResultsPane(
+                    uiState = uiState,
+                    onRetry = {},
+                    onClearQuery = { clearClicks++ },
+                    onSwitchScope = {},
+                    onLoadMore = {},
+                    onOpenRepo = { _, _ -> },
+                    onUserClick = {},
+                    onIssueClick = {},
+                    onOpenPr = { _, _ -> },
+                    onOpenCommit = {},
+                    onOpenCodeMatch = {},
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithText("No results matched \"kotlin-compose\". Try another keyword or switch scopes.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Clear search").assertIsDisplayed().performClick()
+        assertEquals(1, clearClicks)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "zh")
+    fun activeSearchResultsPane_emptyRepositories_rendersLocalizedChineseSubtitleAndClearAction() {
+        var clearClicks = 0
+        val uiState =
+            SearchUiState(
+                hasQuery = true,
+                lastExecutedQuery = "kotlin-compose",
+                activeScope = SearchScope.REPOSITORIES,
+                isLoading = false,
+                hasSearched = true,
+            )
+
+        composeRule.setContent {
+            LitHubTheme {
+                ActiveSearchResultsPane(
+                    uiState = uiState,
+                    onRetry = {},
+                    onClearQuery = { clearClicks++ },
+                    onSwitchScope = {},
+                    onLoadMore = {},
+                    onOpenRepo = { _, _ -> },
+                    onUserClick = {},
+                    onIssueClick = {},
+                    onOpenPr = { _, _ -> },
+                    onOpenCommit = {},
+                    onOpenCodeMatch = {},
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithText("未找到与「kotlin-compose」匹配的结果。请尝试其他关键词或切换范围。")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("清除搜索").assertIsDisplayed().performClick()
+        assertEquals(1, clearClicks)
+    }
+
     private fun sampleSearchRepo(
         id: String,
         owner: String,

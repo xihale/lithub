@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,12 +45,14 @@ import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubIconActionButton
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
-import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
+import com.lithub.android.core.designsystem.component.LitHubSearchField
 import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.TransferableRepo
 import kotlinx.collections.immutable.ImmutableList
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,6 +105,7 @@ internal fun TransferIssueBottomSheet(
                 errorMessage = errorMessage,
                 selectedRepoId = selectedRepoId,
                 isTransferring = isTransferring,
+                onClearSearch = { searchQuery = "" },
                 onSelectRepo = onSelectRepo,
                 onRetry = onRetry,
             )
@@ -170,19 +172,10 @@ private fun TransferIssueSearchField(
     enabled: Boolean,
     onQueryChange: (String) -> Unit,
 ) {
-    LitHubOutlinedTextField(
+    LitHubSearchField(
         value = query,
         onValueChange = onQueryChange,
-        placeholder = { Text(stringResource(R.string.pr_transfer_search_placeholder)) },
-        leadingIcon = {
-            Icon(
-                imageVector = LitHubIcons.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        },
-        singleLine = true,
+        placeholder = stringResource(R.string.pr_transfer_search_placeholder),
         enabled = enabled,
         modifier =
             Modifier
@@ -201,6 +194,7 @@ private fun TransferIssueRepoList(
     errorMessage: GitHubError?,
     selectedRepoId: String?,
     isTransferring: Boolean,
+    onClearSearch: () -> Unit,
     onSelectRepo: (String) -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -215,7 +209,11 @@ private fun TransferIssueRepoList(
                 )
             }
         repos.isEmpty() ->
-            TransferIssueEmptyBox(owner = owner, hasSearchQuery = hasSearchQuery)
+            TransferIssueEmptyBox(
+                owner = owner,
+                hasSearchQuery = hasSearchQuery,
+                onClearSearch = onClearSearch,
+            )
         else -> {
             LazyColumn(
                 modifier =
@@ -264,6 +262,7 @@ private fun TransferIssueLoadingBox() {
 private fun TransferIssueEmptyBox(
     owner: String,
     hasSearchQuery: Boolean,
+    onClearSearch: () -> Unit,
 ) {
     Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
         LitHubEmptyState(
@@ -282,6 +281,13 @@ private fun TransferIssueEmptyBox(
                     stringResource(R.string.pr_transfer_empty_subtitle, owner)
                 },
             icon = LitHubIcons.Folder,
+            actionLabel =
+                if (hasSearchQuery) {
+                    stringResource(DesignSystemR.string.designsystem_search_clear_cd)
+                } else {
+                    null
+                },
+            onAction = if (hasSearchQuery) onClearSearch else null,
         )
     }
 }
@@ -401,7 +407,7 @@ private fun TransferIssueActionBar(
         Button(
             onClick = onConfirm,
             enabled = canConfirm,
-            shape = CircleShape,
+            shape = LitHubControlShape,
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
         ) {
             if (isTransferring) {

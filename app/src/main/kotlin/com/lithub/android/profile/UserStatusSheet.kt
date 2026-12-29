@@ -1,7 +1,6 @@
 package com.lithub.android.profile
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
@@ -42,6 +40,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.R
+import com.lithub.android.core.designsystem.component.LitHubFilterChip
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
@@ -222,6 +221,7 @@ private fun UserStatusSheetContent(
             OutlinedButton(
                 onClick = onClear,
                 enabled = !isSaving,
+                shape = LitHubControlShape,
                 modifier = Modifier.fillMaxWidth().litHubMinTouchTarget(),
             ) {
                 Text(
@@ -279,12 +279,11 @@ private fun UserStatusEmojiPicker(
 }
 
 @Composable
-private fun UserStatusExpirationPicker(
+internal fun UserStatusExpirationPicker(
     selectedExpiration: StatusExpirationPreset,
     enabled: Boolean,
     onExpirationSelect: (StatusExpirationPreset) -> Unit,
 ) {
-    val extended = LitHubTheme.extendedColors
     ProfileLabeledField(label = stringResource(R.string.profile_status_clear_after_label)) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -293,50 +292,17 @@ private fun UserStatusExpirationPicker(
         ) {
             StatusExpirationPreset.entries.forEach { preset ->
                 val isSelected = selectedExpiration == preset
-                Box(
-                    modifier =
-                        Modifier
-                            .clip(CircleShape)
-                            .litHubMinTouchTarget()
-                            .clickable(
-                                enabled = enabled,
-                                role = Role.RadioButton,
-                            ) {
-                                onExpirationSelect(preset)
-                            },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color =
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            },
-                        border =
-                            BorderStroke(
-                                1.dp,
-                                if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    extended.cardBorder
-                                },
-                            ),
-                    ) {
+                LitHubFilterChip(
+                    selected = isSelected,
+                    onClick = { onExpirationSelect(preset) },
+                    enabled = enabled,
+                    label = {
                         Text(
                             text = stringResource(preset.labelResId),
                             style = MaterialTheme.typography.labelMedium,
-                            color =
-                                if (isSelected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
-                    }
-                }
+                    },
+                )
             }
         }
     }

@@ -206,4 +206,66 @@ class RepoSearchAndFilterResetTest {
 
         assertEquals(1, clearClicks)
     }
+
+    @Test
+    fun codeFinderSheet_emptyCodeSearchMatches_showsClearSearchAction() {
+        var latestCodeQuery = "nonexistentSymbol"
+        val codeQueryFlow = MutableStateFlow(latestCodeQuery)
+
+        composeRule.setContent {
+            LitHubTheme {
+                CodeFinderSheet(
+                    owner = "xihale",
+                    repoName = "lithub",
+                    branch = "main",
+                    state =
+                        RepoCodePowerUiState(
+                            finderMode = CodeFinderMode.CODE_SEARCH,
+                            hasSearchedCode = true,
+                            codeMatches = persistentListOf(),
+                        ),
+                    fileQueryFlow = MutableStateFlow(""),
+                    codeQueryFlow = codeQueryFlow,
+                    onSelectMode = {},
+                    onFileQueryChange = {},
+                    onCodeQueryChange = { latestCodeQuery = it },
+                    onSubmitCodeSearch = {},
+                    onRetryTree = {},
+                    onOpenFilePath = { _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("No code matches").assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Clear search")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("", latestCodeQuery)
+    }
+
+    @Test
+    fun commitsEmptyState_withActivePathFilter_invokesClearPathFilter() {
+        var clearClicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                CommitsEmptyState(
+                    activePathFilter = "feature/repo/Missing.kt",
+                    displayBranch = "main",
+                    onClearPathFilter = { clearClicks++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("No commits found").assertIsDisplayed()
+        composeRule.onNodeWithText("Clear path filter").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, clearClicks)
+    }
 }
