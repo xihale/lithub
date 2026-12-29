@@ -2991,6 +2991,66 @@ class DefaultLitHubRepositoryTest {
         }
 
     @Test
+    fun `getWorkflowRunById fetches single run endpoint and maps dto to WorkflowRunItem`() =
+        runBlocking {
+            val capturedCalls = mutableListOf<Pair<String, List<Any?>>>()
+
+            val api =
+                fakeApi { methodName, args ->
+                    when (methodName) {
+                        "getWorkflowRunById" -> {
+                            capturedCalls += methodName to args.orEmpty().dropLast(1)
+                            GitHubWorkflowRunDto(
+                                id = 987654321L,
+                                name = "Android CI",
+                                displayTitle = "Fix workflow run hydration",
+                                runNumber = 412,
+                                headBranch = "main",
+                                event = "pull_request",
+                                status = "completed",
+                                conclusion = "success",
+                                actor = GitHubOwnerDto(login = "xihale"),
+                                updatedAt = "2026-06-01T12:00:00Z",
+                                htmlUrl = "https://github.com/xihale/lithub/actions/runs/987654321",
+                            )
+                        }
+                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                    }
+                }
+
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            val run =
+                repository
+                    .getWorkflowRunById(
+                        owner = "xihale",
+                        repo = "lithub",
+                        runId = 987654321L,
+                    ).getOrThrow()
+
+            assertEquals(1, capturedCalls.size)
+            assertEquals("getWorkflowRunById", capturedCalls[0].first)
+            assertEquals(listOf("xihale", "lithub", 987654321L), capturedCalls[0].second)
+            assertEquals("987654321", run.id)
+            assertEquals("Android CI", run.name)
+            assertEquals("Fix workflow run hydration", run.displayTitle)
+            assertEquals(412, run.runNumber)
+            assertEquals("main", run.branch)
+            assertEquals("pull_request", run.event)
+            assertEquals(CheckStatus.PASSING, run.status)
+            assertEquals("success", run.conclusion)
+            assertEquals("xihale", run.actorLogin)
+            assertEquals("2026-06-01T12:00:00Z", run.updatedAt)
+            assertEquals("https://github.com/xihale/lithub/actions/runs/987654321", run.htmlUrl)
+        }
+
+    @Test
     fun `mergePullRequest forwards commit title and message and omits them for blanks or rebase`() =
         runBlocking {
             val capturedRequests = mutableListOf<GitHubMergePullRequestRequestDto>()

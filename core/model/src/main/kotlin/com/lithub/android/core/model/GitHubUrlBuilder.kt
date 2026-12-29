@@ -206,6 +206,31 @@ object GitHubUrlBuilder {
         webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
     ): String = "${repoUrl(owner, repo, webBaseUrl)}/releases/tag/${encodePathSegments(tag)}"
 
+    @Suppress("LongParameterList")
+    fun workflowRunUrl(
+        owner: String,
+        repo: String,
+        runId: Long,
+        attemptNumber: Int? = null,
+        jobId: Long? = null,
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+    ): String =
+        buildString {
+            append(repoUrl(owner, repo, webBaseUrl))
+            append("/actions/runs/")
+            append(runId)
+            val validAttempt = attemptNumber?.takeIf { it > 0 }
+            if (validAttempt != null) {
+                append("/attempts/")
+                append(validAttempt)
+            }
+            val validJobId = jobId?.takeIf { it > 0L }
+            if (validJobId != null) {
+                append("/job/")
+                append(validJobId)
+            }
+        }
+
     fun rawBaseUrl(
         owner: String,
         repo: String,

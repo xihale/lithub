@@ -866,6 +866,13 @@ interface LitHubRepository {
     ): Result<PagedResult<WorkflowRunItem>> =
         Result.failure(UnsupportedOperationException("Paged repo workflow runs not supported"))
 
+    suspend fun getWorkflowRunById(
+        owner: String,
+        repo: String,
+        runId: Long,
+    ): Result<WorkflowRunItem> =
+        Result.failure(UnsupportedOperationException("Workflow run lookup by ID not supported"))
+
     suspend fun getPullRequestFilesPaged(
         repoFullName: String,
         prNumber: Int,
