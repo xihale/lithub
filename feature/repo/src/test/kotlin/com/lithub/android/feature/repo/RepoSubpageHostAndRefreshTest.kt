@@ -84,14 +84,14 @@ class RepoSubpageHostAndRefreshTest {
         val issuesState =
             RepoIssuesSheetState(
                 filterState = "closed",
-                searchQuery = "crash",
+                labelFilter = "crash",
                 page = 2,
                 hasMore = true,
             ).copy(isRefreshing = true)
         assertTrue(issuesState.isRefreshing)
         assertFalse(issuesState.isLoading)
         assertEquals("closed", issuesState.filterState)
-        assertEquals("crash", issuesState.searchQuery)
+        assertEquals("crash", issuesState.labelFilter)
         assertTrue(issuesState.hasActiveFilters)
 
         val prsState =

@@ -2364,7 +2364,7 @@ private fun RepoCodeSubpageHost(
 }
 
 @Composable
-private fun RepoIssuesSubpageHost(
+internal fun RepoIssuesSubpageHost(
     viewModel: RepoViewModel,
     resolvedOwner: String,
     resolvedName: String,
@@ -2394,6 +2394,7 @@ private fun RepoIssuesSubpageHost(
                     owner = resolvedOwner,
                     repoName = resolvedName,
                     state = issuesState,
+                    searchQueryFlow = viewModel.issuesSearchQuery,
                     canTriageIssues = canTriageIssues,
                     onSelectFilter = viewModel::setIssuesFilter,
                     onSearchQueryChange = viewModel::setIssuesSearchQuery,
@@ -2485,6 +2486,7 @@ internal fun RepoPullRequestsSubpageHost(
                     defaultBranch = defaultBranch,
                     activeBranch = activeBranch,
                     state = pullRequestsState,
+                    searchQueryFlow = viewModel.pullRequestsSearchQuery,
                     onSelectFilter = viewModel::setPullRequestsFilter,
                     onSearchQueryChange = viewModel::setPullRequestsSearchQuery,
                     onSearchSubmit = { viewModel.loadPullRequests() },

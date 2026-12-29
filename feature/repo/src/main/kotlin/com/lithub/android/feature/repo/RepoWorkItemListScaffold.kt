@@ -55,6 +55,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
@@ -81,6 +82,9 @@ import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.RepoLabel
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
 /**
@@ -95,7 +99,7 @@ internal fun <T> RepoWorkItemListScaffold(
     title: String,
     subtitle: String,
     filterState: String,
-    searchQuery: String,
+    searchQueryFlow: StateFlow<String>,
     searchPlaceholder: String,
     labelFilter: String?,
     authorFilter: String?,
@@ -148,50 +152,27 @@ internal fun <T> RepoWorkItemListScaffold(
             transientBackEnabled = isFilterExpanded && !isComposerOpen,
             onTransientBack = { isFilterExpanded = false },
             actions = {
-                IconButton(onClick = { isFilterExpanded = !isFilterExpanded }) {
-                    Box {
-                        val isFilterTinted = hasActiveFilters || (tintFilterIconWhenExpanded && isFilterExpanded)
-                        Icon(
-                            imageVector = LitHubIcons.Search,
-                            contentDescription =
-                                stringResource(
-                                    if (isFilterExpanded) {
-                                        R.string.repo_work_items_hide_filters_cd
-                                    } else {
-                                        R.string.repo_work_items_show_filters_cd
-                                    },
-                                ),
-                            tint =
-                                if (isFilterTinted) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                        )
-                        if (hasActiveFilters) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary),
-                            )
-                        }
-                    }
-                }
+                RepoWorkItemFilterToggleButton(
+                    searchQueryFlow = searchQueryFlow,
+                    hasNonSearchFilters = hasActiveFilters,
+                    isFilterExpanded = isFilterExpanded,
+                    tintFilterIconWhenExpanded = tintFilterIconWhenExpanded,
+                    onToggle = { isFilterExpanded = !isFilterExpanded },
+                )
                 primaryAction()
             },
         ) { _ ->
             Column(
                 modifier = Modifier.fillMaxSize(),
             ) {
+                val openLabel = stringResource(R.string.repo_state_open)
+                val closedLabel = stringResource(R.string.repo_state_closed)
+                val filterOptions =
+                    remember(openLabel, closedLabel) {
+                        listOf(openLabel, closedLabel)
+                    }
                 LitHubSegmentedControl(
-                    options =
-                        listOf(
-                            stringResource(R.string.repo_state_open),
-                            stringResource(R.string.repo_state_closed),
-                        ),
+                    options = filterOptions,
                     selectedIndex = if (filterState.equals("closed", ignoreCase = true)) 1 else 0,
                     onSelect = { idx -> onSelectFilter(if (idx == 0) "open" else "closed") },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -202,7 +183,7 @@ internal fun <T> RepoWorkItemListScaffold(
                     exit = LitHubMotion.collapseExit(),
                 ) {
                     RepoListFilterBar(
-                        searchQuery = searchQuery,
+                        searchQueryFlow = searchQueryFlow,
                         searchPlaceholder = searchPlaceholder,
                         labelFilter = labelFilter,
                         authorFilter = authorFilter,
@@ -310,10 +291,85 @@ internal fun <T> RepoWorkItemListScaffold(
     }
 }
 
+@Composable
+internal fun rememberHasSearchQuery(searchQueryFlow: StateFlow<String>): Boolean {
+    val hasSearchQuery by
+        remember(searchQueryFlow) {
+            searchQueryFlow.map { it.isNotBlank() }.distinctUntilChanged()
+        }.collectAsStateWithLifecycle(initialValue = searchQueryFlow.value.isNotBlank())
+    return hasSearchQuery
+}
+
+@Composable
+private fun RepoWorkItemFilterToggleButton(
+    searchQueryFlow: StateFlow<String>,
+    hasNonSearchFilters: Boolean,
+    isFilterExpanded: Boolean,
+    tintFilterIconWhenExpanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val hasActiveFilters = hasNonSearchFilters || rememberHasSearchQuery(searchQueryFlow)
+    IconButton(onClick = onToggle) {
+        Box {
+            val isFilterTinted = hasActiveFilters || (tintFilterIconWhenExpanded && isFilterExpanded)
+            Icon(
+                imageVector = LitHubIcons.Search,
+                contentDescription =
+                    stringResource(
+                        if (isFilterExpanded) {
+                            R.string.repo_work_items_hide_filters_cd
+                        } else {
+                            R.string.repo_work_items_show_filters_cd
+                        },
+                    ),
+                tint =
+                    if (isFilterTinted) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+            )
+            if (hasActiveFilters) {
+                Box(
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepoListSearchField(
+    searchQueryFlow: StateFlow<String>,
+    placeholder: String,
+    onSearchQueryChange: (String) -> Unit,
+    onSearchSubmit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val searchQuery by searchQueryFlow.collectAsStateWithLifecycle()
+    LitHubSearchField(
+        value = searchQuery,
+        onValueChange = onSearchQueryChange,
+        placeholder = placeholder,
+        onSearch = {
+            keyboardController?.hide()
+            onSearchSubmit()
+        },
+        clearContentDescription = stringResource(R.string.repo_clear_search_cd),
+        modifier = modifier,
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RepoListFilterBar(
-    searchQuery: String,
+    searchQueryFlow: StateFlow<String>,
     searchPlaceholder: String,
     labelFilter: String?,
     authorFilter: String?,
@@ -329,25 +385,21 @@ internal fun RepoListFilterBar(
     onClearFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val keyboardController = LocalSoftwareKeyboardController.current
     var showLabelSheet by remember { mutableStateOf(false) }
     var showAuthorDialog by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        LitHubSearchField(
-            value = searchQuery,
-            onValueChange = onSearchQueryChange,
+        RepoListSearchField(
+            searchQueryFlow = searchQueryFlow,
             placeholder = searchPlaceholder,
-            onSearch = {
-                keyboardController?.hide()
-                onSearchSubmit()
-            },
-            clearContentDescription = stringResource(R.string.repo_clear_search_cd),
+            onSearchQueryChange = onSearchQueryChange,
+            onSearchSubmit = onSearchSubmit,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
         LitHubHairlineDivider()
         RepoListFilterChipsRow(
+            searchQueryFlow = searchQueryFlow,
             labelFilter = labelFilter,
             authorFilter = authorFilter,
             sortOption = sortOption,
@@ -422,6 +474,7 @@ private fun RepoLabelFilterSheet(
 
 @Composable
 private fun RepoListFilterChipsRow(
+    searchQueryFlow: StateFlow<String>,
     labelFilter: String?,
     authorFilter: String?,
     sortOption: RepoIssueSort,
@@ -471,14 +524,28 @@ private fun RepoListFilterChipsRow(
             onShowSortMenuChange = onShowSortMenuChange,
             onSortOptionChange = onSortOptionChange,
         )
-        if (hasActiveFilters) {
-            LitHubFilterChip(
-                selected = false,
-                onClick = onClearFilters,
-                label = { Text(stringResource(R.string.repo_action_clear)) },
-                leadingIcon = { Icon(LitHubIcons.Close, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            )
-        }
+        RepoClearFiltersChip(
+            searchQueryFlow = searchQueryFlow,
+            hasNonSearchFilters = hasActiveFilters,
+            onClearFilters = onClearFilters,
+        )
+    }
+}
+
+@Composable
+private fun RepoClearFiltersChip(
+    searchQueryFlow: StateFlow<String>,
+    hasNonSearchFilters: Boolean,
+    onClearFilters: () -> Unit,
+) {
+    val hasActiveFilters = hasNonSearchFilters || rememberHasSearchQuery(searchQueryFlow)
+    if (hasActiveFilters) {
+        LitHubFilterChip(
+            selected = false,
+            onClick = onClearFilters,
+            label = { Text(stringResource(R.string.repo_action_clear)) },
+            leadingIcon = { Icon(LitHubIcons.Close, contentDescription = null, modifier = Modifier.size(16.dp)) },
+        )
     }
 }
 
