@@ -2571,6 +2571,50 @@ class DefaultLitHubRepositoryTest {
         }
 
     @Test
+    fun `searchPullRequestsPaged short-circuits blanks, clamps page, and preserves type qualifiers`() =
+        runBlocking {
+            val capturedCalls = mutableListOf<Pair<String, Int>>()
+            val api =
+                fakeApi { methodName, args ->
+                    when (methodName) {
+                        "searchIssuesPaged" -> {
+                            capturedCalls += (args?.get(0) as String) to (args[4] as Int)
+                            Response.success(GitHubSearchIssuesResponseDto(totalCount = 0, items = emptyList()))
+                        }
+                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                    }
+                }
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            val blankResult = repository.searchPullRequestsPaged(query = "   ", page = -2).getOrThrow()
+            assertTrue(blankResult.items.isEmpty())
+            assertEquals(1, blankResult.page)
+            assertFalse(blankResult.hasNextPage)
+            assertTrue("Blank PR queries must not invoke the API", capturedCalls.isEmpty())
+
+            val expectedByInput =
+                listOf(
+                    "  refactor search  " to "refactor search is:pr",
+                    "refactor is:pr" to "refactor is:pr",
+                    "refactor TYPE:PR" to "refactor TYPE:PR",
+                    "refactor is:issue" to "refactor is:issue",
+                    "refactor type:issue" to "refactor type:issue",
+                )
+            expectedByInput.forEach { (input, expectedQuery) ->
+                val result = repository.searchPullRequestsPaged(query = input, page = 0).getOrThrow()
+                assertEquals(1, result.page)
+                assertEquals(expectedQuery to 1, capturedCalls.last())
+            }
+            assertEquals(expectedByInput.size, capturedCalls.size)
+        }
+
+    @Test
     fun `loadMoreNotifications upserts pages, preserves flags, clamps perPage, and stops`() =
         runBlocking {
             val repoDao = InMemoryRepoDao()
