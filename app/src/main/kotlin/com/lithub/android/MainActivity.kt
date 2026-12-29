@@ -76,6 +76,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
@@ -2648,7 +2649,9 @@ internal fun AdaptiveShellBody(
     startCutoutInsets: WindowInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Start),
 ) {
     val unreadNotificationCountFlow = remember { MutableStateFlow(unreadNotificationCount) }
-    unreadNotificationCountFlow.value = unreadNotificationCount
+    SideEffect {
+        unreadNotificationCountFlow.value = unreadNotificationCount
+    }
     AdaptiveShellBody(
         shellWidthClass = shellWidthClass,
         isShowingDetail = isShowingDetail,
