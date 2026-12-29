@@ -1,5 +1,6 @@
 package com.lithub.android.feature.user
 import android.text.format.Formatter
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -61,6 +63,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -856,20 +859,23 @@ private val OrganizationProfileTabs =
         UserProfileTab.TEAMS,
     )
 
-@Composable
-internal fun UserProfileTabStrip(
-    selectedTab: UserProfileTab,
-    publicRepos: Int,
-    onSelectTab: (UserProfileTab) -> Unit,
-    modifier: Modifier = Modifier,
-    isOrganization: Boolean = false,
-) {
-    val extended = LitHubTheme.extendedColors
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
-    val visibleTabs = if (isOrganization) OrganizationProfileTabs else PrimaryProfileTabs
+private const val TAB_INDICATOR_WIDTH_FRACTION = 0.54f
 
+private data class ProfileUnderlineTabItem<T>(
+    val value: T,
+    val key: String,
+    val label: String,
+    val count: Int? = null,
+)
+
+@Composable
+private fun <T> ProfileUnderlineTabStrip(
+    items: List<ProfileUnderlineTabItem<T>>,
+    selectedValue: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    animationLabelPrefix: String = "tab",
+) {
     Column(
         modifier =
             modifier
@@ -880,77 +886,136 @@ internal fun UserProfileTabStrip(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            visibleTabs.forEach { tab ->
-                val isSelected = tab == selectedTab
-                val textColor by animateColorAsState(
-                    targetValue = if (isSelected) onSurface else onSurfaceVariant,
-                    animationSpec = LitHubMotion.colorSpec(),
-                    label = "tabText_${tab.name}",
+            items.forEach { item ->
+                ProfileUnderlineTabCell(
+                    item = item,
+                    isSelected = item.value == selectedValue,
+                    onClick = { onSelect(item.value) },
+                    animationLabelPrefix = animationLabelPrefix,
                 )
-                val indicatorAlpha by animateFloatAsState(
-                    targetValue = if (isSelected) 1f else 0f,
-                    animationSpec = LitHubMotion.effectsSpec(fast = true),
-                    label = "tabIndicator_${tab.name}",
-                )
-
-                Box(
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .litHubMinTouchTarget(minWidth = 0.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { onSelectTab(tab) },
-                            ).drawBehind {
-                                if (indicatorAlpha > 0f) {
-                                    val barHeight = 2.dp.toPx()
-                                    val barWidth = (size.width * 0.54f).coerceAtLeast(32.dp.toPx())
-                                    val startX = (size.width - barWidth) / 2f
-                                    drawRoundRect(
-                                        color = primaryColor.copy(alpha = indicatorAlpha),
-                                        topLeft = Offset(startX, size.height - barHeight),
-                                        size = Size(barWidth, barHeight),
-                                        cornerRadius = CornerRadius(barHeight / 2f, barHeight / 2f),
-                                    )
-                                }
-                            }.padding(vertical = 11.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val labelStyle = MaterialTheme.typography.labelLarge.tabularNumbers()
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = tab.label,
-                            style =
-                                labelStyle.copy(
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
-                            color = textColor,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (tab == UserProfileTab.REPOSITORIES && publicRepos > 0) {
-                            Text(
-                                text = formatCompactCount(publicRepos),
-                                style =
-                                    labelStyle.copy(
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Normal,
-                                    ),
-                                color = extended.textTertiary,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
-                }
             }
         }
     }
+}
+
+@Composable
+private fun <T> RowScope.ProfileUnderlineTabCell(
+    item: ProfileUnderlineTabItem<T>,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    animationLabelPrefix: String,
+) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    val textColor by animateColorAsState(
+        targetValue = if (isSelected) onSurface else onSurfaceVariant,
+        animationSpec = LitHubMotion.colorSpec(),
+        label = "${animationLabelPrefix}Text_${item.key}",
+    )
+    val indicatorAlpha by animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
+        animationSpec = LitHubMotion.effectsSpec(fast = true),
+        label = "${animationLabelPrefix}Indicator_${item.key}",
+    )
+
+    Box(
+        modifier =
+            Modifier
+                .weight(1f)
+                .litHubMinTouchTarget(minWidth = 0.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick,
+                ).drawBehind {
+                    if (indicatorAlpha > 0f) {
+                        val barHeight = 2.dp.toPx()
+                        val barWidth = (size.width * TAB_INDICATOR_WIDTH_FRACTION).coerceAtLeast(32.dp.toPx())
+                        val startX = (size.width - barWidth) / 2f
+                        drawRoundRect(
+                            color = primaryColor.copy(alpha = indicatorAlpha),
+                            topLeft = Offset(startX, size.height - barHeight),
+                            size = Size(barWidth, barHeight),
+                            cornerRadius = CornerRadius(barHeight / 2f, barHeight / 2f),
+                        )
+                    }
+                }.padding(vertical = 11.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        ProfileUnderlineTabLabel(
+            label = item.label,
+            count = item.count,
+            isSelected = isSelected,
+            textColor = textColor,
+        )
+    }
+}
+
+@Composable
+private fun ProfileUnderlineTabLabel(
+    label: String,
+    count: Int?,
+    isSelected: Boolean,
+    textColor: Color,
+) {
+    val extended = LitHubTheme.extendedColors
+    val labelStyle = MaterialTheme.typography.labelLarge.tabularNumbers()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = label,
+            style =
+                labelStyle.copy(
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                ),
+            color = textColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (count != null && count > 0) {
+            Text(
+                text = formatCompactCount(count),
+                style =
+                    labelStyle.copy(
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Normal,
+                    ),
+                color = extended.textTertiary,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun UserProfileTabStrip(
+    selectedTab: UserProfileTab,
+    publicRepos: Int,
+    onSelectTab: (UserProfileTab) -> Unit,
+    modifier: Modifier = Modifier,
+    isOrganization: Boolean = false,
+) {
+    val visibleTabs = if (isOrganization) OrganizationProfileTabs else PrimaryProfileTabs
+    ProfileUnderlineTabStrip(
+        items =
+            visibleTabs.map { tab ->
+                ProfileUnderlineTabItem(
+                    value = tab,
+                    key = tab.name,
+                    label = tab.label,
+                    count = if (tab == UserProfileTab.REPOSITORIES) publicRepos else null,
+                )
+            },
+        selectedValue = selectedTab,
+        onSelect = onSelectTab,
+        modifier = modifier,
+        animationLabelPrefix = "tab",
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -1255,92 +1320,37 @@ internal fun LazyListScope.repositoriesTabItems(
         }
     }
 
-    val reposSectionState =
-        resolveLoadableSectionState(
-            isLoading = isLoading,
-            isEmpty = repos.isEmpty(),
-            errorMessage = if (errorMessage != null) "error" else null,
-        )
-
-    if (reposSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && errorMessage != null) {
-        item(key = "repos_refresh_error", contentType = "status_pill") {
-            LitHubInlineStatusPill(
-                message = errorMessage.asString(),
-                onRetry = onRetry,
-            )
-        }
-    }
-
-    when (reposSectionState) {
-        LitHubLoadableSectionState.LOADING -> {
-            item(key = "repos_skeleton", contentType = "skeleton") {
-                LitHubListSkeleton(itemCount = 5, showDividers = false)
-            }
-        }
-        LitHubLoadableSectionState.ERROR_EMPTY -> {
-            item(key = "repos_error", contentType = "error") {
-                LitHubErrorState(
-                    message = (errorMessage ?: GitHubError.Unknown).asString(),
-                    onRetry = onRetry,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-                )
-            }
-        }
-        LitHubLoadableSectionState.EMPTY -> {
-            item(key = "repos_empty", contentType = "empty") {
-                LitHubEmptyState(
-                    title = stringResource(R.string.user_empty_repos_title),
-                    subtitle = stringResource(R.string.user_empty_repos_subtitle),
-                    icon = LitHubIcons.Folder,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-                )
-            }
-        }
-        LitHubLoadableSectionState.CONTENT,
-        LitHubLoadableSectionState.CONTENT_WITH_ERROR,
-        -> {
-            itemsIndexed(
-                items = repos,
-                key = { _, repo -> repo.id },
-                contentType = { _, _ -> "repo_row" },
-            ) { index, repo ->
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .animateItem(),
-                ) {
-                    LitHubRepoRow(
-                        owner = repo.owner,
-                        name = repo.name,
-                        ownerAvatarUrl = repo.ownerAvatarUrl,
-                        description = repo.description,
-                        language = repo.primaryLanguage,
-                        starsCount = repo.starsCount,
-                        forksCount = repo.forksCount,
-                        updatedAt = repo.updatedAtRelative,
-                        showOwner = !repo.owner.equals(ownerLogin, ignoreCase = true),
-                        onClick = { onRepoClick(repo.owner, repo.name) },
-                    )
-                    if (index < repos.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                    }
-                }
-            }
-            litHubPaginationFooter(
-                state =
+    loadableRepoListItems(
+        data =
+            LoadableRepoListData(
+                repos = repos,
+                isLoading = isLoading,
+                errorMessage = errorMessage,
+                paginationState =
                     LitHubPaginationState(
                         hasMore = hasMore,
                         isLoading = isLoading,
                         isLoadingMore = isLoadingMore,
                         loadMoreError = loadMoreError,
                     ),
-                onRetry = onLoadMore,
-                key = "repos_load_more",
-                contentType = "load_more",
-            )
-        }
-    }
+            ),
+        spec =
+            LoadableRepoListSpec(
+                keyPrefix = "repos",
+                itemKey = { repo -> repo.id },
+                rowContentType = "repo_row",
+                emptySpec =
+                    LoadableRepoListEmptySpec(
+                        titleRes = R.string.user_empty_repos_title,
+                        subtitleRes = R.string.user_empty_repos_subtitle,
+                        icon = LitHubIcons.Folder,
+                    ),
+                showOwner = { repo -> !repo.owner.equals(ownerLogin, ignoreCase = true) },
+            ),
+        onRetry = onRetry,
+        onRepoClick = onRepoClick,
+        onLoadMore = onLoadMore,
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -1358,43 +1368,104 @@ internal fun LazyListScope.starredTabItems(
     loadMoreError: GitHubError? = null,
     onLoadMore: () -> Unit = {},
 ) {
-    val starredSectionState =
+    loadableRepoListItems(
+        data =
+            LoadableRepoListData(
+                repos = starredRepos,
+                isLoading = isLoading,
+                errorMessage = errorMessage,
+                paginationState =
+                    LitHubPaginationState(
+                        hasMore = hasMore,
+                        isLoading = isLoading,
+                        isLoadingMore = isLoadingMore,
+                        loadMoreError = loadMoreError,
+                    ),
+            ),
+        spec =
+            LoadableRepoListSpec(
+                keyPrefix = "starred",
+                itemKey = { repo -> "starred_${repo.id}" },
+                rowContentType = "starred_repo_row",
+                emptySpec =
+                    LoadableRepoListEmptySpec(
+                        titleRes = R.string.user_empty_starred_title,
+                        subtitleRes = R.string.user_empty_starred_subtitle,
+                        icon = LitHubIcons.StarOutline,
+                    ),
+                showOwner = { true },
+            ),
+        onRetry = onRetry,
+        onRepoClick = onRepoClick,
+        onLoadMore = onLoadMore,
+    )
+}
+
+private data class LoadableRepoListData(
+    val repos: ImmutableList<RepoSummary>,
+    val isLoading: Boolean,
+    val errorMessage: GitHubError?,
+    val paginationState: LitHubPaginationState,
+)
+
+private data class LoadableRepoListEmptySpec(
+    @StringRes val titleRes: Int,
+    @StringRes val subtitleRes: Int,
+    val icon: ImageVector,
+)
+
+private data class LoadableRepoListSpec(
+    val keyPrefix: String,
+    val itemKey: (RepoSummary) -> Any,
+    val rowContentType: String,
+    val emptySpec: LoadableRepoListEmptySpec,
+    val showOwner: (RepoSummary) -> Boolean,
+)
+
+private fun LazyListScope.loadableRepoListItems(
+    data: LoadableRepoListData,
+    spec: LoadableRepoListSpec,
+    onRetry: () -> Unit,
+    onRepoClick: (owner: String, repo: String) -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    val sectionState =
         resolveLoadableSectionState(
-            isLoading = isLoading,
-            isEmpty = starredRepos.isEmpty(),
-            errorMessage = if (errorMessage != null) "error" else null,
+            isLoading = data.isLoading,
+            isEmpty = data.repos.isEmpty(),
+            errorMessage = if (data.errorMessage != null) "error" else null,
         )
 
-    if (starredSectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && errorMessage != null) {
-        item(key = "starred_refresh_error", contentType = "status_pill") {
+    if (sectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR && data.errorMessage != null) {
+        item(key = "${spec.keyPrefix}_refresh_error", contentType = "status_pill") {
             LitHubInlineStatusPill(
-                message = errorMessage.asString(),
+                message = data.errorMessage.asString(),
                 onRetry = onRetry,
             )
         }
     }
 
-    when (starredSectionState) {
+    when (sectionState) {
         LitHubLoadableSectionState.LOADING -> {
-            item(key = "starred_skeleton", contentType = "skeleton") {
+            item(key = "${spec.keyPrefix}_skeleton", contentType = "skeleton") {
                 LitHubListSkeleton(itemCount = 5, showDividers = false)
             }
         }
         LitHubLoadableSectionState.ERROR_EMPTY -> {
-            item(key = "starred_error", contentType = "error") {
+            item(key = "${spec.keyPrefix}_error", contentType = "error") {
                 LitHubErrorState(
-                    message = (errorMessage ?: GitHubError.Unknown).asString(),
+                    message = (data.errorMessage ?: GitHubError.Unknown).asString(),
                     onRetry = onRetry,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
             }
         }
         LitHubLoadableSectionState.EMPTY -> {
-            item(key = "starred_empty", contentType = "empty") {
+            item(key = "${spec.keyPrefix}_empty", contentType = "empty") {
                 LitHubEmptyState(
-                    title = stringResource(R.string.user_empty_starred_title),
-                    subtitle = stringResource(R.string.user_empty_starred_subtitle),
-                    icon = LitHubIcons.StarOutline,
+                    title = stringResource(spec.emptySpec.titleRes),
+                    subtitle = stringResource(spec.emptySpec.subtitleRes),
+                    icon = spec.emptySpec.icon,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                 )
             }
@@ -1402,46 +1473,69 @@ internal fun LazyListScope.starredTabItems(
         LitHubLoadableSectionState.CONTENT,
         LitHubLoadableSectionState.CONTENT_WITH_ERROR,
         -> {
-            itemsIndexed(
-                items = starredRepos,
-                key = { _, repo -> "starred_${repo.id}" },
-                contentType = { _, _ -> "starred_repo_row" },
-            ) { index, repo ->
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .animateItem(),
-                ) {
-                    LitHubRepoRow(
-                        owner = repo.owner,
-                        name = repo.name,
-                        ownerAvatarUrl = repo.ownerAvatarUrl,
-                        description = repo.description,
-                        language = repo.primaryLanguage,
-                        starsCount = repo.starsCount,
-                        forksCount = repo.forksCount,
-                        updatedAt = repo.updatedAtRelative,
-                        showOwner = true,
-                        onClick = { onRepoClick(repo.owner, repo.name) },
-                    )
-                    if (index < starredRepos.lastIndex) {
-                        LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                    }
-                }
-            }
-            litHubPaginationFooter(
-                state =
-                    LitHubPaginationState(
-                        hasMore = hasMore,
-                        isLoading = isLoading,
-                        isLoadingMore = isLoadingMore,
-                        loadMoreError = loadMoreError,
-                    ),
-                onRetry = onLoadMore,
-                key = "starred_load_more",
-                contentType = "load_more",
+            loadableRepoListContentItems(
+                data = data,
+                spec = spec,
+                onRepoClick = onRepoClick,
+                onLoadMore = onLoadMore,
             )
+        }
+    }
+}
+
+private fun LazyListScope.loadableRepoListContentItems(
+    data: LoadableRepoListData,
+    spec: LoadableRepoListSpec,
+    onRepoClick: (owner: String, repo: String) -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    itemsIndexed(
+        items = data.repos,
+        key = { _, repo -> spec.itemKey(repo) },
+        contentType = { _, _ -> spec.rowContentType },
+    ) { index, repo ->
+        LoadableRepoListRow(
+            repo = repo,
+            showOwner = spec.showOwner(repo),
+            showDivider = index < data.repos.lastIndex,
+            onClick = { onRepoClick(repo.owner, repo.name) },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .animateItem(),
+        )
+    }
+    litHubPaginationFooter(
+        state = data.paginationState,
+        onRetry = onLoadMore,
+        key = "${spec.keyPrefix}_load_more",
+        contentType = "load_more",
+    )
+}
+
+@Composable
+private fun LoadableRepoListRow(
+    repo: RepoSummary,
+    showOwner: Boolean,
+    showDivider: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        LitHubRepoRow(
+            owner = repo.owner,
+            name = repo.name,
+            ownerAvatarUrl = repo.ownerAvatarUrl,
+            description = repo.description,
+            language = repo.primaryLanguage,
+            starsCount = repo.starsCount,
+            forksCount = repo.forksCount,
+            updatedAt = repo.updatedAtRelative,
+            showOwner = showOwner,
+            onClick = onClick,
+        )
+        if (showDivider) {
+            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
         }
     }
 }
@@ -1473,9 +1567,7 @@ internal fun SocialTabContent(
     followingLoadMoreError: GitHubError? = null,
     onLoadMore: () -> Unit = {},
 ) {
-    val extended = LitHubTheme.extendedColors
     val hideSocialMetrics = LitHubTheme.zenMode.isHideSocialMetricsActive
-    val primaryColor = MaterialTheme.colorScheme.primary
     val users = if (segment == UserSocialSegment.FOLLOWERS) followers else following
     val isLoading = if (segment == UserSocialSegment.FOLLOWERS) isLoadingFollowers else isLoadingFollowing
     val error = if (segment == UserSocialSegment.FOLLOWERS) followersError else followingError
@@ -1491,90 +1583,22 @@ internal fun SocialTabContent(
         )
 
     Column(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .testTag("social_segment_toggle"),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                UserSocialSegment.entries.forEach { option ->
-                    val isSelected = option == segment
+        ProfileUnderlineTabStrip(
+            items =
+                UserSocialSegment.entries.map { option ->
                     val count = if (option == UserSocialSegment.FOLLOWERS) followersCount else followingCount
-                    val fg by animateColorAsState(
-                        targetValue =
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        animationSpec = LitHubMotion.colorSpec(),
-                        label = "socialFg_${option.name}",
+                    ProfileUnderlineTabItem(
+                        value = option,
+                        key = option.name,
+                        label = option.label,
+                        count = if (hideSocialMetrics) null else count,
                     )
-                    val indicatorAlpha by animateFloatAsState(
-                        targetValue = if (isSelected) 1f else 0f,
-                        animationSpec = LitHubMotion.effectsSpec(fast = true),
-                        label = "socialIndicator_${option.name}",
-                    )
-                    Box(
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .litHubMinTouchTarget(minWidth = 0.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = { onSelectSegment(option) },
-                                ).drawBehind {
-                                    if (indicatorAlpha > 0f) {
-                                        val barHeight = 2.dp.toPx()
-                                        val barWidth = (size.width * 0.42f).coerceAtLeast(48.dp.toPx())
-                                        val startX = (size.width - barWidth) / 2f
-                                        drawRoundRect(
-                                            color = primaryColor.copy(alpha = indicatorAlpha),
-                                            topLeft = Offset(startX, size.height - barHeight),
-                                            size = Size(barWidth, barHeight),
-                                            cornerRadius = CornerRadius(barHeight / 2f, barHeight / 2f),
-                                        )
-                                    }
-                                }.padding(vertical = 11.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val labelStyle = MaterialTheme.typography.labelLarge.tabularNumbers()
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = option.label,
-                                style =
-                                    labelStyle.copy(
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                    ),
-                                color = fg,
-                                maxLines = 1,
-                            )
-                            if (!hideSocialMetrics && count > 0) {
-                                Text(
-                                    text = formatCompactCount(count),
-                                    style =
-                                        labelStyle.copy(
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Normal,
-                                        ),
-                                    color = extended.textTertiary,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+                },
+            selectedValue = segment,
+            onSelect = onSelectSegment,
+            modifier = Modifier.testTag("social_segment_toggle"),
+            animationLabelPrefix = "social",
+        )
 
         val socialListState = rememberLazyListState()
         LitHubPaginationEffect(
