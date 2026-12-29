@@ -1009,7 +1009,7 @@ internal fun YamlIssueFormBody(
     form: IssueTemplate.YamlForm,
     values: IssueFormValues,
     validationErrors: Set<String>,
-    validationAttempt: Int = 0,
+    validationAttempt: Int,
     enabled: Boolean,
     onOpenUrl: (String) -> Unit,
     onUserClick: (String) -> Unit,
