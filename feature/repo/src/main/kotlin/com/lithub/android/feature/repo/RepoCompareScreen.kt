@@ -322,16 +322,28 @@ private fun RepoCompareScaffoldContent(
         when {
             state.isLoading && comparison == null ->
                 Box(modifier = Modifier.fillMaxSize().padding(top = 8.dp)) { LitHubListSkeleton(itemCount = 6) }
-            state.errorMessage != null && comparison == null ->
-                RepoCompareErrorState(
-                    owner = owner,
-                    repoName = repoName,
-                    baseRef = state.baseRef,
-                    headRef = state.headRef,
-                    error = state.errorMessage,
-                    onRetry = onRetry,
-                    onOpenInBrowser = onOpenInBrowser,
-                )
+            state.errorMessage != null && comparison == null -> {
+                val webBaseUrl = LocalGitHubWebBaseUrl.current
+                val externalUrlOpener = LocalExternalUrlOpener.current
+                val compareUrl =
+                    owner.takeIf { it.isNotBlank() && repoName.isNotBlank() }?.let {
+                        GitHubUrlBuilder.compareUrl(owner, repoName, state.baseRef, state.headRef, webBaseUrl)
+                    }
+                Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                    LitHubErrorState(
+                        error = state.errorMessage,
+                        onRetry = onRetry,
+                        secondaryActionLabel =
+                            compareUrl?.let {
+                                stringResource(
+                                    DesignSystemR.string.designsystem_action_open_in_browser,
+                                )
+                            },
+                        onSecondaryAction =
+                            compareUrl?.let { url -> { externalUrlOpener?.invoke(url) ?: onOpenInBrowser(url) } },
+                    )
+                }
+            }
             comparison != null ->
                 RepoCompareLoadedContent(
                     state = state,
@@ -348,38 +360,6 @@ private fun RepoCompareScaffoldContent(
                     onUserClick = onUserClick,
                 )
         }
-    }
-}
-
-@Composable
-private fun RepoCompareErrorState(
-    owner: String,
-    repoName: String,
-    baseRef: String,
-    headRef: String,
-    error: GitHubError,
-    onRetry: () -> Unit,
-    onOpenInBrowser: (String) -> Unit,
-) {
-    val webBaseUrl = LocalGitHubWebBaseUrl.current
-    val externalUrlOpener = LocalExternalUrlOpener.current
-    val compareUrl =
-        owner.takeIf { it.isNotBlank() && repoName.isNotBlank() }?.let {
-            GitHubUrlBuilder.compareUrl(owner, repoName, baseRef, headRef, webBaseUrl)
-        }
-    Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-        LitHubErrorState(
-            error = error,
-            onRetry = onRetry,
-            secondaryActionLabel =
-                compareUrl?.let {
-                    stringResource(DesignSystemR.string.designsystem_action_open_in_browser)
-                },
-            onSecondaryAction =
-                compareUrl?.let { url ->
-                    { externalUrlOpener?.invoke(url) ?: onOpenInBrowser(url) }
-                },
-        )
     }
 }
 
