@@ -851,9 +851,9 @@ internal fun BranchTagSwitcherSheet(
     LitHubModalBottomSheet(
         onDismissRequest = { if (canDismissSheet) guard.requestExit() },
         sheetState = sheetState,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         dismissEnabled = canDismissSheet,
         shouldInterceptDismiss = { !canDismissSheet || hasUnsavedDraft },
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
             modifier =
