@@ -139,4 +139,78 @@ class LitHubInlineStatusPillTest {
         assertEquals(dark.amber, darkWarning.iconTint)
         assertEquals(dark.amberContainer.copy(alpha = 0.72f), darkWarning.containerColor)
     }
+
+    @Test
+    fun inlineStatusPill_defaultRetryLabel_rendersEnglishRetry() {
+        var retryClicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubInlineStatusPill(
+                    message = "Failed to load",
+                    onRetry = { retryClicks++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Retry").assertIsDisplayed().performClick()
+        assertEquals(1, retryClicks)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "zh")
+    fun inlineStatusPill_defaultRetryLabel_rendersLocalizedChineseRetry() {
+        var retryClicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubInlineStatusPill(
+                    message = "加载失败",
+                    onRetry = { retryClicks++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("重试").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Retry").assertDoesNotExist()
+        assertEquals(1, retryClicks)
+    }
+
+    @Test
+    fun sectionErrorRow_defaultRetryLabel_rendersEnglishRetry() {
+        var retryClicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubSectionErrorRow(
+                    title = "Couldn't load section",
+                    message = "Network error",
+                    onRetry = { retryClicks++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Retry").assertIsDisplayed().performClick()
+        assertEquals(1, retryClicks)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "zh")
+    fun sectionErrorRow_defaultRetryLabel_rendersLocalizedChineseRetry() {
+        var retryClicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubSectionErrorRow(
+                    title = "无法加载该部分",
+                    message = "网络错误",
+                    onRetry = { retryClicks++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("重试").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Retry").assertDoesNotExist()
+        assertEquals(1, retryClicks)
+    }
 }

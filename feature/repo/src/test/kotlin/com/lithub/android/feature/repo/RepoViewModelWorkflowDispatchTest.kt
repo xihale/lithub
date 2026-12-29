@@ -10,6 +10,7 @@ import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.WorkflowDispatchInputType
+import com.lithub.android.core.model.WorkflowDispatchMalformedReason
 import com.lithub.android.core.model.WorkflowSummary
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -23,7 +24,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -294,7 +294,10 @@ class RepoViewModelWorkflowDispatchTest {
                 harness.awaitActions {
                     !it.dispatchInputsState.isLoading && it.dispatchInputsState.parseError != null
                 }
-                assertNotNull(harness.viewModel.actionsState.value.dispatchInputsState.parseError)
+                assertEquals(
+                    WorkflowDispatchMalformedReason.INVALID_YAML_SYNTAX,
+                    harness.viewModel.actionsState.value.dispatchInputsState.parseError,
+                )
             } finally {
                 harness.close()
             }

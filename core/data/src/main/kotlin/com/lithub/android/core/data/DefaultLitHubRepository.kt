@@ -1217,7 +1217,7 @@ class DefaultLitHubRepository private constructor(
     ): Result<PullRequestDetail> {
         val (owner, repo) =
             splitRepoFullName(repoFullName)
-                ?: return Result.failure(IllegalArgumentException("Invalid repository name: $repoFullName"))
+                ?: return validationFailure("Invalid repository name: $repoFullName")
         val repoKey = "${owner.lowercase()}/${repo.lowercase()}"
         val cacheKey = prCacheKey("$owner/$repo", number)
         val forceRefresh = httpCacheController.isForceRefreshActive
@@ -1262,7 +1262,10 @@ class DefaultLitHubRepository private constructor(
                 viewerLoginDeferred?.cancel()
                 return@coroutineScope Result.failure(
                     prResult.exceptionOrNull()
-                        ?: IllegalStateException("Unable to load pull request $owner/$repo#$number"),
+                        ?: GitHubErrorException(
+                            GitHubError.Unknown,
+                            "Unable to load pull request $owner/$repo#$number",
+                        ).also { Timber.w("Unable to load pull request %s/%s#%d", owner, repo, number) },
                 )
             }
 
@@ -2701,7 +2704,11 @@ class DefaultLitHubRepository private constructor(
                         reposResult.exceptionOrNull()
                             ?: notifsResult.exceptionOrNull()
                             ?: prsResult.exceptionOrNull()
-                    throw (firstFailure ?: IllegalStateException("Unable to sync with GitHub"))
+                    throw (
+                        firstFailure
+                            ?: GitHubErrorException(GitHubError.ServerUnavailable, "Unable to sync with GitHub")
+                                .also { Timber.w("Unable to sync with GitHub: empty failure cause") }
+                    )
                 }
 
                 val syncedAt = clock()
@@ -2888,7 +2895,7 @@ class DefaultLitHubRepository private constructor(
 
     override suspend fun getUserProfile(username: String): Result<UserProfileDetail> {
         val cleanUsername = username.trim()
-        if (cleanUsername.isEmpty()) return Result.failure(IllegalArgumentException("Username is required"))
+        if (cleanUsername.isEmpty()) return validationFailure("Username is required")
         return memoryCache
             .getOrFetchResult(
                 namespace = "user_profile",
@@ -3058,7 +3065,7 @@ class DefaultLitHubRepository private constructor(
         isOrganization: Boolean,
     ): Result<List<GitHubEventItem>> {
         val cleanLogin = username.trim()
-        if (cleanLogin.isEmpty()) return Result.failure(IllegalArgumentException("Username is required"))
+        if (cleanLogin.isEmpty()) return validationFailure("Username is required")
         return memoryCache
             .getOrFetchResult(
                 namespace = "user_events",
@@ -3119,7 +3126,7 @@ class DefaultLitHubRepository private constructor(
                 return Result.failure(error)
             }
         if (resolvedLogin.isBlank()) {
-            return Result.failure(IllegalArgumentException("Unable to resolve GitHub username"))
+            return validationFailure("Unable to resolve GitHub username")
         }
         return memoryCache
             .getOrFetchResult(
@@ -3163,7 +3170,8 @@ class DefaultLitHubRepository private constructor(
                     ?: preferences.cachedUserFlow.first()?.login
                     ?: apiService.getAuthenticatedUser().login
             if (resolvedLogin.isBlank()) {
-                throw IllegalArgumentException("Unable to resolve GitHub username")
+                Timber.w("Validation failed: Unable to resolve GitHub username")
+                throw GitHubErrorException(GitHubError.ValidationFailed, "Unable to resolve GitHub username")
             }
             val safePage = page.coerceAtLeast(1)
             val paged =
@@ -4183,7 +4191,7 @@ class DefaultLitHubRepository private constructor(
 
     override suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar> {
         val clean = username.trim()
-        if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Username is required"))
+        if (clean.isEmpty()) return validationFailure("Username is required")
         return memoryCache
             .getOrFetchResult(
                 namespace = "contrib_calendar",
@@ -4202,7 +4210,7 @@ class DefaultLitHubRepository private constructor(
 
     override suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> {
         val clean = username.trim()
-        if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Username is required"))
+        if (clean.isEmpty()) return validationFailure("Username is required")
         return memoryCache
             .getOrFetchResult(
                 namespace = "user_pinned_repos",
@@ -4322,7 +4330,7 @@ class DefaultLitHubRepository private constructor(
                 Result.success(PullRequestDetailExtras(subscription = null, pendingReview = null))
             }
             owner.isBlank() || repo.isBlank() || number <= 0 ->
-                Result.failure(IllegalArgumentException("Valid repository and pull request number are required"))
+                validationFailure("Valid repository and pull request number are required")
             else ->
                 readFreshPrDetailExtrasOrReusePending(owner, repo, number, key, forceRefresh)
                     ?: fetchPrDetailExtrasNetwork(owner, repo, number, key, forceRefresh)
@@ -4357,7 +4365,7 @@ class DefaultLitHubRepository private constructor(
         return when {
             preferences.getAccessToken().isNullOrBlank() -> Result.success(IssueRelationships())
             hasInvalidTarget ->
-                Result.failure(IllegalArgumentException("Valid repository and issue number are required"))
+                validationFailure("Valid repository and issue number are required")
             else -> {
                 val key = prCacheKey("$owner/$repo", number)
                 val forceRefresh = httpCacheController.isForceRefreshActive
@@ -4397,7 +4405,7 @@ class DefaultLitHubRepository private constructor(
             preferences.getAccessToken().isNullOrBlank() ->
                 Result.success(CursorPagedResult(items = emptyList(), hasNextPage = false))
             hasInvalidTarget || after.isBlank() ->
-                Result.failure(IllegalArgumentException("Valid repository, issue number, and cursor are required"))
+                validationFailure("Valid repository, issue number, and cursor are required")
             else -> {
                 val key = prCacheKey("$owner/$repo", number)
                 val pageSize = first.coerceIn(1, MAX_SUB_ISSUES_PAGE_SIZE)
@@ -4448,7 +4456,7 @@ class DefaultLitHubRepository private constructor(
         return when {
             preferences.getAccessToken().isNullOrBlank() -> Result.success(PullRequestRelationships())
             hasInvalidTarget ->
-                Result.failure(IllegalArgumentException("Valid repository and pull request number are required"))
+                validationFailure("Valid repository and pull request number are required")
             else -> {
                 val key = prCacheKey("$owner/$repo", number)
                 val forceRefresh = httpCacheController.isForceRefreshActive
@@ -5241,7 +5249,7 @@ class DefaultLitHubRepository private constructor(
     ): Result<ReleaseItem> {
         val encodedTag = GitHubUrlBuilder.encodePathSegments(tag.trim())
         if (encodedTag.isEmpty()) {
-            return Result.failure(IllegalArgumentException("Release tag must not be blank"))
+            return validationFailure("Release tag must not be blank")
         }
         return runCatchingLogged("Failed to fetch release tag %s for %s/%s", tag, owner, repo) {
             apiService.getReleaseByTag(owner = owner, repo = repo, tag = encodedTag).toReleaseItem()
@@ -5316,11 +5324,11 @@ class DefaultLitHubRepository private constructor(
     ): Result<List<DiffFile>> {
         val (owner, repo) =
             splitRepoFullName(repoFullName)
-                ?: return Result.failure(IllegalArgumentException("Invalid repository name: $repoFullName"))
+                ?: return validationFailure("Invalid repository name: $repoFullName")
         val safeBase = baseSha.trim()
         val safeHead = headSha.trim()
         if (safeBase.isEmpty() || safeHead.isEmpty()) {
-            return Result.failure(IllegalArgumentException("Commit range SHAs must not be blank"))
+            return validationFailure("Commit range SHAs must not be blank")
         }
         return runCatchingLogged(
             "Failed to fetch commit range diff for %s (%s..%s)",
@@ -5348,11 +5356,11 @@ class DefaultLitHubRepository private constructor(
     ): Result<RepoComparison> {
         val (owner, repo) =
             splitRepoFullName(repoFullName)
-                ?: return Result.failure(IllegalArgumentException("Invalid repository name: $repoFullName"))
+                ?: return validationFailure("Invalid repository name: $repoFullName")
         val safeBase = base.trim()
         val safeHead = head.trim()
         if (safeBase.isEmpty() || safeHead.isEmpty()) {
-            return Result.failure(IllegalArgumentException("Comparison refs must not be blank"))
+            return validationFailure("Comparison refs must not be blank")
         }
         return runCatchingLogged(
             "Failed to compare refs for %s (%s...%s)",
@@ -5395,7 +5403,7 @@ class DefaultLitHubRepository private constructor(
     ): Result<PagedResult<DiffFile>> {
         val (owner, repo) =
             splitRepoFullName(repoFullName)
-                ?: return Result.failure(IllegalArgumentException("Invalid repository name: $repoFullName"))
+                ?: return validationFailure("Invalid repository name: $repoFullName")
         val safePage = page.coerceAtLeast(1)
         val key = prCacheKey("$owner/$repo", prNumber)
         val forceRefresh = httpCacheController.isForceRefreshActive
@@ -8435,11 +8443,18 @@ class DefaultLitHubRepository private constructor(
         prDetailsStoredAtMs.remove(prKey)
     }
 
+    private fun <T> validationFailure(diagnosticMessage: String): Result<T> {
+        Timber.w("Validation failed: %s", diagnosticMessage)
+        return Result.failure(GitHubErrorException(GitHubError.ValidationFailed, diagnosticMessage))
+    }
+
     private fun <T> Response<T>.requireBody(): T {
         if (!isSuccessful) {
             throw HttpException(this)
         }
-        return body() ?: throw IllegalStateException("Empty response body (HTTP ${code()})")
+        return body()
+            ?: throw GitHubErrorException(GitHubError.ServerUnavailable, "Empty response body (HTTP ${code()})")
+                .also { Timber.w("Empty response body (HTTP %d)", code()) }
     }
 
     private inline fun <T> runCatchingCancellable(block: () -> T): Result<T> =

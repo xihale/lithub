@@ -190,4 +190,128 @@ class LitHubInputsAndOverlaysTest {
         assertEquals(0, clearClicks)
         assertEquals("kotlin", query)
     }
+
+    @Test
+    fun unsavedChangesDialog_defaultLabels_renderEnglishCopy() {
+        var keepClicks = 0
+        var discardClicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubUnsavedChangesDialog(
+                    onKeepEditing = { keepClicks++ },
+                    onDiscard = { discardClicks++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Discard unsaved changes?").assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Your changes haven't been saved yet. If you leave now, your draft will be lost.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Keep editing").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Discard").assertIsDisplayed().performClick()
+
+        assertEquals(1, keepClicks)
+        assertEquals(1, discardClicks)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "zh")
+    fun unsavedChangesDialog_defaultLabels_renderLocalizedChineseCopy() {
+        var keepClicks = 0
+        var discardClicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubUnsavedChangesDialog(
+                    onKeepEditing = { keepClicks++ },
+                    onDiscard = { discardClicks++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("放弃未保存的更改？").assertIsDisplayed()
+        composeRule.onNodeWithText("您的更改尚未保存。如果现在离开，草稿将会丢失。").assertIsDisplayed()
+        composeRule.onNodeWithText("继续编辑").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("放弃").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Discard unsaved changes?").assertDoesNotExist()
+        composeRule.onNodeWithText("Keep editing").assertDoesNotExist()
+        composeRule.onNodeWithText("Discard").assertDoesNotExist()
+
+        assertEquals(1, keepClicks)
+        assertEquals(1, discardClicks)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "zh")
+    fun rememberUnsavedDraftGuard_defaultLabels_renderLocalizedChineseDialogOnRequestExit() {
+        var exitCount = 0
+        var guardState: LitHubUnsavedDraftGuardState? = null
+
+        composeRule.setContent {
+            LitHubTheme {
+                guardState =
+                    rememberLitHubUnsavedDraftGuard(
+                        hasUnsavedChanges = true,
+                        onConfirmExit = { exitCount++ },
+                    )
+            }
+        }
+
+        composeRule.runOnIdle {
+            requireNotNull(guardState).requestExit()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("放弃未保存的更改？").assertIsDisplayed()
+        composeRule.onNodeWithText("您的更改尚未保存。如果现在离开，草稿将会丢失。").assertIsDisplayed()
+        composeRule.onNodeWithText("继续编辑").assertIsDisplayed()
+        composeRule.onNodeWithText("放弃").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, exitCount)
+    }
+
+    @Test
+    fun destructiveConfirmDialog_defaultDismissLabel_rendersEnglishCancel() {
+        var dismissClicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubDestructiveConfirmDialog(
+                    title = "Delete item?",
+                    message = "This cannot be undone.",
+                    confirmLabel = "Delete",
+                    onConfirm = {},
+                    onDismiss = { dismissClicks++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Cancel").assertIsDisplayed().performClick()
+        assertEquals(1, dismissClicks)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "zh")
+    fun destructiveConfirmDialog_defaultDismissLabel_rendersLocalizedChineseCancel() {
+        var dismissClicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubDestructiveConfirmDialog(
+                    title = "删除此项？",
+                    message = "此操作无法撤销。",
+                    confirmLabel = "删除",
+                    onConfirm = {},
+                    onDismiss = { dismissClicks++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("取消").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Cancel").assertDoesNotExist()
+        assertEquals(1, dismissClicks)
+    }
 }

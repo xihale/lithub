@@ -89,5 +89,6 @@ lithub-reduced-motion:
     active: true
     excludes:
       - '**/LitHubMotion.kt'
+      - '**/LitHubWavyProgressIndicator.kt'
       - '**/src/test/**'
       - '**/src/androidTest/**'

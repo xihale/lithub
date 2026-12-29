@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -103,7 +102,6 @@ import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
-import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
@@ -1152,7 +1150,6 @@ fun RepoDiscussionsSheet(
     LaunchedEffect(zenMode.isImmersiveReadingActive, uiState.activeDiscussionNumber) {
         scrollChromeState.show()
     }
-    val hideTopChrome = zenMode.isImmersiveReadingActive && !scrollChromeState.isChromeVisible
 
     Box(modifier = Modifier.fillMaxSize()) {
         RepoSubpageScaffold(
@@ -1162,21 +1159,17 @@ fun RepoDiscussionsSheet(
             contentModifier =
                 Modifier
                     .navigationBarsPadding()
-                    .imePadding()
-                    .then(
-                        if (hideTopChrome) {
-                            Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
-                        } else {
-                            Modifier
-                        },
-                    ),
+                    .imePadding(),
             transientBackEnabled =
                 uiState.activeDiscussionNumber != null &&
                     !isAtDirectDetailExit &&
                     !showCreateDialog,
             onTransientBack = commentDraftGuard::requestExit,
             topBar = {
-                ZenAutoHideHeader(state = scrollChromeState) {
+                ZenAutoHideHeader(
+                    state = scrollChromeState,
+                    preserveTopInsets = true,
+                ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         DiscussionsSheetHeader(
                             owner = owner,

@@ -1,6 +1,7 @@
 package com.lithub.android.feature.repo
 
 import com.lithub.android.core.model.BlameRange
+import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -111,6 +112,38 @@ class RepoCodeBlameHelperTest {
         assertEquals(
             CodeBackAction.NAVIGATE_UP,
             resolveCodeBackAction(explicitImmersiveActive = false, blameEnabled = false, hasPriorBlameRefs = false),
+        )
+    }
+
+    @Test
+    fun resolveActiveCodeLines_blocksBaseFallbackForPriorRevisionsWithNullOverrideLines() {
+        val baseLines = listOf("val current = 1")
+        val historicalLines = persistentListOf("val older = 0")
+
+        assertEquals(baseLines, resolveActiveCodeLines(baseLines, BlameUiState(isEnabled = false)))
+        assertEquals(
+            baseLines,
+            resolveActiveCodeLines(
+                baseLines,
+                BlameUiState(isEnabled = true, priorRefStack = persistentListOf(), overrideLines = null),
+            ),
+        )
+        assertEquals(
+            historicalLines,
+            resolveActiveCodeLines(
+                baseLines,
+                BlameUiState(
+                    isEnabled = true,
+                    priorRefStack = persistentListOf("main"),
+                    overrideLines = historicalLines,
+                ),
+            ),
+        )
+        assertTrue(
+            resolveActiveCodeLines(
+                baseLines,
+                BlameUiState(isEnabled = true, priorRefStack = persistentListOf("main"), overrideLines = null),
+            ).isEmpty(),
         )
     }
 

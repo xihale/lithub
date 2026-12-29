@@ -3,8 +3,14 @@ package com.lithub.android.core.designsystem.component
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -203,7 +209,11 @@ fun SyncZenChromeAtTop(
  * 1:1 finger-coupled collapsing header for Zen Mode.
  * Tracks [state]'s measured height and shifts by [ZenScrollChromeState.heightOffsetPx] inside
  * a clipped [Layout], matching the finger drag pixel-for-pixel with zero bounce or jump.
- * Does not hardcode status-bar padding so callers remain safe with `displayCutout` insets.
+ *
+ * When [preserveTopInsets] is `true`, pins [defaultLitHubTopAppBarWindowInsets] in a non-collapsing
+ * container with [MaterialTheme.colorScheme.background] outside the collapsible bar and provides
+ * [LocalTopAppBarInsetsHandledByParent] so nested [LitHubTopAppBar] instances do not duplicate top
+ * insets and [ZenScrollChromeState.heightLimitPx] measures only the collapsible bar height.
  */
 @Composable
 fun ZenAutoHideHeader(
@@ -211,6 +221,7 @@ fun ZenAutoHideHeader(
     modifier: Modifier = Modifier,
     forceVisible: Boolean = false,
     forceHidden: Boolean = false,
+    preserveTopInsets: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     LaunchedEffect(forceVisible) {
@@ -220,6 +231,47 @@ fun ZenAutoHideHeader(
     }
 
     val reducedMotion = LitHubTheme.reducedMotion || state.reducedMotion
+    if (preserveTopInsets) {
+        val topInsets = defaultLitHubTopAppBarWindowInsets()
+        Box(
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .windowInsetsPadding(topInsets),
+        ) {
+            CompositionLocalProvider(LocalTopAppBarInsetsHandledByParent provides true) {
+                ZenAutoHideHeaderBody(
+                    state = state,
+                    modifier = Modifier,
+                    forceVisible = forceVisible,
+                    forceHidden = forceHidden,
+                    reducedMotion = reducedMotion,
+                    content = content,
+                )
+            }
+        }
+    } else {
+        ZenAutoHideHeaderBody(
+            state = state,
+            modifier = modifier,
+            forceVisible = forceVisible,
+            forceHidden = forceHidden,
+            reducedMotion = reducedMotion,
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun ZenAutoHideHeaderBody(
+    state: ZenScrollChromeState,
+    modifier: Modifier,
+    forceVisible: Boolean,
+    forceHidden: Boolean,
+    reducedMotion: Boolean,
+    content: @Composable () -> Unit,
+) {
     AnimatedVisibility(
         visible = !forceHidden,
         modifier = modifier,

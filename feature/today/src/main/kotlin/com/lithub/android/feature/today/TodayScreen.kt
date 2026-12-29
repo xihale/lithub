@@ -128,6 +128,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
+import com.lithub.android.core.designsystem.theme.litHubAnimateItem
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.FollowingEventDisplayItem
@@ -188,23 +189,14 @@ fun TodayScreen(
             onOpenCodeBrowser,
         ) {
             { event: GitHubEventItem ->
-                event.dispatchTarget(
+                dispatchFollowingEventClick(
+                    event = event,
+                    onOpenPr = onOpenPr,
+                    onOpenIssue = onOpenIssue,
                     onOpenRepo = onOpenRepo,
-                    onOpenPr = { repoFullName, number, commentId ->
-                        if (onOpenPrComment != null) {
-                            onOpenPrComment(repoFullName, number, commentId)
-                        } else {
-                            onOpenPr(repoFullName, number)
-                        }
-                    },
+                    onOpenPrComment = onOpenPrComment,
                     onOpenPrReviewComment = onOpenPrReviewComment,
-                    onOpenIssue = { owner, repo, number, commentId ->
-                        if (onOpenIssueComment != null) {
-                            onOpenIssueComment(owner, repo, number, commentId)
-                        } else {
-                            onOpenIssue(owner, repo, number)
-                        }
-                    },
+                    onOpenIssueComment = onOpenIssueComment,
                     onOpenRelease = onOpenRelease,
                     onOpenCommit = onOpenCommit,
                     onOpenDiscussions = onOpenDiscussions,
@@ -358,11 +350,7 @@ fun TodayScreen(
                                 message = "Could not refresh · $localizedFeedErrorMessage",
                                 onRetry = viewModel::refresh,
                                 modifier =
-                                    Modifier.animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
+                                    litHubAnimateItem(fadeInSpec = null),
                             )
                         }
                     }
@@ -372,11 +360,7 @@ fun TodayScreen(
                             item(key = "today-loading-state", contentType = "loading") {
                                 LitHubTodaySkeleton(
                                     modifier =
-                                        Modifier.animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                        litHubAnimateItem(fadeInSpec = null),
                                 )
                             }
                         }
@@ -396,11 +380,7 @@ fun TodayScreen(
                                         Modifier
                                             .padding(horizontal = 16.dp)
                                             .padding(top = 12.dp)
-                                            .animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                            ),
+                                            .then(litHubAnimateItem(fadeInSpec = null)),
                                 )
                             }
                         }
@@ -417,11 +397,7 @@ fun TodayScreen(
                                         Modifier
                                             .padding(horizontal = 16.dp)
                                             .padding(top = 12.dp)
-                                            .animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                            ),
+                                            .then(litHubAnimateItem(fadeInSpec = null)),
                                 )
                             }
                         }
@@ -442,11 +418,7 @@ fun TodayScreen(
                                         modifier =
                                             Modifier
                                                 .padding(top = 12.dp, bottom = 2.dp)
-                                                .animateItem(
-                                                    fadeInSpec = null,
-                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                ),
+                                                .then(litHubAnimateItem(fadeInSpec = null)),
                                         trailing = {
                                             Text(
                                                 text =
@@ -474,11 +446,7 @@ fun TodayScreen(
                                         modifier =
                                             Modifier
                                                 .fillMaxWidth()
-                                                .animateItem(
-                                                    fadeInSpec = null,
-                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                ),
+                                                .then(litHubAnimateItem(fadeInSpec = null)),
                                     ) {
                                         ActivePrRow(
                                             pr = pr,
@@ -501,11 +469,7 @@ fun TodayScreen(
                                             onToggle = { otherPrsExpanded = !otherPrsExpanded },
                                             countText = "${tuckedPrs.size}",
                                             modifier =
-                                                Modifier.animateItem(
-                                                    fadeInSpec = null,
-                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                ),
+                                                litHubAnimateItem(fadeInSpec = null),
                                         )
                                     }
                                     if (otherPrsExpanded) {
@@ -522,11 +486,7 @@ fun TodayScreen(
                                                 modifier =
                                                     Modifier
                                                         .fillMaxWidth()
-                                                        .animateItem(
-                                                            fadeInSpec = null,
-                                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                        ),
+                                                        .then(litHubAnimateItem(fadeInSpec = null)),
                                             ) {
                                                 ActivePrRow(
                                                     pr = pr,
@@ -545,11 +505,8 @@ fun TodayScreen(
                                             modifier =
                                                 Modifier
                                                     .fillMaxWidth()
-                                                    .animateItem(
-                                                        fadeInSpec = null,
-                                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                    ).clickable(onClick = viewModel::toggleShowAllPrs)
+                                                    .then(litHubAnimateItem(fadeInSpec = null))
+                                                    .clickable(onClick = viewModel::toggleShowAllPrs)
                                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                             horizontalArrangement = Arrangement.Start,
                                             verticalAlignment = Alignment.CenterVertically,
@@ -578,11 +535,7 @@ fun TodayScreen(
                                         modifier =
                                             Modifier
                                                 .padding(top = 12.dp)
-                                                .animateItem(
-                                                    fadeInSpec = null,
-                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                ),
+                                                .then(litHubAnimateItem(fadeInSpec = null)),
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         LitHubSectionHeader(
@@ -611,11 +564,7 @@ fun TodayScreen(
                                 modifier =
                                     Modifier
                                         .padding(top = 18.dp, bottom = 2.dp)
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                        .then(litHubAnimateItem(fadeInSpec = null)),
                                 trailing = {
                                     TrackedKindHeaderAction(
                                         trackedFilter = uiState.trackedFilter,
@@ -632,11 +581,7 @@ fun TodayScreen(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                        .then(litHubAnimateItem(fadeInSpec = null)),
                             ) {
                                 items(
                                     items = TrackedFilter.entries,
@@ -676,11 +621,7 @@ fun TodayScreen(
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()
-                                            .animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                            ),
+                                            .then(litHubAnimateItem(fadeInSpec = null)),
                                 ) {
                                     items(
                                         items = TrackedItemKind.entries,
@@ -808,11 +749,7 @@ fun TodayScreen(
                                         modifier =
                                             Modifier
                                                 .padding(top = 4.dp)
-                                                .animateItem(
-                                                    fadeInSpec = null,
-                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                ),
+                                                .then(litHubAnimateItem(fadeInSpec = null)),
                                     )
                                 }
                             }
@@ -880,11 +817,7 @@ fun TodayScreen(
                                             modifier =
                                                 Modifier
                                                     .padding(top = 4.dp)
-                                                    .animateItem(
-                                                        fadeInSpec = null,
-                                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                    ),
+                                                    .then(litHubAnimateItem(fadeInSpec = null)),
                                         )
                                     }
                                 }
@@ -915,11 +848,7 @@ fun TodayScreen(
                                         modifier =
                                             Modifier
                                                 .fillMaxWidth()
-                                                .animateItem(
-                                                    fadeInSpec = null,
-                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                ),
+                                                .then(litHubAnimateItem(fadeInSpec = null)),
                                     ) {
                                         TrackedItemRow(
                                             item = item,
@@ -956,11 +885,7 @@ fun TodayScreen(
                                 modifier =
                                     Modifier
                                         .padding(top = 18.dp, bottom = 2.dp)
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                        .then(litHubAnimateItem(fadeInSpec = null)),
                             )
                         }
                         itemsIndexed(
@@ -980,11 +905,7 @@ fun TodayScreen(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                        .then(litHubAnimateItem(fadeInSpec = null)),
                             ) {
                                 LitHubRepoRow(
                                     owner = repo.owner,
@@ -1026,11 +947,7 @@ fun TodayScreen(
                                     modifier =
                                         Modifier
                                             .padding(top = 12.dp)
-                                            .animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                            ),
+                                            .then(litHubAnimateItem(fadeInSpec = null)),
                                 )
                             }
                         }
@@ -1048,11 +965,7 @@ fun TodayScreen(
                                     modifier =
                                         Modifier
                                             .padding(top = if (collapseFollowing) 4.dp else 18.dp, bottom = 2.dp)
-                                            .animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                            ),
+                                            .then(litHubAnimateItem(fadeInSpec = null)),
                                     trailing = {
                                         FollowingFeedHeaderActions(
                                             muteCount = uiState.followingFeedPreferences.activeMuteCount,
@@ -1075,11 +988,7 @@ fun TodayScreen(
                                         modifier =
                                             Modifier
                                                 .padding(top = 4.dp)
-                                                .animateItem(
-                                                    fadeInSpec = null,
-                                                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                ),
+                                                .then(litHubAnimateItem(fadeInSpec = null)),
                                     )
                                 }
                             } else {
@@ -1092,11 +1001,7 @@ fun TodayScreen(
                                             modifier =
                                                 Modifier
                                                     .padding(top = 4.dp)
-                                                    .animateItem(
-                                                        fadeInSpec = null,
-                                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                    ),
+                                                    .then(litHubAnimateItem(fadeInSpec = null)),
                                         )
                                     }
                                 }
@@ -1137,14 +1042,9 @@ fun TodayScreen(
                                             remember(event.actorLogin, onUserClick) {
                                                 { onUserClick(event.actorLogin) }
                                             }
-                                        val onRepoClick =
-                                            remember(event.repoFullName, onOpenRepo) {
-                                                {
-                                                    val parts = event.repoFullName.split("/")
-                                                    if (parts.size == 2) {
-                                                        onOpenRepo(parts[0], parts[1])
-                                                    }
-                                                }
+                                        val onEventClick =
+                                            remember(event, onOpenEvent) {
+                                                { onOpenEvent(event) }
                                             }
                                         val onLongClick =
                                             remember(event, viewModel) {
@@ -1154,16 +1054,12 @@ fun TodayScreen(
                                             modifier =
                                                 Modifier
                                                     .fillMaxWidth()
-                                                    .animateItem(
-                                                        fadeInSpec = null,
-                                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                    ),
+                                                    .then(litHubAnimateItem(fadeInSpec = null)),
                                         ) {
                                             FollowingEventRow(
                                                 displayItem = displayItem,
                                                 onActorClick = onActorClick,
-                                                onRepoClick = onRepoClick,
+                                                onClick = onEventClick,
                                                 onLongClick = onLongClick,
                                             )
                                             if (index < uiState.followingEvents.lastIndex) {
@@ -1182,11 +1078,7 @@ fun TodayScreen(
                                 modifier =
                                     Modifier
                                         .padding(top = 18.dp, bottom = 2.dp)
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                        .then(litHubAnimateItem(fadeInSpec = null)),
                             )
                         }
                         itemsIndexed(
@@ -1206,11 +1098,7 @@ fun TodayScreen(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                        .then(litHubAnimateItem(fadeInSpec = null)),
                             ) {
                                 ActivityEventRow(
                                     event = event,
@@ -1433,11 +1321,7 @@ internal fun FollowingActivitySubpage(
                                     message = "Could not refresh · $localizedError",
                                     onRetry = onRefresh,
                                     modifier =
-                                        Modifier.animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                        litHubAnimateItem(fadeInSpec = null),
                                 )
                             }
                         }
@@ -1451,7 +1335,7 @@ internal fun FollowingActivitySubpage(
                                 remember(event.actorLogin, onUserClick) {
                                     { onUserClick(event.actorLogin) }
                                 }
-                            val onRepoClick =
+                            val onEventClick =
                                 remember(event, onOpenEvent) {
                                     { onOpenEvent(event) }
                                 }
@@ -1463,16 +1347,12 @@ internal fun FollowingActivitySubpage(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                            fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                        ),
+                                        .then(litHubAnimateItem(fadeInSpec = null)),
                             ) {
                                 FollowingEventRow(
                                     displayItem = displayItem,
                                     onActorClick = onActorClick,
-                                    onRepoClick = onRepoClick,
+                                    onClick = onEventClick,
                                     onLongClick = onLongClick,
                                 )
                                 if (index < state.events.lastIndex) {
@@ -1962,7 +1842,7 @@ private fun ActivePrRow(
 private fun FollowingEventRow(
     displayItem: FollowingEventDisplayItem,
     onActorClick: () -> Unit,
-    onRepoClick: () -> Unit,
+    onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     val event = displayItem.event
@@ -2004,7 +1884,7 @@ private fun FollowingEventRow(
             Modifier
                 .fillMaxWidth()
                 .combinedClickable(
-                    onClick = onRepoClick,
+                    onClick = onClick,
                     onLongClick = onLongClick,
                 ).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
@@ -2072,6 +1952,44 @@ private fun FollowingEventRow(
             )
         }
     }
+}
+
+@Suppress("LongParameterList")
+internal fun dispatchFollowingEventClick(
+    event: GitHubEventItem,
+    onOpenPr: (repoFullName: String, number: Int) -> Unit,
+    onOpenIssue: (owner: String, repo: String, number: Int) -> Unit,
+    onOpenRepo: (owner: String, name: String) -> Unit,
+    onOpenPrComment: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenPrReviewComment: ((repoFullName: String, number: Int, targetReviewCommentId: Long) -> Unit)? = null,
+    onOpenIssueComment: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
+    onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenDiscussions: ((owner: String, repo: String, discussionNumber: Int?) -> Unit)? = null,
+    onOpenCodeBrowser: ((owner: String, repo: String, ref: String) -> Unit)? = null,
+) {
+    event.dispatchTarget(
+        onOpenRepo = onOpenRepo,
+        onOpenPr = { repoFullName, number, commentId ->
+            if (onOpenPrComment != null) {
+                onOpenPrComment(repoFullName, number, commentId)
+            } else {
+                onOpenPr(repoFullName, number)
+            }
+        },
+        onOpenPrReviewComment = onOpenPrReviewComment,
+        onOpenIssue = { owner, repo, number, commentId ->
+            if (onOpenIssueComment != null) {
+                onOpenIssueComment(owner, repo, number, commentId)
+            } else {
+                onOpenIssue(owner, repo, number)
+            }
+        },
+        onOpenRelease = onOpenRelease,
+        onOpenCommit = onOpenCommit,
+        onOpenDiscussions = onOpenDiscussions,
+        onOpenCodeBrowser = onOpenCodeBrowser,
+    )
 }
 
 @Suppress("LongParameterList")
@@ -3861,11 +3779,7 @@ internal fun LazyListScope.todayShortcutsSection(
             modifier =
                 Modifier
                     .padding(top = 12.dp, bottom = 2.dp)
-                    .animateItem(
-                        fadeInSpec = null,
-                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                    ),
+                    .then(litHubAnimateItem(fadeInSpec = null)),
             trailing = {
                 LitHubInlineAction(onClick = onManageShortcuts) {
                     Text(
@@ -3880,11 +3794,7 @@ internal fun LazyListScope.todayShortcutsSection(
     item(key = "shortcuts-card", contentType = "shortcuts-card") {
         LitHubGroupedCard(
             modifier =
-                Modifier.animateItem(
-                    fadeInSpec = null,
-                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                ),
+                litHubAnimateItem(fadeInSpec = null),
         ) {
             TodayShortcutsCardContent(
                 pinnedShortcuts = pinnedShortcuts,

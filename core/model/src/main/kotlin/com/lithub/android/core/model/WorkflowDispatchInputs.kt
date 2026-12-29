@@ -24,6 +24,13 @@ data class WorkflowDispatchInput(
     val options: List<String> = emptyList(),
 )
 
+enum class WorkflowDispatchMalformedReason {
+    INVALID_YAML_SYNTAX,
+    INVALID_ROOT_STRUCTURE,
+    INVALID_TRIGGER_STRUCTURE,
+    INVALID_INPUTS_STRUCTURE,
+}
+
 sealed interface WorkflowDispatchParseResult {
     data class Ready(
         val inputs: List<WorkflowDispatchInput>,
@@ -33,7 +40,8 @@ sealed interface WorkflowDispatchParseResult {
     data object NoWorkflowDispatchTrigger : WorkflowDispatchParseResult
 
     data class Malformed(
-        val message: String,
+        val reason: WorkflowDispatchMalformedReason,
+        val diagnosticMessage: String = "",
     ) : WorkflowDispatchParseResult
 }
 
@@ -61,7 +69,8 @@ object WorkflowDispatchParser {
         return when {
             failure is YamlEngineException ->
                 WorkflowDispatchParseResult.Malformed(
-                    message =
+                    reason = WorkflowDispatchMalformedReason.INVALID_YAML_SYNTAX,
+                    diagnosticMessage =
                         failure.message
                             ?.lineSequence()
                             ?.firstOrNull()
@@ -70,13 +79,17 @@ object WorkflowDispatchParser {
                 )
             failure is IllegalArgumentException ->
                 WorkflowDispatchParseResult.Malformed(
-                    message = failure.message.orEmpty().ifBlank { "Invalid workflow YAML" },
+                    reason = WorkflowDispatchMalformedReason.INVALID_YAML_SYNTAX,
+                    diagnosticMessage = failure.message.orEmpty().ifBlank { "Invalid workflow YAML" },
                 )
             failure != null -> throw failure
             else -> {
                 val rootMap = parsedRoot.getOrNull() as? Map<*, *>
                 if (rootMap == null) {
-                    WorkflowDispatchParseResult.Malformed("Workflow YAML must define a top-level mapping.")
+                    WorkflowDispatchParseResult.Malformed(
+                        reason = WorkflowDispatchMalformedReason.INVALID_ROOT_STRUCTURE,
+                        diagnosticMessage = "Workflow YAML must define a top-level mapping.",
+                    )
                 } else {
                     parseOnSection(rootMap["on"] ?: rootMap[true])
                 }
@@ -180,7 +193,10 @@ object WorkflowDispatchParser {
             dispatchEntry == null -> WorkflowDispatchParseResult.NoWorkflowDispatchTrigger
             dispatchEntry.value == null -> WorkflowDispatchParseResult.Ready(emptyList())
             dispatchEntry.value !is Map<*, *> ->
-                WorkflowDispatchParseResult.Malformed("workflow_dispatch trigger must be a mapping.")
+                WorkflowDispatchParseResult.Malformed(
+                    reason = WorkflowDispatchMalformedReason.INVALID_TRIGGER_STRUCTURE,
+                    diagnosticMessage = "workflow_dispatch trigger must be a mapping.",
+                )
             else -> parseDispatchSpec(dispatchEntry.value as Map<*, *>)
         }
     }
@@ -188,7 +204,11 @@ object WorkflowDispatchParser {
     private fun parseDispatchSpec(specMap: Map<*, *>): WorkflowDispatchParseResult =
         when (val rawInputs = specMap["inputs"]) {
             null -> WorkflowDispatchParseResult.Ready(emptyList())
-            !is Map<*, *> -> WorkflowDispatchParseResult.Malformed("workflow_dispatch.inputs must be a mapping.")
+            !is Map<*, *> ->
+                WorkflowDispatchParseResult.Malformed(
+                    reason = WorkflowDispatchMalformedReason.INVALID_INPUTS_STRUCTURE,
+                    diagnosticMessage = "workflow_dispatch.inputs must be a mapping.",
+                )
             else -> {
                 val allEntries =
                     rawInputs.entries.mapNotNull { (rawKey, rawSpec) ->

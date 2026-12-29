@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
@@ -21,6 +20,7 @@ import com.lithub.android.core.designsystem.component.LitHubZenDisclosureRow
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.litHubAnimateItem
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.RepoLabel
@@ -348,7 +348,7 @@ private fun LazyListScope.detailPrimaryTimelineEventItems(
                 isPullRequest = options.isPullRequest,
                 fallbackCloseReason = if (event.id == latestClosedEventId) options.fallbackCloseReason else null,
                 isHighlighted = event.matchesReviewedTarget(display.highlightedCommentId),
-                modifier = Modifier.animateItem(),
+                modifier = litHubAnimateItem(),
             )
         }
     }
@@ -397,7 +397,7 @@ private fun LazyListScope.detailLowSignalTimelineItems(
                 onUserClick = timelineCallbacks.onUserClick,
                 onOpenUrl = timelineCallbacks.onOpenUrl,
                 isPullRequest = display.options.isPullRequest,
-                modifier = Modifier.animateItem(),
+                modifier = litHubAnimateItem(),
             )
         }
     }

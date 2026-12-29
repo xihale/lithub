@@ -163,4 +163,28 @@ class LitHubPaginationTest {
         composeRule.onNodeWithText("Retry").assertDoesNotExist()
         composeRule.onNodeWithText("Loading more…").assertDoesNotExist()
     }
+
+    @Test
+    fun paginationLoadingFooter_defaultLabel_rendersEnglishLoadingMore() {
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubPaginationLoadingFooter()
+            }
+        }
+
+        composeRule.onNodeWithText("Loading more…").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "zh")
+    fun paginationLoadingFooter_defaultLabel_rendersLocalizedChineseLoadingMore() {
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubPaginationLoadingFooter()
+            }
+        }
+
+        composeRule.onNodeWithText("正在加载更多…").assertIsDisplayed()
+        composeRule.onNodeWithText("Loading more…").assertDoesNotExist()
+    }
 }

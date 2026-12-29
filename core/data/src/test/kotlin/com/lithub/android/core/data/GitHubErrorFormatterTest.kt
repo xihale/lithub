@@ -174,11 +174,39 @@ class GitHubErrorFormatterTest {
     }
 
     @Test
-    fun `classifies custom messages and unknown or null errors`() {
-        assertEquals(
-            GitHubError.CustomMessage("Branch protection requires a pull request."),
-            GitHubErrorFormatter.classify(IllegalStateException("Branch protection requires a pull request.")),
-        )
+    fun `classifies untyped exceptions default-safely without CustomMessage pass-through`() {
+        val jargonInputs =
+            listOf(
+                IllegalArgumentException("Commit range SHAs must not be blank"),
+                IllegalArgumentException("Comparison refs must not be blank"),
+                IllegalArgumentException("Valid repository, issue number, and cursor are required"),
+                IllegalArgumentException("Invalid workflow run ID."),
+                IllegalArgumentException("Invalid release ID"),
+            )
+        jargonInputs.forEach { error ->
+            val classified = GitHubErrorFormatter.classify(error)
+            assertFalse(
+                "Expected '${error.message}' not to pass through as CustomMessage",
+                classified is GitHubError.CustomMessage,
+            )
+            assertEquals(GitHubError.ValidationFailed, classified)
+        }
+
+        val unrecognizedInputs =
+            listOf(
+                IllegalStateException("Branch protection requires a pull request."),
+                IllegalStateException("Failed to create branch"),
+                RuntimeException("Could not resolve current file SHA on main."),
+            )
+        unrecognizedInputs.forEach { error ->
+            val classified = GitHubErrorFormatter.classify(error)
+            assertFalse(
+                "Expected '${error.message}' not to pass through as CustomMessage",
+                classified is GitHubError.CustomMessage,
+            )
+            assertEquals(GitHubError.Unknown, classified)
+        }
+
         assertEquals(GitHubError.Unknown, GitHubErrorFormatter.classify(null))
         assertEquals(GitHubError.Unknown, GitHubErrorFormatter.classify(RuntimeException()))
     }

@@ -156,6 +156,7 @@ import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.litHubAnimateItem
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.NotificationCommentKind
@@ -777,11 +778,7 @@ fun InboxScreen(
                                     viewModel.dismissNotificationPrompt()
                                 },
                                 modifier =
-                                    Modifier.animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
+                                    litHubAnimateItem(fadeInSpec = null),
                             )
                         }
                     }
@@ -817,11 +814,7 @@ fun InboxScreen(
                                 message = stringResource(R.string.inbox_error_refresh, localizedError),
                                 onRetry = viewModel::refresh,
                                 modifier =
-                                    Modifier.animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                    ),
+                                    litHubAnimateItem(fadeInSpec = null),
                             )
                         }
                     }
@@ -834,11 +827,7 @@ fun InboxScreen(
                                     modifier =
                                         Modifier
                                             .padding(top = 12.dp)
-                                            .animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                            ),
+                                            .then(litHubAnimateItem(fadeInSpec = null)),
                                 )
                             }
                         }
@@ -856,11 +845,7 @@ fun InboxScreen(
                                         Modifier
                                             .padding(horizontal = 16.dp)
                                             .padding(top = 16.dp)
-                                            .animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                            ),
+                                            .then(litHubAnimateItem(fadeInSpec = null)),
                                 )
                             }
                         }
@@ -884,11 +869,7 @@ fun InboxScreen(
                                         Modifier
                                             .padding(horizontal = 16.dp)
                                             .padding(top = 16.dp)
-                                            .animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                            ),
+                                            .then(litHubAnimateItem(fadeInSpec = null)),
                                 )
                             }
                         }
@@ -912,11 +893,7 @@ fun InboxScreen(
                                             modifier =
                                                 Modifier
                                                     .padding(top = 14.dp)
-                                                    .animateItem(
-                                                        fadeInSpec = null,
-                                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                    ),
+                                                    .then(litHubAnimateItem(fadeInSpec = null)),
                                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                                         ) {
                                             Text(
@@ -938,11 +915,7 @@ fun InboxScreen(
                                             modifier =
                                                 Modifier
                                                     .padding(top = 8.dp)
-                                                    .animateItem(
-                                                        fadeInSpec = null,
-                                                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                                                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                                                    ),
+                                                    .then(litHubAnimateItem(fadeInSpec = null)),
                                         )
                                     }
                                     if (otherUpdatesExpanded) {
@@ -1746,11 +1719,7 @@ private fun LazyListScope.notificationGroupSection(
             modifier =
                 Modifier
                     .padding(top = 14.dp, bottom = 2.dp)
-                    .animateItem(
-                        fadeInSpec = null,
-                        placementSpec = LitHubMotion.ListItemPlacementSpec,
-                        fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                    ),
+                    .then(litHubAnimateItem(fadeInSpec = null)),
             trailing =
                 if (sectionUnread > 0 && !config.hideUnreadCount) {
                     {
@@ -1781,11 +1750,7 @@ private fun LazyListScope.notificationGroupSection(
             showDivider = index < notifications.lastIndex,
             config = config,
             modifier =
-                Modifier.animateItem(
-                    fadeInSpec = null,
-                    placementSpec = LitHubMotion.ListItemPlacementSpec,
-                    fadeOutSpec = LitHubMotion.ListItemFadeSpec,
-                ),
+                litHubAnimateItem(fadeInSpec = null),
         )
     }
 }

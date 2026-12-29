@@ -11,6 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import com.lithub.android.core.designsystem.R
 
 /**
  * State holder for [rememberLitHubUnsavedDraftGuard] managing discard confirmation dialog visibility
@@ -69,10 +71,10 @@ fun rememberLitHubUnsavedDraftGuard(
     isSubmitting: Boolean = false,
     interceptSystemBack: Boolean = true,
     alwaysInterceptSystemBack: Boolean = false,
-    title: String = "Discard unsaved changes?",
-    message: String = "Your changes haven't been saved yet. If you leave now, your draft will be lost.",
-    keepEditingLabel: String = "Keep editing",
-    discardLabel: String = "Discard",
+    title: String = stringResource(R.string.designsystem_unsaved_changes_title),
+    message: String = stringResource(R.string.designsystem_unsaved_changes_message),
+    keepEditingLabel: String = stringResource(R.string.designsystem_unsaved_changes_keep_editing),
+    discardLabel: String = stringResource(R.string.designsystem_unsaved_changes_discard),
 ): LitHubUnsavedDraftGuardState {
     val latestHasUnsavedChanges by rememberUpdatedState(hasUnsavedChanges)
     val latestIsSubmitting by rememberUpdatedState(isSubmitting)
