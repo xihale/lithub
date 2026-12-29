@@ -188,23 +188,14 @@ fun TodayScreen(
             onOpenCodeBrowser,
         ) {
             { event: GitHubEventItem ->
-                event.dispatchTarget(
+                dispatchFollowingEventClick(
+                    event = event,
+                    onOpenPr = onOpenPr,
+                    onOpenIssue = onOpenIssue,
                     onOpenRepo = onOpenRepo,
-                    onOpenPr = { repoFullName, number, commentId ->
-                        if (onOpenPrComment != null) {
-                            onOpenPrComment(repoFullName, number, commentId)
-                        } else {
-                            onOpenPr(repoFullName, number)
-                        }
-                    },
+                    onOpenPrComment = onOpenPrComment,
                     onOpenPrReviewComment = onOpenPrReviewComment,
-                    onOpenIssue = { owner, repo, number, commentId ->
-                        if (onOpenIssueComment != null) {
-                            onOpenIssueComment(owner, repo, number, commentId)
-                        } else {
-                            onOpenIssue(owner, repo, number)
-                        }
-                    },
+                    onOpenIssueComment = onOpenIssueComment,
                     onOpenRelease = onOpenRelease,
                     onOpenCommit = onOpenCommit,
                     onOpenDiscussions = onOpenDiscussions,
@@ -1137,14 +1128,9 @@ fun TodayScreen(
                                             remember(event.actorLogin, onUserClick) {
                                                 { onUserClick(event.actorLogin) }
                                             }
-                                        val onRepoClick =
-                                            remember(event.repoFullName, onOpenRepo) {
-                                                {
-                                                    val parts = event.repoFullName.split("/")
-                                                    if (parts.size == 2) {
-                                                        onOpenRepo(parts[0], parts[1])
-                                                    }
-                                                }
+                                        val onEventClick =
+                                            remember(event, onOpenEvent) {
+                                                { onOpenEvent(event) }
                                             }
                                         val onLongClick =
                                             remember(event, viewModel) {
@@ -1163,7 +1149,7 @@ fun TodayScreen(
                                             FollowingEventRow(
                                                 displayItem = displayItem,
                                                 onActorClick = onActorClick,
-                                                onRepoClick = onRepoClick,
+                                                onClick = onEventClick,
                                                 onLongClick = onLongClick,
                                             )
                                             if (index < uiState.followingEvents.lastIndex) {
@@ -1451,7 +1437,7 @@ internal fun FollowingActivitySubpage(
                                 remember(event.actorLogin, onUserClick) {
                                     { onUserClick(event.actorLogin) }
                                 }
-                            val onRepoClick =
+                            val onEventClick =
                                 remember(event, onOpenEvent) {
                                     { onOpenEvent(event) }
                                 }
@@ -1472,7 +1458,7 @@ internal fun FollowingActivitySubpage(
                                 FollowingEventRow(
                                     displayItem = displayItem,
                                     onActorClick = onActorClick,
-                                    onRepoClick = onRepoClick,
+                                    onClick = onEventClick,
                                     onLongClick = onLongClick,
                                 )
                                 if (index < state.events.lastIndex) {
@@ -1962,7 +1948,7 @@ private fun ActivePrRow(
 private fun FollowingEventRow(
     displayItem: FollowingEventDisplayItem,
     onActorClick: () -> Unit,
-    onRepoClick: () -> Unit,
+    onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     val event = displayItem.event
@@ -2004,7 +1990,7 @@ private fun FollowingEventRow(
             Modifier
                 .fillMaxWidth()
                 .combinedClickable(
-                    onClick = onRepoClick,
+                    onClick = onClick,
                     onLongClick = onLongClick,
                 ).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
@@ -2072,6 +2058,44 @@ private fun FollowingEventRow(
             )
         }
     }
+}
+
+@Suppress("LongParameterList")
+internal fun dispatchFollowingEventClick(
+    event: GitHubEventItem,
+    onOpenPr: (repoFullName: String, number: Int) -> Unit,
+    onOpenIssue: (owner: String, repo: String, number: Int) -> Unit,
+    onOpenRepo: (owner: String, name: String) -> Unit,
+    onOpenPrComment: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenPrReviewComment: ((repoFullName: String, number: Int, targetReviewCommentId: Long) -> Unit)? = null,
+    onOpenIssueComment: ((owner: String, repo: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onOpenRelease: ((owner: String, repo: String, tag: String?, releaseId: Long?) -> Unit)? = null,
+    onOpenCommit: ((owner: String, repo: String, sha: String) -> Unit)? = null,
+    onOpenDiscussions: ((owner: String, repo: String, discussionNumber: Int?) -> Unit)? = null,
+    onOpenCodeBrowser: ((owner: String, repo: String, ref: String) -> Unit)? = null,
+) {
+    event.dispatchTarget(
+        onOpenRepo = onOpenRepo,
+        onOpenPr = { repoFullName, number, commentId ->
+            if (onOpenPrComment != null) {
+                onOpenPrComment(repoFullName, number, commentId)
+            } else {
+                onOpenPr(repoFullName, number)
+            }
+        },
+        onOpenPrReviewComment = onOpenPrReviewComment,
+        onOpenIssue = { owner, repo, number, commentId ->
+            if (onOpenIssueComment != null) {
+                onOpenIssueComment(owner, repo, number, commentId)
+            } else {
+                onOpenIssue(owner, repo, number)
+            }
+        },
+        onOpenRelease = onOpenRelease,
+        onOpenCommit = onOpenCommit,
+        onOpenDiscussions = onOpenDiscussions,
+        onOpenCodeBrowser = onOpenCodeBrowser,
+    )
 }
 
 @Suppress("LongParameterList")
