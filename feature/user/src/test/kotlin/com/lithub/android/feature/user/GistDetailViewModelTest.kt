@@ -199,6 +199,109 @@ class GistDetailViewModelTest {
     }
 
     @Test
+    fun postComment_failureSkipsOnSuccessAndSetsError_retrySuccessInvokesOnSuccessAndAppendsComment() {
+        val loadedGist =
+            GistSummary(
+                id = "gist-42",
+                ownerLogin = "octocat",
+                description = "Snippet",
+                isPublic = true,
+                commentsCount = 0,
+            )
+        val createdComment = GistCommentItem(id = 1L, authorLogin = "octocat", body = "Great snippet!")
+        val repo =
+            FakeGistDetailRepository(
+                gistDetailResult = Result.success(loadedGist),
+                commentsResult = Result.success(emptyList()),
+                addCommentResult = Result.failure(IOException("Offline")),
+            )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = GistDetailViewModel(repo, fakeAuthRepository(signedInLogin = "octocat"), scope)
+            vm.load(gistId = loadedGist.id)
+
+            var onSuccessCount = 0
+            vm.postComment("Great snippet!") { onSuccessCount++ }
+
+            assertEquals(0, onSuccessCount)
+            assertFalse(vm.uiState.value.isPostingComment)
+            assertNotNull(vm.uiState.value.snackbarError)
+            assertNull(vm.uiState.value.snackbarMessage)
+            assertTrue(
+                vm.uiState.value.comments
+                    .isEmpty(),
+            )
+            assertEquals(0, vm.uiState.value.gist.commentsCount)
+
+            repo.addCommentResult = Result.success(createdComment)
+            vm.postComment("Great snippet!") { onSuccessCount++ }
+
+            assertEquals(1, onSuccessCount)
+            assertFalse(vm.uiState.value.isPostingComment)
+            assertEquals(listOf(createdComment), vm.uiState.value.comments)
+            assertEquals(1, vm.uiState.value.gist.commentsCount)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun refresh_failurePreservesLoadedFilesAndComments() {
+        val loadedGist =
+            GistSummary(
+                id = "gist-42",
+                ownerLogin = "octocat",
+                description = "Loaded gist",
+                isPublic = true,
+                files = listOf(GistFileItem(filename = "main.kt", language = "Kotlin", content = "println(\"hello\")")),
+            )
+        val loadedComments =
+            listOf(
+                GistCommentItem(
+                    id = 1L,
+                    authorLogin = "alice",
+                    body = "Existing comment",
+                    createdAt = "2026-01-01T00:00:00Z",
+                ),
+            )
+        val repo =
+            FakeGistDetailRepository(
+                gistDetailResult = Result.success(loadedGist),
+                commentsResult = Result.success(loadedComments),
+            )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = GistDetailViewModel(repo, fakeAuthRepository(signedInLogin = "octocat"), scope)
+            vm.load(gistId = loadedGist.id)
+            assertEquals(
+                "println(\"hello\")",
+                vm.uiState.value.gist.files
+                    .first()
+                    .content,
+            )
+            assertEquals(1, vm.uiState.value.comments.size)
+
+            repo.gistDetailResult = Result.failure(IOException("offline"))
+            repo.commentsResult = Result.failure(IOException("offline"))
+            vm.refresh()
+
+            val afterFailure = vm.uiState.value
+            assertFalse(afterFailure.isRefreshing)
+            assertNotNull(afterFailure.errorMessage)
+            assertNotNull(afterFailure.commentsError)
+            assertEquals(
+                "println(\"hello\")",
+                afterFailure.gist.files
+                    .first()
+                    .content,
+            )
+            assertEquals(1, afterFailure.comments.size)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun gistDetailScreen_openInBrowser_usesLocalExternalUrlOpenerInsteadOfOnOpenUrl() {
         val externalUrls = mutableListOf<String>()
         val inAppUrls = mutableListOf<String>()
