@@ -209,11 +209,26 @@ internal fun StarListsSheet(
     var newListDescription by remember { mutableStateOf("") }
     var newListPrivate by remember { mutableStateOf(false) }
     var listToDelete by remember { mutableStateOf<UserStarList?>(null) }
+    var wasDeletingPendingList by remember { mutableStateOf(false) }
+    val canDismissSheet = !state.isSaving && !state.isCreatingList && state.deletingListId == null
     val extended = LitHubTheme.extendedColors
 
+    LaunchedEffect(listToDelete, state.deletingListId) {
+        val pending = listToDelete
+        when {
+            pending == null -> wasDeletingPendingList = false
+            state.deletingListId == pending.id -> wasDeletingPendingList = true
+            wasDeletingPendingList && state.deletingListId == null -> {
+                listToDelete = null
+                wasDeletingPendingList = false
+            }
+        }
+    }
+
     LitHubModalBottomSheet(
-        onDismissRequest = { if (!state.isSaving) onDismiss() },
+        onDismissRequest = { if (canDismissSheet) onDismiss() },
         sheetState = sheetState,
+        dismissEnabled = canDismissSheet,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         Column(
@@ -496,17 +511,19 @@ internal fun StarListsSheet(
 
     val pendingDelete = listToDelete
     if (pendingDelete != null) {
+        val isDeletingList = state.deletingListId == pendingDelete.id
         LitHubDestructiveConfirmDialog(
             title = stringResource(R.string.repo_star_lists_delete_title),
             message = stringResource(R.string.repo_star_lists_delete_message, pendingDelete.name),
             confirmLabel = stringResource(R.string.repo_action_delete),
             dismissLabel = stringResource(R.string.repo_action_cancel),
-            onConfirm = {
-                val id = pendingDelete.id
-                listToDelete = null
-                onDeleteList(id)
+            isLoading = isDeletingList,
+            onConfirm = { onDeleteList(pendingDelete.id) },
+            onDismiss = {
+                if (!isDeletingList) {
+                    listToDelete = null
+                }
             },
-            onDismiss = { listToDelete = null },
         )
     }
 }

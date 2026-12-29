@@ -15,6 +15,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.IssueTemplate
 import com.lithub.android.core.model.PullRequestTemplate
 import com.lithub.android.core.model.RepoBranchItem
+import com.lithub.android.core.model.UserStarList
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -231,5 +232,58 @@ class RepoDestructiveDialogsTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Replace pull request description?").assertDoesNotExist()
         composeRule.onNodeWithText("## Release checklist").assertIsDisplayed()
+    }
+
+    @Test
+    fun starListsSheet_deleteDialogLocksWhileDeletingAndDismissesOnCompletion() {
+        val deletedIds = mutableListOf<String>()
+        var sheetState by mutableStateOf(
+            RepoStarListsSheetState(
+                isOpen = true,
+                lists =
+                    persistentListOf(
+                        UserStarList(
+                            id = "SL_1",
+                            name = "Android Favorites",
+                        ),
+                    ),
+            ),
+        )
+
+        composeRule.setContent {
+            LitHubTheme {
+                StarListsSheet(
+                    repoFullName = "xihale/lithub",
+                    state = sheetState,
+                    onToggleList = {},
+                    onCreateList = { _, _, _ -> },
+                    onDeleteList = { listId ->
+                        deletedIds += listId
+                        sheetState = sheetState.copy(deletingListId = listId)
+                    },
+                    onSave = {},
+                    onUnstar = {},
+                    onRetry = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Delete list Android Favorites").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Delete star list?").assertIsDisplayed()
+
+        // Confirm starts deletion and keeps dialog open in loading state
+        composeRule.onNodeWithText("Delete").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("SL_1"), deletedIds)
+        composeRule.onNodeWithText("Delete star list?").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").assertIsNotEnabled()
+        composeRule.onNodeWithText("Delete").assertDoesNotExist()
+
+        // Clearing deletingListId dismisses the dialog
+        composeRule.runOnIdle { sheetState = sheetState.copy(deletingListId = null) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Delete star list?").assertDoesNotExist()
     }
 }

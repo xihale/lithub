@@ -81,6 +81,7 @@ data class ProfileUiState(
     val unreadNotificationCount: Int = 0,
     val isSyncing: Boolean = false,
     val isSavingStatus: Boolean = false,
+    val isClearingStatus: Boolean = false,
     val statusMutationError: String? = null,
     val isSavingProfile: Boolean = false,
     val profileEditError: String? = null,
@@ -91,6 +92,7 @@ data class ProfileUiState(
 
 private data class ProfileMutationBundle(
     val isSavingStatus: Boolean = false,
+    val isClearingStatus: Boolean = false,
     val statusMutationError: String? = null,
     val isSavingProfile: Boolean = false,
     val profileEditError: String? = null,
@@ -571,6 +573,7 @@ class ProfileViewModel
                     unreadNotificationCount = meta.unreadNotificationCount,
                     isSyncing = syncStatus.isSyncing,
                     isSavingStatus = syncStatus.mutation.isSavingStatus,
+                    isClearingStatus = syncStatus.mutation.isClearingStatus,
                     statusMutationError = syncStatus.mutation.statusMutationError,
                     isSavingProfile = syncStatus.mutation.isSavingProfile,
                     profileEditError = syncStatus.mutation.profileEditError,
@@ -667,6 +670,14 @@ class ProfileViewModel
             )
         }
 
+        private data class UserStatusMutationRequest(
+            val emoji: String?,
+            val message: String?,
+            val limitedAvailability: Boolean,
+            val expiresAt: String?,
+            val isClearing: Boolean,
+        )
+
         fun saveUserStatus(
             emoji: String?,
             message: String?,
@@ -674,21 +685,65 @@ class ProfileViewModel
             expiresAt: String? = null,
             onSuccess: () -> Unit = {},
         ) {
-            if (mutationState.value.isSavingStatus) return
-            scope.launch {
-                mutationState.update { it.copy(isSavingStatus = true, statusMutationError = null) }
-                repository
-                    .changeUserStatus(
+            mutateUserStatus(
+                request =
+                    UserStatusMutationRequest(
                         emoji = emoji,
                         message = message,
                         limitedAvailability = limitedAvailability,
                         expiresAt = expiresAt,
+                        isClearing = false,
+                    ),
+                onSuccess = onSuccess,
+            )
+        }
+
+        fun clearUserStatus(onSuccess: () -> Unit = {}) {
+            mutateUserStatus(
+                request =
+                    UserStatusMutationRequest(
+                        emoji = "",
+                        message = "",
+                        limitedAvailability = false,
+                        expiresAt = null,
+                        isClearing = true,
+                    ),
+                onSuccess = onSuccess,
+            )
+        }
+
+        private fun mutateUserStatus(
+            request: UserStatusMutationRequest,
+            onSuccess: () -> Unit,
+        ) {
+            val current = mutationState.value
+            if (current.isSavingStatus || current.isClearingStatus) return
+            scope.launch {
+                mutationState.update {
+                    it.copy(
+                        isSavingStatus = !request.isClearing,
+                        isClearingStatus = request.isClearing,
+                        statusMutationError = null,
+                    )
+                }
+                repository
+                    .changeUserStatus(
+                        emoji = request.emoji,
+                        message = request.message,
+                        limitedAvailability = request.limitedAvailability,
+                        expiresAt = request.expiresAt,
                     ).fold(
                         onSuccess = { updatedStatus ->
-                            mutationState.update { it.copy(isSavingStatus = false, statusMutationError = null) }
+                            mutationState.update {
+                                it.copy(
+                                    isSavingStatus = false,
+                                    isClearingStatus = false,
+                                    statusMutationError = null,
+                                )
+                            }
                             applyUpdatedStatus(updatedStatus)
                             val feedback =
-                                if (updatedStatus == null) {
+                                if (request.isClearing || updatedStatus == null) {
                                     resolveString(R.string.profile_status_cleared, "Status cleared")
                                 } else {
                                     resolveString(R.string.profile_status_updated, "Status updated")
@@ -701,22 +756,13 @@ class ProfileViewModel
                             mutationState.update {
                                 it.copy(
                                     isSavingStatus = false,
+                                    isClearingStatus = false,
                                     statusMutationError = formatProfileMutationError(error),
                                 )
                             }
                         },
                     )
             }
-        }
-
-        fun clearUserStatus(onSuccess: () -> Unit = {}) {
-            saveUserStatus(
-                emoji = "",
-                message = "",
-                limitedAvailability = false,
-                expiresAt = null,
-                onSuccess = onSuccess,
-            )
         }
 
         fun updateProfile(
