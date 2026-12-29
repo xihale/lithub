@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -186,9 +187,9 @@ fun ZenModeSettingsScreen(
                     LitHubSegmentedControl<ZenModeConfig?>(
                         options =
                             listOf(
-                                ZenModeConfig.Default to "Full Zen",
-                                ZenModeConfig.Reader to "Reader",
-                                ZenModeConfig.Off to "Standard",
+                                ZenModeConfig.Default to stringResource(R.string.settings_zen_preset_full),
+                                ZenModeConfig.Reader to stringResource(R.string.settings_zen_preset_reader),
+                                ZenModeConfig.Off to stringResource(R.string.settings_zen_preset_standard),
                             ),
                         selected = selectedPreset,
                         onSelect = { preset ->
@@ -209,7 +210,7 @@ fun ZenModeSettingsScreen(
                                 },
                             ) {
                                 Text(
-                                    text = "Restore default (Full Zen)",
+                                    text = stringResource(R.string.settings_zen_restore_default),
                                     style =
                                         MaterialTheme.typography.labelLarge.copy(
                                             fontWeight = FontWeight.Medium,
@@ -248,7 +249,7 @@ fun AppearanceAndReadingSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "Color mode",
+                        text = stringResource(R.string.settings_color_mode_label),
                         style = LitHubMetaTextStyle,
                         color = extended.textTertiary,
                     )
@@ -266,9 +267,9 @@ fun AppearanceAndReadingSettingsScreen(
 
                 val pureBlackSubtitle =
                     if (state.themeMode == ThemeMode.LIGHT) {
-                        "Uses true black surfaces when dark mode is active"
+                        stringResource(R.string.settings_pure_black_light_desc)
                     } else {
-                        "True black background with stepped dark surfaces"
+                        stringResource(R.string.settings_pure_black_dark_desc)
                     }
                 SettingsToggleRow(
                     icon = LitHubIcons.WbSunny,
@@ -309,7 +310,7 @@ fun AppearanceAndReadingSettingsScreen(
         }
 
         item(key = "reading-code-theme") {
-            SettingsGroupLabel(title = "Code & Reading")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_code_reading))
             SettingsGroupCard {
                 SettingsCodePreviewCard(
                     codeTheme = state.codeTheme,
@@ -352,7 +353,7 @@ fun AppearanceAndReadingSettingsScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "Code text size",
+                                text = stringResource(R.string.settings_code_text_size),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -477,7 +478,7 @@ fun AppearanceAndReadingSettingsScreen(
                         options =
                             listOf(
                                 "" to stringResource(R.string.settings_language_system),
-                                "en" to "English",
+                                "en" to stringResource(R.string.settings_language_english),
                                 "zh" to "中文",
                             ),
                         selected =
@@ -559,16 +560,19 @@ fun AppearanceAndReadingSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "Contrast level",
+                        text = stringResource(R.string.settings_contrast_level_label),
                         style = LitHubMetaTextStyle,
                         color = extended.textTertiary,
                     )
                     LitHubSegmentedControl(
                         options =
                             listOf(
-                                UserPreferencesDataStore.CONTRAST_STANDARD to "Standard",
-                                UserPreferencesDataStore.CONTRAST_MEDIUM to "Medium",
-                                UserPreferencesDataStore.CONTRAST_HIGH to "High",
+                                UserPreferencesDataStore.CONTRAST_STANDARD to
+                                    stringResource(R.string.settings_contrast_standard),
+                                UserPreferencesDataStore.CONTRAST_MEDIUM to
+                                    stringResource(R.string.settings_contrast_medium),
+                                UserPreferencesDataStore.CONTRAST_HIGH to
+                                    stringResource(R.string.settings_contrast_high),
                             ),
                         selected =
                             state.themeContrast.uppercase().let {
@@ -624,10 +628,11 @@ fun SyncAndStorageSettingsScreen(
         LitHubDestructiveConfirmDialog(
             title = stringResource(R.string.settings_clear_cache_dialog_title),
             message =
-                "This removes saved web responses, images, and offline repository snapshots " +
-                    "(${SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes)}). " +
-                    "Your signed-in accounts and preferences will be kept.",
-            confirmLabel = "Clear",
+                stringResource(
+                    R.string.settings_clear_cache_dialog_message,
+                    SettingsFormatters.formatCacheBytes(state.cacheStorageStats.totalDiskBytes),
+                ),
+            confirmLabel = stringResource(R.string.settings_clear_cache_confirm),
             onConfirm = {
                 showClearDialog = false
                 callbacks.onClearCache()
@@ -690,13 +695,13 @@ fun SyncAndStorageSettingsScreen(
                             onCommitIndex = { index ->
                                 callbacks.onSelectBackgroundSyncInterval(SYNC_INTERVAL_STOPS[index].minutes)
                             },
-                            accessibilityLabel = "Background sync interval",
+                            accessibilityLabel = stringResource(R.string.settings_sync_interval_cd),
                         )
                         SettingsActionRow(
                             icon = LitHubIcons.Settings,
                             iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            title = "Unrestricted battery",
-                            subtitle = "Exempt LitHub from battery optimizations to keep scheduled sync reliable",
+                            title = stringResource(R.string.settings_battery_title),
+                            subtitle = stringResource(R.string.settings_battery_desc),
                             onClick = {
                                 haptics.segmentTick()
                                 if (permissionStatus.ignoringBatteryOptimizations) {
@@ -708,11 +713,13 @@ fun SyncAndStorageSettingsScreen(
                             trailing = {
                                 SystemPermissionStatusTrailing(
                                     statusText =
-                                        if (permissionStatus.ignoringBatteryOptimizations) {
-                                            "Unrestricted"
-                                        } else {
-                                            "Optimized"
-                                        },
+                                        stringResource(
+                                            if (permissionStatus.ignoringBatteryOptimizations) {
+                                                R.string.settings_battery_unrestricted
+                                            } else {
+                                                R.string.settings_battery_optimized
+                                            },
+                                        ),
                                     isEnabled = permissionStatus.ignoringBatteryOptimizations,
                                 )
                             },
@@ -726,8 +733,12 @@ fun SyncAndStorageSettingsScreen(
             SettingsGroupLabel(title = stringResource(R.string.settings_section_manual_sync))
             SettingsGroupCard {
                 val syncSubtitle =
-                    "${state.cachedRepoCount} repos · ${state.cachedPrCount} PRs · " +
-                        "${state.unreadNotificationCount} unread"
+                    stringResource(
+                        R.string.settings_manual_sync_subtitle,
+                        state.cachedRepoCount,
+                        state.cachedPrCount,
+                        state.unreadNotificationCount,
+                    )
                 SettingsActionRow(
                     icon = LitHubIcons.Sync,
                     iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -752,26 +763,26 @@ fun SyncAndStorageSettingsScreen(
 
                 val pendingSubtitle =
                     when {
-                        state.isReplayingPending -> "Replaying queued offline actions…"
-                        state.pendingActionsCount == 0 && state.failedActionsCount == 0 -> "No queued offline actions"
+                        state.isReplayingPending -> stringResource(R.string.settings_offline_replaying)
+                        state.pendingActionsCount == 0 && state.failedActionsCount == 0 ->
+                            stringResource(R.string.settings_offline_none)
                         else ->
                             buildList {
                                 if (state.pendingActionsCount > 0) {
                                     add(
-                                        if (state.pendingActionsCount == 1) {
-                                            "1 pending"
-                                        } else {
-                                            "${state.pendingActionsCount} pending"
-                                        },
+                                        stringResource(
+                                            R.string.settings_summary_pending_count,
+                                            state.pendingActionsCount,
+                                        ),
                                     )
                                 }
                                 if (state.failedActionsCount > 0) {
                                     add(
-                                        if (state.failedActionsCount == 1) {
-                                            "1 failed (needs attention)"
-                                        } else {
-                                            "${state.failedActionsCount} failed (need attention)"
-                                        },
+                                        pluralStringResource(
+                                            R.plurals.settings_offline_failed_attention,
+                                            state.failedActionsCount,
+                                            state.failedActionsCount,
+                                        ),
                                     )
                                 }
                             }.joinToString(" · ")
@@ -828,7 +839,7 @@ fun SyncAndStorageSettingsScreen(
         }
 
         item(key = "storage-summary") {
-            SettingsGroupLabel(title = "Storage")
+            SettingsGroupLabel(title = stringResource(R.string.settings_section_storage))
             SettingsGroupCard {
                 SettingsInfoRow(
                     icon = LitHubIcons.FolderOpen,
@@ -855,7 +866,7 @@ fun SyncAndStorageSettingsScreen(
         item(key = "storage-details-disclosure") {
             Spacer(modifier = Modifier.height(12.dp))
             LitHubZenDisclosureRow(
-                label = "Cache details",
+                label = stringResource(R.string.settings_cache_details),
                 expanded = cacheDetailsExpanded,
                 onToggle = {
                     haptics.segmentTick()
@@ -881,8 +892,13 @@ fun SyncAndStorageSettingsScreen(
                     )
                     SettingsInfoRow(
                         icon = LitHubIcons.DataObject,
-                        title = "Active memory cache",
-                        value = "${state.cacheStorageStats.memoryEntryCount} items",
+                        title = stringResource(R.string.settings_active_memory_cache),
+                        value =
+                            pluralStringResource(
+                                R.plurals.settings_memory_cache_items,
+                                state.cacheStorageStats.memoryEntryCount,
+                                state.cacheStorageStats.memoryEntryCount,
+                            ),
                     )
                     SettingsActionRow(
                         icon = LitHubIcons.Sync,
@@ -1040,8 +1056,8 @@ fun NetworkSettingsScreen(
         item(key = "network-diagnostics-disclosure") {
             Spacer(modifier = Modifier.height(12.dp))
             LitHubZenDisclosureRow(
-                label = "Connection diagnostics",
-                subtitle = "Server latency, node optimization, and refresh schedule",
+                label = stringResource(R.string.settings_connection_diagnostics),
+                subtitle = stringResource(R.string.settings_connection_diagnostics_desc),
                 expanded = diagnosticsExpanded,
                 onToggle = {
                     haptics.segmentTick()
@@ -1121,7 +1137,7 @@ fun NetworkSettingsScreen(
                             onCommitIndex = { index ->
                                 callbacks.onSelectDnsAutoRefreshInterval(DNS_REFRESH_INTERVAL_STOPS[index].minutes)
                             },
-                            accessibilityLabel = "Node auto refresh interval",
+                            accessibilityLabel = stringResource(R.string.settings_node_refresh_interval_cd),
                         )
                     }
                 }
@@ -1130,7 +1146,10 @@ fun NetworkSettingsScreen(
             if (fastlyHosts.isNotEmpty()) {
                 item(key = "network-fastly-header") {
                     val summary = buildNodeSummary(snapshot.fastlyBestIp, snapshot.fastlyBestRttMs)
-                    DnsSectionHeader(title = "Fastly CDN Nodes", summary = summary)
+                    DnsSectionHeader(
+                        title = stringResource(R.string.settings_dns_fastly_nodes),
+                        summary = summary,
+                    )
                 }
                 items(
                     count = fastlyHosts.size,
@@ -1155,7 +1174,10 @@ fun NetworkSettingsScreen(
             if (coreHosts.isNotEmpty()) {
                 item(key = "network-core-header") {
                     val summary = buildNodeSummary(snapshot.coreBestIp, snapshot.coreBestRttMs)
-                    DnsSectionHeader(title = "GitHub Core Nodes", summary = summary)
+                    DnsSectionHeader(
+                        title = stringResource(R.string.settings_dns_github_core_nodes),
+                        summary = summary,
+                    )
                 }
                 items(
                     count = coreHosts.size,
@@ -1179,7 +1201,10 @@ fun NetworkSettingsScreen(
 
             if (fastlyHosts.isEmpty() && coreHosts.isEmpty()) {
                 item(key = "network-empty-nodes") {
-                    DnsSectionHeader(title = "Resolved Nodes", summary = null)
+                    DnsSectionHeader(
+                        title = stringResource(R.string.settings_dns_resolved_nodes),
+                        summary = null,
+                    )
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = LitHubCardShape,
@@ -1193,14 +1218,12 @@ fun NetworkSettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
-                                text = "No node list yet",
+                                text = stringResource(R.string.settings_dns_no_nodes_title),
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text =
-                                    "Tap “Re-resolve & optimize” above to fetch encrypted DNS records and " +
-                                        "test GitHub & Fastly nodes.",
+                                text = stringResource(R.string.settings_dns_no_nodes_desc),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1211,9 +1234,7 @@ fun NetworkSettingsScreen(
 
             item(key = "network-footer-note") {
                 Text(
-                    text =
-                        "When using a proxy or VPN, set GitHub domains or this app to direct access for " +
-                            "accurate IP optimization. Tap any domain card to copy its IP list.",
+                    text = stringResource(R.string.settings_dns_footer_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = extended.textTertiary,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
@@ -1279,7 +1300,7 @@ private fun DnsNodeCard(
     val allFailed = hostSnapshot.ips.isNotEmpty() && hostSnapshot.ips.all { it in failedSet }
     val ipLine =
         if (hostSnapshot.ips.isEmpty()) {
-            "No IP resolved"
+            stringResource(R.string.settings_dns_no_ip)
         } else {
             hostSnapshot.ips.joinToString(", ")
         }
@@ -1316,7 +1337,7 @@ private fun DnsNodeCard(
                 )
                 val badgeText =
                     when {
-                        allFailed -> "Timeout"
+                        allFailed -> stringResource(R.string.settings_dns_timeout)
                         hostSnapshot.bestRttMs != null -> "${hostSnapshot.bestRttMs}ms"
                         else -> null
                     }
@@ -1352,7 +1373,11 @@ private fun DnsNodeCard(
             )
             if (hostSnapshot.failedIps.isNotEmpty() && !allFailed) {
                 Text(
-                    text = "Deprioritized: ${hostSnapshot.failedIps.joinToString(", ")}",
+                    text =
+                        stringResource(
+                            R.string.settings_dns_deprioritized,
+                            hostSnapshot.failedIps.joinToString(", "),
+                        ),
                     style =
                         MaterialTheme.typography.labelSmall.copy(
                             fontFamily = LitHubMonoFamily,
@@ -1407,7 +1432,7 @@ fun PrivacySettingsScreen(
                         if (supportsBiometricLock) {
                             stringResource(R.string.settings_biometric_lock_desc)
                         } else {
-                            "Set up a screen lock or biometric credential in system settings to enable"
+                            stringResource(R.string.settings_biometric_unavailable_desc)
                         },
                     checked = state.biometricLockEnabled,
                     enabled = supportsBiometricLock || state.biometricLockEnabled,
@@ -1432,7 +1457,7 @@ fun PrivacySettingsScreen(
                         onCommitIndex = { index ->
                             callbacks.onSelectBiometricTimeout(BIOMETRIC_TIMEOUT_STOPS[index].seconds)
                         },
-                        accessibilityLabel = "Biometric lock timeout",
+                        accessibilityLabel = stringResource(R.string.settings_biometric_timeout_cd),
                     )
                 }
             }
@@ -1492,16 +1517,22 @@ fun AccountsSettingsScreen(
         item(key = "accounts-manage") {
             SettingsGroupLabel(title = stringResource(R.string.settings_section_github_accounts))
             SettingsGroupCard {
+                val accountsCountText =
+                    if (state.accountCount > 1) {
+                        stringResource(R.string.settings_summary_accounts_count, state.accountCount)
+                    } else {
+                        null
+                    }
                 val accountSubtitle =
                     buildString {
                         if (!state.activeAccountLogin.isNullOrBlank()) {
                             append("@${state.activeAccountLogin}")
                         }
-                        if (state.accountCount > 1) {
+                        if (accountsCountText != null) {
                             if (isNotEmpty()) append(" · ")
-                            append("${state.accountCount} accounts")
+                            append(accountsCountText)
                         }
-                    }.ifBlank { "Manage signed-in accounts" }
+                    }.ifBlank { stringResource(R.string.settings_manage_signed_in_accounts) }
 
                 SettingsActionRow(
                     icon = LitHubIcons.Person,
@@ -1525,10 +1556,16 @@ fun AccountsSettingsScreen(
             SettingsGroupLabel(title = stringResource(R.string.settings_section_saved_replies))
             SettingsGroupCard {
                 val replySubtitle =
-                    when (state.savedRepliesCount) {
-                        0 -> "Saved on this device · None yet"
-                        1 -> "Saved on this device · 1 reply"
-                        else -> "Saved on this device · ${state.savedRepliesCount} replies"
+                    if (state.savedRepliesCount == 0) {
+                        stringResource(R.string.settings_saved_replies_none)
+                    } else {
+                        val countLabel =
+                            pluralStringResource(
+                                R.plurals.saved_replies_count,
+                                state.savedRepliesCount,
+                                state.savedRepliesCount,
+                            )
+                        stringResource(R.string.settings_saved_replies_with_count, countLabel)
                     }
                 SettingsActionRow(
                     icon = LitHubIcons.ChatBubbleOutline,
@@ -1600,9 +1637,9 @@ fun AboutSettingsScreen(
                 SettingsActionRow(
                     icon = LitHubIcons.OpenInNew,
                     iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    title = "GitHub Status",
-                    subtitle = "https://www.githubstatus.com",
-                    onClick = { callbacks.onOpenUrl("https://www.githubstatus.com") },
+                    title = stringResource(R.string.settings_github_status),
+                    subtitle = GITHUB_STATUS_URL,
+                    onClick = { callbacks.onOpenUrl(GITHUB_STATUS_URL) },
                     trailing = {
                         Icon(
                             imageVector = LitHubIcons.ChevronRight,
@@ -1618,7 +1655,7 @@ fun AboutSettingsScreen(
         item(key = "about-diagnostics-disclosure") {
             Spacer(modifier = Modifier.height(12.dp))
             LitHubZenDisclosureRow(
-                label = "App diagnostics",
+                label = stringResource(R.string.settings_app_diagnostics),
                 expanded = diagnosticsExpanded,
                 onToggle = {
                     haptics.segmentTick()
@@ -1665,7 +1702,7 @@ private fun OfflineQueueCountBadges(
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
             ) {
                 Text(
-                    text = "$pendingCount pending",
+                    text = stringResource(R.string.settings_summary_pending_count, pendingCount),
                     style = LitHubMetaTextStyle.tabularNumbers().copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -1678,7 +1715,7 @@ private fun OfflineQueueCountBadges(
                 color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
             ) {
                 Text(
-                    text = "$failedCount failed",
+                    text = stringResource(R.string.settings_summary_failed_count, failedCount),
                     style = LitHubMetaTextStyle.tabularNumbers().copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -1720,11 +1757,11 @@ private fun OfflineQueueRecoverySection(
             ) {
                 Text(
                     text =
-                        if (failedCount == 1) {
-                            "1 failed action needs review"
-                        } else {
-                            "$failedCount failed actions need review"
-                        },
+                        pluralStringResource(
+                            R.plurals.settings_offline_failed_review,
+                            failedCount,
+                            failedCount,
+                        ),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.weight(1f),
@@ -1736,14 +1773,14 @@ private fun OfflineQueueRecoverySection(
                         onClick = onRetryAllFailedActions,
                         enabled = !isReplaying,
                     ) {
-                        Text(text = "Retry all")
+                        Text(text = stringResource(R.string.settings_offline_retry_all))
                     }
                     TextButton(
                         onClick = onDiscardAllFailedActions,
                         enabled = !isReplaying,
                     ) {
                         Text(
-                            text = "Discard failed",
+                            text = stringResource(R.string.settings_offline_discard_failed),
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -1775,9 +1812,10 @@ private fun OfflineQueueActionRow(
 ) {
     val extended = LitHubTheme.extendedColors
     val isFailed = action.status == OfflinePendingAction.STATUS_FAILED
+    val context = LocalContext.current
     val display =
-        remember(action.id, action.actionType, action.targetKey, action.payloadJson) {
-            describeOfflineAction(action)
+        remember(action.id, action.actionType, action.targetKey, action.payloadJson, context) {
+            describeOfflineAction(context, action)
         }
 
     Column(
@@ -1811,7 +1849,14 @@ private fun OfflineQueueActionRow(
                     },
             ) {
                 Text(
-                    text = if (isFailed) "Failed" else "Pending",
+                    text =
+                        stringResource(
+                            if (isFailed) {
+                                R.string.settings_offline_status_failed
+                            } else {
+                                R.string.settings_offline_status_pending
+                            },
+                        ),
                     style = LitHubMetaTextStyle.copy(fontWeight = FontWeight.SemiBold),
                     color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -1843,7 +1888,12 @@ private fun OfflineQueueActionRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Retries: ${action.retryCount}/$MAX_OFFLINE_RETRIES_DISPLAY",
+                text =
+                    stringResource(
+                        R.string.settings_offline_retries,
+                        action.retryCount,
+                        MAX_OFFLINE_RETRIES_DISPLAY,
+                    ),
                 style = LitHubMetaTextStyle.tabularNumbers(),
                 color = if (isFailed) MaterialTheme.colorScheme.error else extended.textTertiary,
             )
@@ -1853,7 +1903,7 @@ private fun OfflineQueueActionRow(
                         onClick = onRetry,
                         enabled = !isReplaying,
                     ) {
-                        Text(text = "Retry")
+                        Text(text = stringResource(R.string.common_retry))
                     }
                 }
                 TextButton(
@@ -1861,7 +1911,7 @@ private fun OfflineQueueActionRow(
                     enabled = !isReplaying,
                 ) {
                     Text(
-                        text = "Discard",
+                        text = stringResource(R.string.settings_offline_discard),
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
@@ -1876,25 +1926,35 @@ private data class OfflineActionDisplay(
     val preview: String? = null,
 )
 
-private fun describeOfflineAction(action: OfflinePendingAction): OfflineActionDisplay {
+private fun describeOfflineAction(
+    context: android.content.Context,
+    action: OfflinePendingAction,
+): OfflineActionDisplay {
     val payload =
         action.payloadJson
             .trim()
             .takeIf { it.isNotEmpty() }
             ?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
-    val target = action.targetKey.trim().ifBlank { "Unknown target" }
+    val target = action.targetKey.trim().ifBlank { context.getString(R.string.settings_offline_unknown_target) }
     return when (action.actionType) {
         OfflinePendingAction.ACTION_STAR_REPO -> {
             val starred = payload?.get("starred")?.jsonPrimitive?.booleanOrNull ?: true
             OfflineActionDisplay(
-                title = if (starred) "Star repository" else "Unstar repository",
+                title =
+                    context.getString(
+                        if (starred) {
+                            R.string.settings_offline_action_star
+                        } else {
+                            R.string.settings_offline_action_unstar
+                        },
+                    ),
                 target = target,
             )
         }
         OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ ->
             OfflineActionDisplay(
-                title = "Mark notification read",
-                target = "Thread #$target",
+                title = context.getString(R.string.settings_offline_action_mark_read),
+                target = context.getString(R.string.settings_offline_target_thread, target),
             )
         OfflinePendingAction.ACTION_ISSUE_COMMENT -> {
             val bodyPreview =
@@ -1904,7 +1964,7 @@ private fun describeOfflineAction(action: OfflinePendingAction): OfflineActionDi
                     ?.contentOrNull
                     ?.trim()
             OfflineActionDisplay(
-                title = "Post issue comment",
+                title = context.getString(R.string.settings_offline_action_issue_comment),
                 target = target,
                 preview = bodyPreview,
             )
@@ -1917,6 +1977,7 @@ private fun describeOfflineAction(action: OfflinePendingAction): OfflineActionDi
     }
 }
 
+private const val GITHUB_STATUS_URL = "https://www.githubstatus.com"
 private const val CODE_FONT_SIZE_MIN_SP = 11
 private const val CODE_FONT_SIZE_MAX_SP = 18
 private const val CODE_FONT_SIZE_SLIDER_STEPS = 6

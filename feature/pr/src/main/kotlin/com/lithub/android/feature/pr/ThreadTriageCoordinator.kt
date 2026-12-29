@@ -1,6 +1,7 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.OrgTeamSummary
@@ -55,13 +56,13 @@ internal data class TriageSaveRequest(
 
 internal data class TriageSaveCallbacks(
     val onOptimisticLabels: (List<String>) -> Unit,
-    val onLabelsSaved: (labels: List<String>, message: String) -> Unit,
+    val onLabelsSaved: (labels: List<String>, message: UiText) -> Unit,
     val onLabelsFailed: (previousLabels: List<String>, error: GitHubError) -> Unit,
     val onOptimisticAssignees: (List<String>) -> Unit,
-    val onAssigneesSaved: (assignees: List<String>, message: String) -> Unit,
+    val onAssigneesSaved: (assignees: List<String>, message: UiText) -> Unit,
     val onAssigneesFailed: (previousAssignees: List<String>, error: GitHubError) -> Unit,
     val onOptimisticMilestone: (title: String?, number: Int?) -> Unit,
-    val onMilestoneSaved: (title: String?, number: Int?, message: String) -> Unit,
+    val onMilestoneSaved: (title: String?, number: Int?, message: UiText) -> Unit,
     val onMilestoneFailed: (previousTitle: String?, previousNumber: Int?, error: GitHubError) -> Unit,
     val onSaveReviewers: (
         (
@@ -324,7 +325,10 @@ private fun saveLabelsSelection(
                     updateTriageState(context.state, context.onStateChanged) {
                         it.copy(isSavingTriage = false, activeTriagePicker = null)
                     }
-                    callbacks.onLabelsSaved(updated.map { it.name }, "Updated labels")
+                    callbacks.onLabelsSaved(
+                        updated.map { it.name },
+                        UiText.StringResource(R.string.pr_triage_labels_updated),
+                    )
                 }
             }.onFailure { error ->
                 if (request.isActiveThread()) {
@@ -353,7 +357,10 @@ private fun saveAssigneesSelection(
                     updateTriageState(context.state, context.onStateChanged) {
                         it.copy(isSavingTriage = false, activeTriagePicker = null)
                     }
-                    callbacks.onAssigneesSaved(updated.assignees, "Updated assignees")
+                    callbacks.onAssigneesSaved(
+                        updated.assignees,
+                        UiText.StringResource(R.string.pr_triage_assignees_updated),
+                    )
                 }
             }.onFailure { error ->
                 if (request.isActiveThread()) {
@@ -385,7 +392,14 @@ private fun saveMilestoneSelection(
                     updateTriageState(context.state, context.onStateChanged) {
                         it.copy(isSavingTriage = false, activeTriagePicker = null)
                     }
-                    val message = if (nextNumber == null) "Cleared milestone" else "Updated milestone"
+                    val message =
+                        UiText.StringResource(
+                            if (nextNumber == null) {
+                                R.string.pr_triage_milestone_cleared
+                            } else {
+                                R.string.pr_triage_milestone_updated
+                            },
+                        )
                     callbacks.onMilestoneSaved(updated.milestone, updated.milestoneNumber, message)
                 }
             }.onFailure { error ->

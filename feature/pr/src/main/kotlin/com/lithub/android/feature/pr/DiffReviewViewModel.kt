@@ -1,10 +1,12 @@
 package com.lithub.android.feature.pr
 
+import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
@@ -51,18 +53,18 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 
 enum class DiffViewMode(
-    val label: String,
+    @param:StringRes val labelRes: Int,
 ) {
-    UNIFIED("Unified"),
-    SPLIT("Split"),
+    UNIFIED(R.string.pr_diff_mode_unified),
+    SPLIT(R.string.pr_diff_mode_split),
 }
 
 enum class DiffReviewSubmitOption(
-    val label: String,
+    @param:StringRes val labelRes: Int,
 ) {
-    APPROVE("Approve"),
-    COMMENT("Comment"),
-    REQUEST_CHANGES("Request Changes"),
+    APPROVE(R.string.pr_action_approve),
+    COMMENT(R.string.pr_comment_label),
+    REQUEST_CHANGES(R.string.pr_action_request_changes),
 }
 
 internal const val MAX_TARGET_COMMENT_AUTO_PAGINATION_PAGES = 5
@@ -134,7 +136,7 @@ data class DiffReviewUiState(
     val isSubmittingDraft: Boolean
         get() = isSubmittingInlineComment || isSubmittingReply || isSubmittingReview || isDiscardingReview
 
-    val snackbarMessage: String?
+    val snackbarMessage: UiText?
         get() = snackbar?.message
 
     val currentFile: DiffFile?
@@ -319,10 +321,10 @@ class DiffReviewViewModel
         private val snackbarController = DetailSnackbarController()
         private val mergeComputationCountBacking = AtomicInteger(0)
 
-        private fun plainSnackbar(message: String): DetailSnackbarState<DiffSnackbarAction> =
+        private fun plainSnackbar(message: UiText): DetailSnackbarState<DiffSnackbarAction> =
             snackbarController.plain(message)
 
-        private fun refreshSnackbar(message: String): DetailSnackbarState<DiffSnackbarAction> =
+        private fun refreshSnackbar(message: UiText): DetailSnackbarState<DiffSnackbarAction> =
             snackbarController.withAction(
                 message = message,
                 action = DiffSnackbarAction.RefreshDiff,
@@ -867,7 +869,7 @@ class DiffReviewViewModel
                                         isRangeFallback = true,
                                         snackbar =
                                             plainSnackbar(
-                                                "Could not load commit range diff; showing full PR changes",
+                                                UiText.StringResource(R.string.pr_diff_commit_range_fallback),
                                             ),
                                     )
                                 }
@@ -1617,7 +1619,7 @@ class DiffReviewViewModel
                     it.copy(
                         snackbar =
                             refreshSnackbar(
-                                "Thread cannot be replied to yet — refresh to sync review threads",
+                                UiText.StringResource(R.string.pr_diff_thread_cannot_reply_yet),
                             ),
                         snackbarError = null,
                     )
@@ -1694,7 +1696,7 @@ class DiffReviewViewModel
                                 activeReplyThreadId = null,
                                 isSubmittingReply = false,
                                 pendingDiscardAction = null,
-                                snackbar = plainSnackbar("Reply posted"),
+                                snackbar = plainSnackbar(UiText.StringResource(R.string.pr_diff_reply_posted)),
                             )
                         }
                     }.onFailure { error ->
@@ -1730,17 +1732,15 @@ class DiffReviewViewModel
                 } else {
                     endLineRaw
                 }
-            val lineLabel =
-                if (effectiveStartLine != null) {
-                    "lines $effectiveStartLine–$effectiveEndLine"
-                } else {
-                    "line $effectiveEndLine"
-                }
-
             val parts = key.repoFullName.split("/")
             if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) {
                 localState.update {
-                    it.copy(snackbar = plainSnackbar("Invalid repository name: ${key.repoFullName}"))
+                    it.copy(
+                        snackbar =
+                            plainSnackbar(
+                                UiText.StringResource(R.string.pr_diff_invalid_repo_name, key.repoFullName),
+                            ),
+                    )
                 }
                 return
             }
@@ -1820,10 +1820,29 @@ class DiffReviewViewModel
                                 pendingDiscardAction = null,
                                 snackbar =
                                     plainSnackbar(
-                                        if (addToReview) {
-                                            "Added to pending review on $lineLabel"
-                                        } else {
-                                            "Comment posted on $lineLabel"
+                                        when {
+                                            addToReview && effectiveStartLine != null ->
+                                                UiText.StringResource(
+                                                    R.string.pr_diff_added_to_pending_review_lines,
+                                                    effectiveStartLine,
+                                                    effectiveEndLine,
+                                                )
+                                            addToReview ->
+                                                UiText.StringResource(
+                                                    R.string.pr_diff_added_to_pending_review_line,
+                                                    effectiveEndLine,
+                                                )
+                                            effectiveStartLine != null ->
+                                                UiText.StringResource(
+                                                    R.string.pr_diff_comment_posted_lines,
+                                                    effectiveStartLine,
+                                                    effectiveEndLine,
+                                                )
+                                            else ->
+                                                UiText.StringResource(
+                                                    R.string.pr_diff_comment_posted_line,
+                                                    effectiveEndLine,
+                                                )
                                         },
                                     ),
                             )
@@ -1842,8 +1861,7 @@ class DiffReviewViewModel
                                         pendingReview = null,
                                         snackbar =
                                             plainSnackbar(
-                                                "Your pending review was already submitted or discarded " +
-                                                    "on GitHub. Your comment draft was kept.",
+                                                UiText.StringResource(R.string.pr_diff_pending_review_stale_inline),
                                             ),
                                     )
                                 }
@@ -1868,7 +1886,7 @@ class DiffReviewViewModel
                     it.copy(
                         snackbar =
                             refreshSnackbar(
-                                "Thread cannot be resolved yet — refresh to sync review threads",
+                                UiText.StringResource(R.string.pr_diff_thread_cannot_resolve_yet),
                             ),
                         snackbarError = null,
                     )
@@ -1913,11 +1931,13 @@ class DiffReviewViewModel
                                 resolvingThreadIds = state.resolvingThreadIds - threadId,
                                 snackbar =
                                     plainSnackbar(
-                                        if (nextResolved) {
-                                            "Conversation resolved"
-                                        } else {
-                                            "Conversation unresolved"
-                                        },
+                                        UiText.StringResource(
+                                            if (nextResolved) {
+                                                R.string.pr_diff_conversation_resolved
+                                            } else {
+                                                R.string.pr_diff_conversation_unresolved
+                                            },
+                                        ),
                                     ),
                             )
                         }

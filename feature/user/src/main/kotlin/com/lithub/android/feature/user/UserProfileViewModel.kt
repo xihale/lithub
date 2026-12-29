@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
+import com.lithub.android.core.designsystem.component.toUiText
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistSummary
@@ -133,10 +135,10 @@ data class UserProfileUiState(
     val isPostingGistComment: Boolean = false,
     val isCreateGistDialogVisible: Boolean = false,
     val isCreatingGist: Boolean = false,
-    val createGistError: GitHubError? = null,
+    val createGistError: UiText? = null,
     val editingGist: GistSummary? = null,
     val isUpdatingGist: Boolean = false,
-    val updateGistError: GitHubError? = null,
+    val updateGistError: UiText? = null,
     val deletingGist: GistSummary? = null,
     val isDeletingGist: Boolean = false,
     // Organization members & teams (B8)
@@ -151,9 +153,9 @@ data class UserProfileUiState(
     val orgTeams: ImmutableList<OrgTeamSummary> = persistentListOf(),
     val isLoadingOrgTeams: Boolean = false,
     val orgTeamsLoaded: Boolean = false,
-    val orgTeamsError: GitHubError? = null,
+    val orgTeamsError: UiText? = null,
     val orgTeamsScopeMissing: Boolean = false,
-    val snackbarMessage: String? = null,
+    val snackbarMessage: UiText? = null,
     val snackbarError: GitHubError? = null,
     val pinnedRepos: ImmutableList<RepoSummary> = persistentListOf(),
     val popularRepos: ImmutableList<RepoSummary> = persistentListOf(),
@@ -532,11 +534,14 @@ class UserProfileViewModel : ViewModel {
                         it.copy(
                             isFollowPending = false,
                             snackbarMessage =
-                                if (willFollow) {
-                                    "Following @${currentProfile.login}"
-                                } else {
-                                    "Unfollowed @${currentProfile.login}"
-                                },
+                                UiText.StringResource(
+                                    if (willFollow) {
+                                        R.string.user_snackbar_following
+                                    } else {
+                                        R.string.user_snackbar_unfollowed
+                                    },
+                                    currentProfile.login,
+                                ),
                         )
                     }
                 },
@@ -782,7 +787,7 @@ class UserProfileViewModel : ViewModel {
                                 gists = updatedGists,
                                 gistComments = (current.gistComments + created).toImmutableList(),
                                 isPostingGistComment = false,
-                                snackbarMessage = "Comment posted",
+                                snackbarMessage = UiText.StringResource(R.string.user_gist_snackbar_comment_posted),
                             )
                         }
                     }
@@ -834,11 +839,15 @@ class UserProfileViewModel : ViewModel {
         if (_uiState.value.isCreatingGist) return
         val cleanFilename = filename.trim()
         if (cleanFilename.isEmpty()) {
-            _uiState.update { it.copy(createGistError = GitHubError.CustomMessage("Filename is required")) }
+            _uiState.update {
+                it.copy(createGistError = UiText.StringResource(R.string.user_gist_validation_filename_required))
+            }
             return
         }
         if (content.isBlank()) {
-            _uiState.update { it.copy(createGistError = GitHubError.CustomMessage("File content cannot be empty")) }
+            _uiState.update {
+                it.copy(createGistError = UiText.StringResource(R.string.user_gist_validation_content_required))
+            }
             return
         }
 
@@ -863,7 +872,7 @@ class UserProfileViewModel : ViewModel {
                                 isCreateGistDialogVisible = false,
                                 isCreatingGist = false,
                                 createGistError = null,
-                                snackbarMessage = "Gist created",
+                                snackbarMessage = UiText.StringResource(R.string.user_gist_snackbar_created),
                             )
                         }
                     },
@@ -873,7 +882,7 @@ class UserProfileViewModel : ViewModel {
                         _uiState.update {
                             it.copy(
                                 isCreatingGist = false,
-                                createGistError = GitHubErrorFormatter.classify(error),
+                                createGistError = GitHubErrorFormatter.classify(error).toUiText(),
                             )
                         }
                     },
@@ -911,11 +920,15 @@ class UserProfileViewModel : ViewModel {
         if (_uiState.value.isUpdatingGist) return
         val cleanFilename = filename.trim()
         if (cleanFilename.isEmpty()) {
-            _uiState.update { it.copy(updateGistError = GitHubError.CustomMessage("Filename is required")) }
+            _uiState.update {
+                it.copy(updateGistError = UiText.StringResource(R.string.user_gist_validation_filename_required))
+            }
             return
         }
         if (content.isBlank()) {
-            _uiState.update { it.copy(updateGistError = GitHubError.CustomMessage("File content cannot be empty")) }
+            _uiState.update {
+                it.copy(updateGistError = UiText.StringResource(R.string.user_gist_validation_content_required))
+            }
             return
         }
 
@@ -957,7 +970,7 @@ class UserProfileViewModel : ViewModel {
                                 editingGist = null,
                                 isUpdatingGist = false,
                                 updateGistError = null,
-                                snackbarMessage = "Gist updated",
+                                snackbarMessage = UiText.StringResource(R.string.user_gist_snackbar_updated),
                             )
                         }
                     },
@@ -967,7 +980,7 @@ class UserProfileViewModel : ViewModel {
                         _uiState.update {
                             it.copy(
                                 isUpdatingGist = false,
-                                updateGistError = GitHubErrorFormatter.classify(error),
+                                updateGistError = GitHubErrorFormatter.classify(error).toUiText(),
                             )
                         }
                     },
@@ -1010,7 +1023,7 @@ class UserProfileViewModel : ViewModel {
                                 },
                             deletingGist = null,
                             isDeletingGist = false,
-                            snackbarMessage = "Gist deleted",
+                            snackbarMessage = UiText.StringResource(R.string.user_gist_snackbar_deleted),
                         )
                     }
                 },
@@ -1982,13 +1995,9 @@ class UserProfileViewModel : ViewModel {
                         isLoadingOrgTeams = false,
                         orgTeamsError =
                             if (isScopeOrForbidden) {
-                                GitHubError.CustomMessage(
-                                    "You need to be a member of this organization to view its teams. " +
-                                        "If you are already a member, sign out and sign back in to refresh your " +
-                                        "organization permissions.",
-                                )
+                                UiText.StringResource(R.string.user_org_teams_member_required_error)
                             } else {
-                                classified
+                                classified.toUiText()
                             },
                         orgTeamsScopeMissing = isScopeOrForbidden,
                     )

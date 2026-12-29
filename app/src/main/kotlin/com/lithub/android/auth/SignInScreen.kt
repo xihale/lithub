@@ -1302,7 +1302,7 @@ private fun copyToClipboard(
 ) {
     copySensitiveTextToClipboard(
         context = context,
-        label = "GitHub device code",
+        label = context.getString(R.string.signin_clipboard_device_code),
         text = text,
     )
 }

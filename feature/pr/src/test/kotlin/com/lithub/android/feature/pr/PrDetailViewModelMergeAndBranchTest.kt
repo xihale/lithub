@@ -2,6 +2,7 @@ package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.GitHubUser
@@ -250,10 +251,9 @@ class PrDetailViewModelMergeAndBranchTest {
                 )
                 assertFalse(harness.vm.uiState.value.canDeleteHeadBranch)
                 assertFalse(harness.vm.uiState.value.isDeleteBranchDialogOpen)
-                assertTrue(
-                    harness.vm.uiState.value.snackbarMessage
-                        .orEmpty()
-                        .contains("feat/merge-fields"),
+                assertEquals(
+                    UiText.StringResource(R.string.pr_branch_deleted_name, "feat/merge-fields"),
+                    harness.vm.uiState.value.snackbarMessage,
                 )
             } finally {
                 harness.close()
@@ -300,11 +300,10 @@ class PrDetailViewModelMergeAndBranchTest {
                     harness.vm.confirmDeleteHeadBranch()
                     harness.awaitState { it.isHeadBranchDeleted && !it.isDeletingHeadBranch }
 
-                    assertTrue(
+                    assertEquals(
                         "Expected already-deleted snackbar for HTTP $code",
-                        harness.vm.uiState.value.snackbarMessage
-                            .orEmpty()
-                            .contains("already deleted"),
+                        UiText.StringResource(R.string.pr_branch_already_deleted, "feat/already-gone"),
+                        harness.vm.uiState.value.snackbarMessage,
                     )
                 } finally {
                     harness.close()

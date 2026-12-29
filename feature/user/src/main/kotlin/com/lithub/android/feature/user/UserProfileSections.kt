@@ -295,7 +295,7 @@ fun ProfileHeroHeader(
                                         .padding(horizontal = 6.dp, vertical = 2.dp),
                             ) {
                                 Text(
-                                    text = "Org",
+                                    text = stringResource(R.string.user_badge_org),
                                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -394,7 +394,7 @@ fun ProfileHeroHeader(
                 ) {
                     if (zenMode.isHideSocialMetricsActive) {
                         InlineZenSocialLink(
-                            label = "Followers",
+                            label = stringResource(R.string.user_quick_strip_followers),
                             onClick = onOpenFollowers,
                         )
                         Text(
@@ -403,7 +403,7 @@ fun ProfileHeroHeader(
                             color = extended.textTertiary,
                         )
                         InlineZenSocialLink(
-                            label = "Following",
+                            label = stringResource(R.string.user_quick_strip_following),
                             onClick = onOpenFollowing,
                         )
                     } else {
@@ -440,7 +440,7 @@ fun ProfileHeroHeader(
                 if (onOpenRepos != null) {
                     if (zenMode.isHideSocialMetricsActive) {
                         ProfileQuickStripZenLink(
-                            label = "Repos",
+                            label = stringResource(R.string.user_quick_strip_repos),
                             accent = false,
                             onClick = onOpenRepos,
                             modifier = Modifier.weight(1f),
@@ -448,7 +448,7 @@ fun ProfileHeroHeader(
                     } else {
                         ProfileQuickStripStatCell(
                             count = formatCompactCount(publicRepos ?: 0),
-                            label = "Repos",
+                            label = stringResource(R.string.user_quick_strip_repos),
                             onClick = onOpenRepos,
                             modifier = Modifier.weight(1f),
                         )
@@ -457,13 +457,13 @@ fun ProfileHeroHeader(
                 if (showSocialLinks) {
                     if (zenMode.isHideSocialMetricsActive) {
                         ProfileQuickStripZenLink(
-                            label = "Followers",
+                            label = stringResource(R.string.user_quick_strip_followers),
                             accent = true,
                             onClick = onOpenFollowers,
                             modifier = Modifier.weight(1f),
                         )
                         ProfileQuickStripZenLink(
-                            label = "Following",
+                            label = stringResource(R.string.user_quick_strip_following),
                             accent = true,
                             onClick = onOpenFollowing,
                             modifier = Modifier.weight(1f),
@@ -471,13 +471,13 @@ fun ProfileHeroHeader(
                     } else {
                         ProfileQuickStripStatCell(
                             count = formatCompactCount(followers),
-                            label = "Followers",
+                            label = stringResource(R.string.user_quick_strip_followers),
                             onClick = onOpenFollowers,
                             modifier = Modifier.weight(1f),
                         )
                         ProfileQuickStripStatCell(
                             count = formatCompactCount(following),
-                            label = "Following",
+                            label = stringResource(R.string.user_quick_strip_following),
                             onClick = onOpenFollowing,
                             modifier = Modifier.weight(1f),
                         )
@@ -486,7 +486,7 @@ fun ProfileHeroHeader(
                 if (onOpenGists != null) {
                     if (zenMode.isHideSocialMetricsActive) {
                         ProfileQuickStripZenLink(
-                            label = "Gists",
+                            label = stringResource(R.string.user_quick_strip_gists),
                             accent = false,
                             onClick = onOpenGists,
                             modifier = Modifier.weight(1f),
@@ -494,7 +494,7 @@ fun ProfileHeroHeader(
                     } else {
                         ProfileQuickStripStatCell(
                             count = formatCompactCount(publicGists ?: 0),
-                            label = "Gists",
+                            label = stringResource(R.string.user_quick_strip_gists),
                             onClick = onOpenGists,
                             modifier = Modifier.weight(1f),
                         )
@@ -2300,6 +2300,7 @@ internal fun GistDetailScreen(
                                             )
                                         },
                                     )
+                                    val gistUrlLabel = stringResource(R.string.user_gist_url_label)
                                     LitHubDropdownMenuItem(
                                         text = stringResource(R.string.user_copy_link),
                                         leadingIcon = LitHubIcons.ContentCopy,
@@ -2309,7 +2310,7 @@ internal fun GistDetailScreen(
                                                 context = context,
                                                 request =
                                                     ClipboardCopyRequest(
-                                                        label = "Gist URL",
+                                                        label = gistUrlLabel,
                                                         text = gist.htmlUrl,
                                                     ),
                                                 messages =

@@ -1,6 +1,7 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.PendingPullRequestReview
@@ -31,9 +32,9 @@ internal data class PrReviewSubmitRequest(
 )
 
 internal data class PrReviewSubmitCallbacks(
-    val onValidationError: (String) -> Unit,
-    val onSubmitted: (option: DiffReviewSubmitOption, message: String) -> Unit,
-    val onStalePendingReview: (String) -> Unit,
+    val onValidationError: (UiText) -> Unit,
+    val onSubmitted: (option: DiffReviewSubmitOption, message: UiText) -> Unit,
+    val onStalePendingReview: (UiText) -> Unit,
     val onError: (GitHubError) -> Unit,
 )
 
@@ -45,8 +46,8 @@ internal data class PrPendingReviewDiscardRequest(
 )
 
 internal data class PrPendingReviewDiscardCallbacks(
-    val onDiscarded: (String) -> Unit,
-    val onStalePendingReview: (String) -> Unit,
+    val onDiscarded: (UiText) -> Unit,
+    val onStalePendingReview: (UiText) -> Unit,
     val onError: (GitHubError) -> Unit,
 )
 
@@ -165,7 +166,13 @@ internal class PrReviewSubmissionCoordinator(
                         if (request.isActivePullRequest()) {
                             _reviewSummaryDraft.value = ""
                             _state.update { it.copy(isSubmittingReview = false, isReviewSheetOpen = false) }
-                            callbacks.onSubmitted(option, "Review submitted (${option.label})")
+                            callbacks.onSubmitted(
+                                option,
+                                UiText.StringResource(
+                                    R.string.pr_review_submitted_with_option,
+                                    UiText.StringResource(option.labelRes),
+                                ),
+                            )
                         }
                     }.onFailure { error ->
                         handleSubmitFailure(request, callbacks, error)
@@ -245,13 +252,14 @@ internal class PrReviewSubmissionCoordinator(
     }
 
     private companion object {
-        const val DEFAULT_SUMMARY_REQUIRED_MESSAGE = "Add a summary comment to submit this review."
-        const val DISCARDED_MESSAGE = "Pending review discarded"
-        const val STALE_SUBMIT_MESSAGE =
-            "Your pending review was already submitted or discarded on GitHub. " +
-                "Your summary draft was kept so you can submit a new review."
-        const val STALE_DISCARD_MESSAGE =
-            "Your pending review was already submitted or discarded on GitHub."
+        val DEFAULT_SUMMARY_REQUIRED_MESSAGE: UiText =
+            UiText.StringResource(R.string.pr_review_validation_default_required)
+        val DISCARDED_MESSAGE: UiText =
+            UiText.StringResource(R.string.pr_review_discarded)
+        val STALE_SUBMIT_MESSAGE: UiText =
+            UiText.StringResource(R.string.pr_review_stale_submit)
+        val STALE_DISCARD_MESSAGE: UiText =
+            UiText.StringResource(R.string.pr_review_stale_discard)
     }
 }
 

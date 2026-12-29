@@ -60,4 +60,22 @@
     <string name="user_team_member_many">%1$s members</string>
     <string name="user_team_repo_one">%1$s repo</string>
     <string name="user_team_repo_many">%1$s repos</string>
+    <string name="user_quick_strip_repos">Repos</string>
+    <string name="user_quick_strip_followers">Followers</string>
+    <string name="user_quick_strip_following">Following</string>
+    <string name="user_quick_strip_gists">Gists</string>
+    <string name="user_profile_url_label">Profile URL</string>
+    <string name="user_gist_url_label">Gist URL</string>
+    <string name="user_gist_filename_placeholder">snippet.kt</string>
+    <string name="user_public_gist_subtitle">Visible on your profile and search</string>
+    <string name="user_secret_gist_subtitle">Accessible only via direct URL</string>
+    <string name="user_snackbar_following">Following @%1$s</string>
+    <string name="user_snackbar_unfollowed">Unfollowed @%1$s</string>
+    <string name="user_gist_snackbar_comment_posted">Comment posted</string>
+    <string name="user_gist_snackbar_created">Gist created</string>
+    <string name="user_gist_snackbar_updated">Gist updated</string>
+    <string name="user_gist_snackbar_deleted">Gist deleted</string>
+    <string name="user_gist_validation_filename_required">Filename is required</string>
+    <string name="user_gist_validation_content_required">File content cannot be empty</string>
+    <string name="user_org_teams_member_required_error">You need to be a member of this organization to view its teams. If you are already a member, sign out and sign back in to refresh your organization permissions.</string>
 </resources>

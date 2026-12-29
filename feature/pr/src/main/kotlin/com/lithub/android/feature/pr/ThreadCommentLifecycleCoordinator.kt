@@ -1,6 +1,7 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.designsystem.component.toggleMarkdownTaskCheckbox
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
@@ -32,7 +33,7 @@ internal data class ThreadCommentMutationRequest(
 )
 
 internal data class ThreadCommentEditCallbacks(
-    val onSaved: (commentId: Long, updatedBody: String, message: String) -> Unit,
+    val onSaved: (commentId: Long, updatedBody: String, message: UiText) -> Unit,
     val onError: (GitHubError) -> Unit,
 )
 
@@ -54,7 +55,7 @@ internal data class ThreadCommentTaskToggleCallbacks(
 )
 
 internal data class ThreadCommentDeleteCallbacks(
-    val onDeleted: (commentId: Long, message: String) -> Unit,
+    val onDeleted: (commentId: Long, message: UiText) -> Unit,
     val onError: (GitHubError) -> Unit,
 )
 
@@ -288,8 +289,8 @@ internal class ThreadCommentLifecycleCoordinator(
     }
 
     private companion object {
-        const val COMMENT_UPDATED_MESSAGE = "Comment updated"
-        const val COMMENT_DELETED_MESSAGE = "Comment deleted"
+        val COMMENT_UPDATED_MESSAGE: UiText = UiText.StringResource(R.string.pr_comment_updated)
+        val COMMENT_DELETED_MESSAGE: UiText = UiText.StringResource(R.string.pr_comment_deleted)
     }
 }
 

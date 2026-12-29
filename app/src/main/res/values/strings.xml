@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">LitHub</string>
     <string name="shortcut_today_short">Today</string>
     <string name="shortcut_today_long">Open Today</string>
@@ -434,4 +434,136 @@
     <!-- Adaptive Shell Pane Controls -->
     <string name="shell_expand_detail_pane">Expand detail pane</string>
     <string name="shell_collapse_detail_pane">Show split view</string>
+    <string name="signin_clipboard_device_code">GitHub device code</string>
+
+    <!-- Common -->
+    <string name="common_retry">Retry</string>
+
+    <!-- Main Shell -->
+    <string name="main_no_external_browser">No external browser available to open this link</string>
+    <string name="main_screenshot_captured">Screenshot captured</string>
+    <string name="main_action_copy_link">Copy link</string>
+    <string name="main_clipboard_github_link">GitHub link</string>
+    <string name="main_nav_new_notifications_cd">%1$s, new notifications</string>
+
+    <!-- Profile Screen -->
+    <string name="profile_clipboard_url">Profile URL</string>
+    <string name="profile_error_load_title">Couldn\'t load profile</string>
+    <string name="profile_empty_title">No profile loaded</string>
+    <string name="profile_empty_subtitle">Sign in or retry to view your GitHub profile.</string>
+    <string name="profile_section_contributions">Contributions</string>
+    <string name="profile_section_on_your_radar">On Your Radar</string>
+    <string name="profile_section_repositories">Repositories</string>
+    <string name="profile_repos_empty_title">No repositories yet</string>
+    <string name="profile_repos_empty_subtitle">Your recent and pinned repositories will appear here.</string>
+    <string name="profile_action_switch">Switch</string>
+    <string name="profile_repos_all_count">All %1$s</string>
+    <string name="profile_repos_see_all">See all</string>
+    <string name="profile_starred_repositories">Starred repositories</string>
+    <string name="profile_error_contributions_title">Could not load contributions</string>
+    <string name="profile_cached_contributions">Showing cached contributions · %1$s</string>
+    <string name="profile_error_activity_title">Could not load recent activity</string>
+    <string name="profile_cached_activity">Showing cached activity · %1$s</string>
+    <string name="profile_unread_notifications">Unread notifications</string>
+
+    <!-- Settings Detail Screens -->
+    <string name="settings_zen_preset_full">Full Zen</string>
+    <string name="settings_zen_preset_reader">Reader</string>
+    <string name="settings_zen_preset_standard">Standard</string>
+    <string name="settings_zen_restore_default">Restore default (Full Zen)</string>
+    <string name="settings_color_mode_label">Color mode</string>
+    <string name="settings_pure_black_light_desc">Uses true black surfaces when dark mode is active</string>
+    <string name="settings_pure_black_dark_desc">True black background with stepped dark surfaces</string>
+    <string name="settings_section_code_reading">Code &amp; Reading</string>
+    <string name="settings_code_text_size">Code text size</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_contrast_level_label">Contrast level</string>
+    <string name="settings_contrast_standard">Standard</string>
+    <string name="settings_contrast_medium">Medium</string>
+    <string name="settings_contrast_high">High</string>
+    <string name="settings_clear_cache_dialog_message">This removes saved web responses, images, and offline repository snapshots (%1$s). Your signed-in accounts and preferences will be kept.</string>
+    <string name="settings_clear_cache_confirm">Clear</string>
+    <string name="settings_section_notifications">Notifications</string>
+    <string name="settings_notifications_desc">Alerts for mentions, PR reviews, and downloads</string>
+    <string name="settings_permission_allowed">Allowed</string>
+    <string name="settings_live_updates_title">Live Updates</string>
+    <string name="settings_live_updates_desc">Ongoing status bar progress for syncs and downloads</string>
+    <string name="settings_live_updates_unsupported">Live Updates are not supported on this system</string>
+    <string name="settings_sync_interval_cd">Background sync interval</string>
+    <string name="settings_battery_title">Unrestricted battery</string>
+    <string name="settings_battery_desc">Exempt LitHub from battery optimizations to keep scheduled sync reliable</string>
+    <string name="settings_battery_unrestricted">Unrestricted</string>
+    <string name="settings_battery_optimized">Optimized</string>
+    <string name="settings_manual_sync_subtitle" tools:ignore="PluralsCandidate">%1$d repos · %2$d PRs · %3$d unread</string>
+    <string name="settings_offline_replaying">Replaying queued offline actions…</string>
+    <string name="settings_offline_none">No queued offline actions</string>
+    <plurals name="settings_offline_failed_attention">
+        <item quantity="one">%1$d failed (needs attention)</item>
+        <item quantity="other">%1$d failed (need attention)</item>
+    </plurals>
+    <string name="settings_section_storage">Storage</string>
+    <string name="settings_cache_details">Cache details</string>
+    <string name="settings_active_memory_cache">Active memory cache</string>
+    <plurals name="settings_memory_cache_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="settings_day_mon">Mon</string>
+    <string name="settings_day_tue">Tue</string>
+    <string name="settings_day_wed">Wed</string>
+    <string name="settings_day_thu">Thu</string>
+    <string name="settings_day_fri">Fri</string>
+    <string name="settings_day_sat">Sat</string>
+    <string name="settings_day_sun">Sun</string>
+    <string name="settings_days_weekdays">Mon–Fri</string>
+    <string name="settings_days_every_day">Every day</string>
+    <string name="settings_alert_reason_review_requested">Pull requests awaiting your review</string>
+    <string name="settings_alert_reason_mention">Direct @mentions in issues, PRs, or comments</string>
+    <string name="settings_alert_reason_team_mention">Mentions of teams you belong to</string>
+    <string name="settings_alert_reason_assign">Issues or pull requests assigned to you</string>
+    <string name="settings_alert_reason_approval_requested">Deployment or workflow approval requests</string>
+    <string name="settings_alert_reason_security_alert">Dependabot and repository security advisories</string>
+    <string name="settings_alert_reason_comment">New comments on threads you participate in</string>
+    <string name="settings_alert_reason_author">Activity on issues or PRs you created</string>
+    <string name="settings_alert_reason_ci_activity">Workflow and CI status updates</string>
+    <string name="settings_alert_reason_state_change">Opened, closed, or merged thread updates</string>
+    <string name="settings_alert_reason_invitation">Repository and organization invitations</string>
+    <string name="settings_alert_reason_subscribed">Updates on watched repositories and threads</string>
+    <string name="settings_alert_reason_manual">Threads you subscribed to manually</string>
+    <string name="settings_alert_reason_other">Other GitHub notification events</string>
+    <string name="settings_connection_diagnostics">Connection diagnostics</string>
+    <string name="settings_connection_diagnostics_desc">Server latency, node optimization, and refresh schedule</string>
+    <string name="settings_node_refresh_interval_cd">Node auto refresh interval</string>
+    <string name="settings_dns_fastly_nodes">Fastly CDN Nodes</string>
+    <string name="settings_dns_github_core_nodes">GitHub Core Nodes</string>
+    <string name="settings_dns_resolved_nodes">Resolved Nodes</string>
+    <string name="settings_dns_no_nodes_title">No node list yet</string>
+    <string name="settings_dns_no_nodes_desc">Tap “Re-resolve &amp; optimize” above to fetch encrypted DNS records and test GitHub &amp; Fastly nodes.</string>
+    <string name="settings_dns_footer_note">When using a proxy or VPN, set GitHub domains or this app to direct access for accurate IP optimization. Tap any domain card to copy its IP list.</string>
+    <string name="settings_dns_no_ip">No IP resolved</string>
+    <string name="settings_dns_timeout">Timeout</string>
+    <string name="settings_dns_deprioritized">Deprioritized: %1$s</string>
+    <string name="settings_biometric_unavailable_desc">Set up a screen lock or biometric credential in system settings to enable</string>
+    <string name="settings_biometric_timeout_cd">Biometric lock timeout</string>
+    <string name="settings_manage_signed_in_accounts">Manage signed-in accounts</string>
+    <string name="settings_saved_replies_none">Saved on this device · None yet</string>
+    <string name="settings_saved_replies_with_count">Saved on this device · %1$s</string>
+    <string name="settings_github_status">GitHub Status</string>
+    <string name="settings_app_diagnostics">App diagnostics</string>
+    <plurals name="settings_offline_failed_review">
+        <item quantity="one">%1$d failed action needs review</item>
+        <item quantity="other">%1$d failed actions need review</item>
+    </plurals>
+    <string name="settings_offline_retry_all">Retry all</string>
+    <string name="settings_offline_discard_failed">Discard failed</string>
+    <string name="settings_offline_status_failed">Failed</string>
+    <string name="settings_offline_status_pending">Pending</string>
+    <string name="settings_offline_retries">Retries: %1$d/%2$d</string>
+    <string name="settings_offline_discard">Discard</string>
+    <string name="settings_offline_unknown_target">Unknown target</string>
+    <string name="settings_offline_action_star">Star repository</string>
+    <string name="settings_offline_action_unstar">Unstar repository</string>
+    <string name="settings_offline_action_mark_read">Mark notification read</string>
+    <string name="settings_offline_target_thread">Thread #%1$s</string>
+    <string name="settings_offline_action_issue_comment">Post issue comment</string>
 </resources>

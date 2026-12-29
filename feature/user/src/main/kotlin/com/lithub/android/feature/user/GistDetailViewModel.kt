@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
+import com.lithub.android.core.designsystem.component.toUiText
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistSummary
@@ -45,13 +47,13 @@ data class GistDetailUiState(
     val isPostingComment: Boolean = false,
     val editingGist: GistSummary? = null,
     val isUpdatingGist: Boolean = false,
-    val updateGistError: GitHubError? = null,
+    val updateGistError: UiText? = null,
     val deletingGist: GistSummary? = null,
     val isDeletingGist: Boolean = false,
     val isDeleted: Boolean = false,
     val mutationVersion: Int = 0,
     val currentUserLogin: String? = null,
-    val snackbarMessage: String? = null,
+    val snackbarMessage: UiText? = null,
     val snackbarError: GitHubError? = null,
 ) {
     val isOwner: Boolean
@@ -305,7 +307,7 @@ class GistDetailViewModel internal constructor(
                             gist = current.gist.copy(commentsCount = current.gist.commentsCount + 1),
                             comments = (current.comments + created).toImmutableList(),
                             isPostingComment = false,
-                            snackbarMessage = "Comment posted",
+                            snackbarMessage = UiText.StringResource(R.string.user_gist_snackbar_comment_posted),
                         )
                     }
                     onSuccess()
@@ -356,11 +358,15 @@ class GistDetailViewModel internal constructor(
         if (gistId.isEmpty() || _uiState.value.isUpdatingGist || !_uiState.value.isOwner) return
         val cleanFilename = filename.trim()
         if (cleanFilename.isEmpty()) {
-            _uiState.update { it.copy(updateGistError = GitHubError.CustomMessage("Filename is required")) }
+            _uiState.update {
+                it.copy(updateGistError = UiText.StringResource(R.string.user_gist_validation_filename_required))
+            }
             return
         }
         if (content.isBlank()) {
-            _uiState.update { it.copy(updateGistError = GitHubError.CustomMessage("File content cannot be empty")) }
+            _uiState.update {
+                it.copy(updateGistError = UiText.StringResource(R.string.user_gist_validation_content_required))
+            }
             return
         }
 
@@ -390,7 +396,7 @@ class GistDetailViewModel internal constructor(
                                 isUpdatingGist = false,
                                 updateGistError = null,
                                 mutationVersion = current.mutationVersion + 1,
-                                snackbarMessage = "Gist updated",
+                                snackbarMessage = UiText.StringResource(R.string.user_gist_snackbar_updated),
                             )
                         }
                     },
@@ -400,7 +406,7 @@ class GistDetailViewModel internal constructor(
                         _uiState.update {
                             it.copy(
                                 isUpdatingGist = false,
-                                updateGistError = GitHubErrorFormatter.classify(error),
+                                updateGistError = GitHubErrorFormatter.classify(error).toUiText(),
                             )
                         }
                     },
@@ -436,7 +442,7 @@ class GistDetailViewModel internal constructor(
                             isDeletingGist = false,
                             isDeleted = true,
                             mutationVersion = it.mutationVersion + 1,
-                            snackbarMessage = "Gist deleted",
+                            snackbarMessage = UiText.StringResource(R.string.user_gist_snackbar_deleted),
                         )
                     }
                 },

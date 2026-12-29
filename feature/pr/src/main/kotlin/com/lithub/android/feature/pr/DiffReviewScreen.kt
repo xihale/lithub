@@ -291,13 +291,14 @@ fun DiffReviewScreen(
     val refreshActionLabel = stringResource(R.string.pr_action_refresh)
     LaunchedEffect(uiState.snackbar, uiState.snackbarError) {
         val snackbar = uiState.snackbar
-        val message = uiState.snackbarError?.resolve(context) ?: snackbar?.message ?: return@LaunchedEffect
+        val message =
+            uiState.snackbarError?.resolve(context) ?: snackbar?.message?.resolve(context) ?: return@LaunchedEffect
         val action = if (uiState.snackbarError == null) snackbar?.undoAction else null
         val actionLabel =
             if (uiState.snackbarError == null) {
                 when (action) {
                     DiffSnackbarAction.RefreshDiff -> refreshActionLabel
-                    null -> snackbar?.actionLabel
+                    null -> snackbar?.actionLabel?.resolve(context)
                 }
             } else {
                 null
@@ -1211,7 +1212,7 @@ internal fun DiffStickyHeader(
                                     role = Role.Tab,
                                 ) {
                                     Text(
-                                        text = mode.label,
+                                        text = stringResource(mode.labelRes),
                                         style =
                                             MaterialTheme.typography.labelMedium.copy(
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,

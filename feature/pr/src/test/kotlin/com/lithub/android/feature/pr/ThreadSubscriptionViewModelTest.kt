@@ -3,6 +3,7 @@ package com.lithub.android.feature.pr
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.PullRequestDetailExtras
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
@@ -71,7 +72,10 @@ class ThreadSubscriptionViewModelTest {
             gate.complete(Result.success(ThreadSubscriptionState.SUBSCRIBED))
             assertFalse(vm.uiState.value.isUpdatingSubscription)
             assertTrue(vm.uiState.value.isSubscribed)
-            assertEquals("Subscribed to GitHub notifications", vm.uiState.value.snackbarMessage)
+            assertEquals(
+                UiText.StringResource(R.string.pr_subscribed_notifications),
+                vm.uiState.value.snackbarMessage,
+            )
             assertNull(vm.uiState.value.snackbarError)
         } finally {
             scope.cancel()
@@ -169,7 +173,10 @@ class ThreadSubscriptionViewModelTest {
             assertEquals(1, repo.updateCalls.size)
             assertEquals("PR_kwDO42" to ThreadSubscriptionState.UNSUBSCRIBED, repo.updateCalls.single())
             assertFalse(vm.uiState.value.isSubscribed)
-            assertEquals("Unsubscribed from GitHub notifications", vm.uiState.value.snackbarMessage)
+            assertEquals(
+                UiText.StringResource(R.string.pr_unsubscribed_notifications),
+                vm.uiState.value.snackbarMessage,
+            )
         } finally {
             scope.cancel()
         }

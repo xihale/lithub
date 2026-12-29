@@ -2,6 +2,7 @@ package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.PullRequestDiffReviewMetadata
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.DiffHunk
@@ -1060,7 +1061,7 @@ class DiffReviewViewModelTest {
             vm.openThreadReply("legacy-42")
             val replySnackbar = vm.uiState.value.snackbar
             assertEquals(
-                "Thread cannot be replied to yet — refresh to sync review threads",
+                UiText.StringResource(R.string.pr_diff_thread_cannot_reply_yet),
                 replySnackbar?.message,
             )
             assertEquals(DiffSnackbarAction.RefreshDiff, replySnackbar?.undoAction)
@@ -1071,7 +1072,7 @@ class DiffReviewViewModelTest {
             vm.toggleResolveThread("legacy-42")
             val resolveSnackbar = vm.uiState.value.snackbar
             assertEquals(
-                "Thread cannot be resolved yet — refresh to sync review threads",
+                UiText.StringResource(R.string.pr_diff_thread_cannot_resolve_yet),
                 resolveSnackbar?.message,
             )
             assertEquals(DiffSnackbarAction.RefreshDiff, resolveSnackbar?.undoAction)

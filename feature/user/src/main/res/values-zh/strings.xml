@@ -60,4 +60,22 @@
     <string name="user_team_member_many">%1$s 名成员</string>
     <string name="user_team_repo_one">%1$s 个仓库</string>
     <string name="user_team_repo_many">%1$s 个仓库</string>
+    <string name="user_quick_strip_repos">仓库</string>
+    <string name="user_quick_strip_followers">关注者</string>
+    <string name="user_quick_strip_following">正在关注</string>
+    <string name="user_quick_strip_gists">Gist</string>
+    <string name="user_profile_url_label">主页链接</string>
+    <string name="user_gist_url_label">Gist 链接</string>
+    <string name="user_gist_filename_placeholder">snippet.kt</string>
+    <string name="user_public_gist_subtitle">在你的主页和搜索中可见</string>
+    <string name="user_secret_gist_subtitle">仅可通过直接链接访问</string>
+    <string name="user_snackbar_following">已关注 @%1$s</string>
+    <string name="user_snackbar_unfollowed">已取消关注 @%1$s</string>
+    <string name="user_gist_snackbar_comment_posted">评论已发布</string>
+    <string name="user_gist_snackbar_created">Gist 已创建</string>
+    <string name="user_gist_snackbar_updated">Gist 已更新</string>
+    <string name="user_gist_snackbar_deleted">Gist 已删除</string>
+    <string name="user_gist_validation_filename_required">请输入文件名</string>
+    <string name="user_gist_validation_content_required">文件内容不能为空</string>
+    <string name="user_org_teams_member_required_error">你需要成为该组织的成员才能查看其团队。如果你已是成员，请退出并重新登录以刷新组织权限。</string>
 </resources>

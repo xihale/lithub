@@ -2,6 +2,7 @@ package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
@@ -58,7 +59,7 @@ class PrDetailCheckRerunViewModelTest {
                 harness.vm.rerunCheckWorkflow(runId = 777001L, failedJobsOnly = true)
                 harness.awaitState {
                     it.rerunningWorkflowRunId == null &&
-                        it.snackbarMessage == "Re-running failed jobs" &&
+                        it.snackbarMessage == UiText.StringResource(R.string.pr_rerun_failed_jobs_requested) &&
                         harness.detailCalls.get() > detailCallsBefore
                 }
 
@@ -90,7 +91,7 @@ class PrDetailCheckRerunViewModelTest {
                 harness.vm.rerunCheckWorkflow(runId = 777001L, failedJobsOnly = false)
                 harness.awaitState {
                     it.rerunningWorkflowRunId == null &&
-                        it.snackbarMessage == "Re-run requested" &&
+                        it.snackbarMessage == UiText.StringResource(R.string.pr_rerun_requested) &&
                         harness.detailCalls.get() > detailCallsBefore
                 }
 

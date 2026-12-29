@@ -1,9 +1,9 @@
 package com.lithub.android.feature.user
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.GistCommentItem
 import com.lithub.android.core.model.GistSummary
-import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.RepoSummary
@@ -239,12 +239,10 @@ class UserProfileViewModelTest {
 
             val state = vm.uiState.value
             assertTrue(state.orgTeamsScopeMissing)
-            val message = (state.orgTeamsError as? GitHubError.CustomMessage)?.message.orEmpty()
-            assertTrue(message.contains("member", ignoreCase = true))
-            assertTrue(message.contains("sign out", ignoreCase = true))
-            assertTrue(message.contains("sign back in", ignoreCase = true))
-            assertFalse(message.contains("read:org", ignoreCase = true))
-            assertFalse(message.contains("OAuth", ignoreCase = true))
+            assertEquals(
+                UiText.StringResource(R.string.user_org_teams_member_required_error),
+                state.orgTeamsError,
+            )
         } finally {
             forbiddenScope.cancel()
         }

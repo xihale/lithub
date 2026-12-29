@@ -140,7 +140,10 @@ fun UserProfileScreen(
     val canReturnFromSocial = isSocialSubview && uiState.returnTabAfterSocial != null
 
     LaunchedEffect(uiState.snackbarMessage, uiState.snackbarError) {
-        val message = uiState.snackbarError?.resolve(context) ?: uiState.snackbarMessage ?: return@LaunchedEffect
+        val message =
+            uiState.snackbarError?.resolve(context)
+                ?: uiState.snackbarMessage?.resolve(context)
+                ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         viewModel.clearSnackbar()
     }
@@ -359,6 +362,7 @@ fun UserProfileScreen(
                                             onDismissRequest = { overflowExpanded = false },
                                             offset = DpOffset((-12).dp, 4.dp),
                                         ) {
+                                            val profileUrlLabel = stringResource(R.string.user_profile_url_label)
                                             LitHubDropdownMenuItem(
                                                 text =
                                                     stringResource(
@@ -371,7 +375,7 @@ fun UserProfileScreen(
                                                         context = context,
                                                         request =
                                                             ClipboardCopyRequest(
-                                                                label = "Profile URL",
+                                                                label = profileUrlLabel,
                                                                 text = profileUrl,
                                                             ),
                                                         messages =

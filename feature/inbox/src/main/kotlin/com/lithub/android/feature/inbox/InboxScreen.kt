@@ -332,17 +332,15 @@ fun InboxScreen(
 
     LaunchedEffect(
         uiState.snackbarMessage,
-        uiState.snackbarMessageRes,
         uiState.snackbarError,
         uiState.snackbarActionLabel,
         uiState.snackbarEventId,
     ) {
         val message =
             uiState.snackbarError?.resolve(context)
-                ?: uiState.snackbarMessageRes?.let(resources::getString)
-                ?: uiState.snackbarMessage
+                ?: uiState.snackbarMessage?.resolve(context)
                 ?: return@LaunchedEffect
-        val actionLabel = uiState.snackbarActionLabel
+        val actionLabel = uiState.snackbarActionLabel?.resolve(context)
         try {
             val result =
                 snackbarHostState.showSnackbar(
@@ -427,7 +425,6 @@ fun InboxScreen(
                 uiState.isSelectionMode -> 96.dp
                 uiState.pendingBatch != null ||
                     uiState.snackbarMessage != null ||
-                    uiState.snackbarMessageRes != null ||
                     uiState.snackbarError != null -> 84.dp
                 else -> 24.dp
             },

@@ -2,6 +2,7 @@ package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubUser
@@ -20,7 +21,6 @@ import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
 
@@ -52,7 +52,7 @@ class PrDetailOfflineCommentTest {
             assertEquals("", vm.commentDraft.value)
             assertNull(vm.uiState.value.snackbarError)
             assertEquals(
-                "Offline — comment queued and will post when online",
+                UiText.StringResource(R.string.pr_comment_queued_offline),
                 vm.uiState.value.snackbarMessage,
             )
         } finally {
@@ -86,13 +86,9 @@ class PrDetailOfflineCommentTest {
 
             assertEquals("", vm.commentDraft.value)
             assertNull(vm.uiState.value.snackbarError)
-            assertTrue(
-                vm.uiState.value.snackbarMessage
-                    ?.contains("timed out", ignoreCase = true) == true,
-            )
-            assertTrue(
-                vm.uiState.value.snackbarMessage
-                    ?.contains("duplicate", ignoreCase = true) == true,
+            assertEquals(
+                UiText.StringResource(R.string.pr_comment_queued_timeout),
+                vm.uiState.value.snackbarMessage,
             )
         } finally {
             scope.cancel()

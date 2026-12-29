@@ -2,6 +2,7 @@ package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommentReaction
@@ -394,7 +395,10 @@ class PrDetailEditPullRequestTest {
                 vm.uiState.value.pr
                     ?.body,
             )
-            assertEquals("Updated PR #42", vm.uiState.value.snackbarMessage)
+            assertEquals(
+                UiText.StringResource(R.string.pr_updated, 42),
+                vm.uiState.value.snackbarMessage,
+            )
             assertNull(vm.uiState.value.snackbarError)
             assertEquals("", vm.editPrTitleDraft.value)
             assertEquals("", vm.editPrBodyDraft.value)

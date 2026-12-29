@@ -2,6 +2,7 @@ package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.PullRequestDetailExtras
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.PendingPullRequestReview
@@ -125,7 +126,7 @@ internal class ThreadSubscriptionCoordinator(
 
     fun toggleSubscription(
         request: ThreadSubscriptionToggleRequest,
-        onSuccess: (String) -> Unit,
+        onSuccess: (UiText) -> Unit,
         onError: (GitHubError) -> Unit,
     ) {
         val nodeId = request.subscribableId?.takeIf { it.isNotBlank() } ?: return
@@ -172,7 +173,7 @@ internal class ThreadSubscriptionCoordinator(
         repo: String,
         number: Int,
         isPullRequest: Boolean,
-        onToggled: (nowTracked: Boolean, message: String) -> Unit,
+        onToggled: (nowTracked: Boolean, message: UiText) -> Unit,
     ) {
         if (owner.isBlank() || repo.isBlank() || number <= 0) return
         scope.launch {
@@ -184,9 +185,14 @@ internal class ThreadSubscriptionCoordinator(
                     isPullRequest = isPullRequest,
                 )
             val nowTracked = repository.toggleManualTrackedItem(key)
-            val label = if (isPullRequest) "PR #$number" else "#$number"
-            val message = if (nowTracked) "Tracking $label" else "Stopped tracking $label"
-            onToggled(nowTracked, message)
+            val resId =
+                when {
+                    isPullRequest && nowTracked -> R.string.pr_tracking_pr
+                    isPullRequest -> R.string.pr_stopped_tracking_pr
+                    nowTracked -> R.string.pr_tracking_issue
+                    else -> R.string.pr_stopped_tracking_issue
+                }
+            onToggled(nowTracked, UiText.StringResource(resId, number))
         }
     }
 }

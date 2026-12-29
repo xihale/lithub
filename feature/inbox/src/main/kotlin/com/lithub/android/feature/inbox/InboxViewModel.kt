@@ -1,12 +1,12 @@
 package com.lithub.android.feature.inbox
 
-import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.NotificationBatchResult
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.InboxFilterSelection
@@ -151,10 +151,9 @@ data class InboxUiState(
     val hasLoadedAdditionalPage: Boolean = false,
     val error: GitHubError? = null,
     val loadState: LoadState<Unit> = LoadState.Loading,
-    val snackbarMessage: String? = null,
-    @param:StringRes val snackbarMessageRes: Int? = null,
+    val snackbarMessage: UiText? = null,
     val snackbarError: GitHubError? = null,
-    val snackbarActionLabel: String? = null,
+    val snackbarActionLabel: UiText? = null,
     val snackbarEventId: Long = 0L,
     val notificationPromptDismissed: Boolean = false,
     val pendingOfflineCount: Int = 0,
@@ -218,9 +217,8 @@ private data class InboxSelectionState(
 private data class InboxStatusState(
     val isRefreshing: Boolean = false,
     val error: GitHubError? = null,
-    val snackbarMessage: String? = null,
-    @param:StringRes val snackbarMessageRes: Int? = null,
-    val snackbarActionLabel: String? = null,
+    val snackbarMessage: UiText? = null,
+    val snackbarActionLabel: UiText? = null,
     val snackbarEventId: Long = 0L,
     val snackbarError: GitHubError? = null,
 )
@@ -434,7 +432,6 @@ private fun assembleInboxUiState(
         error = statusError,
         loadState = loadState,
         snackbarMessage = status.snackbarMessage,
-        snackbarMessageRes = status.snackbarMessageRes,
         snackbarError = status.snackbarError,
         snackbarActionLabel = status.snackbarActionLabel,
         snackbarEventId = status.snackbarEventId,
@@ -764,17 +761,22 @@ class InboxViewModel
         ) {
             val cleanName = SavedInboxFilter.normalizeName(name)
             if (cleanName.isEmpty()) {
-                emitTransientSnackbar("Enter a filter name")
+                emitTransientSnackbar(UiText.StringResource(R.string.inbox_filter_validation_name_required))
                 return
             }
             if (cleanName.length > SavedInboxFilter.MAX_NAME_LENGTH) {
-                emitTransientSnackbar("Filter name must be ${SavedInboxFilter.MAX_NAME_LENGTH} characters or fewer")
+                emitTransientSnackbar(
+                    UiText.PluralResource(
+                        R.plurals.inbox_filter_validation_name_too_long,
+                        SavedInboxFilter.MAX_NAME_LENGTH,
+                    ),
+                )
                 return
             }
             val cleanRepo = SavedInboxFilter.normalizeRepoFullName(repoFullName)
             val cleanQuery = SavedInboxFilter.normalizeSearchQuery(searchQuery)
             if (!SavedInboxFilter.hasActiveCriteria(baseFilter.name, cleanRepo, reason, cleanQuery)) {
-                emitTransientSnackbar("Select at least one filter criterion before saving")
+                emitTransientSnackbar(UiText.StringResource(R.string.inbox_filter_validation_criteria_required))
                 return
             }
             hasUserModifiedFilter = true
@@ -792,12 +794,16 @@ class InboxViewModel
                             pendingCreatedPresetId = saved.id
                             filterState.value = saved.toInboxFilterState()
                             persistSelection(InboxFilterSelection.Preset(saved.id))
-                            emitTransientSnackbar("Saved filter \"${saved.name}\"")
+                            emitTransientSnackbar(
+                                UiText.StringResource(R.string.inbox_filter_saved_feedback, saved.name),
+                            )
                         } else {
                             if (filterState.value.activePresetId == saved.id) {
                                 filterState.value = saved.toInboxFilterState()
                             }
-                            emitTransientSnackbar("Updated filter \"${saved.name}\"")
+                            emitTransientSnackbar(
+                                UiText.StringResource(R.string.inbox_filter_updated_feedback, saved.name),
+                            )
                         }
                     }.onFailure { error ->
                         emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
@@ -841,7 +847,7 @@ class InboxViewModel
                             filterState.value = InboxFilterState()
                             persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
                         }
-                        emitTransientSnackbarRes(R.string.inbox_filter_deleted_feedback)
+                        emitTransientSnackbar(UiText.StringResource(R.string.inbox_filter_deleted_feedback))
                     }.onFailure { error ->
                         emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
                     }
@@ -900,7 +906,7 @@ class InboxViewModel
                     .markNotificationReadResult(notificationId)
                     .onFailure { error ->
                         if (error is OfflineActionQueuedException) {
-                            emitTransientSnackbar("Marked read locally · queued to sync when online")
+                            emitTransientSnackbar(UiText.StringResource(R.string.inbox_snackbar_marked_read_queued))
                         } else {
                             statusState.update {
                                 it.copy(snackbarError = GitHubErrorFormatter.classify(error), snackbarMessage = null)
@@ -915,7 +921,7 @@ class InboxViewModel
                 repository
                     .markNotificationUnreadResult(notificationId)
                     .onSuccess {
-                        emitTransientSnackbar("Marked as unread (this device)")
+                        emitTransientSnackbar(UiText.StringResource(R.string.inbox_snackbar_marked_unread_device))
                     }.onFailure { error ->
                         emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
                     }
@@ -929,7 +935,7 @@ class InboxViewModel
                 repository
                     .markAllNotificationsRead()
                     .onSuccess {
-                        emitTransientSnackbar("All notifications marked read")
+                        emitTransientSnackbar(UiText.StringResource(R.string.inbox_snackbar_all_marked_read))
                     }.onFailure { error ->
                         emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
                     }
@@ -941,11 +947,13 @@ class InboxViewModel
             scope.launch {
                 repository.toggleNotificationSaved(notificationId)
                 emitTransientSnackbar(
-                    if (wasSaved) {
-                        "Removed from saved (this device)"
-                    } else {
-                        "Saved on this device"
-                    },
+                    UiText.StringResource(
+                        if (wasSaved) {
+                            R.string.inbox_snackbar_removed_from_saved_device
+                        } else {
+                            R.string.inbox_snackbar_saved_device
+                        },
+                    ),
                 )
             }
         }
@@ -955,7 +963,7 @@ class InboxViewModel
                 repository
                     .unmarkNotificationDone(notificationId)
                     .onSuccess {
-                        emitTransientSnackbar("Moved to inbox (this device)")
+                        emitTransientSnackbar(UiText.StringResource(R.string.inbox_snackbar_moved_to_inbox_device))
                     }.onFailure { error ->
                         emitTransientSnackbarError(GitHubErrorFormatter.classify(error))
                     }
@@ -1135,7 +1143,9 @@ class InboxViewModel
                     if (result.failedCount == 1) {
                         emitTransientSnackbarError(GitHubErrorFormatter.classify(result.lastError))
                     } else {
-                        emitTransientSnackbar("${result.failedCount} ${plural(result.failedCount)} failed to update")
+                        emitTransientSnackbar(
+                            UiText.PluralResource(R.plurals.inbox_snackbar_failed_to_update, result.failedCount),
+                        )
                     }
                 }
             }
@@ -1200,16 +1210,24 @@ class InboxViewModel
         fun batchMarkRead() {
             runBatchAction(
                 action = { ids -> repository.markNotificationsReadResult(ids) },
-                successMessage = { count -> "Marked $count ${plural(count)} read" },
-                partialMessage = { ok, failed -> "Marked $ok read; $failed failed" },
+                successMessage = { count ->
+                    UiText.PluralResource(R.plurals.inbox_snackbar_batch_marked_read, count)
+                },
+                partialMessage = { ok, failed ->
+                    UiText.StringResource(R.string.inbox_snackbar_batch_marked_read_partial, ok, failed)
+                },
             )
         }
 
         fun batchMarkUnread() {
             runBatchAction(
                 action = { ids -> repository.markNotificationsUnreadResult(ids) },
-                successMessage = { count -> "Marked $count ${plural(count)} unread (this device)" },
-                partialMessage = { ok, failed -> "Marked $ok unread; $failed failed" },
+                successMessage = { count ->
+                    UiText.PluralResource(R.plurals.inbox_snackbar_batch_marked_unread_device, count)
+                },
+                partialMessage = { ok, failed ->
+                    UiText.StringResource(R.string.inbox_snackbar_batch_marked_unread_partial, ok, failed)
+                },
             )
         }
 
@@ -1249,9 +1267,12 @@ class InboxViewModel
                     it.copy(
                         snackbarMessage =
                             if (saving) {
-                                "Saved ${targetIds.size} ${plural(targetIds.size)} on this device"
+                                UiText.PluralResource(R.plurals.inbox_snackbar_batch_saved_device, targetIds.size)
                             } else {
-                                "Removed ${targetIds.size} local ${plural(targetIds.size, "save", "saves")}"
+                                UiText.PluralResource(
+                                    R.plurals.inbox_snackbar_batch_removed_saves_device,
+                                    targetIds.size,
+                                )
                             },
                         snackbarError = null,
                     )
@@ -1261,8 +1282,8 @@ class InboxViewModel
 
         private fun runBatchAction(
             action: suspend (List<String>) -> NotificationBatchResult,
-            successMessage: (Int) -> String,
-            partialMessage: (Int, Int) -> String,
+            successMessage: (Int) -> UiText,
+            partialMessage: (Int, Int) -> UiText,
         ) {
             val ids = selectionState.value.selectedIds.toList()
             if (ids.isEmpty() || selectionState.value.isBatchActionInProgress) return
@@ -1280,8 +1301,10 @@ class InboxViewModel
                         statusState.update {
                             it.copy(
                                 snackbarMessage =
-                                    "Queued ${result.queuedCount} ${plural(result.queuedCount)} " +
-                                        "to sync when online",
+                                    UiText.PluralResource(
+                                        R.plurals.inbox_snackbar_batch_queued_sync,
+                                        result.queuedCount,
+                                    ),
                                 snackbarError = null,
                             )
                         }
@@ -1289,8 +1312,11 @@ class InboxViewModel
                         statusState.update {
                             it.copy(
                                 snackbarMessage =
-                                    "Marked ${result.succeededCount} read · " +
-                                        "${result.queuedCount} queued for sync",
+                                    UiText.StringResource(
+                                        R.string.inbox_snackbar_batch_marked_read_and_queued,
+                                        result.succeededCount,
+                                        result.queuedCount,
+                                    ),
                                 snackbarError = null,
                             )
                         }
@@ -1324,9 +1350,10 @@ class InboxViewModel
                     pendingSnackbarRetryAction = { dismissNotificationPrompt() }
                     statusState.update {
                         it.copy(
-                            snackbarMessage = "Couldn't save notification preference",
+                            snackbarMessage =
+                                UiText.StringResource(R.string.inbox_snackbar_notification_pref_save_failed),
                             snackbarError = null,
-                            snackbarActionLabel = "Retry",
+                            snackbarActionLabel = UiText.StringResource(R.string.inbox_action_retry),
                             snackbarEventId = nextSnackbarEventId++,
                         )
                     }
@@ -1341,29 +1368,12 @@ class InboxViewModel
             action?.invoke()
         }
 
-        private fun emitTransientSnackbar(message: String) {
+        private fun emitTransientSnackbar(message: UiText) {
             if (!isScreenActive) return
             pendingSnackbarRetryAction = null
             statusState.update {
                 it.copy(
                     snackbarMessage = message,
-                    snackbarMessageRes = null,
-                    snackbarError = null,
-                    snackbarActionLabel = null,
-                    snackbarEventId = nextSnackbarEventId++,
-                )
-            }
-        }
-
-        private fun emitTransientSnackbarRes(
-            @StringRes messageRes: Int,
-        ) {
-            if (!isScreenActive) return
-            pendingSnackbarRetryAction = null
-            statusState.update {
-                it.copy(
-                    snackbarMessage = null,
-                    snackbarMessageRes = messageRes,
                     snackbarError = null,
                     snackbarActionLabel = null,
                     snackbarEventId = nextSnackbarEventId++,
@@ -1377,7 +1387,6 @@ class InboxViewModel
             statusState.update {
                 it.copy(
                     snackbarMessage = null,
-                    snackbarMessageRes = null,
                     snackbarError = error,
                     snackbarActionLabel = null,
                     snackbarEventId = nextSnackbarEventId++,
@@ -1390,7 +1399,6 @@ class InboxViewModel
             statusState.update {
                 it.copy(
                     snackbarMessage = null,
-                    snackbarMessageRes = null,
                     snackbarError = null,
                     snackbarActionLabel = null,
                 )
@@ -1407,19 +1415,6 @@ class InboxViewModel
             }
             super.onCleared()
         }
-
-        private fun plural(
-            count: Int,
-            singular: String = "notification",
-            plural: String = "notifications",
-        ): String =
-            if (count ==
-                1
-            ) {
-                singular
-            } else {
-                plural
-            }
 
         companion object {
             internal const val DEFAULT_UNDO_TIMEOUT_MS = 4_000L
