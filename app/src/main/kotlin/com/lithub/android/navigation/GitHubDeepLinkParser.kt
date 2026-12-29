@@ -275,7 +275,13 @@ object GitHubDeepLinkParser {
                             initialSection = PrInitialSection.COMMITS,
                         )
                     segments.size == 6 && segments[4].equals("commits", ignoreCase = true) ->
-                        DeepLinkSubpaths.parsePullRequestCommit(owner, repo, segments[5], ::isValidCommitRef)
+                        DeepLinkSubpaths.parsePullRequestCommit(
+                            owner = owner,
+                            repo = repo,
+                            rawSha = segments[5],
+                            isValidCommitRef = ::isValidCommitRef,
+                            targetCommentId = DeepLinkAnchors.parseCommitCommentId(uri.fragment),
+                        )
                     segments.size == 5 && segments[4].equals("checks", ignoreCase = true) ->
                         LitHubRoute.PrDetail(
                             repoFullName = repoFullName,
@@ -365,9 +371,14 @@ object GitHubDeepLinkParser {
                 )
 
             "commit" -> {
-                val sha = segments.getOrNull(3)?.takeIf { it.isNotBlank() }
-                if (sha != null && segments.size == 4) {
-                    LitHubRoute.CommitDetail(owner = owner, repo = repo, sha = sha)
+                val sha = segments.getOrNull(3)?.trim()
+                if (sha != null && segments.size == 4 && sha.isNotEmpty() && isValidCommitRef(sha)) {
+                    LitHubRoute.CommitDetail(
+                        owner = owner,
+                        repo = repo,
+                        sha = sha,
+                        targetCommentId = DeepLinkAnchors.parseCommitCommentId(uri.fragment),
+                    )
                 } else {
                     null
                 }
@@ -744,10 +755,16 @@ private object DeepLinkSubpaths {
         repo: String,
         rawSha: String,
         isValidCommitRef: (String) -> Boolean,
+        targetCommentId: Long? = null,
     ): LitHubRoute? {
         val sha = rawSha.trim()
         return if (sha.isNotEmpty() && isValidCommitRef(sha)) {
-            LitHubRoute.CommitDetail(owner = owner, repo = repo, sha = sha)
+            LitHubRoute.CommitDetail(
+                owner = owner,
+                repo = repo,
+                sha = sha,
+                targetCommentId = targetCommentId,
+            )
         } else {
             null
         }
@@ -933,6 +950,13 @@ private object DeepLinkAnchors {
             ?.trim()
             ?.takeIf { it.startsWith("discussioncomment-", ignoreCase = true) }
             ?.substring("discussioncomment-".length)
+            ?.let(::parsePositiveAnchorId)
+
+    fun parseCommitCommentId(rawFragment: String?): Long? =
+        rawFragment
+            ?.trim()
+            ?.takeIf { it.startsWith("commitcomment-", ignoreCase = true) }
+            ?.substring("commitcomment-".length)
             ?.let(::parsePositiveAnchorId)
 
     fun parseCommentAnchor(rawFragment: String?): NotificationCommentAnchor? {
