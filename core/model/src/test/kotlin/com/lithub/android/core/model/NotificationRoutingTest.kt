@@ -257,6 +257,27 @@ class NotificationRoutingTest {
     }
 
     @Test
+    fun `resolves discussion without number to discussions list destination`() {
+        val discussionWithoutNumber =
+            resolveNotificationDestination(
+                notification(
+                    subjectType = "Discussion",
+                    subjectNumber = null,
+                    subjectUrl = null,
+                ),
+            )
+        assertEquals(
+            NotificationDestination.Discussion(owner = "xihale", repo = "lithub", number = null),
+            discussionWithoutNumber,
+        )
+        assertEquals("https://github.com/xihale/lithub/discussions", discussionWithoutNumber?.toDeepLinkUri())
+        assertEquals(
+            "https://github.com/xihale/lithub/discussions",
+            NotificationDestination.Discussion(owner = "xihale", repo = "lithub", number = 0).toDeepLinkUri(),
+        )
+    }
+
+    @Test
     fun `falls back to repository for unknown subject types and returns null for invalid repoFullName`() {
         val unknown = resolveNotificationDestination(notification(subjectType = "UnknownFutureType"))
         assertEquals(NotificationDestination.Repository(owner = "xihale", repo = "lithub"), unknown)

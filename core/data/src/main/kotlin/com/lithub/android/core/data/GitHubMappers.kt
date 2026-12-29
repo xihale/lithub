@@ -2078,6 +2078,7 @@ internal fun JsonObject.parseDiscussionCategoryNode(): DiscussionCategory? {
     return DiscussionCategory(
         id = id,
         name = name,
+        slug = this["slug"]?.jsonPrimitive?.contentOrNull.orEmpty(),
         emoji = this["emoji"]?.jsonPrimitive?.contentOrNull.orEmpty(),
         description = this["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
         isAnswerable = this["isAnswerable"]?.jsonPrimitive?.booleanOrNull ?: false,
@@ -2146,6 +2147,7 @@ internal fun JsonObject.parseDiscussionCommentNode(): DiscussionComment? {
         }
     return DiscussionComment(
         id = id,
+        databaseId = this["databaseId"]?.jsonPrimitive?.longOrNull?.takeIf { it > 0L },
         authorLogin =
             authorObj
                 ?.get("login")

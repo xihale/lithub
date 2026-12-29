@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -45,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -57,11 +60,14 @@ import com.lithub.android.core.designsystem.component.LitHubComposerScaffold
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
+import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubFullScreenSheetScaffold
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
+import com.lithub.android.core.designsystem.component.LitHubLiveRegionText
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
+import com.lithub.android.core.designsystem.component.LitHubMinTouchTargetSize
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
@@ -72,6 +78,8 @@ import com.lithub.android.core.designsystem.component.rememberSyncedTextFieldSta
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalReducedMotion
+import com.lithub.android.core.designsystem.theme.scrollToRespectingMotion
 import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUrlBuilder
@@ -157,6 +165,7 @@ internal fun NewIssueComposerFlow(
     state: RepoIssuesSheetState,
     canTriageIssues: Boolean,
     onLoadTriageOptions: (IssueComposerTriageKind, Boolean) -> Unit,
+    onRetryTemplates: () -> Unit = {},
     onOpenExternalUrl: (String) -> Unit,
     onOpenUrl: (String) -> Unit = onOpenExternalUrl,
     onUserClick: (String) -> Unit = {},
@@ -219,6 +228,7 @@ internal fun NewIssueComposerFlow(
     }
     var formValues by rememberSaveable(stateSaver = IssueFormValuesSaver) { mutableStateOf(IssueFormValues()) }
     var validationErrors by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf<Set<String>>(emptySet()) }
+    var validationAttempt by remember { mutableIntStateOf(0) }
     var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Write, 1 = Preview
 
     var selectedLabels by rememberSaveable(stateSaver = StringSetSaver) {
@@ -258,6 +268,7 @@ internal fun NewIssueComposerFlow(
     val applySelection: (PendingTemplateSelection) -> Unit = { selection ->
         activeTab = 0
         validationErrors = emptySet()
+        validationAttempt = 0
         hasAppliedInitialLabels = true
         when (selection) {
             PendingTemplateSelection.Blank -> {
@@ -385,6 +396,9 @@ internal fun NewIssueComposerFlow(
             repoFullName = repoFullName,
             templates = state.issueTemplates,
             config = state.issueTemplateConfig,
+            isLoadingTemplates = state.isLoadingTemplates,
+            templateLoadError = state.templateLoadError,
+            onRetryTemplates = onRetryTemplates,
             onSelectMarkdown = { requestSelection(PendingTemplateSelection.Markdown(it)) },
             onSelectYamlForm = { requestSelection(PendingTemplateSelection.YamlForm(it)) },
             onSelectMalformedRaw = { requestSelection(PendingTemplateSelection.RawMalformed(it)) },
@@ -439,6 +453,8 @@ internal fun NewIssueComposerFlow(
             val missing = IssueTemplateParser.validateYamlForm(activeYamlForm.elements, formValues)
             if (missing.isNotEmpty()) {
                 validationErrors = missing
+                activeTab = 0
+                validationAttempt += 1
                 haptics.reject()
             } else {
                 validationErrors = emptySet()
@@ -474,7 +490,7 @@ internal fun NewIssueComposerFlow(
         onDismiss = onCancel,
         closeContentDescription = stringResource(R.string.repo_action_close),
         actions = {
-            if (hasChooserOptions && !state.isCreatingIssue) {
+            if ((hasChooserOptions || state.templateLoadError != null) && !state.isCreatingIssue) {
                 TextButton(
                     onClick = { modeKey = ISSUE_COMPOSER_MODE_CHOOSER },
                 ) {
@@ -646,6 +662,7 @@ internal fun NewIssueComposerFlow(
                         form = activeYamlForm,
                         values = formValues,
                         validationErrors = validationErrors,
+                        validationAttempt = validationAttempt,
                         enabled = !state.isCreatingIssue,
                         baseWebUrl = baseWebUrl,
                         onOpenUrl = onOpenUrl,
@@ -713,6 +730,9 @@ private fun IssueTemplateChooserContent(
     repoFullName: String,
     templates: List<IssueTemplate>,
     config: IssueTemplateConfig,
+    isLoadingTemplates: Boolean,
+    templateLoadError: GitHubError?,
+    onRetryTemplates: () -> Unit,
     onSelectMarkdown: (IssueTemplate.Markdown) -> Unit,
     onSelectYamlForm: (IssueTemplate.YamlForm) -> Unit,
     onSelectMalformedRaw: (IssueTemplate.Malformed) -> Unit,
@@ -729,7 +749,17 @@ private fun IssueTemplateChooserContent(
         onBack = onCancel,
         navigationIcon = LitHubIcons.Close,
         navigationContentDescription = stringResource(R.string.repo_action_close),
-        topBarBanner = { LitHubHairlineDivider() },
+        topBarBanner = {
+            if (isLoadingTemplates) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = extended.codeWell,
+                )
+            } else {
+                LitHubHairlineDivider()
+            }
+        },
     ) { innerPadding ->
         LazyColumn(
             modifier =
@@ -738,6 +768,17 @@ private fun IssueTemplateChooserContent(
                     .padding(innerPadding)
                     .navigationBarsPadding(),
         ) {
+            if (templateLoadError != null) {
+                item(key = "template-load-error") {
+                    LitHubErrorState(
+                        error = templateLoadError,
+                        retryLabel = stringResource(R.string.repo_action_retry),
+                        onRetry = onRetryTemplates,
+                    )
+                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                }
+            }
+
             items(
                 items = templates,
                 key = { it.id },
@@ -964,10 +1005,11 @@ private fun MalformedTemplateRow(
 }
 
 @Composable
-private fun YamlIssueFormBody(
+internal fun YamlIssueFormBody(
     form: IssueTemplate.YamlForm,
     values: IssueFormValues,
     validationErrors: Set<String>,
+    validationAttempt: Int,
     enabled: Boolean,
     onOpenUrl: (String) -> Unit,
     onUserClick: (String) -> Unit,
@@ -976,108 +1018,175 @@ private fun YamlIssueFormBody(
     baseWebUrl: String? = null,
 ) {
     val extended = LitHubTheme.extendedColors
+    val scrollState = rememberScrollState()
+    val reducedMotion = LocalReducedMotion.current
+
+    LaunchedEffect(validationAttempt) {
+        if (validationAttempt > 0) {
+            scrollState.scrollToRespectingMotion(0, reducedMotion)
+        }
+    }
+
     Column(
         modifier =
             modifier
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (validationErrors.isNotEmpty()) {
-            Text(
+            LitHubLiveRegionText(
                 text = stringResource(R.string.repo_issue_composer_required_fields_error),
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                 color = extended.coral,
             )
         }
         form.elements.forEach { element ->
-            val isError = element.fieldKey in validationErrors
-            when (element) {
-                is IssueFormElement.MarkdownText -> {
-                    LitHubMarkdown(
-                        markdown = element.value,
-                        baseWebUrl = baseWebUrl,
-                        onLinkClick = onOpenUrl,
-                        onUserClick = onUserClick,
-                    )
-                }
-                is IssueFormElement.Input -> {
-                    YamlFormTextField(
-                        label = element.label,
-                        description = element.description,
-                        placeholder = element.placeholder,
-                        value = values.textValues[element.fieldKey].orEmpty(),
-                        required = element.required,
-                        isError = isError,
-                        enabled = enabled,
-                        singleLine = true,
-                        renderHint = null,
-                        onValueChange = { updated ->
-                            onValuesChange(
-                                values.copy(textValues = values.textValues + (element.fieldKey to updated)),
-                                element.fieldKey,
-                            )
-                        },
-                    )
-                }
-                is IssueFormElement.Textarea -> {
-                    YamlFormTextField(
-                        label = element.label,
-                        description = element.description,
-                        placeholder = element.placeholder,
-                        value = values.textValues[element.fieldKey].orEmpty(),
-                        required = element.required,
-                        isError = isError,
-                        enabled = enabled,
-                        singleLine = false,
-                        renderHint = element.render,
-                        onValueChange = { updated ->
-                            onValuesChange(
-                                values.copy(textValues = values.textValues + (element.fieldKey to updated)),
-                                element.fieldKey,
-                            )
-                        },
-                    )
-                }
-                is IssueFormElement.Dropdown -> {
-                    YamlFormDropdownField(
-                        element = element,
-                        selectedOptions = values.dropdownSelections[element.fieldKey].orEmpty(),
-                        isError = isError,
-                        enabled = enabled,
-                        onSelectionChange = { nextSelection ->
-                            onValuesChange(
-                                values.copy(
-                                    dropdownSelections =
-                                        values.dropdownSelections +
-                                            (element.fieldKey to nextSelection),
-                                ),
-                                element.fieldKey,
-                            )
-                        },
-                    )
-                }
-                is IssueFormElement.Checkboxes -> {
-                    YamlFormCheckboxesField(
-                        element = element,
-                        checkedIndices = values.checkboxSelections[element.fieldKey].orEmpty(),
-                        isError = isError,
-                        enabled = enabled,
-                        onToggle = { index ->
-                            val current = values.checkboxSelections[element.fieldKey].orEmpty()
-                            val next = if (index in current) current - index else current + index
-                            onValuesChange(
-                                values.copy(
-                                    checkboxSelections = values.checkboxSelections + (element.fieldKey to next),
-                                ),
-                                element.fieldKey,
-                            )
-                        },
-                    )
-                }
-            }
+            YamlFormElementItem(
+                element = element,
+                values = values,
+                isError = element.fieldKey in validationErrors,
+                enabled = enabled,
+                baseWebUrl = baseWebUrl,
+                onOpenUrl = onOpenUrl,
+                onUserClick = onUserClick,
+                onValuesChange = onValuesChange,
+            )
         }
     }
+}
+
+@Composable
+private fun YamlFormElementItem(
+    element: IssueFormElement,
+    values: IssueFormValues,
+    isError: Boolean,
+    enabled: Boolean,
+    baseWebUrl: String?,
+    onOpenUrl: (String) -> Unit,
+    onUserClick: (String) -> Unit,
+    onValuesChange: (IssueFormValues, changedKey: String) -> Unit,
+) {
+    when (element) {
+        is IssueFormElement.MarkdownText ->
+            LitHubMarkdown(
+                markdown = element.value,
+                baseWebUrl = baseWebUrl,
+                onLinkClick = onOpenUrl,
+                onUserClick = onUserClick,
+            )
+        is IssueFormElement.Input ->
+            YamlFormTextElementItem(
+                fieldKey = element.fieldKey,
+                label = element.label,
+                description = element.description,
+                placeholder = element.placeholder,
+                required = element.required,
+                singleLine = true,
+                renderHint = null,
+                values = values,
+                isError = isError,
+                enabled = enabled,
+                onValuesChange = onValuesChange,
+            )
+        is IssueFormElement.Textarea ->
+            YamlFormTextElementItem(
+                fieldKey = element.fieldKey,
+                label = element.label,
+                description = element.description,
+                placeholder = element.placeholder,
+                required = element.required,
+                singleLine = false,
+                renderHint = element.render,
+                values = values,
+                isError = isError,
+                enabled = enabled,
+                onValuesChange = onValuesChange,
+            )
+        is IssueFormElement.Dropdown ->
+            YamlFormDropdownElementItem(element, values, isError, enabled, onValuesChange)
+        is IssueFormElement.Checkboxes ->
+            YamlFormCheckboxesElementItem(element, values, isError, enabled, onValuesChange)
+    }
+}
+
+@Composable
+private fun YamlFormDropdownElementItem(
+    element: IssueFormElement.Dropdown,
+    values: IssueFormValues,
+    isError: Boolean,
+    enabled: Boolean,
+    onValuesChange: (IssueFormValues, changedKey: String) -> Unit,
+) {
+    YamlFormDropdownField(
+        element = element,
+        selectedOptions = values.dropdownSelections[element.fieldKey].orEmpty(),
+        isError = isError,
+        enabled = enabled,
+        onSelectionChange = { nextSelection ->
+            onValuesChange(
+                values.copy(dropdownSelections = values.dropdownSelections + (element.fieldKey to nextSelection)),
+                element.fieldKey,
+            )
+        },
+    )
+}
+
+@Composable
+private fun YamlFormCheckboxesElementItem(
+    element: IssueFormElement.Checkboxes,
+    values: IssueFormValues,
+    isError: Boolean,
+    enabled: Boolean,
+    onValuesChange: (IssueFormValues, changedKey: String) -> Unit,
+) {
+    YamlFormCheckboxesField(
+        element = element,
+        checkedIndices = values.checkboxSelections[element.fieldKey].orEmpty(),
+        isError = isError,
+        enabled = enabled,
+        onToggle = { index ->
+            val current = values.checkboxSelections[element.fieldKey].orEmpty()
+            val next = if (index in current) current - index else current + index
+            onValuesChange(
+                values.copy(checkboxSelections = values.checkboxSelections + (element.fieldKey to next)),
+                element.fieldKey,
+            )
+        },
+    )
+}
+
+@Composable
+private fun YamlFormTextElementItem(
+    fieldKey: String,
+    label: String,
+    description: String,
+    placeholder: String,
+    required: Boolean,
+    singleLine: Boolean,
+    renderHint: String?,
+    values: IssueFormValues,
+    isError: Boolean,
+    enabled: Boolean,
+    onValuesChange: (IssueFormValues, changedKey: String) -> Unit,
+) {
+    YamlFormTextField(
+        label = label,
+        description = description,
+        placeholder = placeholder,
+        value = values.textValues[fieldKey].orEmpty(),
+        required = required,
+        isError = isError,
+        enabled = enabled,
+        singleLine = singleLine,
+        renderHint = renderHint,
+        onValueChange = { updated ->
+            onValuesChange(
+                values.copy(textValues = values.textValues + (fieldKey to updated)),
+                fieldKey,
+            )
+        },
+    )
 }
 
 @Composable
@@ -1136,7 +1245,7 @@ private fun YamlFormTextField(
             modifier = Modifier.fillMaxWidth(),
         )
         if (isError) {
-            Text(
+            LitHubLiveRegionText(
                 text = stringResource(R.string.repo_dispatch_input_required_error),
                 style = MaterialTheme.typography.bodySmall,
                 color = extended.coral,
@@ -1263,7 +1372,7 @@ private fun YamlFormDropdownField(
             }
         }
         if (isError) {
-            Text(
+            LitHubLiveRegionText(
                 text = stringResource(R.string.repo_issue_composer_select_option_error),
                 style = MaterialTheme.typography.bodySmall,
                 color = extended.coral,
@@ -1302,19 +1411,22 @@ private fun YamlFormCheckboxesField(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .clickable(enabled = enabled) {
-                            if (checked) haptics.toggleOff() else haptics.toggleOn()
-                            onToggle(index)
-                        }.padding(vertical = 4.dp),
+                        .heightIn(min = LitHubMinTouchTargetSize)
+                        .toggleable(
+                            value = checked,
+                            enabled = enabled,
+                            role = Role.Checkbox,
+                            onValueChange = { nextChecked ->
+                                if (nextChecked) haptics.toggleOn() else haptics.toggleOff()
+                                onToggle(index)
+                            },
+                        ).padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Checkbox(
                     checked = checked,
-                    onCheckedChange = {
-                        if (checked) haptics.toggleOff() else haptics.toggleOn()
-                        onToggle(index)
-                    },
+                    onCheckedChange = null,
                     enabled = enabled,
                 )
                 Text(
@@ -1326,7 +1438,7 @@ private fun YamlFormCheckboxesField(
             }
         }
         if (isError) {
-            Text(
+            LitHubLiveRegionText(
                 text = stringResource(R.string.repo_issue_composer_check_required_error),
                 style = MaterialTheme.typography.bodySmall,
                 color = extended.coral,

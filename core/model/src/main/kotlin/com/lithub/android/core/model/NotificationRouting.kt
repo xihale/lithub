@@ -32,10 +32,17 @@ sealed interface NotificationDestination {
     data class Discussion(
         val owner: String,
         val repo: String,
-        val number: Int,
+        val number: Int? = null,
     ) : NotificationDestination {
-        override fun toDeepLinkUri(webBaseUrl: String): String =
-            "${GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)}/$owner/$repo/discussions/$number"
+        override fun toDeepLinkUri(webBaseUrl: String): String {
+            val base = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
+            val validNumber = number?.takeIf { it > 0 }
+            return if (validNumber != null) {
+                "$base/$owner/$repo/discussions/$validNumber"
+            } else {
+                "$base/$owner/$repo/discussions"
+            }
+        }
     }
 
     data class Issue(
@@ -296,7 +303,7 @@ private fun resolveDiscussionDestination(
     repo: String,
     subjectNumber: Int?,
     subjectUrl: String,
-): NotificationDestination {
+): NotificationDestination.Discussion {
     val number =
         subjectNumber?.takeIf { it > 0 }
             ?: DISCUSSION_NUMBER_REGEX
@@ -305,11 +312,7 @@ private fun resolveDiscussionDestination(
                 ?.get(1)
                 ?.toIntOrNull()
                 ?.takeIf { it > 0 }
-    return if (number != null) {
-        NotificationDestination.Discussion(owner = owner, repo = repo, number = number)
-    } else {
-        NotificationDestination.Repository(owner = owner, repo = repo)
-    }
+    return NotificationDestination.Discussion(owner = owner, repo = repo, number = number)
 }
 
 private fun formatCommentFragment(

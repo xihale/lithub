@@ -164,6 +164,13 @@
     <string name="settings_summary_pure_black">纯黑模式</string>
     <string name="settings_summary_sync_every">每 %1$s</string>
     <string name="settings_summary_background_off">后台同步已关闭</string>
+    <string name="settings_summary_notifications_permission_off">通知权限未开启</string>
+    <string name="settings_summary_notifications_muted">已静音提醒</string>
+    <string name="settings_summary_working_hours_on">工作时段 %1$s–%2$s</string>
+    <string name="settings_summary_working_hours_paused">工作时段已暂停</string>
+    <plurals name="settings_summary_notifications_active_alerts">
+        <item quantity="other">已开启 %1$d 项提醒</item>
+    </plurals>
     <string name="settings_summary_pending_count">%1$d 项待处理</string>
     <string name="settings_summary_failed_count">%1$d 项失败</string>
     <string name="settings_summary_doh_on">DoH 已开启</string>
@@ -237,6 +244,22 @@
     <string name="settings_working_hours_security_bypass_desc">允许安全警报跳过工作时段限制；关闭时安全警报也会遵循工作时段</string>
     <string name="settings_section_alert_reasons">提醒类别</string>
     <string name="settings_alert_reasons_helper">选择会触发推送提醒的 GitHub 通知原因。关闭的类别仍会显示在收件箱中。</string>
+    <plurals name="settings_alert_reasons_active_subtitle">
+        <item quantity="other">已开启 %1$d / %2$d 项</item>
+    </plurals>
+    <string name="settings_section_notifications_permission">系统通知</string>
+    <string name="settings_notifications_permission_title">通知</string>
+    <string name="settings_notifications_permission_desc">接收提及、PR 评审和下载提醒</string>
+    <string name="settings_notifications_live_updates_title">实时更新</string>
+    <string name="settings_notifications_live_updates_desc">在状态栏持续显示同步和下载进度</string>
+    <string name="settings_notifications_live_updates_unsupported">当前系统不支持实时更新</string>
+    <string name="settings_permission_status_allowed">已允许</string>
+    <string name="settings_permission_status_off">已关闭</string>
+    <string name="settings_notifications_gated_both_off">系统通知权限和后台同步均已关闭。请同时开启这两项以使用工作时段与提醒类别。</string>
+    <string name="settings_notifications_gated_permission_off">系统通知权限已关闭。请允许通知以使工作时段与提醒类别生效。</string>
+    <string name="settings_notifications_gated_sync_off">后台同步已关闭。请开启后台同步，以便 LitHub 在后台检查新提醒并应用工作时段。</string>
+    <string name="settings_notifications_action_allow">允许通知</string>
+    <string name="settings_notifications_action_enable_sync">开启后台同步</string>
     <string name="settings_section_manual_sync">手动同步与离线队列</string>
     <string name="settings_syncing">正在同步…</string>
     <string name="settings_sync_now">立即同步</string>
@@ -332,6 +355,8 @@
     <string name="settings_cat_appearance_reading_desc">主题、文字大小、代码高亮、深色模式图表与语言</string>
     <string name="settings_cat_accounts_replies_title">账号与回复</string>
     <string name="settings_cat_accounts_replies_desc">已登录的 GitHub 账号、快捷回复与退出登录</string>
+    <string name="settings_cat_notifications_title">通知</string>
+    <string name="settings_cat_notifications_desc">推送权限、工作时段与提醒类别</string>
     <string name="settings_cat_sync_storage_title">同步与存储</string>
     <string name="settings_cat_sync_storage_desc">后台刷新计划、离线队列与本地缓存</string>
     <string name="settings_cat_connection_title">连接与诊断</string>
@@ -402,6 +427,10 @@
     <string name="signin_save">保存</string>
     <string name="signin_github_token_label">GitHub 令牌</string>
     <string name="signin_action">登录</string>
+
+    <!-- Adaptive Shell Pane Controls -->
+    <string name="shell_expand_detail_pane">展开详情面板</string>
+    <string name="shell_collapse_detail_pane">显示分屏视图</string>
     <string name="signin_clipboard_device_code">GitHub 设备验证码</string>
 
     <!-- Common -->

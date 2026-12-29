@@ -182,6 +182,23 @@ object GitHubUrlBuilder {
         }
     }
 
+    fun commitsUrlFromTail(
+        owner: String,
+        repo: String,
+        refAndPath: String = "",
+        webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+    ): String {
+        val encodedTail = encodePathSegments(refAndPath)
+        return buildString {
+            append(repoUrl(owner, repo, webBaseUrl))
+            append("/commits")
+            if (encodedTail.isNotEmpty()) {
+                append('/')
+                append(encodedTail)
+            }
+        }
+    }
+
     fun releaseTagUrl(
         owner: String,
         repo: String,

@@ -2055,7 +2055,10 @@ class DefaultLitHubRepository private constructor(
                 path = ".github/ISSUE_TEMPLATE",
                 ref = ref,
             )
-        val dirConfirmed = dirResult.isConfirmedProbe()
+        val dirError = dirResult.exceptionOrNull()
+        if (dirError != null && !GitHubErrorFormatter.isNotFoundError(dirError)) {
+            throw dirError
+        }
         val dirItems = dirResult.getOrNull().orEmpty().filter { !it.isDirectory }
 
         val dirLoad =
@@ -2075,7 +2078,7 @@ class DefaultLitHubRepository private constructor(
         val result = IssueTemplateDiscoveryResult(templates = templates, config = dirLoad.config)
         val cacheable =
             templates.isNotEmpty() ||
-                (dirConfirmed && dirLoad.allFetchesConfirmed && fallbackLoad.allFailuresConfirmedNotFound)
+                (dirLoad.allFetchesConfirmed && fallbackLoad.allFailuresConfirmedNotFound)
         return ConditionalFetchResult(value = result, cacheable = cacheable)
     }
 
@@ -2116,8 +2119,20 @@ class DefaultLitHubRepository private constructor(
                         ?.joinToString("\n")
                         ?.let { content -> parseIssueTemplateByExtension(item.name, item.path, content) }
                 }
-            val configConfirmed = configResult == null || configResult.isConfirmedProbe()
-            val templatesConfirmed = templateResults.all { (_, res) -> res.isConfirmedProbe() }
+            val configError = configResult?.exceptionOrNull()
+            val templateError =
+                templateResults
+                    .mapNotNull { (_, res) -> res.exceptionOrNull() }
+                    .firstOrNull { !GitHubErrorFormatter.isNotFoundError(it) }
+            if (templates.isEmpty()) {
+                val nonNotFoundError =
+                    templateError ?: configError?.takeIf { !GitHubErrorFormatter.isNotFoundError(it) }
+                if (nonNotFoundError != null) {
+                    throw nonNotFoundError
+                }
+            }
+            val configConfirmed = configError == null || GitHubErrorFormatter.isNotFoundError(configError)
+            val templatesConfirmed = templateError == null
             IssueTemplateDirectoryLoadResult(
                 config = config,
                 templates = templates,
@@ -2159,9 +2174,16 @@ class DefaultLitHubRepository private constructor(
                     allFailuresConfirmedNotFound = true,
                 )
             } else {
+                val nonNotFoundError =
+                    results
+                        .mapNotNull { (_, res) -> res.exceptionOrNull() }
+                        .firstOrNull { !GitHubErrorFormatter.isNotFoundError(it) }
+                if (nonNotFoundError != null) {
+                    throw nonNotFoundError
+                }
                 FallbackProbeResult(
                     templates = emptyList(),
-                    allFailuresConfirmedNotFound = results.all { (_, res) -> res.exceptionOrNull().isHttpNotFound() },
+                    allFailuresConfirmedNotFound = true,
                 )
             }
         }
@@ -8731,6 +8753,7 @@ query(${'$'}owner: String!, ${'$'}repo: String!) {
       nodes {
         id
         name
+        slug
         emoji
         description
         isAnswerable
@@ -8798,6 +8821,7 @@ query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
         totalCount
         nodes {
           id
+          databaseId
           body
           createdAt
           isAnswer
@@ -8809,6 +8833,7 @@ query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}number: Int!) {
           replies(first: 25) {
             nodes {
               id
+              databaseId
               body
               createdAt
               isAnswer

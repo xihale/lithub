@@ -4397,13 +4397,14 @@ class DefaultLitHubRepositoryTest {
                     apiService = api,
                 )
 
-            // First calls see transient IOException / 503 -> return empty without caching
+            // First calls see transient IOException / 503 -> issue templates fail without caching;
+            // PR templates stay empty without caching.
+            val issueFirst = repository.getIssueTemplates("xihale", "lithub")
+            assertTrue(issueFirst.isFailure)
+            val issueError = issueFirst.exceptionOrNull()
             assertTrue(
-                repository
-                    .getIssueTemplates("xihale", "lithub")
-                    .getOrThrow()
-                    .templates
-                    .isEmpty(),
+                "Expected IOException in cause chain, got: $issueError",
+                generateSequence(issueError) { it.cause }.any { it is java.io.IOException },
             )
             assertTrue(repository.getPullRequestTemplates("xihale", "lithub", ref = "main").getOrThrow().isEmpty())
             assertEquals(1, issueDirCalls.get())
@@ -4417,6 +4418,92 @@ class DefaultLitHubRepositoryTest {
             assertEquals(1, prRetry.size)
             assertEquals(2, issueDirCalls.get())
             assertEquals(2, prDirCalls.get())
+        }
+
+    @Test
+    fun `getIssueTemplates propagates non-404 directory errors without caching and recovers on retry`() =
+        runBlocking {
+            val dirCalls = AtomicInteger(0)
+            val fileCalls = AtomicInteger(0)
+            var failDirectory = true
+            val api =
+                fakeApi { methodName, args ->
+                    when (methodName) {
+                        "getRepoDirectoryContents" -> {
+                            dirCalls.incrementAndGet()
+                            if (failDirectory) {
+                                throw httpError(500)
+                            } else {
+                                throw httpError(404)
+                            }
+                        }
+                        "getRepoFileContent" -> {
+                            fileCalls.incrementAndGet()
+                            val path = args?.get(2) as String
+                            if (path == ".github/ISSUE_TEMPLATE.md") {
+                                encodedContentDto(path, "Legacy fallback after recovery")
+                            } else {
+                                throw httpError(404)
+                            }
+                        }
+                        else -> error("Unexpected API call: $methodName")
+                    }
+                }
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            val first = repository.getIssueTemplates("xihale", "lithub")
+            assertTrue(first.isFailure)
+            assertEquals(1, dirCalls.get())
+            assertEquals(0, fileCalls.get())
+
+            // Retry after directory returns 404 falls back to legacy template
+            failDirectory = false
+            val recovered = repository.getIssueTemplates("xihale", "lithub").getOrThrow()
+            assertEquals(1, recovered.templates.size)
+            assertEquals(
+                ".github/ISSUE_TEMPLATE.md",
+                (recovered.templates.first() as IssueTemplate.Markdown).path,
+            )
+            assertEquals(2, dirCalls.get())
+            assertEquals(3, fileCalls.get())
+        }
+
+    @Test
+    fun `getIssueTemplates propagates HTTP 500 from fallback probe instead of returning empty success`() =
+        runBlocking {
+            val api =
+                fakeApi { methodName, args ->
+                    when (methodName) {
+                        "getRepoDirectoryContents" -> throw httpError(404)
+                        "getRepoFileContent" -> {
+                            val path = args?.get(2) as String
+                            if (path == "docs/ISSUE_TEMPLATE.md") {
+                                throw httpError(500)
+                            } else {
+                                throw httpError(404)
+                            }
+                        }
+                        else -> error("Unexpected API call: $methodName")
+                    }
+                }
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            val result = repository.getIssueTemplates("xihale", "lithub")
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is HttpException)
+            assertEquals(500, (result.exceptionOrNull() as HttpException).code())
         }
 
     private fun httpError(code: Int): HttpException =

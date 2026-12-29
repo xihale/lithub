@@ -76,6 +76,42 @@ class GitHubUrlBuilderTest {
     }
 
     @Test
+    fun `commitsUrlFromTail encodes tail segments and honors custom GHES webBaseUrl`() {
+        assertEquals(
+            "https://github.com/xihale/lithub/commits",
+            GitHubUrlBuilder.commitsUrlFromTail(
+                owner = "xihale",
+                repo = "lithub",
+            ),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/commits/main/README.md",
+            GitHubUrlBuilder.commitsUrlFromTail(
+                owner = "xihale",
+                repo = "lithub",
+                refAndPath = "main/README.md",
+            ),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/commits/feature/nav%20%231/docs/design%20spec%20%232.md",
+            GitHubUrlBuilder.commitsUrlFromTail(
+                owner = "xihale",
+                repo = "lithub",
+                refAndPath = "feature/nav #1/docs/design spec #2.md",
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/commits/feature/auth/src/App.kt",
+            GitHubUrlBuilder.commitsUrlFromTail(
+                owner = "acme",
+                repo = "service",
+                refAndPath = "feature/auth/src/App.kt",
+                webBaseUrl = "https://git.corp.example:8443/",
+            ),
+        )
+    }
+
+    @Test
     fun `releaseTagUrl encodes special characters without double-encoding slashes`() {
         assertEquals(
             "https://github.com/xihale/lithub/releases/tag/release/2026%20%231%3F100%25",

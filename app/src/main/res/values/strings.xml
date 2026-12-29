@@ -164,6 +164,14 @@
     <string name="settings_summary_pure_black">Pure Black</string>
     <string name="settings_summary_sync_every">Every %1$s</string>
     <string name="settings_summary_background_off">Background off</string>
+    <string name="settings_summary_notifications_permission_off">Permission off</string>
+    <string name="settings_summary_notifications_muted">Alerts muted</string>
+    <string name="settings_summary_working_hours_on">Working hours %1$s–%2$s</string>
+    <string name="settings_summary_working_hours_paused">Working hours paused</string>
+    <plurals name="settings_summary_notifications_active_alerts">
+        <item quantity="one">%1$d alert</item>
+        <item quantity="other">%1$d alerts</item>
+    </plurals>
     <string name="settings_summary_pending_count">%1$d pending</string>
     <string name="settings_summary_failed_count">%1$d failed</string>
     <string name="settings_summary_doh_on">DoH on</string>
@@ -237,6 +245,23 @@
     <string name="settings_working_hours_security_bypass_desc">Bypass working hours for security alerts; when off, security alerts also wait for working hours</string>
     <string name="settings_section_alert_reasons">Alert Reasons</string>
     <string name="settings_alert_reasons_helper">Choose which GitHub notification reasons trigger push alerts. Muted reasons still appear in your Inbox.</string>
+    <plurals name="settings_alert_reasons_active_subtitle">
+        <item quantity="one">%1$d of %2$d active</item>
+        <item quantity="other">%1$d of %2$d active</item>
+    </plurals>
+    <string name="settings_section_notifications_permission">System Notifications</string>
+    <string name="settings_notifications_permission_title">Notifications</string>
+    <string name="settings_notifications_permission_desc">Alerts for mentions, PR reviews, and downloads</string>
+    <string name="settings_notifications_live_updates_title">Live Updates</string>
+    <string name="settings_notifications_live_updates_desc">Ongoing status bar progress for syncs and downloads</string>
+    <string name="settings_notifications_live_updates_unsupported">Live Updates are not supported on this system</string>
+    <string name="settings_permission_status_allowed">Allowed</string>
+    <string name="settings_permission_status_off">Off</string>
+    <string name="settings_notifications_gated_both_off">Notifications permission and background sync are off. Turn both on to use Working Hours and alert reasons.</string>
+    <string name="settings_notifications_gated_permission_off">OS notification permission is off. Allow notifications so Working Hours and alert reasons can deliver alerts.</string>
+    <string name="settings_notifications_gated_sync_off">Background sync is off. Enable background sync so LitHub can check for new alerts and apply Working Hours.</string>
+    <string name="settings_notifications_action_allow">Allow notifications</string>
+    <string name="settings_notifications_action_enable_sync">Enable background sync</string>
     <string name="settings_section_manual_sync">Manual Sync &amp; Offline Queue</string>
     <string name="settings_syncing">Syncing…</string>
     <string name="settings_sync_now">Sync now</string>
@@ -332,6 +357,8 @@
     <string name="settings_cat_appearance_reading_desc">Theme, text size, code highlighting, dark-mode diagrams &amp; language</string>
     <string name="settings_cat_accounts_replies_title">Accounts &amp; Replies</string>
     <string name="settings_cat_accounts_replies_desc">Signed-in GitHub accounts, saved replies &amp; sign out</string>
+    <string name="settings_cat_notifications_title">Notifications</string>
+    <string name="settings_cat_notifications_desc">Push permission, working hours &amp; alert reasons</string>
     <string name="settings_cat_sync_storage_title">Sync &amp; Storage</string>
     <string name="settings_cat_sync_storage_desc">Background refresh schedule, offline queue &amp; local cache</string>
     <string name="settings_cat_connection_title">Connection &amp; Diagnostics</string>
@@ -403,6 +430,10 @@
     <string name="signin_save">Save</string>
     <string name="signin_github_token_label">GitHub Token</string>
     <string name="signin_action">Sign in</string>
+
+    <!-- Adaptive Shell Pane Controls -->
+    <string name="shell_expand_detail_pane">Expand detail pane</string>
+    <string name="shell_collapse_detail_pane">Show split view</string>
     <string name="signin_clipboard_device_code">GitHub device code</string>
 
     <!-- Common -->

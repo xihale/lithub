@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.IssueFormElement
 import com.lithub.android.core.model.IssueTemplate
 import kotlinx.collections.immutable.persistentListOf
@@ -197,5 +198,96 @@ class RepoComposerToolbarTest {
         composeRule.onNodeWithText("Create Pull Request").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals("hello **world**", submittedBody)
+    }
+
+    @Test
+    fun yamlFormValidation_switchesFromPreviewToWriteAndShowsErrorBanner() {
+        var submitCount = 0
+        val yamlTemplate =
+            IssueTemplate.YamlForm(
+                id = "bug-report",
+                fileName = "bug_report.yml",
+                path = ".github/ISSUE_TEMPLATE/bug_report.yml",
+                name = "Bug Report",
+                title = "[Bug]: Crash on startup",
+                elements =
+                    listOf(
+                        IssueFormElement.Textarea(
+                            fieldKey = "details",
+                            id = "details",
+                            label = "Details",
+                            required = true,
+                        ),
+                    ),
+            )
+        composeRule.setContent {
+            LitHubTheme {
+                NewIssueComposerFlow(
+                    repoFullName = "xihale/lithub",
+                    state =
+                        RepoIssuesSheetState(
+                            issueTemplates = persistentListOf(yamlTemplate),
+                            hasLoadedTemplates = true,
+                        ),
+                    canTriageIssues = false,
+                    onLoadTriageOptions = { _, _ -> },
+                    onOpenExternalUrl = {},
+                    onCancel = {},
+                    onSubmit = { _, _, _, _, _ -> submitCount += 1 },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Bug Report").performClick()
+        composeRule.waitForIdle()
+
+        // Switch to Preview tab where validation banner is not rendered
+        composeRule.onNodeWithText("Preview").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Please complete all required fields marked with *.").assertDoesNotExist()
+
+        // Tapping Create with missing required field switches back to Write tab and shows error banner
+        composeRule.onNodeWithText("Create").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(0, submitCount)
+        composeRule.onNodeWithText("Please complete all required fields marked with *.").assertExists()
+        composeRule.onNodeWithText("Details", substring = true).assertExists()
+    }
+
+    @Test
+    fun templateLoadError_showsTemplatesButtonAndRetryInChooserWithBlankOption() {
+        var retryClicks = 0
+        composeRule.setContent {
+            LitHubTheme {
+                NewIssueComposerFlow(
+                    repoFullName = "xihale/lithub",
+                    state =
+                        RepoIssuesSheetState(
+                            hasLoadedTemplates = false,
+                            templateLoadError = GitHubError.ServerUnavailable,
+                        ),
+                    canTriageIssues = false,
+                    onLoadTriageOptions = { _, _ -> },
+                    onRetryTemplates = { retryClicks += 1 },
+                    onOpenExternalUrl = {},
+                    onCancel = {},
+                    onSubmit = { _, _, _, _, _ -> },
+                )
+            }
+        }
+
+        // Top-bar Templates button is shown when templateLoadError is non-null
+        composeRule.onNodeWithText("Templates").assertExists().performClick()
+        composeRule.waitForIdle()
+
+        // Chooser shows error retry action and keeps blank issue option available
+        composeRule.onNodeWithText("Retry").assertExists().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, retryClicks)
+
+        composeRule.onNodeWithText("Open a blank issue").assertExists().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Create").assertExists()
     }
 }

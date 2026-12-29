@@ -29,7 +29,7 @@ class SettingsFormattersAndStateTest {
     fun allCategoriesBelongToPrimaryGroupsOrAdvancedDisclosure() {
         val primary = SettingsGroup.entries.flatMap { it.categories }
         val allDestinations = primary + ADVANCED_SETTINGS_CATEGORIES
-        assertEquals(6, primary.size)
+        assertEquals(7, primary.size)
         assertEquals(2, ADVANCED_SETTINGS_CATEGORIES.size)
         assertEquals(SettingsCategory.entries.size, allDestinations.size)
         assertEquals(SettingsCategory.entries.toSet(), allDestinations.toSet())
@@ -52,6 +52,7 @@ class SettingsFormattersAndStateTest {
             listOf(
                 SettingsCategory.ACCOUNTS,
                 SettingsCategory.PRIVACY,
+                SettingsCategory.NOTIFICATIONS,
                 SettingsCategory.SYNC_STORAGE,
             ),
             SettingsGroup.ACCOUNT_AND_APP.categories,

@@ -2046,6 +2046,28 @@ object LitHubIcons {
             }.also { openInFullCache = it }
         }
 
+    private var closeFullscreenCache: ImageVector? = null
+    val CloseFullscreen: ImageVector
+        get() {
+            closeFullscreenCache?.let { return it }
+            return materialIcon(name = "LitHub.CloseFullscreen") {
+                strokePath {
+                    // Top-right inward arrowhead
+                    moveTo(13.5f, 5.5f)
+                    verticalLineTo(10.5f)
+                    horizontalLineTo(18.5f)
+                    moveTo(19.5f, 4.5f)
+                    lineTo(13.5f, 10.5f)
+                    // Bottom-left inward arrowhead
+                    moveTo(10.5f, 18.5f)
+                    verticalLineTo(13.5f)
+                    horizontalLineTo(5.5f)
+                    moveTo(4.5f, 19.5f)
+                    lineTo(10.5f, 13.5f)
+                }
+            }.also { closeFullscreenCache = it }
+        }
+
     private var gitMergeCache: ImageVector? = null
     val GitMerge: ImageVector
         get() {

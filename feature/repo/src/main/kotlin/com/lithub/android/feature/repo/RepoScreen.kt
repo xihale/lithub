@@ -186,6 +186,7 @@ sealed interface RepoInitialDestination {
 
     data class Commits(
         val branch: String? = null,
+        val refAndPath: String? = branch,
     ) : RepoInitialDestination
 
     data class Compare(
@@ -195,6 +196,11 @@ sealed interface RepoInitialDestination {
 
     data class Discussions(
         val discussionNumber: Int? = null,
+        val categorySlug: String? = null,
+        val openComposer: Boolean = false,
+        val initialTitle: String? = null,
+        val initialBody: String? = null,
+        val targetCommentId: Long? = null,
     ) : RepoInitialDestination
 
     data class Security(
@@ -387,6 +393,10 @@ fun RepoOverviewScreen(
             { url -> externalUrlOpener?.invoke(url) ?: openUrl(url) }
         }
     CodeBrowserFallbackUrlEffect(
+        viewModel = viewModel,
+        openExternalUrl = openExternalUrl,
+    )
+    CommitsFallbackUrlEffect(
         viewModel = viewModel,
         openExternalUrl = openExternalUrl,
     )
@@ -1762,6 +1772,27 @@ private fun CodeBrowserFallbackUrlEffect(
 }
 
 @Composable
+private fun CommitsFallbackUrlEffect(
+    viewModel: RepoViewModel,
+    openExternalUrl: (String) -> Unit,
+) {
+    val fallbackUrlFlow =
+        remember(viewModel) {
+            viewModel.commitsState
+                .map { it.fallbackExternalUrl }
+                .distinctUntilChanged()
+        }
+    val fallbackExternalUrl by fallbackUrlFlow.collectAsStateWithLifecycle(initialValue = null)
+    LaunchedEffect(fallbackExternalUrl) {
+        val url = fallbackExternalUrl
+        if (!url.isNullOrBlank()) {
+            viewModel.consumeCommitsFallbackUrl()
+            openExternalUrl(url)
+        }
+    }
+}
+
+@Composable
 private fun RepoSubpageHost(
     viewModel: RepoViewModel,
     repo: RepoSummary?,
@@ -1796,7 +1827,8 @@ private fun RepoSubpageHost(
 
     val isDirectDiscussions = initialDestination is RepoInitialDestination.Discussions
     var hasNestedDiscussionsLayer by remember { mutableStateOf(false) }
-    val directDiscussionNumber = (initialDestination as? RepoInitialDestination.Discussions)?.discussionNumber
+    val directDiscussions = initialDestination as? RepoInitialDestination.Discussions
+    val directDiscussionNumber = directDiscussions?.discussionNumber
 
     val isDirectCommitDetail = initialDestination is RepoInitialDestination.CommitDetail
     val isDirectCommits = initialDestination is RepoInitialDestination.Commits
@@ -2199,6 +2231,11 @@ private fun RepoSubpageHost(
                             onOpenSavedReplies = onOpenSavedReplies,
                             onNestedLayerOpenChanged = { hasNestedDiscussionsLayer = it },
                             initialDiscussionNumber = directDiscussionNumber,
+                            initialCategorySlug = directDiscussions?.categorySlug,
+                            openComposer = directDiscussions?.openComposer == true,
+                            initialTitle = directDiscussions?.initialTitle,
+                            initialBody = directDiscussions?.initialBody,
+                            targetCommentId = directDiscussions?.targetCommentId,
                             exitOnInitialDiscussionBack = directDiscussionNumber != null,
                         )
                     }
@@ -2374,6 +2411,7 @@ private fun RepoIssuesSubpageHost(
                     onOpenComposer = viewModel::openIssueComposer,
                     onDismissComposer = viewModel::dismissIssueComposer,
                     onLoadTriageOptions = viewModel::loadIssueComposerTriageOptions,
+                    onRetryTemplates = { viewModel.loadIssueTemplates(force = true) },
                     onOpenUrl = openUrl,
                     onUserClick = onUserClick,
                     onOpenExternalUrl = openExternalUrl,
@@ -2538,7 +2576,8 @@ private fun RepoCommitsSubpageHost(
                     state = commitsState,
                     owner = resolvedOwner,
                     repoName = resolvedName,
-                    onRetryCommits = { viewModel.loadCommits() },
+                    repoViewModel = viewModel,
+                    onRetryCommits = viewModel::retryCommits,
                     onRefresh = viewModel::refreshCommits,
                     onLoadMore = viewModel::loadMoreCommits,
                     onSelectCommit = { sha -> viewModel.openCommitDetail(sha) },
@@ -2659,6 +2698,7 @@ private fun RepoCompareSubpageHost(
                     onOpenInBrowser = openExternalUrl,
                     onRefresh = viewModel::refreshCompare,
                     onRetry = viewModel::retryCompare,
+                    onRetryRefs = viewModel::retryCompareRefs,
                     onUserClick = { login ->
                         if (!isDirectCompare) {
                             viewModel.dismissCompare()

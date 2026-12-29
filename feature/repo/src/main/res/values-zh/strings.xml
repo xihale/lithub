@@ -95,6 +95,9 @@
     <string name="repo_commits_compare_cd">比较分支或标签</string>
     <string name="repo_commits_empty_title">未找到提交</string>
     <string name="repo_commits_empty_subtitle">分支 %1$s 没有返回任何提交。</string>
+    <string name="repo_commits_empty_path_subtitle">在 %2$s 上未找到路径 %1$s 的提交。</string>
+    <string name="repo_commits_path_filter_label">路径：%1$s</string>
+    <string name="repo_commits_clear_path_filter_cd">清除路径筛选</string>
     <string name="repo_commits_no_message">（无提交说明）</string>
     <string name="repo_commits_unavailable_title">无法访问提交</string>
     <string name="repo_commits_unavailable_subtitle">无法加载 %1$s 的差异详情。</string>

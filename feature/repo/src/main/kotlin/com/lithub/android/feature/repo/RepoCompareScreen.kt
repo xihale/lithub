@@ -52,6 +52,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.ClipboardFeedbackHost
 import com.lithub.android.core.designsystem.component.LitHubDetailExternalActions
@@ -75,7 +76,7 @@ import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.tabularNumbers
-import com.lithub.android.core.model.GitHubEndpointProvider
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoComparison
@@ -86,6 +87,24 @@ private enum class ComparePickerTarget {
     BASE,
     HEAD,
 }
+
+private val RepoComparison.isIdentical: Boolean
+    get() =
+        status.equals("identical", ignoreCase = true) ||
+            (commits.isEmpty() && files.isEmpty() && totalCommits == 0)
+
+private val RepoCompareSheetState.canCreatePr: Boolean
+    get() {
+        val base = baseRef.trim()
+        val head = headRef.trim()
+        val branchNames = branches.mapTo(HashSet(branches.size)) { it.name }
+        val tagNames = tags.mapTo(HashSet(tags.size)) { it.name }
+        return when {
+            base.isBlank() || head.isBlank() || base == head -> false
+            branchNames.isNotEmpty() -> base in branchNames && head in branchNames
+            else -> base !in tagNames && head !in tagNames
+        }
+    }
 
 @Composable
 internal fun RepoCompareScreen(
@@ -104,47 +123,17 @@ internal fun RepoCompareScreen(
     onRetry: () -> Unit,
     onUserClick: (String) -> Unit,
     onDismiss: () -> Unit,
+    onRetryRefs: () -> Unit = {},
 ) {
-    val extended = LitHubTheme.extendedColors
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
     val haptics = rememberLitHubHaptics()
-    val clipboardFeedbackHost =
-        remember(coroutineScope, snackbarHostState, haptics) {
-            ClipboardFeedbackHost(
-                coroutineScope = coroutineScope,
-                snackbarHostState = snackbarHostState,
-                haptics = haptics,
-            )
-        }
+    val feedbackHost =
+        remember(scope, snackbarHostState, haptics) { ClipboardFeedbackHost(scope, snackbarHostState, haptics) }
     var activePickerTarget by remember { mutableStateOf<ComparePickerTarget?>(null) }
-    val defaultWordWrap = LocalCodeWordWrapDefault.current
     var wrapLinesOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    val wrapLines = wrapLinesOverride ?: defaultWordWrap
-    val comparison = state.comparison
-    val isIdenticalComparison =
-        comparison != null &&
-            (
-                comparison.status.equals("identical", ignoreCase = true) ||
-                    (comparison.commits.isEmpty() && comparison.files.isEmpty() && comparison.totalCommits == 0)
-            )
-    val showWrapLinesToggle = state.selectedTab == 1 && comparison != null && !isIdenticalComparison
-
-    val branchNames = remember(state.branches) { state.branches.map { it.name }.toSet() }
-    val tagNames = remember(state.tags) { state.tags.map { it.name }.toSet() }
-    val canCreatePr =
-        remember(state.baseRef, state.headRef, branchNames, tagNames) {
-            val base = state.baseRef.trim()
-            val head = state.headRef.trim()
-            if (base.isBlank() || head.isBlank() || base == head) {
-                false
-            } else if (branchNames.isNotEmpty()) {
-                base in branchNames && head in branchNames
-            } else {
-                base !in tagNames && head !in tagNames
-            }
-        }
+    val wrapLines = wrapLinesOverride ?: LocalCodeWordWrapDefault.current
 
     RepoSubpageScaffold(
         title = stringResource(R.string.repo_compare_title),
@@ -153,321 +142,285 @@ internal fun RepoCompareScreen(
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
         showTopBarDivider = true,
-        snackbarHost = {
-            LitHubSnackbarHost(hostState = snackbarHostState)
-        },
+        snackbarHost = { LitHubSnackbarHost(hostState = snackbarHostState) },
         actions = {
-            if (showWrapLinesToggle) {
-                IconButton(
-                    onClick = { wrapLinesOverride = !wrapLines },
-                    colors =
-                        if (wrapLines) {
-                            IconButtonDefaults.iconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.primary,
-                            )
-                        } else {
-                            IconButtonDefaults.iconButtonColors(
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                ) {
-                    Icon(
-                        imageVector = LitHubIcons.WrapText,
-                        contentDescription =
-                            if (wrapLines) {
-                                stringResource(R.string.repo_code_disable_line_wrap_cd)
-                            } else {
-                                stringResource(R.string.repo_code_wrap_lines_cd)
-                            },
-                    )
-                }
-            }
-            if (owner.isNotBlank() && repoName.isNotBlank()) {
-                val webBaseUrl = LocalGitHubWebBaseUrl.current
-                val compareUrl =
-                    buildCompareWebUrl(
-                        owner = owner,
-                        repo = repoName,
-                        base = state.baseRef,
-                        head = state.headRef,
-                        webBaseUrl = webBaseUrl,
-                    )
-                val compareSubject =
-                    if (state.baseRef.isNotBlank() && state.headRef.isNotBlank()) {
-                        "$owner/$repoName (${state.baseRef}...${state.headRef})"
-                    } else {
-                        "$owner/$repoName"
-                    }
-                LitHubDetailExternalActions(
-                    url = compareUrl,
-                    copyLabel = "Comparison URL",
-                    shareSubject = compareSubject,
-                    feedbackHost = clipboardFeedbackHost,
-                    onOpenInBrowser = onOpenInBrowser,
-                )
-            }
+            RepoCompareTopBarActions(
+                owner = owner,
+                repoName = repoName,
+                baseRef = state.baseRef,
+                headRef = state.headRef,
+                showWrapLinesToggle = state.selectedTab == 1 && state.comparison?.isIdentical == false,
+                wrapLines = wrapLines,
+                onToggleWrapLines = { wrapLinesOverride = !wrapLines },
+                clipboardFeedbackHost = feedbackHost,
+                onOpenInBrowser = onOpenInBrowser,
+            )
         },
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Ref pickers: Base <-> Head
-            CompareRefPickerBar(
-                baseRef = state.baseRef.ifBlank { defaultBranch.ifBlank { "main" } },
-                headRef = state.headRef.ifBlank { defaultBranch.ifBlank { "main" } },
-                isLoadingRefs = state.isLoadingRefs,
-                isTagBase = state.baseRef in tagNames && state.baseRef !in branchNames,
-                isTagHead = state.headRef in tagNames && state.headRef !in branchNames,
-                onClickBase = { activePickerTarget = ComparePickerTarget.BASE },
-                onClickHead = { activePickerTarget = ComparePickerTarget.HEAD },
-                onSwap = onSwapRefs,
+        RepoCompareScaffoldContent(
+            defaultBranch = defaultBranch,
+            state = state,
+            wrapLines = wrapLines,
+            navBarBottom = navBarBottom,
+            onOpenPicker = { activePickerTarget = it },
+            onSwapRefs = onSwapRefs,
+            onSelectTab = onSelectTab,
+            onSelectCommit = onSelectCommit,
+            onCreatePullRequest = onCreatePullRequest,
+            onRetry = onRetry,
+            onUserClick = onUserClick,
+        )
+    }
+
+    activePickerTarget?.let { target ->
+        CompareRefPickerSheet(
+            target = target,
+            defaultBranch = defaultBranch.ifBlank { "main" },
+            state = state,
+            onRetryRefs = onRetryRefs,
+            onDismiss = { activePickerTarget = null },
+        ) { ref ->
+            activePickerTarget = null
+            if (target == ComparePickerTarget.BASE) onSelectBase(ref) else onSelectHead(ref)
+        }
+    }
+}
+
+@Composable
+private fun RepoCompareTopBarActions(
+    owner: String,
+    repoName: String,
+    baseRef: String,
+    headRef: String,
+    showWrapLinesToggle: Boolean,
+    wrapLines: Boolean,
+    onToggleWrapLines: () -> Unit,
+    clipboardFeedbackHost: ClipboardFeedbackHost,
+    onOpenInBrowser: (String) -> Unit,
+) {
+    if (showWrapLinesToggle) {
+        IconButton(
+            onClick = onToggleWrapLines,
+            colors =
+                if (wrapLines) {
+                    IconButtonDefaults.iconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    IconButtonDefaults.iconButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+        ) {
+            Icon(
+                imageVector = LitHubIcons.WrapText,
+                contentDescription =
+                    stringResource(
+                        if (wrapLines) R.string.repo_code_disable_line_wrap_cd else R.string.repo_code_wrap_lines_cd,
+                    ),
             )
-
-            LitHubHairlineDivider()
-
-            val comparison = state.comparison
+        }
+    }
+    if (owner.isNotBlank() && repoName.isNotBlank()) {
+        val cleanBase = baseRef.trim()
+        val cleanHead = headRef.trim()
+        val normalizedBase = GitHubUrlBuilder.normalizeWebBaseUrl(LocalGitHubWebBaseUrl.current)
+        val compareUrl =
             when {
-                state.isLoading && comparison == null -> {
-                    Box(modifier = Modifier.fillMaxSize().padding(top = 8.dp)) {
-                        LitHubListSkeleton(itemCount = 6)
+                cleanBase.isNotEmpty() && cleanHead.isNotEmpty() ->
+                    "$normalizedBase/$owner/$repoName/compare/$cleanBase...$cleanHead"
+                cleanHead.isNotEmpty() -> "$normalizedBase/$owner/$repoName/compare/$cleanHead"
+                else -> "$normalizedBase/$owner/$repoName/compare"
+            }
+        val compareSubject =
+            if (cleanBase.isNotEmpty() && cleanHead.isNotEmpty()) {
+                "$owner/$repoName ($cleanBase...$cleanHead)"
+            } else {
+                "$owner/$repoName"
+            }
+        LitHubDetailExternalActions(
+            url = compareUrl,
+            copyLabel = "Comparison URL",
+            shareSubject = compareSubject,
+            feedbackHost = clipboardFeedbackHost,
+            onOpenInBrowser = onOpenInBrowser,
+        )
+    }
+}
+
+@Composable
+private fun RepoCompareScaffoldContent(
+    defaultBranch: String,
+    state: RepoCompareSheetState,
+    wrapLines: Boolean,
+    navBarBottom: Dp,
+    onOpenPicker: (ComparePickerTarget) -> Unit,
+    onSwapRefs: () -> Unit,
+    onSelectTab: (Int) -> Unit,
+    onSelectCommit: (String) -> Unit,
+    onCreatePullRequest: (base: String, head: String) -> Unit,
+    onRetry: () -> Unit,
+    onUserClick: (String) -> Unit,
+) {
+    val branchNames = remember(state.branches) { state.branches.mapTo(HashSet(state.branches.size)) { it.name } }
+    val tagNames = remember(state.tags) { state.tags.mapTo(HashSet(state.tags.size)) { it.name } }
+    Column(modifier = Modifier.fillMaxSize()) {
+        CompareRefPickerBar(
+            baseRef = state.baseRef.ifBlank { defaultBranch.ifBlank { "main" } },
+            headRef = state.headRef.ifBlank { defaultBranch.ifBlank { "main" } },
+            isLoadingRefs = state.isLoadingRefs,
+            isTagBase = state.baseRef in tagNames && state.baseRef !in branchNames,
+            isTagHead = state.headRef in tagNames && state.headRef !in branchNames,
+            onClickBase = { onOpenPicker(ComparePickerTarget.BASE) },
+            onClickHead = { onOpenPicker(ComparePickerTarget.HEAD) },
+            onSwap = onSwapRefs,
+        )
+        LitHubHairlineDivider()
+        val comparison = state.comparison
+        when {
+            state.isLoading && comparison == null ->
+                Box(modifier = Modifier.fillMaxSize().padding(top = 8.dp)) { LitHubListSkeleton(itemCount = 6) }
+            state.errorMessage != null && comparison == null ->
+                Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                    LitHubErrorState(error = state.errorMessage, onRetry = onRetry)
+                }
+            comparison != null ->
+                RepoCompareLoadedContent(
+                    state = state,
+                    comparison = comparison,
+                    canCreatePr = remember(state) { state.canCreatePr },
+                    wrapLines = wrapLines,
+                    navBarBottom = navBarBottom,
+                    onSelectTab = onSelectTab,
+                    onSelectCommit = onSelectCommit,
+                    onCreatePullRequest = onCreatePullRequest,
+                    onRetry = onRetry,
+                    onUserClick = onUserClick,
+                )
+        }
+    }
+}
+
+@Composable
+private fun RepoCompareLoadedContent(
+    state: RepoCompareSheetState,
+    comparison: RepoComparison,
+    canCreatePr: Boolean,
+    wrapLines: Boolean,
+    navBarBottom: Dp,
+    onSelectTab: (Int) -> Unit,
+    onSelectCommit: (String) -> Unit,
+    onCreatePullRequest: (base: String, head: String) -> Unit,
+    onRetry: () -> Unit,
+    onUserClick: (String) -> Unit,
+) {
+    val retryLabel = stringResource(R.string.repo_action_retry)
+    state.errorMessage?.let { LitHubInlineStatusPill(it.asString(), onRetry = onRetry, retryLabel = retryLabel) }
+    val isIdentical = comparison.isIdentical
+    CompareSummaryBar(comparison, canCreatePr && !isIdentical) { onCreatePullRequest(state.baseRef, state.headRef) }
+    LitHubHairlineDivider()
+    if (isIdentical) {
+        Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+            val title = stringResource(R.string.repo_compare_identical_title)
+            val sub = stringResource(R.string.repo_compare_identical_subtitle, comparison.baseRef, comparison.headRef)
+            LitHubEmptyState(title, sub, icon = LitHubIcons.CompareArrows)
+        }
+    } else {
+        val commitCount = maxOf(comparison.totalCommits, comparison.commits.size)
+        val tabs =
+            listOf(
+                stringResource(R.string.repo_compare_commits_tab, commitCount),
+                stringResource(R.string.repo_compare_files_changed_tab, comparison.files.size),
+            )
+        LitHubSegmentedControl(tabs, state.selectedTab, onSelectTab, Modifier.padding(16.dp, 10.dp))
+        when {
+            state.selectedTab != 0 -> RepoCompareFilesTab(comparison, wrapLines, navBarBottom)
+            comparison.commits.isEmpty() ->
+                Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                    val title = stringResource(R.string.repo_compare_no_commits_title)
+                    val sub = stringResource(R.string.repo_compare_no_commits_subtitle, comparison.headRef)
+                    LitHubEmptyState(title, sub, icon = LitHubIcons.Commit)
+                }
+            else ->
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = navBarBottom + 20.dp)) {
+                    itemsIndexed(
+                        comparison.commits,
+                        key = { _, c -> c.sha },
+                        contentType = { _, _ -> "compare_commit_row" },
+                    ) { i, commit ->
+                        val author = commit.authorLogin.ifBlank { commit.authorName }
+                        CommitHistoryRow(
+                            commit,
+                            { onSelectCommit(commit.sha) },
+                            { if (author.isNotBlank()) onUserClick(author) },
+                        )
+                        if (i < comparison.commits.lastIndex) {
+                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+                        }
                     }
                 }
+        }
+    }
+}
 
-                state.errorMessage != null && comparison == null -> {
+@Composable
+private fun RepoCompareFilesTab(
+    comparison: RepoComparison,
+    wrapLines: Boolean,
+    navBarBottom: Dp,
+) {
+    val extended = LitHubTheme.extendedColors
+    if (comparison.files.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+            LitHubEmptyState(
+                title = stringResource(R.string.repo_commits_no_diffs_title),
+                subtitle = stringResource(R.string.repo_compare_no_diffs_subtitle),
+                icon = LitHubIcons.Description,
+            )
+        }
+        return
+    }
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = navBarBottom + 20.dp)) {
+        comparison.files.forEach { diffFile ->
+            item(key = "compare_diff_header_${diffFile.path}", contentType = "diff_file_header") {
+                CommitDiffFileHeader(diffFile = diffFile)
+            }
+            if (diffFile.hunks.isNotEmpty()) {
+                itemsIndexed(
+                    items = diffFile.hunks,
+                    key = { hunkIndex, _ -> "compare_diff_hunk_${diffFile.path}_$hunkIndex" },
+                    contentType = { _, _ -> "diff_hunk" },
+                ) { _, hunk ->
+                    val inferredLanguage =
+                        remember(diffFile.path) { LitHubSyntaxHighlighter.inferLanguage(diffFile.path) }
+                    val codeTheme = LocalCodeTheme.current
+                    Column(modifier = Modifier.fillMaxWidth().background(extended.codeWell)) {
+                        CommitDiffHunkBlock(hunk, inferredLanguage, extended.isDark, codeTheme, wrapLines)
+                    }
+                }
+            } else {
+                item(key = "compare_diff_omitted_${diffFile.path}", contentType = "diff_omitted_notice") {
                     Box(
                         modifier =
                             Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
-                        contentAlignment = Alignment.Center,
+                                .fillMaxWidth()
+                                .background(
+                                    extended.codeWell,
+                                ).padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
-                        LitHubErrorState(
-                            error = state.errorMessage,
-                            onRetry = onRetry,
+                        Text(
+                            text = stringResource(R.string.repo_compare_diff_omitted),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                }
-
-                comparison != null -> {
-                    if (state.errorMessage != null) {
-                        LitHubInlineStatusPill(
-                            message = state.errorMessage.asString(),
-                            onRetry = onRetry,
-                            retryLabel = stringResource(R.string.repo_action_retry),
-                        )
-                    }
-                    val isIdentical =
-                        comparison.status.equals("identical", ignoreCase = true) ||
-                            (comparison.commits.isEmpty() && comparison.files.isEmpty() && comparison.totalCommits == 0)
-
-                    CompareSummaryBar(
-                        comparison = comparison,
-                        canCreatePr = canCreatePr && !isIdentical,
-                        onCreatePullRequest = {
-                            onCreatePullRequest(state.baseRef, state.headRef)
-                        },
-                    )
-
-                    LitHubHairlineDivider()
-
-                    if (isIdentical) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .padding(16.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            LitHubEmptyState(
-                                title = stringResource(R.string.repo_compare_identical_title),
-                                subtitle =
-                                    stringResource(
-                                        R.string.repo_compare_identical_subtitle,
-                                        comparison.baseRef,
-                                        comparison.headRef,
-                                    ),
-                                icon = LitHubIcons.CompareArrows,
-                            )
-                        }
-                    } else {
-                        val commitCount = maxOf(comparison.totalCommits, comparison.commits.size)
-                        val filesCount = comparison.files.size
-                        LitHubSegmentedControl(
-                            options =
-                                listOf(
-                                    stringResource(R.string.repo_compare_commits_tab, commitCount),
-                                    stringResource(R.string.repo_compare_files_changed_tab, filesCount),
-                                ),
-                            selectedIndex = state.selectedTab,
-                            onSelect = onSelectTab,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        )
-
-                        if (state.selectedTab == 0) {
-                            if (comparison.commits.isEmpty()) {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxSize()
-                                            .padding(16.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    LitHubEmptyState(
-                                        title = stringResource(R.string.repo_compare_no_commits_title),
-                                        subtitle =
-                                            stringResource(
-                                                R.string.repo_compare_no_commits_subtitle,
-                                                comparison.headRef,
-                                            ),
-                                        icon = LitHubIcons.Commit,
-                                    )
-                                }
-                            } else {
-                                LazyColumn(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .weight(1f),
-                                    contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
-                                ) {
-                                    itemsIndexed(
-                                        items = comparison.commits,
-                                        key = { _, commit -> commit.sha },
-                                        contentType = { _, _ -> "compare_commit_row" },
-                                    ) { index, commit ->
-                                        CommitHistoryRow(
-                                            commit = commit,
-                                            onClick = { onSelectCommit(commit.sha) },
-                                            onAuthorClick = {
-                                                val login = commit.authorLogin.ifBlank { commit.authorName }
-                                                if (login.isNotBlank()) onUserClick(login)
-                                            },
-                                        )
-                                        if (index < comparison.commits.lastIndex) {
-                                            LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            if (comparison.files.isEmpty()) {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxSize()
-                                            .padding(16.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    LitHubEmptyState(
-                                        title = stringResource(R.string.repo_commits_no_diffs_title),
-                                        subtitle = stringResource(R.string.repo_compare_no_diffs_subtitle),
-                                        icon = LitHubIcons.Description,
-                                    )
-                                }
-                            } else {
-                                LazyColumn(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .weight(1f),
-                                    contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
-                                ) {
-                                    comparison.files.forEach { diffFile ->
-                                        item(
-                                            key = "compare_diff_header_${diffFile.path}",
-                                            contentType = "diff_file_header",
-                                        ) {
-                                            CommitDiffFileHeader(diffFile = diffFile)
-                                        }
-                                        if (diffFile.hunks.isNotEmpty()) {
-                                            itemsIndexed(
-                                                items = diffFile.hunks,
-                                                key = { hunkIndex, _ ->
-                                                    "compare_diff_hunk_${diffFile.path}_$hunkIndex"
-                                                },
-                                                contentType = { _, _ -> "diff_hunk" },
-                                            ) { _, hunk ->
-                                                val inferredLanguage =
-                                                    remember(diffFile.path) {
-                                                        LitHubSyntaxHighlighter.inferLanguage(diffFile.path)
-                                                    }
-                                                val codeTheme = LocalCodeTheme.current
-                                                Column(
-                                                    modifier =
-                                                        Modifier
-                                                            .fillMaxWidth()
-                                                            .background(extended.codeWell),
-                                                ) {
-                                                    CommitDiffHunkBlock(
-                                                        hunk = hunk,
-                                                        inferredLanguage = inferredLanguage,
-                                                        isDark = extended.isDark,
-                                                        codeTheme = codeTheme,
-                                                        wrapLines = wrapLines,
-                                                    )
-                                                }
-                                            }
-                                        } else {
-                                            item(
-                                                key = "compare_diff_omitted_${diffFile.path}",
-                                                contentType = "diff_omitted_notice",
-                                            ) {
-                                                Box(
-                                                    modifier =
-                                                        Modifier
-                                                            .fillMaxWidth()
-                                                            .background(extended.codeWell)
-                                                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                                                ) {
-                                                    Text(
-                                                        text = stringResource(R.string.repo_compare_diff_omitted),
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        item(
-                                            key = "compare_diff_divider_${diffFile.path}",
-                                            contentType = "diff_file_divider",
-                                        ) {
-                                            LitHubHairlineDivider()
-                                        }
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }
+            item(key = "compare_diff_divider_${diffFile.path}", contentType = "diff_file_divider") {
+                LitHubHairlineDivider()
+            }
         }
-    }
-
-    val pickerTarget = activePickerTarget
-    if (pickerTarget != null) {
-        CompareRefPickerSheet(
-            title =
-                stringResource(
-                    if (pickerTarget == ComparePickerTarget.BASE) {
-                        R.string.repo_compare_select_base_ref
-                    } else {
-                        R.string.repo_compare_select_compare_ref
-                    },
-                ),
-            selectedRef = if (pickerTarget == ComparePickerTarget.BASE) state.baseRef else state.headRef,
-            defaultBranch = defaultBranch.ifBlank { "main" },
-            branches = state.branches,
-            tags = state.tags,
-            isLoading = state.isLoadingRefs,
-            onSelectRef = { ref ->
-                activePickerTarget = null
-                if (pickerTarget == ComparePickerTarget.BASE) {
-                    onSelectBase(ref)
-                } else {
-                    onSelectHead(ref)
-                }
-            },
-            onDismiss = { activePickerTarget = null },
-        )
     }
 }
 
@@ -736,187 +689,132 @@ private fun CompareSummaryBar(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CompareRefPickerSheet(
-    title: String,
-    selectedRef: String,
+    target: ComparePickerTarget,
     defaultBranch: String,
-    branches: List<RepoBranchItem>,
-    tags: List<RepoBranchItem>,
-    isLoading: Boolean,
-    onSelectRef: (String) -> Unit,
+    state: RepoCompareSheetState,
+    onRetryRefs: () -> Unit,
     onDismiss: () -> Unit,
+    onSelectRef: (String) -> Unit,
 ) {
-    val sheetState =
-        rememberBottomSheetState(
-            SheetValue.Hidden,
-            setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
+    val isBase = target == ComparePickerTarget.BASE
+    val selectedRef = if (isBase) state.baseRef else state.headRef
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     var selectedTab by remember {
         mutableIntStateOf(
-            if (tags.any { it.name == selectedRef } && branches.none { it.name == selectedRef }) 1 else 0,
+            if (state.tags.any { it.name == selectedRef } && state.branches.none { it.name == selectedRef }) 1 else 0,
         )
     }
+    val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.ime)
 
-    LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-    ) {
+    LitHubModalBottomSheet(onDismiss, sheetState = sheetState, contentWindowInsets = { WindowInsets(0, 0, 0, 0) }) {
         Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                    .padding(bottom = 24.dp),
+            modifier = Modifier.fillMaxWidth().windowInsetsPadding(bottomInsets).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            val titleRes =
+                if (isBase) R.string.repo_compare_select_base_ref else R.string.repo_compare_select_compare_ref
             Text(
-                text = title,
+                text = stringResource(titleRes),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
-
+            val branchesLabel =
+                if (state.branches.isNotEmpty()) {
+                    stringResource(R.string.repo_branches_tab_count, state.branches.size)
+                } else {
+                    stringResource(R.string.repo_branches_tab)
+                }
+            val tagsLabel =
+                if (state.tags.isNotEmpty()) {
+                    stringResource(R.string.repo_tags_tab_count, state.tags.size)
+                } else {
+                    stringResource(R.string.repo_tags_tab)
+                }
             LitHubSegmentedControl(
-                options =
-                    listOf(
-                        if (branches.isNotEmpty()) {
-                            stringResource(R.string.repo_branches_tab_count, branches.size)
-                        } else {
-                            stringResource(R.string.repo_branches_tab)
-                        },
-                        if (tags.isNotEmpty()) {
-                            stringResource(R.string.repo_tags_tab_count, tags.size)
-                        } else {
-                            stringResource(R.string.repo_tags_tab)
-                        },
-                    ),
+                options = listOf(branchesLabel, tagsLabel),
                 selectedIndex = selectedTab,
                 onSelect = { selectedTab = it },
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
-
-            val items = if (selectedTab == 0) branches else tags
-            when {
-                isLoading && items.isEmpty() -> {
-                    LitHubListSkeleton(itemCount = 4)
-                }
-
-                items.isEmpty() -> {
-                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        LitHubEmptyState(
-                            title =
-                                stringResource(
-                                    if (selectedTab == 0) {
-                                        R.string.repo_no_branches_title
-                                    } else {
-                                        R.string.repo_no_tags_title
-                                    },
-                                ),
-                            subtitle =
-                                stringResource(
-                                    if (selectedTab == 0) {
-                                        R.string.repo_no_branches_subtitle
-                                    } else {
-                                        R.string.repo_no_tags_subtitle
-                                    },
-                                ),
-                            icon = if (selectedTab == 0) LitHubIcons.AccountTree else LitHubIcons.LocalOffer,
-                        )
-                    }
-                }
-
-                else -> {
-                    LazyColumn(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 420.dp),
-                    ) {
-                        itemsIndexed(
-                            items = items,
-                            key = { _, item -> "compare_ref_${selectedTab}_${item.name}" },
-                            contentType = { _, _ -> "compare_ref_row" },
-                        ) { _, item ->
-                            Row(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onSelectRef(item.name) }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Icon(
-                                    imageVector =
-                                        if (selectedTab == 1) {
-                                            LitHubIcons.LocalOffer
-                                        } else {
-                                            LitHubIcons.AccountTree
-                                        },
-                                    contentDescription = null,
-                                    tint =
-                                        if (item.name == selectedRef) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = item.name,
-                                    style = LitHubMonoMetaTextStyle,
-                                    color =
-                                        if (item.name == selectedRef) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (selectedTab == 0 && item.name == defaultBranch) {
-                                    Text(
-                                        text = stringResource(R.string.repo_branch_default_badge),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                if (item.name == selectedRef) {
-                                    Icon(
-                                        imageVector = LitHubIcons.Check,
-                                        contentDescription =
-                                            stringResource(DesignSystemR.string.designsystem_triage_selected_cd),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            CompareRefPickerTabContent(
+                selectedTab = selectedTab,
+                selectedRef = selectedRef,
+                defaultBranch = defaultBranch,
+                items = if (selectedTab == 0) state.branches else state.tags,
+                activeError = if (selectedTab == 0) state.branchesError else state.tagsError,
+                isLoading = state.isLoadingRefs,
+                onSelectRef = onSelectRef,
+                onRetryRefs = onRetryRefs,
+            )
             Spacer(modifier = Modifier.height(4.dp))
         }
     }
 }
 
-private fun buildCompareWebUrl(
-    owner: String,
-    repo: String,
-    base: String,
-    head: String,
-    webBaseUrl: String = GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
-): String {
-    val cleanBase = base.trim()
-    val cleanHead = head.trim()
-    val normalizedBase = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
-    return when {
-        cleanBase.isNotEmpty() && cleanHead.isNotEmpty() ->
-            "$normalizedBase/$owner/$repo/compare/$cleanBase...$cleanHead"
-        cleanHead.isNotEmpty() ->
-            "$normalizedBase/$owner/$repo/compare/$cleanHead"
-        else ->
-            "$normalizedBase/$owner/$repo/compare"
+@Composable
+private fun CompareRefPickerTabContent(
+    selectedTab: Int,
+    selectedRef: String,
+    defaultBranch: String,
+    items: List<RepoBranchItem>,
+    activeError: GitHubError?,
+    isLoading: Boolean,
+    onSelectRef: (String) -> Unit,
+    onRetryRefs: () -> Unit,
+) {
+    val isBranches = selectedTab == 0
+    val (tabIcon, emptyTitleRes, emptySubtitleRes) =
+        if (isBranches) {
+            Triple(LitHubIcons.AccountTree, R.string.repo_no_branches_title, R.string.repo_no_branches_subtitle)
+        } else {
+            Triple(LitHubIcons.LocalOffer, R.string.repo_no_tags_title, R.string.repo_no_tags_subtitle)
+        }
+    val retryLabel = stringResource(R.string.repo_action_retry)
+    if (items.isEmpty()) {
+        when {
+            isLoading -> LitHubListSkeleton(itemCount = 4)
+            activeError != null ->
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    LitHubErrorState(error = activeError, retryLabel = retryLabel, onRetry = onRetryRefs)
+                }
+            else ->
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    LitHubEmptyState(stringResource(emptyTitleRes), stringResource(emptySubtitleRes), icon = tabIcon)
+                }
+        }
+    } else {
+        activeError?.let { LitHubInlineStatusPill(it.asString(), onRetry = onRetryRefs, retryLabel = retryLabel) }
+        val colors = MaterialTheme.colorScheme
+        val defaultBadge = stringResource(R.string.repo_branch_default_badge)
+        val selectedCd = stringResource(DesignSystemR.string.designsystem_triage_selected_cd)
+        val iconSize = Modifier.size(16.dp)
+        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+            itemsIndexed(
+                items,
+                key = { _, item -> "compare_ref_${selectedTab}_${item.name}" },
+                contentType = { _, _ -> "compare_ref_row" },
+            ) { _, item ->
+                val isSelected = item.name == selectedRef
+                val (iconTint, textColor) =
+                    if (isSelected) colors.primary to colors.primary else colors.onSurfaceVariant to colors.onSurface
+                val mod = Modifier.fillMaxWidth().clickable { onSelectRef(item.name) }.padding(16.dp, 12.dp)
+                Row(mod, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Icon(tabIcon, null, iconSize, iconTint)
+                    Text(
+                        item.name,
+                        Modifier.weight(1f),
+                        textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = LitHubMonoMetaTextStyle,
+                    )
+                    if (isBranches && item.name == defaultBranch) {
+                        Text(defaultBadge, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                    }
+                    if (isSelected) Icon(LitHubIcons.Check, selectedCd, iconSize, colors.primary)
+                }
+            }
+        }
     }
 }
