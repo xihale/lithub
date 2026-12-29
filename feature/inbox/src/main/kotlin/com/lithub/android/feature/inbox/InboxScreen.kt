@@ -168,6 +168,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.flow.StateFlow
 
 internal fun dispatchPullRequestNotification(
     destination: NotificationDestination.PullRequest,
@@ -616,7 +617,7 @@ fun InboxScreen(
                         exit = LitHubMotion.collapseExit(),
                     ) {
                         InboxSearchBar(
-                            query = uiState.searchQuery,
+                            queryFlow = viewModel.searchQuery,
                             onQueryChange = viewModel::updateSearchQuery,
                             onClear = viewModel::clearSearchQuery,
                             modifier =
@@ -683,7 +684,7 @@ fun InboxScreen(
                                         baseFilter = uiState.selectedFilter,
                                         repoFullName = uiState.selectedRepo,
                                         reason = uiState.selectedReason,
-                                        searchQuery = uiState.searchQuery,
+                                        searchQuery = viewModel.searchQuery.value,
                                     )
                             },
                             onManageFilters = { showManageFiltersSheet = true },
@@ -1096,7 +1097,7 @@ fun InboxScreen(
                             baseFilter = uiState.selectedFilter,
                             repoFullName = uiState.selectedRepo,
                             reason = uiState.selectedReason,
-                            searchQuery = uiState.searchQuery,
+                            searchQuery = viewModel.searchQuery.value,
                         )
                 },
                 onEditPreset = { preset ->
@@ -1615,15 +1616,16 @@ private fun InboxSecondaryFilterRow(
 
 @Composable
 internal fun InboxSearchBar(
-    query: String,
+    queryFlow: StateFlow<String>,
     onQueryChange: (String) -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val query by queryFlow.collectAsStateWithLifecycle()
     val focusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
-        if (query.isEmpty()) {
+        if (queryFlow.value.isEmpty()) {
             focusRequester.requestFocus()
         }
     }

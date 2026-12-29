@@ -66,7 +66,7 @@ class InboxScreenLifecycleTest {
                 repository = MinimalInboxRepository(),
                 customScope = scope,
                 computeDispatcher = Dispatchers.Unconfined,
-                undoTimeoutMs = 0L,
+                timingConfig = InboxTimingConfig(undoTimeoutMs = 0L),
             )
         val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
         var notificationQueryCount = 0
