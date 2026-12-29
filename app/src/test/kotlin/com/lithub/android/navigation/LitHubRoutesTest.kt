@@ -227,22 +227,12 @@ class LitHubRoutesTest {
     }
 
     private fun shareableRoutesForRoundTrip(): List<LitHubRoute> =
-        coreShareableRoutesForRoundTrip() + deepLinkShareableRoutesForRoundTrip()
+        coreShareableRoutesForRoundTrip() +
+            diffReviewShareableRoutesForRoundTrip() +
+            deepLinkShareableRoutesForRoundTrip()
 
-    private fun coreShareableRoutesForRoundTrip(): List<LitHubRoute> =
+    private fun diffReviewShareableRoutesForRoundTrip(): List<LitHubRoute> =
         listOf(
-            LitHubRoute.Repo(owner = "xihale", name = "lithub"),
-            LitHubRoute.PrDetail(repoFullName = "xihale/lithub", number = 42),
-            LitHubRoute.PrDetail(
-                repoFullName = "xihale/lithub",
-                number = 42,
-                initialSection = PrInitialSection.COMMITS,
-            ),
-            LitHubRoute.PrDetail(
-                repoFullName = "xihale/lithub",
-                number = 42,
-                initialSection = PrInitialSection.CHECKS,
-            ),
             LitHubRoute.DiffReview(repoFullName = "xihale/lithub", number = 42),
             LitHubRoute.DiffReview(
                 repoFullName = "xihale/lithub",
@@ -271,6 +261,22 @@ class LitHubRoutesTest {
                 targetDiffSide = "LEFT",
                 targetStartLine = 10,
                 targetEndLine = 20,
+            ),
+        )
+
+    private fun coreShareableRoutesForRoundTrip(): List<LitHubRoute> =
+        listOf(
+            LitHubRoute.Repo(owner = "xihale", name = "lithub"),
+            LitHubRoute.PrDetail(repoFullName = "xihale/lithub", number = 42),
+            LitHubRoute.PrDetail(
+                repoFullName = "xihale/lithub",
+                number = 42,
+                initialSection = PrInitialSection.COMMITS,
+            ),
+            LitHubRoute.PrDetail(
+                repoFullName = "xihale/lithub",
+                number = 42,
+                initialSection = PrInitialSection.CHECKS,
             ),
             IssueDetailRoute(owner = "xihale", repo = "lithub", number = 7),
             GistDetailRoute(gistId = "6cad326836d38bd3a7ae", owner = "octocat"),

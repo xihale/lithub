@@ -354,52 +354,10 @@ class DiffHunkHighlightSliceTest {
     }
 
     @Test
-    fun `target diff anchor locates hunk expands capped hunks and highlights unified and split lines`() {
-        val hunk0 =
-            DiffHunk(
-                header = "@@ -1,2 +1,2 @@",
-                lines =
-                    listOf(
-                        DiffLine(
-                            oldLineNumber = 1,
-                            newLineNumber = 1,
-                            content = "val a = 1",
-                            type = DiffLineType.CONTEXT,
-                        ),
-                        DiffLine(
-                            oldLineNumber = 2,
-                            newLineNumber = null,
-                            content = "val old = 2",
-                            type = DiffLineType.DELETE,
-                        ),
-                    ),
-            )
-        val hunk1 =
-            DiffHunk(
-                header = "@@ -10,2 +40,3 @@",
-                lines =
-                    listOf(
-                        DiffLine(
-                            oldLineNumber = 10,
-                            newLineNumber = 40,
-                            content = "val c = 10",
-                            type = DiffLineType.CONTEXT,
-                        ),
-                        DiffLine(
-                            oldLineNumber = null,
-                            newLineNumber = 41,
-                            content = "val added = 41",
-                            type = DiffLineType.ADD,
-                        ),
-                        DiffLine(
-                            oldLineNumber = null,
-                            newLineNumber = 42,
-                            content = "val added2 = 42",
-                            type = DiffLineType.ADD,
-                        ),
-                    ),
-            )
-        val hunks = listOf(hunk0, hunk1)
+    fun `target diff anchor locates hunk and highlights unified and split lines`() {
+        val hunks = sampleTargetAnchorHunks()
+        val hunk0 = hunks[0]
+        val hunk1 = hunks[1]
 
         assertEquals(1, findTargetDiffAnchorHunkIndex(hunks, targetSide = "RIGHT", targetStartLine = 42))
         assertEquals(0, findTargetDiffAnchorHunkIndex(hunks, targetSide = "LEFT", targetStartLine = 2))
@@ -426,8 +384,10 @@ class DiffHunkHighlightSliceTest {
         assertFalse(isDiffLineMatchingAnchor(contextLine, rightRange, sideOverride = "LEFT"))
         assertTrue(isDiffLineMatchingAnchor(contextLine, leftSingle, sideOverride = "LEFT"))
         assertFalse(isDiffLineMatchingAnchor(contextLine, leftSingle, sideOverride = "RIGHT"))
+    }
 
-        // Capped hunk expands when target line sits beyond DIFF_HUNK_MAX_INITIAL_LINES
+    @Test
+    fun `target diff anchor expands capped hunks when target line sits beyond initial cap`() {
         val longHunkLines =
             List(260) { idx ->
                 DiffLine(
@@ -450,4 +410,50 @@ class DiffHunkHighlightSliceTest {
             ),
         )
     }
+
+    private fun sampleTargetAnchorHunks(): List<DiffHunk> =
+        listOf(
+            DiffHunk(
+                header = "@@ -1,2 +1,2 @@",
+                lines =
+                    listOf(
+                        DiffLine(
+                            oldLineNumber = 1,
+                            newLineNumber = 1,
+                            content = "val a = 1",
+                            type = DiffLineType.CONTEXT,
+                        ),
+                        DiffLine(
+                            oldLineNumber = 2,
+                            newLineNumber = null,
+                            content = "val old = 2",
+                            type = DiffLineType.DELETE,
+                        ),
+                    ),
+            ),
+            DiffHunk(
+                header = "@@ -10,2 +40,3 @@",
+                lines =
+                    listOf(
+                        DiffLine(
+                            oldLineNumber = 10,
+                            newLineNumber = 40,
+                            content = "val c = 10",
+                            type = DiffLineType.CONTEXT,
+                        ),
+                        DiffLine(
+                            oldLineNumber = null,
+                            newLineNumber = 41,
+                            content = "val added = 41",
+                            type = DiffLineType.ADD,
+                        ),
+                        DiffLine(
+                            oldLineNumber = null,
+                            newLineNumber = 42,
+                            content = "val added2 = 42",
+                            type = DiffLineType.ADD,
+                        ),
+                    ),
+            ),
+        )
 }

@@ -959,7 +959,7 @@ class DiffReviewViewModelTest {
     }
 
     @Test
-    fun targetDiffAnchor_autoPaginatesToFindLaterPageFile_andFallsBackToIndexZeroWhenAbsent() {
+    fun targetDiffAnchor_autoPaginatesToFindLaterPageFile() {
         val page1File =
             DiffFile(path = "src/Page1.kt", fileName = "Page1.kt", status = "modified", additions = 1, deletions = 0)
         val page2File =
@@ -995,7 +995,10 @@ class DiffReviewViewModelTest {
             collector.cancel()
             scope.cancel()
         }
+    }
 
+    @Test
+    fun targetDiffAnchor_fallsBackToIndexZeroWhenAbsentAfterPaginationCap() {
         val unboundedRepo =
             FakeDiffReviewRepository(
                 files = emptyList(),
