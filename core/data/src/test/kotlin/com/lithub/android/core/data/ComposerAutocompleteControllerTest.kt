@@ -22,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -121,10 +122,12 @@ class ComposerAutocompleteControllerTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val searchCalls = AtomicInteger(0)
+                val capturedFilters = mutableListOf<Pair<Boolean?, Int>>()
                 val repo =
                     fakeRepository(
-                        onSearchRepoIssues = { query ->
+                        onSearchRepoIssues = { query, isPullRequest, perPage ->
                             searchCalls.incrementAndGet()
+                            synchronized(capturedFilters) { capturedFilters.add(isPullRequest to perPage) }
                             PagedResult(
                                 items =
                                     listOf(
@@ -191,7 +194,8 @@ class ComposerAutocompleteControllerTest {
                 assertEquals(ComposerSuggestionKind.PULL_REQUEST, immediate[1].kind)
 
                 delay(400L)
-                assertEquals(2, searchCalls.get())
+                assertEquals(1, searchCalls.get())
+                assertEquals(listOf(null to 8), synchronized(capturedFilters) { capturedFilters.toList() })
                 assertTrue(
                     controller.state.value.suggestions
                         .any { it.insertToken == "#99" },
@@ -208,86 +212,68 @@ class ComposerAutocompleteControllerTest {
         }
 
     @Test
-    fun referenceTrigger_searchesIssuesAndPrsConcurrently_andPreservesIssueBeforePrOrder() =
+    fun referenceTrigger_fetchesMixedIssuesAndPrsInSingleRequest_andStablePartitionsIssuesBeforePrs() =
         runBlocking {
-            val issueStarted = CompletableDeferred<Unit>()
-            val prStarted = CompletableDeferred<Unit>()
-            val releaseIssue = CompletableDeferred<Unit>()
+            val searchCalls = AtomicInteger(0)
+            var capturedIsPr: Boolean? = true
+            var capturedPerPage = -1
             val repo =
                 fakeAsyncRepository(
-                    onSearchRepoIssues = { _, _, isPullRequest, _ ->
-                        if (!isPullRequest) {
-                            issueStarted.complete(Unit)
-                            prStarted.await()
-                            releaseIssue.await()
-                            Result.success(paged(testIssue(10, "Remote issue", isPullRequest = false)))
-                        } else {
-                            prStarted.complete(Unit)
-                            issueStarted.await()
-                            Result.success(paged(testIssue(20, "Remote PR", isPullRequest = true)))
-                        }
+                    onSearchRepoIssues = { _, _, isPullRequest, _, perPage ->
+                        searchCalls.incrementAndGet()
+                        capturedIsPr = isPullRequest
+                        capturedPerPage = perPage
+                        Result.success(
+                            paged(
+                                testIssue(20, "Remote PR first", isPullRequest = true),
+                                testIssue(10, "Remote issue first", isPullRequest = false),
+                                testIssue(12, "Duplicate local issue", isPullRequest = false),
+                                testIssue(30, "Remote PR second", isPullRequest = true),
+                                testIssue(15, "Remote issue second", isPullRequest = false),
+                            ),
+                        )
                     },
                 )
             withController(repo) { controller ->
+                controller.seedReferences(issues = listOf(testIssue(12, "Remote local seed", isPullRequest = false)))
                 controller.onTriggerChanged(ComposerTriggerKind.REFERENCE, "remote")
-                withTimeout(5_000L) {
-                    issueStarted.await()
-                    prStarted.await()
-                }
-                releaseIssue.complete(Unit)
 
                 val state =
                     withTimeout(5_000L) {
-                        controller.state.first { !it.isLoading && it.suggestions.size == 2 }
+                        controller.state.first { !it.isLoading && it.suggestions.size == 5 }
                     }
-                assertEquals(listOf("#10", "#20"), state.suggestions.map { it.insertToken })
-                assertEquals(ComposerSuggestionKind.ISSUE, state.suggestions[0].kind)
-                assertEquals(ComposerSuggestionKind.PULL_REQUEST, state.suggestions[1].kind)
+                assertEquals(1, searchCalls.get())
+                assertNull(capturedIsPr)
+                assertEquals(8, capturedPerPage)
+                assertEquals(listOf("#12", "#10", "#15", "#20", "#30"), state.suggestions.map { it.insertToken })
+                assertEquals(
+                    listOf(
+                        ComposerSuggestionKind.ISSUE,
+                        ComposerSuggestionKind.ISSUE,
+                        ComposerSuggestionKind.ISSUE,
+                        ComposerSuggestionKind.PULL_REQUEST,
+                        ComposerSuggestionKind.PULL_REQUEST,
+                    ),
+                    state.suggestions.map { it.kind },
+                )
             }
         }
 
     @Test
-    fun referenceTrigger_toleratesIssueFailure_andEmitsPrResults() =
+    fun referenceTrigger_toleratesSearchFailure_andClearsLoading() =
         runBlocking {
             val repo =
                 fakeAsyncRepository(
-                    onSearchRepoIssues = { _, _, isPullRequest, _ ->
-                        if (!isPullRequest) {
-                            Result.failure(IOException("issue search failed"))
-                        } else {
-                            Result.success(paged(testIssue(42, "Surviving PR", isPullRequest = true)))
-                        }
+                    onSearchRepoIssues = { _, _, _, _, _ ->
+                        Result.failure(IOException("search failed"))
                     },
                 )
             withController(repo) { controller ->
+                controller.seedReferences(issues = listOf(testIssue(7, "Local surviving issue", isPullRequest = false)))
                 controller.onTriggerChanged(ComposerTriggerKind.REFERENCE, "surviving")
                 val state =
                     withTimeout(5_000L) {
-                        controller.state.first { !it.isLoading && it.suggestions.isNotEmpty() }
-                    }
-                assertEquals(listOf("#42"), state.suggestions.map { it.insertToken })
-                assertFalse(state.isLoading)
-            }
-        }
-
-    @Test
-    fun referenceTrigger_toleratesPrFailure_andEmitsIssueResults() =
-        runBlocking {
-            val repo =
-                fakeAsyncRepository(
-                    onSearchRepoIssues = { _, _, isPullRequest, _ ->
-                        if (isPullRequest) {
-                            Result.failure(IOException("pr search failed"))
-                        } else {
-                            Result.success(paged(testIssue(7, "Surviving issue", isPullRequest = false)))
-                        }
-                    },
-                )
-            withController(repo) { controller ->
-                controller.onTriggerChanged(ComposerTriggerKind.REFERENCE, "surviving")
-                val state =
-                    withTimeout(5_000L) {
-                        controller.state.first { !it.isLoading && it.suggestions.isNotEmpty() }
+                        controller.state.first { !it.isLoading }
                     }
                 assertEquals(listOf("#7"), state.suggestions.map { it.insertToken })
                 assertFalse(state.isLoading)
@@ -295,41 +281,30 @@ class ComposerAutocompleteControllerTest {
         }
 
     @Test
-    fun referenceTrigger_cancelsBothInFlightSearchesOnQueryChange() =
+    fun referenceTrigger_cancelsInFlightSearchOnQueryChange() =
         runBlocking {
-            val firstIssueStarted = CompletableDeferred<Unit>()
-            val firstPrStarted = CompletableDeferred<Unit>()
-            val firstIssueCancelled = CompletableDeferred<Unit>()
-            val firstPrCancelled = CompletableDeferred<Unit>()
+            val firstStarted = CompletableDeferred<Unit>()
+            val firstCancelled = CompletableDeferred<Unit>()
             val repo =
                 fakeAsyncRepository(
-                    onSearchRepoIssues = { _, _, isPullRequest, query ->
+                    onSearchRepoIssues = { _, _, _, query, _ ->
                         if (query == "first") {
-                            val started = if (isPullRequest) firstPrStarted else firstIssueStarted
-                            val cancelled = if (isPullRequest) firstPrCancelled else firstIssueCancelled
-                            started.complete(Unit)
-                            try {
-                                awaitCancellation()
-                            } finally {
-                                cancelled.complete(Unit)
-                            }
+                            awaitCancelled(firstStarted, firstCancelled)
                         } else {
-                            val number = if (isPullRequest) 2 else 1
-                            Result.success(paged(testIssue(number, "Second $query", isPullRequest)))
+                            Result.success(
+                                paged(
+                                    testIssue(2, "Second $query PR", isPullRequest = true),
+                                    testIssue(1, "Second $query issue", isPullRequest = false),
+                                ),
+                            )
                         }
                     },
                 )
             withController(repo) { controller ->
                 controller.onTriggerChanged(ComposerTriggerKind.REFERENCE, "first")
-                withTimeout(5_000L) {
-                    firstIssueStarted.await()
-                    firstPrStarted.await()
-                }
+                withTimeout(5_000L) { firstStarted.await() }
                 controller.onTriggerChanged(ComposerTriggerKind.REFERENCE, "second")
-                withTimeout(5_000L) {
-                    firstIssueCancelled.await()
-                    firstPrCancelled.await()
-                }
+                withTimeout(5_000L) { firstCancelled.await() }
                 val state =
                     withTimeout(5_000L) {
                         controller.state.first { !it.isLoading && it.suggestions.size == 2 }
@@ -339,36 +314,21 @@ class ComposerAutocompleteControllerTest {
         }
 
     @Test
-    fun referenceTrigger_cancelsBothInFlightSearchesOnBindRepo() =
+    fun referenceTrigger_cancelsInFlightSearchOnBindRepo() =
         runBlocking {
-            val issueStarted = CompletableDeferred<Unit>()
-            val prStarted = CompletableDeferred<Unit>()
-            val issueCancelled = CompletableDeferred<Unit>()
-            val prCancelled = CompletableDeferred<Unit>()
+            val searchStarted = CompletableDeferred<Unit>()
+            val searchCancelled = CompletableDeferred<Unit>()
             val repo =
                 fakeAsyncRepository(
-                    onSearchRepoIssues = { _, _, isPullRequest, _ ->
-                        val started = if (isPullRequest) prStarted else issueStarted
-                        val cancelled = if (isPullRequest) prCancelled else issueCancelled
-                        started.complete(Unit)
-                        try {
-                            awaitCancellation()
-                        } finally {
-                            cancelled.complete(Unit)
-                        }
+                    onSearchRepoIssues = { _, _, _, _, _ ->
+                        awaitCancelled(searchStarted, searchCancelled)
                     },
                 )
             withController(repo) { controller ->
                 controller.onTriggerChanged(ComposerTriggerKind.REFERENCE, "stale")
-                withTimeout(5_000L) {
-                    issueStarted.await()
-                    prStarted.await()
-                }
+                withTimeout(5_000L) { searchStarted.await() }
                 controller.bindRepo("xihale", "other-repo")
-                withTimeout(5_000L) {
-                    issueCancelled.await()
-                    prCancelled.await()
-                }
+                withTimeout(5_000L) { searchCancelled.await() }
                 assertTrue(
                     controller.state.value.suggestions
                         .isEmpty(),
@@ -549,8 +509,8 @@ class ComposerAutocompleteControllerTest {
         onGetRepoContributors: suspend (String, String) -> Result<List<UserSummary>> = { _, _ ->
             Result.success(emptyList())
         },
-        onSearchRepoIssues: suspend (String, String, Boolean, String) -> Result<PagedResult<IssueSummary>> =
-            { _, _, _, _ -> Result.success(PagedResult(emptyList(), 1, false)) },
+        onSearchRepoIssues: suspend (String, String, Boolean?, String, Int) -> Result<PagedResult<IssueSummary>> =
+            { _, _, _, _, _ -> Result.success(PagedResult(emptyList(), 1, false)) },
     ): LitHubRepository {
         val delegate = fakeRepository()
         return object : LitHubRepository by delegate {
@@ -567,14 +527,15 @@ class ComposerAutocompleteControllerTest {
             override suspend fun searchRepoIssuesPaged(
                 owner: String,
                 repo: String,
-                isPullRequest: Boolean,
+                isPullRequest: Boolean?,
                 state: String?,
                 query: String,
                 label: String?,
                 author: String?,
                 sort: String?,
                 page: Int,
-            ): Result<PagedResult<IssueSummary>> = onSearchRepoIssues(owner, repo, isPullRequest, query)
+                perPage: Int,
+            ): Result<PagedResult<IssueSummary>> = onSearchRepoIssues(owner, repo, isPullRequest, query, perPage)
         }
     }
 
@@ -583,7 +544,9 @@ class ComposerAutocompleteControllerTest {
         contributors: List<UserSummary> = emptyList(),
         repoIssues: List<IssueSummary> = emptyList(),
         onSearchUsers: (String) -> PagedResult<UserSummary> = { PagedResult(emptyList(), 1, false) },
-        onSearchRepoIssues: (String) -> PagedResult<IssueSummary> = { PagedResult(emptyList(), 1, false) },
+        onSearchRepoIssues: (String, Boolean?, Int) -> PagedResult<IssueSummary> = { _, _, _ ->
+            PagedResult(emptyList(), 1, false)
+        },
     ): LitHubRepository {
         val fallback =
             Proxy.newProxyInstance(
@@ -634,14 +597,15 @@ class ComposerAutocompleteControllerTest {
             override suspend fun searchRepoIssuesPaged(
                 owner: String,
                 repo: String,
-                isPullRequest: Boolean,
+                isPullRequest: Boolean?,
                 state: String?,
                 query: String,
                 label: String?,
                 author: String?,
                 sort: String?,
                 page: Int,
-            ): Result<PagedResult<IssueSummary>> = Result.success(onSearchRepoIssues(query))
+                perPage: Int,
+            ): Result<PagedResult<IssueSummary>> = Result.success(onSearchRepoIssues(query, isPullRequest, perPage))
         }
     }
 }

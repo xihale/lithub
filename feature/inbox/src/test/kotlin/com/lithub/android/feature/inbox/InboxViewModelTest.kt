@@ -1481,6 +1481,8 @@ class InboxViewModelTest {
         val markUnreadCalls = mutableListOf<String>()
         val muteCalls = mutableListOf<String>()
         var nextRefreshResult: Result<Unit> = Result.success(Unit)
+        var refreshAllCallCount: Int = 0
+        val refreshNotificationsCalls = mutableListOf<Boolean>()
 
         var doneRemoteBatchCallCount: Int = 0
         var unsubscribeBatchCallCount: Int = 0
@@ -1685,7 +1687,20 @@ class InboxViewModelTest {
             )
         }
 
-        override suspend fun refreshAll(): Result<Unit> = nextRefreshResult
+        override suspend fun refreshAll(): Result<Unit> {
+            refreshAllCallCount++
+            return nextRefreshResult
+        }
+
+        override suspend fun refreshAll(force: Boolean): Result<Unit> {
+            refreshAllCallCount++
+            return nextRefreshResult
+        }
+
+        override suspend fun refreshNotifications(force: Boolean): Result<Unit> {
+            refreshNotificationsCalls += force
+            return nextRefreshResult
+        }
 
         override suspend fun loadMoreNotifications(
             page: Int,
@@ -2249,6 +2264,26 @@ class InboxViewModelTest {
                 scope.cancel()
             }
         }
+
+    @Test
+    fun refresh_callsRefreshNotificationsForceTrue_andNeverCallsRefreshAll() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            val item = sampleNotifications().first()
+
+            vm.requestMarkDone(item)
+            vm.refresh()
+
+            assertEquals(listOf(true), harness.repo.refreshNotificationsCalls)
+            assertEquals(0, harness.repo.refreshAllCallCount)
+            assertEquals(listOf(item.id), harness.repo.doneRemoteCalls)
+            assertFalse(vm.uiState.value.isRefreshing)
+            assertNull(vm.uiState.value.error)
+        } finally {
+            harness.close()
+        }
+    }
 
     companion object {
         private val unimplementedRepo: LitHubRepository =

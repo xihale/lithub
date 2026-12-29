@@ -748,12 +748,14 @@ class Phase2WaveAContractTest {
 
             var capturedQuery: String? = null
             var capturedSort: String? = null
+            var capturedPerPage: Int? = null
             val api =
                 fakeApi { method, args ->
                     when (method) {
                         "searchIssuesPaged" -> {
                             capturedQuery = args?.getOrNull(0) as? String
                             capturedSort = args?.getOrNull(1) as? String
+                            capturedPerPage = args?.getOrNull(3) as? Int
                             responseWithLink(
                                 body =
                                     GitHubSearchIssuesResponseDto(
@@ -793,8 +795,77 @@ class Phase2WaveAContractTest {
 
             assertEquals("repo:octocat/hello is:issue is:open label:bug author:alice crash", capturedQuery)
             assertEquals("updated", capturedSort)
+            assertEquals(30, capturedPerPage)
             assertEquals(1, result.items.size)
             assertEquals(44, result.items[0].number)
             assertTrue(result.hasNextPage)
+        }
+
+    @Test
+    fun `searchRepoIssuesPaged omits type filter when isPullRequest is null and forwards clamped perPage`() =
+        runBlocking {
+            assertEquals(
+                "repo:octocat/hello crash",
+                buildRepoIssuesSearchQuery(owner = "octocat", repo = "hello", isPullRequest = null, query = "crash"),
+            )
+            val capturedCalls = mutableListOf<Pair<String?, Int?>>()
+            val items =
+                listOf(
+                    GitHubSearchIssueItemDto(
+                        id = 301L,
+                        number = 44,
+                        title = "Fix crash",
+                        state = "open",
+                        user = GitHubOwnerDto(login = "alice"),
+                        repositoryUrl = "https://api.github.com/repos/octocat/hello",
+                    ),
+                    GitHubSearchIssueItemDto(
+                        id = 302L,
+                        number = 45,
+                        title = "Patch crash",
+                        state = "open",
+                        user = GitHubOwnerDto(login = "bob"),
+                        repositoryUrl = "https://api.github.com/repos/octocat/hello",
+                        pullRequest =
+                            buildJsonObject {
+                                put(
+                                    "url",
+                                    "https://api.github.com/repos/octocat/hello/pulls/45",
+                                )
+                            },
+                    ),
+                )
+            val api =
+                fakeApi { method, args ->
+                    when (method) {
+                        "searchIssuesPaged" -> {
+                            capturedCalls += (args?.getOrNull(0) as? String) to (args?.getOrNull(3) as? Int)
+                            responseWithLink(body = GitHubSearchIssuesResponseDto(totalCount = 2, items = items))
+                        }
+                        else -> error("Unexpected API call: $method")
+                    }
+                }
+            val repo = newRepo(api)
+            val results =
+                listOf(8, 0, 250).map { perPage ->
+                    repo
+                        .searchRepoIssuesPaged(
+                            owner = "octocat",
+                            repo = "hello",
+                            isPullRequest = null,
+                            query = "crash",
+                            page = 1,
+                            perPage = perPage,
+                        ).getOrThrow()
+                }
+            assertEquals(
+                listOf(
+                    "repo:octocat/hello crash" to 8,
+                    "repo:octocat/hello crash" to 1,
+                    "repo:octocat/hello crash" to 100,
+                ),
+                capturedCalls,
+            )
+            assertEquals(listOf(false, true), results.first().items.map { it.isPullRequest })
         }
 }

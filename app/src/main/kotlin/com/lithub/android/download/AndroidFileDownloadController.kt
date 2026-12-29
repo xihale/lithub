@@ -17,6 +17,7 @@ import com.lithub.android.core.model.DownloadTask
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -51,15 +52,31 @@ import javax.net.ssl.SSLException
 
 @Singleton
 class AndroidFileDownloadController
-    @Inject
-    constructor(
-        @param:ApplicationContext private val context: Context,
+    internal constructor(
+        private val context: Context,
         private val downloadDao: DownloadDao,
         okHttpClient: OkHttpClient,
         private val exporter: DownloadStorageExporter,
         private val notificationManager: DownloadNotificationManager,
+        private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     ) : FileDownloadController {
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        @Inject
+        constructor(
+            @ApplicationContext context: Context,
+            downloadDao: DownloadDao,
+            okHttpClient: OkHttpClient,
+            exporter: DownloadStorageExporter,
+            notificationManager: DownloadNotificationManager,
+        ) : this(
+            context = context,
+            downloadDao = downloadDao,
+            okHttpClient = okHttpClient,
+            exporter = exporter,
+            notificationManager = notificationManager,
+            ioDispatcher = Dispatchers.IO,
+        )
+
+        private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
         private val downloadOkHttpClient: OkHttpClient by lazy {
             MultiThreadDownloadEngine.createDownloadOkHttpClient(okHttpClient)
         }
@@ -185,8 +202,11 @@ class AndroidFileDownloadController
             }
 
             val taskId = UUID.randomUUID().toString()
-            val stagingDir = File(context.filesDir, STAGING_DIR_NAME).apply { mkdirs() }
-            val partFile = File(stagingDir, "$taskId.part")
+            val partFile =
+                withContext(ioDispatcher) {
+                    val stagingDir = File(context.filesDir, STAGING_DIR_NAME).apply { mkdirs() }
+                    File(stagingDir, "$taskId.part")
+                }
             val now = System.currentTimeMillis()
             val notificationId =
                 DownloadNotificationManager.NOTIFICATION_ID_BASE +

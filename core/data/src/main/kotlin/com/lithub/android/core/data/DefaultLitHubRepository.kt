@@ -194,6 +194,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -2048,11 +2049,35 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         ref: String?,
     ): ConditionalFetchResult<IssueTemplateDiscoveryResult> {
+        if (!preferences.getAccessToken().isNullOrBlank()) {
+            val graphQlResult =
+                executeTemplateDiscoveryGraphQl(
+                    owner = owner,
+                    repo = repo,
+                    kindLabel = "issue templates",
+                    request = buildIssueTemplatesGraphQlRequest(owner, repo, ref),
+                )
+            if (graphQlResult != null) {
+                val (repository, hasPartialErrors) = graphQlResult
+                return ConditionalFetchResult(
+                    value = parseIssueTemplatesGraphQlData(repository),
+                    cacheable = !hasPartialErrors,
+                )
+            }
+        }
+        return discoverIssueTemplatesViaRest(owner, repo, ref)
+    }
+
+    private suspend fun discoverIssueTemplatesViaRest(
+        owner: String,
+        repo: String,
+        ref: String?,
+    ): ConditionalFetchResult<IssueTemplateDiscoveryResult> {
         val dirResult =
             getRepoDirectoryContents(
                 owner = owner,
                 repo = repo,
-                path = ".github/ISSUE_TEMPLATE",
+                path = ISSUE_TEMPLATE_DIRECTORY_PATH,
                 ref = ref,
             )
         val dirError = dirResult.exceptionOrNull()
@@ -2145,16 +2170,10 @@ class DefaultLitHubRepository private constructor(
         owner: String,
         repo: String,
         ref: String?,
-    ): FallbackProbeResult<IssueTemplate> {
-        val fallbackPaths =
-            listOf(
-                ".github/ISSUE_TEMPLATE.md",
-                "ISSUE_TEMPLATE.md",
-                "docs/ISSUE_TEMPLATE.md",
-            )
-        return coroutineScope {
+    ): FallbackProbeResult<IssueTemplate> =
+        coroutineScope {
             val probes =
-                fallbackPaths.map { path ->
+                ISSUE_TEMPLATE_FALLBACK_PATHS.map { path ->
                     path to async { getRepoFileContent(owner, repo, path, ref) }
                 }
             val results = probes.map { (path, deferred) -> path to deferred.await() }
@@ -2187,36 +2206,6 @@ class DefaultLitHubRepository private constructor(
                 )
             }
         }
-    }
-
-    private fun isIssueTemplateConfigFile(name: String): Boolean {
-        val lower = name.lowercase()
-        return lower == "config.yml" || lower == "config.yaml"
-    }
-
-    private fun isSupportedIssueTemplateFile(name: String): Boolean {
-        val lower = name.lowercase()
-        return !isIssueTemplateConfigFile(name) &&
-            (
-                lower.endsWith(".md") ||
-                    lower.endsWith(".markdown") ||
-                    lower.endsWith(".yml") ||
-                    lower.endsWith(".yaml")
-            )
-    }
-
-    private fun parseIssueTemplateByExtension(
-        fileName: String,
-        path: String,
-        content: String,
-    ): IssueTemplate {
-        val lower = fileName.lowercase()
-        return if (lower.endsWith(".yml") || lower.endsWith(".yaml")) {
-            IssueTemplateParser.parseYamlFormTemplate(fileName = fileName, path = path, raw = content)
-        } else {
-            IssueTemplateParser.parseMarkdownTemplate(fileName = fileName, path = path, raw = content)
-        }
-    }
 
     override suspend fun getPullRequestTemplates(
         owner: String,
@@ -2244,11 +2233,84 @@ class DefaultLitHubRepository private constructor(
         repo: String,
         ref: String?,
     ): ConditionalFetchResult<List<PullRequestTemplate>> {
+        if (!preferences.getAccessToken().isNullOrBlank()) {
+            val graphQlResult =
+                executeTemplateDiscoveryGraphQl(
+                    owner = owner,
+                    repo = repo,
+                    kindLabel = "pull request templates",
+                    request = buildPullRequestTemplatesGraphQlRequest(owner, repo, ref),
+                )
+            if (graphQlResult != null) {
+                val (repository, hasPartialErrors) = graphQlResult
+                return ConditionalFetchResult(
+                    value = parsePullRequestTemplatesGraphQlData(repository),
+                    cacheable = !hasPartialErrors,
+                )
+            }
+        }
+        return discoverPullRequestTemplatesViaRest(owner, repo, ref)
+    }
+
+    private suspend fun executeTemplateDiscoveryGraphQl(
+        owner: String,
+        repo: String,
+        kindLabel: String,
+        request: GraphQlRequestDto,
+    ): Pair<JsonObject, Boolean>? {
+        val response =
+            try {
+                apiService.executeGraphQl(request)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Timber.w(
+                    error,
+                    "Failed to discover %s for %s/%s via GraphQL; falling back to REST",
+                    kindLabel,
+                    owner,
+                    repo,
+                )
+                return null
+            }
+
+        val repository = (response["data"] as? JsonObject)?.get("repository") as? JsonObject
+        return if (repository == null) {
+            Timber.w(
+                "GraphQL %s discovery for %s/%s returned no repository data (%s); falling back to REST",
+                kindLabel,
+                owner,
+                repo,
+                response.extractGraphQlErrorMessage() ?: "missing data",
+            )
+            null
+        } else {
+            val errors = response["errors"] as? JsonArray
+            val hasPartialErrors = !errors.isNullOrEmpty()
+            if (hasPartialErrors) {
+                Timber.w(
+                    "GraphQL %s discovery for %s/%s returned %d partial error(s): %s",
+                    kindLabel,
+                    owner,
+                    repo,
+                    errors.size,
+                    response.extractGraphQlErrorMessage(),
+                )
+            }
+            repository to hasPartialErrors
+        }
+    }
+
+    private suspend fun discoverPullRequestTemplatesViaRest(
+        owner: String,
+        repo: String,
+        ref: String?,
+    ): ConditionalFetchResult<List<PullRequestTemplate>> {
         val dirResult =
             getRepoDirectoryContents(
                 owner = owner,
                 repo = repo,
-                path = ".github/PULL_REQUEST_TEMPLATE",
+                path = PR_TEMPLATE_DIRECTORY_PATH,
                 ref = ref,
             )
         val dirConfirmed = dirResult.isConfirmedProbe()
@@ -2306,19 +2368,10 @@ class DefaultLitHubRepository private constructor(
         owner: String,
         repo: String,
         ref: String?,
-    ): FallbackProbeResult<PullRequestTemplate> {
-        val singlePaths =
-            listOf(
-                ".github/pull_request_template.md",
-                ".github/PULL_REQUEST_TEMPLATE.md",
-                "pull_request_template.md",
-                "PULL_REQUEST_TEMPLATE.md",
-                "docs/pull_request_template.md",
-                "docs/PULL_REQUEST_TEMPLATE.md",
-            )
-        return coroutineScope {
+    ): FallbackProbeResult<PullRequestTemplate> =
+        coroutineScope {
             val probes =
-                singlePaths.map { path ->
+                PR_TEMPLATE_FALLBACK_PATHS.map { path ->
                     path to async { getRepoFileContent(owner, repo, path, ref) }
                 }
             val results = probes.map { (path, deferred) -> path to deferred.await() }
@@ -2345,12 +2398,6 @@ class DefaultLitHubRepository private constructor(
                 )
             }
         }
-    }
-
-    private fun isMarkdownTemplateFile(name: String): Boolean {
-        val lower = name.lowercase()
-        return lower.endsWith(".md") || lower.endsWith(".markdown")
-    }
 
     override suspend fun getRepoDirectoryContents(
         owner: String,
@@ -2457,6 +2504,42 @@ class DefaultLitHubRepository private constructor(
             }
         }
     }
+
+    override suspend fun refreshNotifications(force: Boolean): Result<Unit> {
+        val token = preferences.getAccessToken()
+        if (token.isNullOrBlank()) {
+            clearLocalData()
+            return Result.success(Unit)
+        }
+        return refreshSingleFlight.run("refresh_notifications") {
+            if (force) {
+                httpCacheController.withForceRefresh {
+                    performRefreshNotifications()
+                }
+            } else {
+                performRefreshNotifications()
+            }
+        }
+    }
+
+    private suspend fun performRefreshNotifications(): Result<Unit> =
+        runCatchingLogged("Failed to refresh GitHub notifications") {
+            val remoteNotifs =
+                apiService.getNotifications(
+                    all = true,
+                    perPage = NOTIFICATIONS_PAGE_SIZE,
+                    page = 1,
+                )
+            if (remoteNotifs.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    val existingById = loadNotificationFlagsById(remoteNotifs)
+                    val entities = mapNotificationsToEntities(remoteNotifs, existingById)
+                    if (entities.isNotEmpty()) {
+                        notificationDao.upsertAll(entities)
+                    }
+                }
+            }
+        }
 
     private suspend fun isRefreshAllFresh(): Boolean {
         val now = clock()
@@ -5736,17 +5819,19 @@ class DefaultLitHubRepository private constructor(
     override suspend fun searchRepoIssuesPaged(
         owner: String,
         repo: String,
-        isPullRequest: Boolean,
+        isPullRequest: Boolean?,
         state: String?,
         query: String,
         label: String?,
         author: String?,
         sort: String?,
         page: Int,
-    ): Result<PagedResult<IssueSummary>> =
-        fetchPagedBody(
+        perPage: Int,
+    ): Result<PagedResult<IssueSummary>> {
+        val safePerPage = perPage.coerceIn(1, 100)
+        return fetchPagedBody(
             page = page,
-            perPage = 30,
+            perPage = safePerPage,
             failureMessage = "Repo issue/PR search failed for %s/%s",
             owner,
             repo,
@@ -5765,13 +5850,14 @@ class DefaultLitHubRepository private constructor(
                     query = builtQuery,
                     sort = sort?.trim()?.takeIf { it.isNotEmpty() },
                     order = null,
-                    perPage = 30,
+                    perPage = safePerPage,
                     page = safePage,
                 )
             },
             extractItems = { it.items },
             mapItems = { dtos -> dtos.map { it.toIssueSummary() } },
         )
+    }
 
     // --- Phase 3: Discussions (B1) ---
 
@@ -7659,30 +7745,31 @@ class DefaultLitHubRepository private constructor(
                 .map { normalizeOfflineActionTargetKey(it.targetKey) }
                 .toHashSet()
         val nowMs = clock()
-        var insertedAny = false
-        uniqueIds.forEach { notificationId ->
-            val normalizedTarget = normalizeOfflineActionTargetKey(notificationId)
-            if (normalizedTarget !in existingTargets) {
-                val payloadJson =
-                    buildJsonObject {
-                        put("notificationId", notificationId)
-                    }.toString()
-                dao.insert(
-                    OfflinePendingActionEntity(
-                        accountLogin = accountLogin,
-                        actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
-                        targetKey = notificationId,
-                        payloadJson = payloadJson,
-                        status = OfflinePendingAction.STATUS_PENDING,
-                        retryCount = 0,
-                        createdAtMs = nowMs,
-                    ),
-                )
-                existingTargets += normalizedTarget
-                insertedAny = true
+        val pendingEntities =
+            buildList {
+                uniqueIds.forEach { notificationId ->
+                    val normalizedTarget = normalizeOfflineActionTargetKey(notificationId)
+                    if (existingTargets.add(normalizedTarget)) {
+                        val payloadJson =
+                            buildJsonObject {
+                                put("notificationId", notificationId)
+                            }.toString()
+                        add(
+                            OfflinePendingActionEntity(
+                                accountLogin = accountLogin,
+                                actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
+                                targetKey = notificationId,
+                                payloadJson = payloadJson,
+                                status = OfflinePendingAction.STATUS_PENDING,
+                                retryCount = 0,
+                                createdAtMs = nowMs,
+                            ),
+                        )
+                    }
+                }
             }
-        }
-        if (insertedAny) {
+        if (pendingEntities.isNotEmpty()) {
+            dao.insertAll(pendingEntities)
             offlineSyncTrigger?.triggerImmediateSync()
         }
     }
@@ -9273,6 +9360,225 @@ private fun <K, V> Map<K, V>.putLru(
 private const val HTTP_TOO_MANY_REQUESTS = 429
 private const val HTTP_FORBIDDEN = 403
 private const val HTTP_NOT_FOUND = 404
+
+private const val ISSUE_TEMPLATE_DIRECTORY_PATH = ".github/ISSUE_TEMPLATE"
+private const val PR_TEMPLATE_DIRECTORY_PATH = ".github/PULL_REQUEST_TEMPLATE"
+
+internal val ISSUE_TEMPLATE_FALLBACK_PATHS =
+    listOf(
+        ".github/ISSUE_TEMPLATE.md",
+        "ISSUE_TEMPLATE.md",
+        "docs/ISSUE_TEMPLATE.md",
+    )
+
+internal val PR_TEMPLATE_FALLBACK_PATHS =
+    listOf(
+        ".github/pull_request_template.md",
+        ".github/PULL_REQUEST_TEMPLATE.md",
+        "pull_request_template.md",
+        "PULL_REQUEST_TEMPLATE.md",
+        "docs/pull_request_template.md",
+        "docs/PULL_REQUEST_TEMPLATE.md",
+    )
+
+internal fun buildIssueTemplatesGraphQlRequest(
+    owner: String,
+    repo: String,
+    ref: String? = null,
+): GraphQlRequestDto =
+    buildTemplateDiscoveryGraphQlRequest(
+        owner = owner,
+        repo = repo,
+        ref = ref,
+        directoryPath = ISSUE_TEMPLATE_DIRECTORY_PATH,
+        fallbackPaths = ISSUE_TEMPLATE_FALLBACK_PATHS,
+    )
+
+internal fun buildPullRequestTemplatesGraphQlRequest(
+    owner: String,
+    repo: String,
+    ref: String? = null,
+): GraphQlRequestDto =
+    buildTemplateDiscoveryGraphQlRequest(
+        owner = owner,
+        repo = repo,
+        ref = ref,
+        directoryPath = PR_TEMPLATE_DIRECTORY_PATH,
+        fallbackPaths = PR_TEMPLATE_FALLBACK_PATHS,
+    )
+
+private fun buildTemplateDiscoveryGraphQlRequest(
+    owner: String,
+    repo: String,
+    ref: String?,
+    directoryPath: String,
+    fallbackPaths: List<String>,
+): GraphQlRequestDto {
+    val targetRef = ref?.trim()?.ifBlank { null } ?: "HEAD"
+    val fallbackVarDecls = fallbackPaths.indices.joinToString(", ") { index -> "\$fallback$index: String!" }
+    val fallbackSelections =
+        fallbackPaths.indices.joinToString("\n") { index ->
+            """
+            |    fallback$index: object(expression: ${'$'}fallback$index) {
+            |      ... on Blob {
+            |        text
+            |      }
+            |    }
+            """.trimMargin()
+        }
+    val query =
+        """
+        |query(${'$'}owner: String!, ${'$'}repo: String!, ${'$'}dirExpr: String!, $fallbackVarDecls) {
+        |  repository(owner: ${'$'}owner, name: ${'$'}repo) {
+        |    dir: object(expression: ${'$'}dirExpr) {
+        |      ... on Tree {
+        |        entries {
+        |          name
+        |          path
+        |          type
+        |          object {
+        |            ... on Blob {
+        |              text
+        |            }
+        |          }
+        |        }
+        |      }
+        |    }
+        |$fallbackSelections
+        |  }
+        |}
+        """.trimMargin()
+    val variables =
+        buildJsonObject {
+            put("owner", owner)
+            put("repo", repo)
+            put("dirExpr", "$targetRef:$directoryPath")
+            fallbackPaths.forEachIndexed { index, path ->
+                put("fallback$index", "$targetRef:$path")
+            }
+        }
+    return GraphQlRequestDto(query = query, variables = variables)
+}
+
+internal fun parseIssueTemplatesGraphQlData(repository: JsonObject): IssueTemplateDiscoveryResult {
+    val dirEntries = extractTemplateTreeBlobEntries(repository, ISSUE_TEMPLATE_DIRECTORY_PATH)
+    val config =
+        dirEntries
+            .firstOrNull { isIssueTemplateConfigFile(it.name) }
+            ?.text
+            ?.let(IssueTemplateParser::parseConfigYml)
+            ?: IssueTemplateConfig()
+    val dirTemplates =
+        dirEntries
+            .filter { isSupportedIssueTemplateFile(it.name) }
+            .map { entry -> parseIssueTemplateByExtension(entry.name, entry.path, entry.text) }
+    val templates =
+        dirTemplates.ifEmpty {
+            ISSUE_TEMPLATE_FALLBACK_PATHS
+                .mapIndexedNotNull { index, path ->
+                    extractGraphQlBlobText(repository["fallback$index"])?.let { text ->
+                        IssueTemplateParser.parseMarkdownTemplate(
+                            fileName = path.substringAfterLast('/'),
+                            path = path,
+                            raw = text,
+                        )
+                    }
+                }.take(1)
+        }
+    return IssueTemplateDiscoveryResult(templates = templates, config = config)
+}
+
+internal fun parsePullRequestTemplatesGraphQlData(repository: JsonObject): List<PullRequestTemplate> {
+    val dirTemplates =
+        extractTemplateTreeBlobEntries(repository, PR_TEMPLATE_DIRECTORY_PATH)
+            .filter { isMarkdownTemplateFile(it.name) }
+            .map { entry ->
+                PullRequestTemplate(
+                    name = IssueTemplateParser.beautifyTemplateFileName(entry.name),
+                    path = entry.path,
+                    body = normalizeTemplateLineEndings(entry.text).trimStart('\n'),
+                )
+            }
+    return dirTemplates.ifEmpty {
+        PR_TEMPLATE_FALLBACK_PATHS
+            .mapIndexedNotNull { index, path ->
+                extractGraphQlBlobText(repository["fallback$index"])?.let { text ->
+                    PullRequestTemplate(
+                        name = IssueTemplateParser.beautifyTemplateFileName(path.substringAfterLast('/')),
+                        path = path,
+                        body = normalizeTemplateLineEndings(text).trimStart('\n'),
+                    )
+                }
+            }.take(1)
+    }
+}
+
+private data class GraphQlTemplateTreeEntry(
+    val name: String,
+    val path: String,
+    val text: String,
+)
+
+private fun extractTemplateTreeBlobEntries(
+    repository: JsonObject,
+    directoryPath: String,
+): List<GraphQlTemplateTreeEntry> {
+    val dirObj = repository["dir"] as? JsonObject ?: return emptyList()
+    val entries = dirObj["entries"] as? JsonArray ?: return emptyList()
+    return entries
+        .mapNotNull { element ->
+            val entryObj = element as? JsonObject ?: return@mapNotNull null
+            val type = entryObj["type"]?.jsonPrimitive?.contentOrNull
+            if (type != null && !type.equals("blob", ignoreCase = true)) return@mapNotNull null
+            val name =
+                entryObj["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+            val text = extractGraphQlBlobText(entryObj["object"]) ?: return@mapNotNull null
+            val path =
+                entryObj["path"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: "$directoryPath/$name"
+            GraphQlTemplateTreeEntry(name = name, path = path, text = text)
+        }.sortedBy { it.name.lowercase() }
+}
+
+private fun extractGraphQlBlobText(element: JsonElement?): String? =
+    (element as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull
+
+private fun normalizeTemplateLineEndings(raw: String): String = raw.replace("\r\n", "\n").replace("\r", "\n")
+
+private fun isIssueTemplateConfigFile(name: String): Boolean {
+    val lower = name.lowercase()
+    return lower == "config.yml" || lower == "config.yaml"
+}
+
+private fun isSupportedIssueTemplateFile(name: String): Boolean {
+    val lower = name.lowercase()
+    return !isIssueTemplateConfigFile(name) &&
+        (
+            lower.endsWith(".md") ||
+                lower.endsWith(".markdown") ||
+                lower.endsWith(".yml") ||
+                lower.endsWith(".yaml")
+        )
+}
+
+private fun parseIssueTemplateByExtension(
+    fileName: String,
+    path: String,
+    content: String,
+): IssueTemplate {
+    val lower = fileName.lowercase()
+    return if (lower.endsWith(".yml") || lower.endsWith(".yaml")) {
+        IssueTemplateParser.parseYamlFormTemplate(fileName = fileName, path = path, raw = content)
+    } else {
+        IssueTemplateParser.parseMarkdownTemplate(fileName = fileName, path = path, raw = content)
+    }
+}
+
+private fun isMarkdownTemplateFile(name: String): Boolean {
+    val lower = name.lowercase()
+    return lower.endsWith(".md") || lower.endsWith(".markdown")
+}
 
 private data class IssueTemplateDirectoryLoadResult(
     val config: IssueTemplateConfig = IssueTemplateConfig(),

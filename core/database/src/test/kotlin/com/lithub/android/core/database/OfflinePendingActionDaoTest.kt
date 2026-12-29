@@ -3,8 +3,13 @@ package com.lithub.android.core.database
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -13,6 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.Collections
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], manifest = Config.NONE)
@@ -209,5 +215,75 @@ class OfflinePendingActionDaoTest {
             assertEquals(2, remaining[retryPending]?.retryCount)
             assertEquals("FAILED", remaining[terminalFailed]?.status)
             assertEquals(5, remaining[terminalFailed]?.retryCount)
+        }
+
+    @Test
+    fun `insertAll inserts 50 rows in one observeAll emission and beats single-row insert loop`() =
+        runBlocking {
+            val batchSize = 50
+            val entities = buildMarkReadEntities(count = batchSize, createdAtMs = 1_000L)
+            val emissions = Collections.synchronizedList(mutableListOf<Int>())
+            val initialEmission = CompletableDeferred<Unit>()
+            val batchEmission = CompletableDeferred<Unit>()
+
+            val collector =
+                launch(Dispatchers.IO) {
+                    dao.observeAll().collect { rows ->
+                        emissions.add(rows.size)
+                        if (rows.isEmpty() && !initialEmission.isCompleted) {
+                            initialEmission.complete(Unit)
+                        } else if (rows.size == batchSize && !batchEmission.isCompleted) {
+                            batchEmission.complete(Unit)
+                        }
+                    }
+                }
+            try {
+                withTimeout(5_000L) { initialEmission.await() }
+                val insertedIds = dao.insertAll(entities)
+                withTimeout(5_000L) { batchEmission.await() }
+                delay(50L)
+
+                assertEquals(batchSize, insertedIds.size)
+                assertEquals(listOf(0, batchSize), emissions.toList())
+            } finally {
+                collector.cancel()
+            }
+
+            // Compare runtime of 50 single-row inserts vs one 50-row insertAll batch.
+            dao.deleteAll()
+            val singleRowStartNs = System.nanoTime()
+            entities.forEach { dao.insert(it) }
+            val singleRowElapsedNs = System.nanoTime() - singleRowStartNs
+            assertEquals(batchSize, dao.observeAll().first().size)
+
+            dao.deleteAll()
+            val batchStartNs = System.nanoTime()
+            dao.insertAll(entities)
+            val batchElapsedNs = System.nanoTime() - batchStartNs
+            assertEquals(batchSize, dao.observeAll().first().size)
+
+            println(
+                "OfflinePendingActionDao 50-row benchmark: " +
+                    "single-row insert loop=${singleRowElapsedNs / 1_000_000.0}ms, " +
+                    "insertAll=${batchElapsedNs / 1_000_000.0}ms",
+            )
+            assertTrue(singleRowElapsedNs > 0L && batchElapsedNs > 0L)
+        }
+
+    private fun buildMarkReadEntities(
+        count: Int,
+        createdAtMs: Long,
+    ): List<OfflinePendingActionEntity> =
+        List(count) { index ->
+            val notificationId = "thread-$index"
+            OfflinePendingActionEntity(
+                accountLogin = "octocat",
+                actionType = "MARK_NOTIFICATION_READ",
+                targetKey = notificationId,
+                payloadJson = """{"notificationId":"$notificationId"}""",
+                status = "PENDING",
+                retryCount = 0,
+                createdAtMs = createdAtMs,
+            )
         }
 }

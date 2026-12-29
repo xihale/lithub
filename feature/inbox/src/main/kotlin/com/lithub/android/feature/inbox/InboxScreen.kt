@@ -78,6 +78,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -217,6 +218,9 @@ fun InboxScreen(
     onOpenSyncSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: InboxViewModel = hiltViewModel(),
+    areNotificationsEnabled: (Context) -> Boolean = ::areInboxNotificationsEnabled,
+    onScreenResumed: () -> Unit = viewModel::onScreenResumed,
+    onScreenDisposed: () -> Unit = viewModel::onScreenDisposed,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val zenMode = LitHubTheme.zenMode
@@ -242,8 +246,11 @@ fun InboxScreen(
     if (uiState.pendingBatch != null) {
         displayedPendingBatch = uiState.pendingBatch
     }
+    val currentAreNotificationsEnabled by rememberUpdatedState(areNotificationsEnabled)
+    val currentOnScreenResumed by rememberUpdatedState(onScreenResumed)
+    val currentOnScreenDisposed by rememberUpdatedState(onScreenDisposed)
     var hasNotificationPermission by remember(context) {
-        mutableStateOf(areInboxNotificationsEnabled(context))
+        mutableStateOf(currentAreNotificationsEnabled(context))
     }
     var hasRequestedNotificationOnce by rememberSaveable { mutableStateOf(false) }
 
@@ -251,7 +258,7 @@ fun InboxScreen(
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestPermission(),
         ) { granted ->
-            hasNotificationPermission = areInboxNotificationsEnabled(context)
+            hasNotificationPermission = currentAreNotificationsEnabled(context)
             if (granted) {
                 if (hapticFeedbackEnabled) haptics.confirm()
                 if (!hasNotificationPermission) {
@@ -293,18 +300,21 @@ fun InboxScreen(
     }
 
     DisposableEffect(viewModel, context, lifecycleOwner) {
-        viewModel.onScreenResumed()
-        hasNotificationPermission = areInboxNotificationsEnabled(context)
+        var skipInitialPermissionRefresh = true
         val observer =
             LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_RESUME -> {
-                        viewModel.onScreenResumed()
-                        hasNotificationPermission = areInboxNotificationsEnabled(context)
+                        currentOnScreenResumed()
+                        if (skipInitialPermissionRefresh) {
+                            skipInitialPermissionRefresh = false
+                        } else {
+                            hasNotificationPermission = currentAreNotificationsEnabled(context)
+                        }
                     }
                     Lifecycle.Event.ON_STOP -> {
                         if (context.findActivity()?.isChangingConfigurations != true) {
-                            viewModel.onScreenDisposed()
+                            currentOnScreenDisposed()
                         }
                     }
                     else -> Unit
@@ -314,7 +324,7 @@ fun InboxScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             if (context.findActivity()?.isChangingConfigurations != true) {
-                viewModel.onScreenDisposed()
+                currentOnScreenDisposed()
             }
         }
     }

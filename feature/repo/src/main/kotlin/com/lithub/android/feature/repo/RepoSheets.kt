@@ -147,8 +147,11 @@ import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
 import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import com.lithub.android.core.designsystem.R as DesignSystemR
+
+private val EmptyWorkItemSearchQueryFlow: StateFlow<String> = MutableStateFlow("")
 
 @Composable
 internal fun RepoMicroTag(
@@ -1175,6 +1178,7 @@ internal fun RepoIssuesScreen(
     owner: String,
     repoName: String,
     state: RepoIssuesSheetState,
+    searchQueryFlow: StateFlow<String> = EmptyWorkItemSearchQueryFlow,
     canTriageIssues: Boolean = false,
     onSelectFilter: (String) -> Unit,
     onSearchQueryChange: (String) -> Unit = {},
@@ -1217,7 +1221,7 @@ internal fun RepoIssuesScreen(
         title = stringResource(R.string.repo_settings_issues),
         subtitle = "$owner/$repoName",
         filterState = state.filterState,
-        searchQuery = state.searchQuery,
+        searchQueryFlow = searchQueryFlow,
         searchPlaceholder = stringResource(R.string.repo_issues_search_placeholder),
         labelFilter = state.labelFilter,
         authorFilter = state.authorFilter,
@@ -1273,13 +1277,14 @@ internal fun RepoIssuesScreen(
             }
         },
         emptyContent = {
+            val hasActiveFilters = state.hasActiveFilters || rememberHasSearchQuery(searchQueryFlow)
             Box(
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
             ) {
-                if (state.hasActiveFilters) {
+                if (hasActiveFilters) {
                     LitHubEmptyState(
                         title = stringResource(R.string.repo_issues_empty_matching),
                         subtitle = stringResource(R.string.repo_filters_adjust_subtitle),
@@ -1512,6 +1517,7 @@ internal fun RepoPullRequestsScreen(
     defaultBranch: String,
     activeBranch: String,
     state: RepoPullRequestsSheetState,
+    searchQueryFlow: StateFlow<String> = EmptyWorkItemSearchQueryFlow,
     onSelectFilter: (String) -> Unit,
     onSearchQueryChange: (String) -> Unit = {},
     onSearchSubmit: () -> Unit = {},
@@ -1547,7 +1553,7 @@ internal fun RepoPullRequestsScreen(
         title = stringResource(R.string.repo_settings_section_pull_requests),
         subtitle = "$owner/$repoName",
         filterState = state.filterState,
-        searchQuery = state.searchQuery,
+        searchQueryFlow = searchQueryFlow,
         searchPlaceholder = stringResource(R.string.repo_prs_search_placeholder),
         labelFilter = state.labelFilter,
         authorFilter = state.authorFilter,
@@ -1605,13 +1611,14 @@ internal fun RepoPullRequestsScreen(
             }
         },
         emptyContent = {
+            val hasActiveFilters = state.hasActiveFilters || rememberHasSearchQuery(searchQueryFlow)
             Box(
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
             ) {
-                if (state.hasActiveFilters) {
+                if (hasActiveFilters) {
                     LitHubEmptyState(
                         title = stringResource(R.string.repo_prs_empty_matching),
                         subtitle = stringResource(R.string.repo_filters_adjust_subtitle),

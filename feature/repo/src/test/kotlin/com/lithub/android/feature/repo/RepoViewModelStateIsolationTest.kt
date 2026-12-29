@@ -257,8 +257,8 @@ class RepoViewModelStateIsolationTest {
                 }
                 delay(50)
 
-                assertEquals(query20, harness.viewModel.issuesState.value.searchQuery)
-                assertEquals(query20, harness.viewModel.pullRequestsState.value.searchQuery)
+                assertEquals(query20, harness.viewModel.issuesSearchQuery.value)
+                assertEquals(query20, harness.viewModel.pullRequestsSearchQuery.value)
                 assertEquals(0, overviewEmissions.get())
                 assertEquals(0, harness.activePrFilterCalls.get())
                 assertEquals(0, backStateEmissions.get())
@@ -436,8 +436,8 @@ class RepoViewModelStateIsolationTest {
                 harness.viewModel.setPullRequestsSearchQuery("split-flows")
                 harness.viewModel.openBranchSheet()
                 assertEquals(RepoActiveSubpage.ISSUES, harness.viewModel.activeSubpage.value)
-                assertEquals("memory-leak", harness.viewModel.issuesState.value.searchQuery)
-                assertEquals("split-flows", harness.viewModel.pullRequestsState.value.searchQuery)
+                assertEquals("memory-leak", harness.viewModel.issuesSearchQuery.value)
+                assertEquals("split-flows", harness.viewModel.pullRequestsSearchQuery.value)
                 assertTrue(harness.viewModel.branchSheetState.value.isOpen)
 
                 harness.viewModel.loadRepo("other-owner", "other-repo")
@@ -449,7 +449,9 @@ class RepoViewModelStateIsolationTest {
                 assertEquals(RepoCodeBrowserState(), harness.viewModel.codeBrowserState.value)
                 assertEquals(RepoBranchSheetState(), harness.viewModel.branchSheetState.value)
                 assertEquals(RepoIssuesSheetState(), harness.viewModel.issuesState.value)
+                assertEquals("", harness.viewModel.issuesSearchQuery.value)
                 assertEquals(RepoPullRequestsSheetState(), harness.viewModel.pullRequestsState.value)
+                assertEquals("", harness.viewModel.pullRequestsSearchQuery.value)
                 assertEquals(RepoCommitsSheetState(), harness.viewModel.commitsState.value)
                 assertEquals(RepoCompareSheetState(), harness.viewModel.compareState.value)
                 assertEquals(RepoActionsSheetState(), harness.viewModel.actionsState.value)
@@ -495,7 +497,7 @@ class RepoViewModelStateIsolationTest {
                         "elapsedMs=$elapsedMs",
                 )
 
-                assertEquals(50, harness.viewModel.issuesState.value.searchQuery.length)
+                assertEquals(50, harness.viewModel.issuesSearchQuery.value.length)
                 assertEquals(0, overviewEmissions.get())
                 assertEquals(0, harness.activePrFilterCalls.get())
             } finally {

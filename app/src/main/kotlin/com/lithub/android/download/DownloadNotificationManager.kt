@@ -20,31 +20,136 @@ import com.lithub.android.core.model.DownloadErrorReason
 import com.lithub.android.core.model.DownloadStatus
 import com.lithub.android.core.model.DownloadTask
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal interface DownloadNotificationPlatform {
+    fun getNotificationChannel(channelId: String): NotificationChannel?
+
+    fun createNotificationChannel(channel: NotificationChannel)
+
+    fun areNotificationsEnabled(): Boolean
+
+    fun notify(
+        notificationId: Int,
+        notification: Notification,
+    )
+
+    fun cancel(notificationId: Int)
+
+    fun createActivityPendingIntent(
+        requestCode: Int,
+        intent: Intent,
+        flags: Int,
+    ): PendingIntent
+
+    fun createBroadcastPendingIntent(
+        requestCode: Int,
+        intent: Intent,
+        flags: Int,
+    ): PendingIntent
+}
+
+private class AndroidDownloadNotificationPlatform(
+    private val context: Context,
+) : DownloadNotificationPlatform {
+    private val notificationManager: NotificationManager =
+        context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+    override fun getNotificationChannel(channelId: String): NotificationChannel? =
+        notificationManager.getNotificationChannel(channelId)
+
+    override fun createNotificationChannel(channel: NotificationChannel) {
+        notificationManager.createNotificationChannel(channel)
+    }
+
+    override fun areNotificationsEnabled(): Boolean = notificationManager.areNotificationsEnabled()
+
+    override fun notify(
+        notificationId: Int,
+        notification: Notification,
+    ) {
+        notificationManager.notify(notificationId, notification)
+    }
+
+    override fun cancel(notificationId: Int) {
+        notificationManager.cancel(notificationId)
+    }
+
+    override fun createActivityPendingIntent(
+        requestCode: Int,
+        intent: Intent,
+        flags: Int,
+    ): PendingIntent = PendingIntent.getActivity(context, requestCode, intent, flags)
+
+    override fun createBroadcastPendingIntent(
+        requestCode: Int,
+        intent: Intent,
+        flags: Int,
+    ): PendingIntent = PendingIntent.getBroadcast(context, requestCode, intent, flags)
+}
+
+private data class PendingIntentCacheKey(
+    val actionKey: String,
+    val notificationId: Int,
+)
+
+private val DownloadStatus.isTerminal: Boolean
+    get() =
+        this == DownloadStatus.COMPLETED ||
+            this == DownloadStatus.FAILED ||
+            this == DownloadStatus.CANCELLED
+
+private fun ConcurrentHashMap<String, ConcurrentHashMap<PendingIntentCacheKey, PendingIntent>>.getOrPutPendingIntent(
+    taskId: String,
+    key: PendingIntentCacheKey,
+    factory: () -> PendingIntent,
+): PendingIntent {
+    if (taskId.isBlank()) return factory()
+    val taskCache = computeIfAbsent(taskId) { ConcurrentHashMap() }
+    return taskCache.computeIfAbsent(key) { factory() }
+}
+
 @Singleton
 class DownloadNotificationManager
-    @Inject
-    constructor(
-        @param:ApplicationContext private val context: Context,
+    internal constructor(
+        private val context: Context,
+        private val platform: DownloadNotificationPlatform,
     ) {
-        private val notificationManager: NotificationManager =
-            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        @Inject
+        constructor(
+            @ApplicationContext context: Context,
+        ) : this(
+            context = context,
+            platform = AndroidDownloadNotificationPlatform(context),
+        )
+
+        private val channelEnsured = AtomicBoolean(false)
+        private val channelLock = Any()
+        private val pendingIntentCache =
+            ConcurrentHashMap<String, ConcurrentHashMap<PendingIntentCacheKey, PendingIntent>>()
 
         fun ensureChannel() {
-            val existing = notificationManager.getNotificationChannel(CHANNEL_ID)
-            if (existing != null) return
-            val channel =
-                NotificationChannel(
-                    CHANNEL_ID,
-                    context.getString(R.string.download_channel_name),
-                    NotificationManager.IMPORTANCE_LOW,
-                ).apply {
-                    description = context.getString(R.string.download_channel_description)
-                    setShowBadge(false)
+            if (channelEnsured.get()) return
+            synchronized(channelLock) {
+                if (channelEnsured.get()) return
+                val existing = platform.getNotificationChannel(CHANNEL_ID)
+                if (existing == null) {
+                    val channel =
+                        NotificationChannel(
+                            CHANNEL_ID,
+                            context.getString(R.string.download_channel_name),
+                            NotificationManager.IMPORTANCE_LOW,
+                        ).apply {
+                            description = context.getString(R.string.download_channel_description)
+                            setShowBadge(false)
+                        }
+                    platform.createNotificationChannel(channel)
                 }
-            notificationManager.createNotificationChannel(channel)
+                channelEnsured.set(true)
+            }
         }
 
         fun canPostNotifications(): Boolean {
@@ -56,7 +161,7 @@ class DownloadNotificationManager
                     ) == PackageManager.PERMISSION_GRANTED
                 if (!granted) return false
             }
-            return notificationManager.areNotificationsEnabled()
+            return platform.areNotificationsEnabled()
         }
 
         fun buildNotification(task: DownloadTask): Notification {
@@ -194,20 +299,42 @@ class DownloadNotificationManager
                 }
             }
 
-            return builder.build()
+            val notification = builder.build()
+            if (task.status.isTerminal) {
+                clearTaskCache(task.id)
+            }
+            return notification
         }
 
         fun notifyTask(task: DownloadTask) {
-            if (!canPostNotifications()) return
+            if (!canPostNotifications()) {
+                if (task.status.isTerminal) {
+                    clearTaskCache(task.id)
+                }
+                return
+            }
             if (task.status == DownloadStatus.CANCELLED) {
+                clearTaskCache(task.id)
                 cancel(task.notificationId)
                 return
             }
-            notificationManager.notify(task.notificationId, buildNotification(task))
+            platform.notify(task.notificationId, buildNotification(task))
         }
 
         fun cancel(notificationId: Int) {
-            notificationManager.cancel(notificationId)
+            pendingIntentCache.entries.forEach { (taskId, entries) ->
+                entries.keys.removeIf { it.notificationId == notificationId }
+                if (entries.isEmpty()) {
+                    pendingIntentCache.remove(taskId, entries)
+                }
+            }
+            platform.cancel(notificationId)
+        }
+
+        internal fun clearTaskCache(taskId: String) {
+            if (taskId.isNotBlank()) {
+                pendingIntentCache.remove(taskId)
+            }
         }
 
         private fun formatStatusLine(task: DownloadTask): String {
@@ -269,32 +396,44 @@ class DownloadNotificationManager
             if (task.status == DownloadStatus.COMPLETED) {
                 buildOpenFilePendingIntent(task)?.let { return it }
             }
-            val openAppIntent =
-                Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                }
-            return PendingIntent.getActivity(
-                context,
-                task.notificationId * 10,
-                openAppIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            return pendingIntentCache.getOrPutPendingIntent(
+                taskId = task.id,
+                key = PendingIntentCacheKey(actionKey = ACTION_KEY_CONTENT, notificationId = task.notificationId),
+            ) {
+                val openAppIntent =
+                    Intent(context, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    }
+                platform.createActivityPendingIntent(
+                    requestCode = task.notificationId * 10,
+                    intent = openAppIntent,
+                    flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+            }
         }
 
         private fun buildOpenFilePendingIntent(task: DownloadTask): PendingIntent? {
             val rawUri = task.savedUri?.takeIf { it.isNotBlank() } ?: return null
             val uri = runCatching { rawUri.toUri() }.getOrNull() ?: return null
-            val viewIntent =
-                Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, "*/*")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-            return PendingIntent.getActivity(
-                context,
-                task.notificationId * 10 + 5,
-                viewIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            return pendingIntentCache.getOrPutPendingIntent(
+                taskId = task.id,
+                key =
+                    PendingIntentCacheKey(
+                        actionKey = "$ACTION_KEY_OPEN:$rawUri",
+                        notificationId = task.notificationId,
+                    ),
+            ) {
+                val viewIntent =
+                    Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "*/*")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                platform.createActivityPendingIntent(
+                    requestCode = task.notificationId * 10 + 5,
+                    intent = viewIntent,
+                    flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+            }
         }
 
         private fun buildActionPendingIntent(
@@ -302,23 +441,28 @@ class DownloadNotificationManager
             notificationId: Int,
             action: String,
             requestCodeOffset: Int,
-        ): PendingIntent {
-            val intent =
-                Intent(context, DownloadNotificationActionReceiver::class.java).apply {
-                    this.action = action
-                    putExtra(DownloadNotificationActionReceiver.EXTRA_TASK_ID, taskId)
-                }
-            return PendingIntent.getBroadcast(
-                context,
-                notificationId * 10 + requestCodeOffset,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        }
+        ): PendingIntent =
+            pendingIntentCache.getOrPutPendingIntent(
+                taskId = taskId,
+                key = PendingIntentCacheKey(actionKey = action, notificationId = notificationId),
+            ) {
+                val intent =
+                    Intent(context, DownloadNotificationActionReceiver::class.java).apply {
+                        this.action = action
+                        putExtra(DownloadNotificationActionReceiver.EXTRA_TASK_ID, taskId)
+                    }
+                platform.createBroadcastPendingIntent(
+                    requestCode = notificationId * 10 + requestCodeOffset,
+                    intent = intent,
+                    flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+            }
 
         companion object {
             const val CHANNEL_ID = "lithub_file_downloads"
             const val NOTIFICATION_ID_BASE = 5100
             const val NOTIFICATION_ID_RANGE = 900 // 5100..5999
+            private const val ACTION_KEY_CONTENT = "CONTENT"
+            private const val ACTION_KEY_OPEN = "OPEN"
         }
     }

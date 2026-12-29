@@ -10,6 +10,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -37,17 +38,20 @@ internal fun readSystemAnimatorScaleZero(contentResolver: ContentResolver): Bool
 }
 
 @Composable
-internal fun rememberSystemAnimatorScaleZero(): Boolean {
+internal fun rememberSystemAnimatorScaleZero(
+    readAnimatorScaleZero: (ContentResolver) -> Boolean = ::readSystemAnimatorScaleZero,
+): Boolean {
     val context = LocalContext.current
     val contentResolver = context.contentResolver
     val lifecycleOwner = LocalLifecycleOwner.current
+    val currentReadAnimatorScaleZero by rememberUpdatedState(readAnimatorScaleZero)
     var systemAnimatorScaleZero by remember(contentResolver) {
-        mutableStateOf(readSystemAnimatorScaleZero(contentResolver))
+        mutableStateOf(currentReadAnimatorScaleZero(contentResolver))
     }
 
     DisposableEffect(contentResolver, lifecycleOwner) {
         val refresh = {
-            systemAnimatorScaleZero = readSystemAnimatorScaleZero(contentResolver)
+            systemAnimatorScaleZero = currentReadAnimatorScaleZero(contentResolver)
         }
         val contentObserver =
             object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -61,14 +65,18 @@ internal fun rememberSystemAnimatorScaleZero(): Boolean {
                 contentResolver.registerContentObserver(uri, false, contentObserver)
             }.getOrElse { }
         }
+        var skipInitialResume = true
         val lifecycleObserver =
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
-                    refresh()
+                    if (skipInitialResume) {
+                        skipInitialResume = false
+                    } else {
+                        refresh()
+                    }
                 }
             }
         lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
-        refresh()
 
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)

@@ -4615,7 +4615,6 @@ private val MD_ITALIC_STAR_REGEX = Regex("(?<!\\w)\\*([^*\\n]+)\\*(?!\\w)")
 private val MD_INLINE_CODE_STRIP_REGEX = Regex("`([^`]+)`")
 private val MD_STRIKE_STRIP_REGEX = Regex("~~([^~]+)~~")
 private val WHITESPACE_COLLAPSE_REGEX = Regex("\\s+")
-private val HTML_NUMERIC_ENTITY_REGEX = Regex("&#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}));")
 private val GITHUB_ALERT_HEADER_REGEX =
     Regex(
         """^\s*>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)](?:\s+(.*))?\s*$""",
@@ -5003,47 +5002,154 @@ private fun assignSectionCheckboxOffsets(
     return updated to offset
 }
 
-internal fun decodeHtmlEntities(input: String): String {
-    if (!input.contains('&')) return input
-    var out =
-        input
-            .replace("&nbsp;", " ")
-            .replace("&mdash;", "\u2014")
-            .replace("&ndash;", "\u2013")
-            .replace("&hellip;", "\u2026")
-            .replace("&lsquo;", "\u2018")
-            .replace("&rsquo;", "\u2019")
-            .replace("&ldquo;", "\u201C")
-            .replace("&rdquo;", "\u201D")
-            .replace("&bull;", "\u2022")
-            .replace("&middot;", "\u00B7")
-            .replace("&copy;", "\u00A9")
-            .replace("&reg;", "\u00AE")
-            .replace("&trade;", "\u2122")
-            .replace("&times;", "\u00D7")
-            .replace("&rarr;", "\u2192")
-            .replace("&larr;", "\u2190")
-            .replace("&quot;", "\"")
-            .replace("&apos;", "'")
-            .replace("&#39;", "'")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&amp;", "&")
+private const val MIN_HTML_ENTITY_BODY_LENGTH = 2
+private const val MAX_HTML_ENTITY_BODY_LENGTH = 8
+private const val MAX_NAMED_HTML_ENTITY_LENGTH = 6
+private const val MAX_HEX_HTML_ENTITY_DIGITS = 6
+private const val MAX_DEC_HTML_ENTITY_DIGITS = 7
+private const val HEX_ENTITY_RADIX = 16
+private const val DEC_ENTITY_RADIX = 10
 
-    if (out.contains("&#")) {
-        out =
-            HTML_NUMERIC_ENTITY_REGEX.replace(out) { match ->
-                val hex = match.groupValues[1]
-                val dec = match.groupValues[2]
-                val codePoint = if (hex.isNotEmpty()) hex.toIntOrNull(16) else dec.toIntOrNull(10)
-                if (codePoint != null && Character.isValidCodePoint(codePoint) && codePoint > 0) {
-                    String(Character.toChars(codePoint))
-                } else {
-                    match.value
-                }
-            }
+private val HTML_NAMED_ENTITIES =
+    mapOf(
+        "nbsp" to " ",
+        "mdash" to "\u2014",
+        "ndash" to "\u2013",
+        "hellip" to "\u2026",
+        "lsquo" to "\u2018",
+        "rsquo" to "\u2019",
+        "ldquo" to "\u201C",
+        "rdquo" to "\u201D",
+        "bull" to "\u2022",
+        "middot" to "\u00B7",
+        "copy" to "\u00A9",
+        "reg" to "\u00AE",
+        "trade" to "\u2122",
+        "times" to "\u00D7",
+        "rarr" to "\u2192",
+        "larr" to "\u2190",
+        "quot" to "\"",
+        "apos" to "'",
+        "lt" to "<",
+        "gt" to ">",
+        "amp" to "&",
+    )
+
+private fun findHtmlEntitySemicolon(
+    input: String,
+    ampIdx: Int,
+): Int {
+    val maxSemiIdx = minOf(input.length - 1, ampIdx + MAX_HTML_ENTITY_BODY_LENGTH + 1)
+    var i = ampIdx + 1
+    var found = -1
+    while (i <= maxSemiIdx && found == -1) {
+        val c = input[i]
+        if (c == ';') {
+            found = if (i - ampIdx - 1 >= MIN_HTML_ENTITY_BODY_LENGTH) i else -1
+            break
+        }
+        val isAllowedChar =
+            c in 'a'..'z' ||
+                c in 'A'..'Z' ||
+                c in '0'..'9' ||
+                (c == '#' && i == ampIdx + 1)
+        if (!isAllowedChar) break
+        i++
     }
-    return out
+    return found
+}
+
+private fun parseHtmlNumericEntityCodePoint(
+    input: String,
+    start: Int,
+    end: Int,
+): Int {
+    if (start >= end) return -1
+    val isHex = input[start] == 'x'
+    val digitStart = if (isHex) start + 1 else start
+    val digitCount = end - digitStart
+    val maxDigits = if (isHex) MAX_HEX_HTML_ENTITY_DIGITS else MAX_DEC_HTML_ENTITY_DIGITS
+    val radix = if (isHex) HEX_ENTITY_RADIX else DEC_ENTITY_RADIX
+
+    var value = 0
+    var valid = digitCount in 1..maxDigits
+    var i = digitStart
+    while (valid && i < end) {
+        val digit = Character.digit(input[i], radix)
+        if (digit < 0) {
+            valid = false
+        } else {
+            value = value * radix + digit
+        }
+        i++
+    }
+    return if (valid && value > 0 && Character.isValidCodePoint(value)) value else -1
+}
+
+private fun appendDecodedHtmlEntity(
+    input: String,
+    ampIdx: Int,
+    semiIdx: Int,
+    lastCopyIdx: Int,
+    existingBuilder: StringBuilder?,
+): StringBuilder? {
+    val bodyStart = ampIdx + 1
+    val bodyLen = semiIdx - bodyStart
+    val firstChar = input[bodyStart]
+    var result: StringBuilder? = null
+
+    if (firstChar == '#') {
+        val codePoint = parseHtmlNumericEntityCodePoint(input, bodyStart + 1, semiIdx)
+        if (codePoint > 0) {
+            val out = existingBuilder ?: StringBuilder(input.length)
+            out.append(input, lastCopyIdx, ampIdx)
+            out.appendCodePoint(codePoint)
+            result = out
+        }
+    } else if (firstChar in 'a'..'z' && bodyLen <= MAX_NAMED_HTML_ENTITY_LENGTH) {
+        val decoded = HTML_NAMED_ENTITIES[input.substring(bodyStart, semiIdx)]
+        if (decoded != null) {
+            val out = existingBuilder ?: StringBuilder(input.length)
+            out.append(input, lastCopyIdx, ampIdx)
+            out.append(decoded)
+            result = out
+        }
+    }
+    return result
+}
+
+internal fun decodeHtmlEntities(input: String): String {
+    var ampIdx = input.indexOf('&')
+    if (ampIdx == -1 || input.indexOf(';', ampIdx + MIN_HTML_ENTITY_BODY_LENGTH + 1) == -1) {
+        return input
+    }
+    var sb: StringBuilder? = null
+    var lastCopyIdx = 0
+    val len = input.length
+
+    while (ampIdx != -1 && ampIdx < len) {
+        val semiIdx = findHtmlEntitySemicolon(input, ampIdx)
+        val updated =
+            if (semiIdx != -1) {
+                appendDecodedHtmlEntity(input, ampIdx, semiIdx, lastCopyIdx, sb)
+            } else {
+                null
+            }
+        if (updated != null) {
+            sb = updated
+            lastCopyIdx = semiIdx + 1
+            ampIdx = input.indexOf('&', lastCopyIdx)
+        } else {
+            ampIdx = input.indexOf('&', ampIdx + 1)
+        }
+    }
+
+    return if (sb == null) {
+        input
+    } else {
+        sb.append(input, lastCopyIdx, len)
+        sb.toString()
+    }
 }
 
 internal fun parseDetailsSummary(
@@ -5275,6 +5381,14 @@ internal fun preprocessGitHubMarkdownSections(
 
     val effectiveWebUrl = baseWebUrl ?: deriveBaseWebUrl(baseRawImageUrl, webBaseUrl)
     val effectiveRootWebUrl = repoRootWebUrl ?: deriveBaseWebUrl(repoRootRawImageUrl, webBaseUrl)
+    val repoContext =
+        extractGitHubRepoContext(
+            effectiveWebUrl,
+            effectiveRootWebUrl,
+            baseRawImageUrl,
+            repoRootRawImageUrl,
+            webBaseUrl = webBaseUrl,
+        )
     val preprocessed =
         transformOutsideFences(normalized) { chunk ->
             preprocessProseChunk(
@@ -5285,6 +5399,7 @@ internal fun preprocessGitHubMarkdownSections(
                 repoRootWebUrl = effectiveRootWebUrl,
                 isDark = isDark,
                 webBaseUrl = webBaseUrl,
+                repoContext = repoContext,
             )
         }
 
@@ -5953,48 +6068,54 @@ private fun convertHtmlAnchors(
     }
 }
 
-@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
-private fun preprocessProseChunk(
-    chunk: String,
+private fun resolvePictureInnerToMarkdown(
+    inner: String,
     baseRawImageUrl: String?,
-    baseWebUrl: String?,
     repoRootRawImageUrl: String?,
-    repoRootWebUrl: String?,
     isDark: Boolean,
-    webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
-): String =
-    transformOutsideInlineCode(chunk) { segment ->
-        var out = stripHtmlComments(segment, "")
+): String {
+    var darkSrc: String? = null
+    var lightSrc: String? = null
+    for (srcMatch in SOURCE_TAG_REGEX.findAll(inner)) {
+        val attrs = srcMatch.groupValues[1]
+        val media = extractHtmlAttr(attrs, "media").orEmpty()
+        val srcset = extractHtmlAttr(attrs, "srcset")?.substringBefore(',')?.trim()?.substringBefore(' ')
+        if (srcset.isNullOrEmpty()) continue
+        when {
+            PREFERS_DARK_REGEX.containsMatchIn(media) -> darkSrc = srcset
+            PREFERS_LIGHT_REGEX.containsMatchIn(media) -> lightSrc = srcset
+        }
+    }
+    val imgAttrs =
+        IMG_TAG_REGEX
+            .find(inner)
+            ?.groupValues
+            ?.get(1)
+            .orEmpty()
+    val fallbackSrc = extractHtmlAttr(imgAttrs, "src")
+    val alt = extractHtmlAttr(imgAttrs, "alt").orEmpty()
+    val chosen = (if (isDark) darkSrc else lightSrc) ?: fallbackSrc ?: return ""
+    val resolved = resolveRelativeUrl(chosen, baseRawImageUrl, repoRootRawImageUrl)
+    return if (resolved.isEmpty()) "" else "![$alt](${appendImageSizeHintFragment(resolved, imgAttrs)})"
+}
 
-        // Resolve <picture> prefers-color-scheme sources into a single markdown image.
-        out =
-            replacePairedHtmlTags(out, PICTURE_TAGS) { _, _, inner, _ ->
-                var darkSrc: String? = null
-                var lightSrc: String? = null
-                for (srcMatch in SOURCE_TAG_REGEX.findAll(inner)) {
-                    val attrs = srcMatch.groupValues[1]
-                    val media = extractHtmlAttr(attrs, "media").orEmpty()
-                    val srcset = extractHtmlAttr(attrs, "srcset")?.substringBefore(',')?.trim()?.substringBefore(' ')
-                    if (srcset.isNullOrEmpty()) continue
-                    when {
-                        PREFERS_DARK_REGEX.containsMatchIn(media) -> darkSrc = srcset
-                        PREFERS_LIGHT_REGEX.containsMatchIn(media) -> lightSrc = srcset
-                    }
-                }
-                val imgAttrs =
-                    IMG_TAG_REGEX
-                        .find(inner)
-                        ?.groupValues
-                        ?.get(1)
-                        .orEmpty()
-                val fallbackSrc = extractHtmlAttr(imgAttrs, "src")
-                val alt = extractHtmlAttr(imgAttrs, "alt").orEmpty()
-                val chosen = (if (isDark) darkSrc else lightSrc) ?: fallbackSrc ?: return@replacePairedHtmlTags ""
-                val resolved = resolveRelativeUrl(chosen, baseRawImageUrl, repoRootRawImageUrl)
-                if (resolved.isEmpty()) "" else "![$alt](${appendImageSizeHintFragment(resolved, imgAttrs)})"
-            }
+private fun preprocessHtmlMediaTags(
+    input: String,
+    baseRawImageUrl: String?,
+    repoRootRawImageUrl: String?,
+    isDark: Boolean,
+): String {
+    var out = stripHtmlComments(input, "")
+    if (!out.contains('<')) return out
 
-        // Resolve standalone HTML <img> tags (including #gh-dark/light-mode-only) into markdown images.
+    // Resolve <picture> prefers-color-scheme sources into a single markdown image.
+    out =
+        replacePairedHtmlTags(out, PICTURE_TAGS) { _, _, inner, _ ->
+            resolvePictureInnerToMarkdown(inner, baseRawImageUrl, repoRootRawImageUrl, isDark)
+        }
+
+    // Resolve standalone HTML <img> tags (including #gh-dark/light-mode-only) into markdown images.
+    if (out.contains('<')) {
         out =
             IMG_TAG_REGEX.replace(out) { match ->
                 val attrs = match.groupValues[1]
@@ -6004,63 +6125,64 @@ private fun preprocessProseChunk(
                 val resolved = resolveRelativeUrl(filtered, baseRawImageUrl, repoRootRawImageUrl)
                 if (resolved.isEmpty()) "" else "![$alt](${appendImageSizeHintFragment(resolved, attrs)})"
             }
+    }
+    return out
+}
 
-        // Resolve markdown images + #gh-dark/light-mode-only fragments.
-        out =
-            MD_IMAGE_REGEX.replace(out) { match ->
-                val alt = match.groupValues[1]
-                val url = match.groupValues[2]
-                val filtered = filterThemeUrl(url, isDark) ?: return@replace ""
-                val resolved = resolveRelativeUrl(filtered, baseRawImageUrl, repoRootRawImageUrl)
-                if (resolved.isEmpty()) "" else "![$alt]($resolved)"
-            }
+@Suppress("LongMethod", "CyclomaticComplexMethod")
+private fun preprocessHtmlLayoutTags(
+    input: String,
+    baseWebUrl: String?,
+    repoRootWebUrl: String?,
+): String {
+    // Convert simple HTML <table> blocks into GFM pipe tables before general tag unwrapping.
+    var out = convertSimpleHtmlTablesToGfm(input, baseWebUrl, repoRootWebUrl)
 
-        // Convert simple HTML <table> blocks into GFM pipe tables before general tag unwrapping.
-        out = convertSimpleHtmlTablesToGfm(out, baseWebUrl, repoRootWebUrl)
+    // Convert common inline HTML tags (<kbd>, <code>, <del>, <s>, <strong>, <b>, <em>, <i>).
+    out = convertInlineHtmlTags(out)
 
-        // Convert common inline HTML tags (<kbd>, <code>, <del>, <s>, <strong>, <b>, <em>, <i>).
-        out = convertInlineHtmlTags(out)
+    // Convert HTML <a> tags (including clickable shields.io badges <a href="..."><img ...></a>).
+    out = convertHtmlAnchors(out, baseWebUrl, repoRootWebUrl)
+    if (!out.contains('<')) return out
 
-        // Convert HTML <a> tags (including clickable shields.io badges <a href="..."><img ...></a>).
-        out = convertHtmlAnchors(out, baseWebUrl, repoRootWebUrl)
+    // Convert HTML thematic breaks <hr> into GFM horizontal rules.
+    out = HTML_HR_REGEX.replace(out, "\n\n---\n\n")
 
-        // Convert HTML thematic breaks <hr> into GFM horizontal rules.
-        out = HTML_HR_REGEX.replace(out, "\n\n---\n\n")
-
-        // Convert inline HTML headings <h1>..<h6> (skipping wrappers around <details>).
-        out =
-            replacePairedHtmlTags(out, HEADING_TAGS) { tagName, attrs, inner, fullMatch ->
-                if (inner.contains("<details", ignoreCase = true) || inner.contains("<summary", ignoreCase = true)) {
-                    fullMatch
+    // Convert inline HTML headings <h1>..<h6> (skipping wrappers around <details>).
+    out =
+        replacePairedHtmlTags(out, HEADING_TAGS) { tagName, attrs, inner, fullMatch ->
+            if (inner.contains("<details", ignoreCase = true) || inner.contains("<summary", ignoreCase = true)) {
+                fullMatch
+            } else {
+                val level = tagName.drop(1).toIntOrNull()?.coerceIn(1, 6) ?: 2
+                val headingText = inner.replace(NEWLINE_WHITESPACE_REGEX, " ").trim()
+                val anchorSuffix = encodeAnchorSentinels(extractExplicitAnchorsFromAttrs(attrs))
+                if (headingText.isEmpty()) {
+                    anchorSuffix
                 } else {
-                    val level = tagName.drop(1).toIntOrNull()?.coerceIn(1, 6) ?: 2
-                    val headingText = inner.replace(NEWLINE_WHITESPACE_REGEX, " ").trim()
-                    val anchorSuffix = encodeAnchorSentinels(extractExplicitAnchorsFromAttrs(attrs))
-                    if (headingText.isEmpty()) {
-                        anchorSuffix
-                    } else {
-                        "\n\n${"#".repeat(level)} $headingText$anchorSuffix\n\n"
-                    }
+                    "\n\n${"#".repeat(level)} $headingText$anchorSuffix\n\n"
                 }
             }
+        }
 
-        // Convert simple HTML lists <ul>/<ol>/<li> into Markdown bullet items.
-        out =
-            replacePairedHtmlTags(out, LI_TAGS) { _, _, inner, fullMatch ->
-                if (inner.contains("<details", ignoreCase = true)) {
-                    fullMatch
-                } else {
-                    "\n- ${inner.trim()}"
-                }
+    // Convert simple HTML lists <ul>/<ol>/<li> into Markdown bullet items.
+    out =
+        replacePairedHtmlTags(out, LI_TAGS) { _, _, inner, fullMatch ->
+            if (inner.contains("<details", ignoreCase = true)) {
+                fullMatch
+            } else {
+                "\n- ${inner.trim()}"
             }
-        out = HTML_LIST_WRAPPER_REGEX.replace(out, "\n")
+        }
+    out = HTML_LIST_WRAPPER_REGEX.replace(out, "\n")
 
-        // Unwrap residual inline/block HTML layout wrappers (<p align=...>, <div align=...>, <sub>, <sup>, etc.).
-        out = HTML_INLINE_UNWRAP_REGEX.replace(out, "")
-        out = HTML_PARAGRAPH_TAG_REGEX.replace(out, "\n\n")
-        out = HTML_BLOCK_CONTAINER_TAG_REGEX.replace(out, "\n")
+    // Unwrap residual inline/block HTML layout wrappers (<p align=...>, <div align=...>, <sub>, <sup>, etc.).
+    out = HTML_INLINE_UNWRAP_REGEX.replace(out, "")
+    out = HTML_PARAGRAPH_TAG_REGEX.replace(out, "\n\n")
+    out = HTML_BLOCK_CONTAINER_TAG_REGEX.replace(out, "\n")
 
-        // Strip standalone <br> lines, then turn inline <br> into spaces in tables or GFM line breaks in prose.
+    // Strip standalone <br> lines, then turn inline <br> into spaces in tables or GFM line breaks in prose.
+    if (out.contains("<br", ignoreCase = true)) {
         out = STANDALONE_BR_REGEX.replace(out, "")
         if (out.contains("<br", ignoreCase = true)) {
             out =
@@ -6074,39 +6196,75 @@ private fun preprocessProseChunk(
                     }
                 }
         }
+    }
+    return out
+}
+
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
+private fun preprocessProseChunk(
+    chunk: String,
+    baseRawImageUrl: String?,
+    baseWebUrl: String?,
+    repoRootRawImageUrl: String?,
+    repoRootWebUrl: String?,
+    isDark: Boolean,
+    webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
+    repoContext: Pair<String, String>? = null,
+): String =
+    transformOutsideInlineCode(chunk) { segment ->
+        var out =
+            if (segment.contains('<')) {
+                preprocessHtmlMediaTags(segment, baseRawImageUrl, repoRootRawImageUrl, isDark)
+            } else {
+                segment
+            }
+
+        // Resolve markdown images + #gh-dark/light-mode-only fragments.
+        if (out.contains("![")) {
+            out =
+                MD_IMAGE_REGEX.replace(out) { match ->
+                    val alt = match.groupValues[1]
+                    val url = match.groupValues[2]
+                    val filtered = filterThemeUrl(url, isDark) ?: return@replace ""
+                    val resolved = resolveRelativeUrl(filtered, baseRawImageUrl, repoRootRawImageUrl)
+                    if (resolved.isEmpty()) "" else "![$alt]($resolved)"
+                }
+        }
+
+        if (out.contains('<')) {
+            out = preprocessHtmlLayoutTags(out, baseWebUrl, repoRootWebUrl)
+        }
 
         // Resolve relative markdown linked images [![alt](img)](url) and markdown links [text](url).
-        out =
-            MD_LINKED_IMAGE_REGEX.replace(out) { match ->
-                val imgMd = match.groupValues[1]
-                val url = match.groupValues[2]
-                val resolved = resolveRelativeUrl(url, baseWebUrl, repoRootWebUrl)
-                if (resolved.isEmpty()) imgMd else "[$imgMd]($resolved)"
+        if (out.contains("](")) {
+            if (out.contains("![")) {
+                out =
+                    MD_LINKED_IMAGE_REGEX.replace(out) { match ->
+                        val imgMd = match.groupValues[1]
+                        val url = match.groupValues[2]
+                        val resolved = resolveRelativeUrl(url, baseWebUrl, repoRootWebUrl)
+                        if (resolved.isEmpty()) imgMd else "[$imgMd]($resolved)"
+                    }
             }
-        out =
-            MD_LINK_REGEX.replace(out) { match ->
-                val text = match.groupValues[1]
-                val url = match.groupValues[2]
-                val resolved = resolveRelativeUrl(url, baseWebUrl, repoRootWebUrl)
-                if (resolved.isEmpty()) text else "[$text]($resolved)"
-            }
+            out =
+                MD_LINK_REGEX.replace(out) { match ->
+                    val text = match.groupValues[1]
+                    val url = match.groupValues[2]
+                    val resolved = resolveRelativeUrl(url, baseWebUrl, repoRootWebUrl)
+                    if (resolved.isEmpty()) text else "[$text]($resolved)"
+                }
+        }
 
         // Convert @mentions into clickable user links (outside inline code).
-        out =
-            MENTION_REGEX.replace(out) { match ->
-                val username = match.groupValues[1]
-                "[@$username]($USER_MENTION_SCHEME$username)"
-            }
+        if (out.contains('@')) {
+            out =
+                MENTION_REGEX.replace(out) { match ->
+                    val username = match.groupValues[1]
+                    "[@$username]($USER_MENTION_SCHEME$username)"
+                }
+        }
 
         // Repo-aware issue/PR reference autolinking (owner/repo#123, #123, GH-123) outside links/URLs/code.
-        val repoContext =
-            extractGitHubRepoContext(
-                baseWebUrl,
-                repoRootWebUrl,
-                baseRawImageUrl,
-                repoRootRawImageUrl,
-                webBaseUrl = webBaseUrl,
-            )
         out = autolinkGitHubIssueReferences(out, repoContext, webBaseUrl = webBaseUrl)
 
         // Decode HTML entities AFTER HTML tag processing so escaped tags (e.g. &lt;div&gt;) stay visible.
@@ -6119,7 +6277,11 @@ private fun preprocessProseChunk(
         // become their own paragraph so MarkdownBlockImages renders them natively without inline clipping.
         out = isolateStandaloneBlockImageLines(out)
 
-        out.replace(EXCESS_BLANK_LINES_REGEX, "\n\n")
+        if (out.contains("\n\n\n")) {
+            out.replace(EXCESS_BLANK_LINES_REGEX, "\n\n")
+        } else {
+            out
+        }
     }
 
 private val STANDALONE_MD_IMAGE_LINE_REGEX =
@@ -6395,22 +6557,24 @@ internal fun extractGitHubRepoContext(
     vararg urls: String?,
     webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
 ): Pair<String, String>? {
-    val configuredAuthority =
-        com.lithub.android.core.model.GitHubUrlBuilder
-            .normalizeWebBaseUrl(webBaseUrl)
-            .substringAfter("://")
-            .substringBefore('/')
-            .lowercase()
-    val allowedAuthorities = setOf("github.com", "www.github.com", "raw.githubusercontent.com", configuredAuthority)
-    for (url in urls) {
-        val trimmed = url?.trim()?.takeIf { it.isNotEmpty() } ?: continue
-        val match = GITHUB_REPO_CONTEXT_REGEX.find(trimmed) ?: continue
-        val authority = match.groupValues[1].lowercase()
-        if (authority !in allowedAuthorities) continue
-        val owner = match.groupValues[2]
-        val repo = match.groupValues[3].removeSuffix(".git")
-        if (owner.isNotEmpty() && repo.isNotEmpty()) {
-            return owner to repo
+    if (urls.any { !it.isNullOrBlank() }) {
+        val configuredAuthority =
+            com.lithub.android.core.model.GitHubUrlBuilder
+                .normalizeWebBaseUrl(webBaseUrl)
+                .substringAfter("://")
+                .substringBefore('/')
+                .lowercase()
+        val allowedAuthorities = setOf("github.com", "www.github.com", "raw.githubusercontent.com", configuredAuthority)
+        for (url in urls) {
+            val trimmed = url?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+            val match = GITHUB_REPO_CONTEXT_REGEX.find(trimmed) ?: continue
+            val authority = match.groupValues[1].lowercase()
+            if (authority !in allowedAuthorities) continue
+            val owner = match.groupValues[2]
+            val repo = match.groupValues[3].removeSuffix(".git")
+            if (owner.isNotEmpty() && repo.isNotEmpty()) {
+                return owner to repo
+            }
         }
     }
     return null

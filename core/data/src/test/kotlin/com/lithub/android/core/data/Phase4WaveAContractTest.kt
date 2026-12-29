@@ -97,6 +97,17 @@ class Phase4WaveAContractTest {
             return id
         }
 
+        override suspend fun insertAll(entities: List<OfflinePendingActionEntity>): List<Long> {
+            if (entities.isEmpty()) return emptyList()
+            val inserted =
+                entities.map { entity ->
+                    val id = if (entity.id == 0L) nextId++ else entity.id
+                    entity.copy(id = id)
+                }
+            items.value = items.value + inserted
+            return inserted.map { it.id }
+        }
+
         override suspend fun updateStatus(
             id: Long,
             status: String,

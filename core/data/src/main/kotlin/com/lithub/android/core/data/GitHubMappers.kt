@@ -107,14 +107,13 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
@@ -1314,11 +1313,20 @@ private val TIMELINE_REACTION_KEYS =
         "eyes",
     )
 
+private val JsonElement.jsonObjectOrNull: JsonObject?
+    get() = this as? JsonObject
+
+private val JsonElement.jsonArrayOrNull: JsonArray?
+    get() = this as? JsonArray
+
+private val JsonElement.jsonPrimitiveOrNull: JsonPrimitive?
+    get() = this as? JsonPrimitive
+
 internal fun JsonObject?.toReactionMap(): Map<String, Int> {
     if (this == null) return emptyMap()
     return buildMap {
         for (key in TIMELINE_REACTION_KEYS) {
-            val count = this@toReactionMap[key]?.jsonPrimitive?.intOrNull ?: 0
+            val count = this@toReactionMap[key]?.jsonPrimitiveOrNull?.intOrNull ?: 0
             if (count > 0) put(key, count)
         }
     }
@@ -1457,25 +1465,28 @@ internal fun JsonObject.extractGraphQlErrorMessage(): String? {
     if (errors.isEmpty()) return null
     return errors
         .firstOrNull()
-        ?.let { runCatching { it.jsonObject["message"]?.jsonPrimitive?.contentOrNull }.getOrNull() }
+        ?.jsonObjectOrNull
+        ?.get("message")
+        ?.jsonPrimitiveOrNull
+        ?.contentOrNull
         ?.takeIf { it.isNotBlank() }
         ?: "GraphQL request failed"
 }
 
 internal fun JsonObject.extractGraphQlError(): Pair<GitHubError, String>? {
     val errors = (this["errors"] as? JsonArray)?.takeIf { it.isNotEmpty() } ?: return null
-    val firstObj = errors.firstOrNull()?.let { runCatching { it.jsonObject }.getOrNull() }
+    val firstObj = errors.firstOrNull()?.jsonObjectOrNull
     val rawMessage =
         firstObj
             ?.get("message")
-            ?.jsonPrimitive
+            ?.jsonPrimitiveOrNull
             ?.contentOrNull
             ?.takeIf { it.isNotBlank() }
             ?: "GraphQL request failed"
     val errorType =
         firstObj
             ?.get("type")
-            ?.jsonPrimitive
+            ?.jsonPrimitiveOrNull
             ?.contentOrNull
             ?.uppercase()
     val classified =
@@ -1499,52 +1510,52 @@ internal fun JsonObject.extractGraphQlError(): Pair<GitHubError, String>? {
 
 internal fun JsonObject.parsePullRequestReviewThreads(): List<PullRequestReviewThread> {
     val nodes =
-        runCatching {
-            this["data"]
-                ?.jsonObject
-                ?.get("repository")
-                ?.jsonObject
-                ?.get("pullRequest")
-                ?.jsonObject
-                ?.get("reviewThreads")
-                ?.jsonObject
-                ?.get("nodes")
-                ?.jsonArray
-        }.getOrNull() ?: return emptyList()
+        this["data"]
+            ?.jsonObjectOrNull
+            ?.get("repository")
+            ?.jsonObjectOrNull
+            ?.get("pullRequest")
+            ?.jsonObjectOrNull
+            ?.get("reviewThreads")
+            ?.jsonObjectOrNull
+            ?.get("nodes")
+            ?.jsonArrayOrNull
+            ?: return emptyList()
 
     return nodes.mapNotNull { element ->
-        runCatching { element.jsonObject }.getOrNull()?.parseReviewThreadNode()
+        element.jsonObjectOrNull?.parseReviewThreadNode()
     }
 }
 
 internal fun JsonObject.parseReviewThreadNode(): PullRequestReviewThread? {
     val threadId =
-        this["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        this["id"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: return null
-    val isResolved = this["isResolved"]?.jsonPrimitive?.booleanOrNull ?: false
-    val isOutdated = this["isOutdated"]?.jsonPrimitive?.booleanOrNull ?: false
-    val path = this["path"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val isResolved = this["isResolved"]?.jsonPrimitiveOrNull?.booleanOrNull ?: false
+    val isOutdated = this["isOutdated"]?.jsonPrimitiveOrNull?.booleanOrNull ?: false
+    val path = this["path"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty()
     val line =
-        this["line"]?.jsonPrimitive?.intOrNull
-            ?: this["originalLine"]?.jsonPrimitive?.intOrNull
+        this["line"]?.jsonPrimitiveOrNull?.intOrNull
+            ?: this["originalLine"]?.jsonPrimitiveOrNull?.intOrNull
     val startLine =
-        this["startLine"]?.jsonPrimitive?.intOrNull
-            ?: this["originalStartLine"]?.jsonPrimitive?.intOrNull
-    val diffSide = this["diffSide"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "RIGHT"
+        this["startLine"]?.jsonPrimitiveOrNull?.intOrNull
+            ?: this["originalStartLine"]?.jsonPrimitiveOrNull?.intOrNull
+    val diffSide = this["diffSide"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() } ?: "RIGHT"
 
     val commentNodes =
-        runCatching {
-            this["comments"]?.jsonObject?.get("nodes")?.jsonArray
-        }.getOrNull().orEmpty()
+        this["comments"]
+            ?.jsonObjectOrNull
+            ?.get("nodes")
+            ?.jsonArrayOrNull
+            .orEmpty()
 
-    val comments =
-        commentNodes.mapNotNull { commentEl ->
-            runCatching { commentEl.jsonObject }.getOrNull()?.parseReviewThreadCommentNode()
-        }
-    val commentIds =
-        commentNodes.mapNotNull { commentEl ->
-            runCatching { commentEl.jsonObject["databaseId"]?.jsonPrimitive?.longOrNull }.getOrNull()
-        }
+    val comments = ArrayList<PrReviewThreadComment>(commentNodes.size)
+    val commentIds = ArrayList<Long>(commentNodes.size)
+    for (commentEl in commentNodes) {
+        val commentObj = commentEl.jsonObjectOrNull ?: continue
+        commentObj.parseReviewThreadCommentNode()?.let(comments::add)
+        commentObj["databaseId"]?.jsonPrimitiveOrNull?.longOrNull?.let(commentIds::add)
+    }
     val isPending = comments.any { it.isPending }
     return PullRequestReviewThread(
         threadId = threadId,
@@ -1561,36 +1572,35 @@ internal fun JsonObject.parseReviewThreadNode(): PullRequestReviewThread? {
 }
 
 internal fun JsonObject.parseReviewThreadCommentNode(): PrReviewThreadComment? {
-    val databaseId = this["databaseId"]?.jsonPrimitive?.longOrNull ?: 0L
+    val databaseId = this["databaseId"]?.jsonPrimitiveOrNull?.longOrNull ?: 0L
     val id =
-        this["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        this["id"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: databaseId.takeIf { it > 0L }?.toString()
             ?: return null
-    val authorObj = runCatching { this["author"]?.jsonObject }.getOrNull()
+    val authorObj = this["author"]?.jsonObjectOrNull
     val authorLogin =
         authorObj
             ?.get("login")
-            ?.jsonPrimitive
+            ?.jsonPrimitiveOrNull
             ?.contentOrNull
             .orEmpty()
     val authorAvatarUrl =
         authorObj
             ?.get("avatarUrl")
-            ?.jsonPrimitive
+            ?.jsonPrimitiveOrNull
             ?.contentOrNull
             .orEmpty()
-    val body = this["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
-    val rawCreatedAt = this["createdAt"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val body = this["body"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty()
+    val rawCreatedAt = this["createdAt"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty()
     val createdAt = rawCreatedAt.trim()
-    val commentState = this["state"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val commentState = this["state"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty()
     val reviewState =
-        runCatching {
-            this["pullRequestReview"]
-                ?.jsonObject
-                ?.get("state")
-                ?.jsonPrimitive
-                ?.contentOrNull
-        }.getOrNull().orEmpty()
+        this["pullRequestReview"]
+            ?.jsonObjectOrNull
+            ?.get("state")
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            .orEmpty()
     val isPending =
         commentState.equals("PENDING", ignoreCase = true) ||
             reviewState.equals("PENDING", ignoreCase = true)
@@ -1610,33 +1620,31 @@ internal fun JsonObject.parsePendingPullRequestReview(
         null,
 ): com.lithub.android.core.model.PendingPullRequestReview? {
     val nodes =
-        runCatching {
-            this["data"]
-                ?.jsonObject
-                ?.get("repository")
-                ?.jsonObject
-                ?.get("pullRequest")
-                ?.jsonObject
-                ?.get("reviews")
-                ?.jsonObject
-                ?.get("nodes")
-                ?.jsonArray
-        }.getOrNull() ?: return null
+        this["data"]
+            ?.jsonObjectOrNull
+            ?.get("repository")
+            ?.jsonObjectOrNull
+            ?.get("pullRequest")
+            ?.jsonObjectOrNull
+            ?.get("reviews")
+            ?.jsonObjectOrNull
+            ?.get("nodes")
+            ?.jsonArrayOrNull
+            ?: return null
 
     val normalizedViewer = viewerLogin?.trim()?.takeIf { it.isNotEmpty() }
     for (element in nodes) {
-        val node = runCatching { element.jsonObject }.getOrNull() ?: continue
-        val state = node["state"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val node = element.jsonObjectOrNull ?: continue
+        val state = node["state"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty()
         if (state.isNotEmpty() && !state.equals("PENDING", ignoreCase = true)) continue
-        val viewerDidAuthor = node["viewerDidAuthor"]?.jsonPrimitive?.booleanOrNull
+        val viewerDidAuthor = node["viewerDidAuthor"]?.jsonPrimitiveOrNull?.booleanOrNull
         val authorLogin =
-            runCatching {
-                node["author"]
-                    ?.jsonObject
-                    ?.get("login")
-                    ?.jsonPrimitive
-                    ?.contentOrNull
-            }.getOrNull().orEmpty()
+            node["author"]
+                ?.jsonObjectOrNull
+                ?.get("login")
+                ?.jsonPrimitiveOrNull
+                ?.contentOrNull
+                .orEmpty()
         val isOwnedByViewer =
             when {
                 viewerDidAuthor != null -> viewerDidAuthor
@@ -1652,26 +1660,24 @@ internal fun JsonObject.parsePendingPullRequestReview(
 
 internal fun JsonObject.parsePendingReviewNode(): com.lithub.android.core.model.PendingPullRequestReview? {
     val reviewId =
-        this["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        this["id"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: return null
-    val databaseId = this["databaseId"]?.jsonPrimitive?.longOrNull ?: 0L
-    val body = this["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val databaseId = this["databaseId"]?.jsonPrimitiveOrNull?.longOrNull ?: 0L
+    val body = this["body"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty()
     val commentCount =
-        runCatching {
-            this["comments"]
-                ?.jsonObject
-                ?.get("totalCount")
-                ?.jsonPrimitive
-                ?.intOrNull
-        }.getOrNull() ?: 0
+        this["comments"]
+            ?.jsonObjectOrNull
+            ?.get("totalCount")
+            ?.jsonPrimitiveOrNull
+            ?.intOrNull
+            ?: 0
     val authorLogin =
-        runCatching {
-            this["author"]
-                ?.jsonObject
-                ?.get("login")
-                ?.jsonPrimitive
-                ?.contentOrNull
-        }.getOrNull().orEmpty()
+        this["author"]
+            ?.jsonObjectOrNull
+            ?.get("login")
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            .orEmpty()
     return com.lithub.android.core.model.PendingPullRequestReview(
         reviewId = reviewId,
         databaseId = databaseId,
@@ -1703,197 +1709,187 @@ internal fun GitHubPullRequestReviewDto.toPrReviewSummary(): PrReviewSummary =
 
 internal fun JsonObject.toPrTimelineEvent(index: Int = 0): PrTimelineEvent? {
     val eventType =
-        this["event"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        this["event"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: return null
     val id =
-        this["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: this["node_id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: this["sha"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        this["id"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: this["node_id"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: this["sha"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: "$eventType-$index"
     val actorObj =
-        runCatching { this["actor"]?.jsonObject }.getOrNull()
-            ?: runCatching { this["user"]?.jsonObject }.getOrNull()
-    val authorObj = runCatching { this["author"]?.jsonObject }.getOrNull()
-    val committerObj = runCatching { this["committer"]?.jsonObject }.getOrNull()
+        this["actor"]?.jsonObjectOrNull
+            ?: this["user"]?.jsonObjectOrNull
+    val authorObj = this["author"]?.jsonObjectOrNull
+    val committerObj = this["committer"]?.jsonObjectOrNull
     val actorLogin =
         actorObj
             ?.get("login")
-            ?.jsonPrimitive
+            ?.jsonPrimitiveOrNull
             ?.contentOrNull
             ?.takeIf { it.isNotBlank() }
             ?: authorObj
                 ?.get("name")
-                ?.jsonPrimitive
+                ?.jsonPrimitiveOrNull
                 ?.contentOrNull
                 .orEmpty()
     val actorAvatarUrl =
         actorObj
             ?.get("avatar_url")
-            ?.jsonPrimitive
+            ?.jsonPrimitiveOrNull
             ?.contentOrNull
             .orEmpty()
     val rawCreatedAt =
-        this["created_at"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: this["submitted_at"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        this["created_at"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: this["submitted_at"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: authorObj
                 ?.get("date")
-                ?.jsonPrimitive
+                ?.jsonPrimitiveOrNull
                 ?.contentOrNull
                 ?.takeIf { it.isNotBlank() }
             ?: committerObj
                 ?.get("date")
-                ?.jsonPrimitive
+                ?.jsonPrimitiveOrNull
                 ?.contentOrNull
                 .orEmpty()
     val createdAt = rawCreatedAt.trim()
-    val body = this["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val body = this["body"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty()
     val commitSha =
-        this["sha"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: this["commit_id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-    val commitMessage = this["message"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-    val labelObj = runCatching { this["label"]?.jsonObject }.getOrNull()
+        this["sha"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: this["commit_id"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
+    val commitMessage = this["message"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
+    val labelObj = this["label"]?.jsonObjectOrNull
     val labelName =
         labelObj
             ?.get("name")
-            ?.jsonPrimitive
+            ?.jsonPrimitiveOrNull
             ?.contentOrNull
             ?.takeIf { it.isNotBlank() }
     val labelColor =
         labelObj
             ?.get("color")
-            ?.jsonPrimitive
+            ?.jsonPrimitiveOrNull
             ?.contentOrNull
             ?.takeIf { it.isNotBlank() }
-    val reviewState = this["state"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    val reviewState = this["state"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
     val targetLogin =
-        runCatching {
-            this["assignee"]
-                ?.jsonObject
+        this["assignee"]
+            ?.jsonObjectOrNull
+            ?.get("login")
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?: this["requested_reviewer"]
+                ?.jsonObjectOrNull
                 ?.get("login")
-                ?.jsonPrimitive
+                ?.jsonPrimitiveOrNull
                 ?.contentOrNull
-        }.getOrNull()
-            ?: runCatching {
-                this["requested_reviewer"]
-                    ?.jsonObject
-                    ?.get("login")
-                    ?.jsonPrimitive
-                    ?.contentOrNull
-            }.getOrNull()
-            ?: runCatching {
-                this["requested_team"]
-                    ?.jsonObject
-                    ?.get("name")
-                    ?.jsonPrimitive
-                    ?.contentOrNull
-            }.getOrNull()
-    val renameObj = runCatching { this["rename"]?.jsonObject }.getOrNull()
+            ?: this["requested_team"]
+                ?.jsonObjectOrNull
+                ?.get("name")
+                ?.jsonPrimitiveOrNull
+                ?.contentOrNull
+    val renameObj = this["rename"]?.jsonObjectOrNull
     val renameFrom =
         renameObj
             ?.get("from")
-            ?.jsonPrimitive
+            ?.jsonPrimitiveOrNull
             ?.contentOrNull
             ?.takeIf { it.isNotBlank() }
     val renameTo =
         renameObj
             ?.get("to")
-            ?.jsonPrimitive
+            ?.jsonPrimitiveOrNull
             ?.contentOrNull
             ?.takeIf { it.isNotBlank() }
-    val lockReason = this["lock_reason"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-    val stateReason = this["state_reason"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    val lockReason = this["lock_reason"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
+    val stateReason = this["state_reason"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }
     val milestoneTitle =
-        runCatching {
-            this["milestone"]
-                ?.jsonObject
-                ?.get("title")
-                ?.jsonPrimitive
-                ?.contentOrNull
-        }.getOrNull()
+        this["milestone"]
+            ?.jsonObjectOrNull
+            ?.get("title")
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
             ?.takeIf { it.isNotBlank() }
-    val issueTypeObj = runCatching { this["issue_type"]?.jsonObject }.getOrNull()
+    val issueTypeObj = this["issue_type"]?.jsonObjectOrNull
     val issueTypeName =
         issueTypeObj
             ?.get("name")
-            ?.jsonPrimitive
+            ?.jsonPrimitiveOrNull
             ?.contentOrNull
             ?.takeIf { it.isNotBlank() }
     val issueTypeColor =
         issueTypeObj
             ?.get("color")
-            ?.jsonPrimitive
+            ?.jsonPrimitiveOrNull
             ?.contentOrNull
             ?.takeIf { it.isNotBlank() }
 
-    val sourceIssueObj = runCatching { this["source"]?.jsonObject?.get("issue")?.jsonObject }.getOrNull()
-    val subjectObj = runCatching { this["subject"]?.jsonObject }.getOrNull()
+    val sourceIssueObj = this["source"]?.jsonObjectOrNull?.get("issue")?.jsonObjectOrNull
+    val subjectObj = this["subject"]?.jsonObjectOrNull
     val refObj = sourceIssueObj ?: subjectObj
     val referenceTitle =
         refObj
             ?.get("title")
-            ?.jsonPrimitive
+            ?.jsonPrimitiveOrNull
             ?.contentOrNull
             ?.takeIf { it.isNotBlank() }
     val referenceNumber =
         refObj
             ?.get("number")
-            ?.jsonPrimitive
+            ?.jsonPrimitiveOrNull
             ?.contentOrNull
             ?.toIntOrNull()
     val rawReferenceUrl =
         (
-            refObj?.get("html_url")?.jsonPrimitive?.contentOrNull
-                ?: refObj?.get("url")?.jsonPrimitive?.contentOrNull
+            refObj?.get("html_url")?.jsonPrimitiveOrNull?.contentOrNull
+                ?: refObj?.get("url")?.jsonPrimitiveOrNull?.contentOrNull
         )?.takeIf { it.isNotBlank() }
     val referenceUrl = rawReferenceUrl?.let(::normalizeGitHubWebUrl)
     val referenceRepoFullName =
-        runCatching {
-            refObj
-                ?.get("repository")
-                ?.jsonObject
-                ?.get("full_name")
-                ?.jsonPrimitive
-                ?.contentOrNull
-        }.getOrNull()?.takeIf { it.isNotBlank() }
+        refObj
+            ?.get("repository")
+            ?.jsonObjectOrNull
+            ?.get("full_name")
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.takeIf { it.isNotBlank() }
     val referenceIsPullRequest =
         sourceIssueObj?.containsKey("pull_request") == true ||
             subjectObj
                 ?.get("type")
-                ?.jsonPrimitive
+                ?.jsonPrimitiveOrNull
                 ?.contentOrNull
                 .equals("pull_request", ignoreCase = true)
     val referenceState =
         refObj
             ?.get("state")
-            ?.jsonPrimitive
+            ?.jsonPrimitiveOrNull
             ?.contentOrNull
             ?.takeIf { it.isNotBlank() }
     val rawCommitUrl =
         (
-            this["html_url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.contains("/commit/") }
-                ?: this["commit_url"]?.jsonPrimitive?.contentOrNull
+            this["html_url"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.contains("/commit/") }
+                ?: this["commit_url"]?.jsonPrimitiveOrNull?.contentOrNull
         )?.takeIf { it.isNotBlank() }
     val commitUrl = rawCommitUrl?.let(::normalizeGitHubCommitUrl)
 
     val dismissalMessage =
-        runCatching {
-            this["dismissed_review"]
-                ?.jsonObject
-                ?.get("dismissal_message")
-                ?.jsonPrimitive
-                ?.contentOrNull
-        }.getOrNull()?.takeIf { it.isNotBlank() }
+        this["dismissed_review"]
+            ?.jsonObjectOrNull
+            ?.get("dismissal_message")
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.takeIf { it.isNotBlank() }
 
     val isCommented = eventType.equals("commented", ignoreCase = true)
     val authorRole =
         if (isCommented) {
-            formatAuthorRole(this["author_association"]?.jsonPrimitive?.contentOrNull)
+            formatAuthorRole(this["author_association"]?.jsonPrimitiveOrNull?.contentOrNull)
         } else {
             ""
         }
     val reactions =
         if (isCommented) {
-            runCatching { this["reactions"]?.jsonObject }.getOrNull().toReactionMap()
+            this["reactions"]?.jsonObjectOrNull.toReactionMap()
         } else {
             emptyMap()
         }
@@ -1935,30 +1931,32 @@ private val API_GITHUB_REPOS_PREFIX_REGEX =
     Regex("""^https?://api\.github\.com/repos/""", RegexOption.IGNORE_CASE)
 private val GHES_API_V3_REPOS_PREFIX_REGEX =
     Regex("""^(https?://[^/?#]+)/api/v3/repos/""", RegexOption.IGNORE_CASE)
+private val GITHUB_PULLS_PATH_REGEX =
+    Regex("""/pulls/(\d+)(?=$|[/?#])""")
+private val GITHUB_COMMITS_PATH_REGEX =
+    Regex("""/commits/([0-9a-fA-F]{7,40})(?=$|[/?#])""")
 
 private fun stripGitHubApiReposPrefix(url: String): String =
-    when {
-        API_GITHUB_REPOS_PREFIX_REGEX.containsMatchIn(url) ->
-            API_GITHUB_REPOS_PREFIX_REGEX.replaceFirst(url, "https://github.com/")
-        GHES_API_V3_REPOS_PREFIX_REGEX.containsMatchIn(url) ->
-            GHES_API_V3_REPOS_PREFIX_REGEX.replaceFirst(url, "$1/")
-        else -> url
-    }
+    API_GITHUB_REPOS_PREFIX_REGEX.find(url)?.let { match ->
+        "https://github.com/" + url.substring(match.range.last + 1)
+    } ?: GHES_API_V3_REPOS_PREFIX_REGEX.find(url)?.let { match ->
+        "${match.groupValues[1]}/" + url.substring(match.range.last + 1)
+    } ?: url
 
 internal fun normalizeGitHubWebUrl(url: String): String {
     val web = stripGitHubApiReposPrefix(url)
-    return web.replace(Regex("""/pulls/(\d+)(?=$|[/?#])"""), "/pull/$1")
+    return web.replace(GITHUB_PULLS_PATH_REGEX, "/pull/$1")
 }
 
 internal fun normalizeGitHubCommitUrl(url: String): String {
     val web = stripGitHubApiReposPrefix(url)
-    return web.replace(Regex("""/commits/([0-9a-fA-F]{7,40})(?=$|[/?#])"""), "/commit/$1")
+    return web.replace(GITHUB_COMMITS_PATH_REGEX, "/commit/$1")
 }
 
 internal fun buildRepoIssuesSearchQuery(
     owner: String,
     repo: String,
-    isPullRequest: Boolean,
+    isPullRequest: Boolean? = null,
     state: String? = null,
     query: String = "",
     label: String? = null,
@@ -1966,7 +1964,9 @@ internal fun buildRepoIssuesSearchQuery(
 ): String {
     val parts = mutableListOf<String>()
     parts.add("repo:${owner.trim()}/${repo.trim()}")
-    parts.add(if (isPullRequest) "is:pr" else "is:issue")
+    if (isPullRequest != null) {
+        parts.add(if (isPullRequest) "is:pr" else "is:issue")
+    }
     val normalizedState = state?.trim()?.lowercase()
     if (normalizedState == "open" || normalizedState == "closed") {
         parts.add("is:$normalizedState")
@@ -2073,29 +2073,29 @@ internal fun GitHubDependabotAlertDto.toSecurityAlertItem(): SecurityAlertItem {
 }
 
 internal fun JsonObject.parseDiscussionCategoryNode(): DiscussionCategory? {
-    val id = this["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
-    val name = this["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+    val id = this["id"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+    val name = this["name"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
     return DiscussionCategory(
         id = id,
         name = name,
-        slug = this["slug"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-        emoji = this["emoji"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-        description = this["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-        isAnswerable = this["isAnswerable"]?.jsonPrimitive?.booleanOrNull ?: false,
+        slug = this["slug"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty(),
+        emoji = this["emoji"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty(),
+        description = this["description"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty(),
+        isAnswerable = this["isAnswerable"]?.jsonPrimitiveOrNull?.booleanOrNull ?: false,
     )
 }
 
 internal fun JsonObject.parseDiscussionSummaryNode(): DiscussionSummary? {
-    val id = this["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
-    val number = this["number"]?.jsonPrimitive?.intOrNull ?: return null
-    val title = this["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
-    val authorObj = runCatching { this["author"]?.jsonObject }.getOrNull()
-    val categoryObj = runCatching { this["category"]?.jsonObject }.getOrNull()
-    val commentsObj = runCatching { this["comments"]?.jsonObject }.getOrNull()
-    val rawCreatedAt = this["createdAt"]?.jsonPrimitive?.contentOrNull.orEmpty()
-    val rawUpdatedAt = this["updatedAt"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val id = this["id"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+    val number = this["number"]?.jsonPrimitiveOrNull?.intOrNull ?: return null
+    val title = this["title"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty()
+    val authorObj = this["author"]?.jsonObjectOrNull
+    val categoryObj = this["category"]?.jsonObjectOrNull
+    val commentsObj = this["comments"]?.jsonObjectOrNull
+    val rawCreatedAt = this["createdAt"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty()
+    val rawUpdatedAt = this["updatedAt"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty()
     val isAnswered =
-        this["isAnswered"]?.jsonPrimitive?.booleanOrNull
+        this["isAnswered"]?.jsonPrimitiveOrNull?.booleanOrNull
             ?: (this["answer"] is JsonObject)
     return DiscussionSummary(
         id = id,
@@ -2104,81 +2104,85 @@ internal fun JsonObject.parseDiscussionSummaryNode(): DiscussionSummary? {
         authorLogin =
             authorObj
                 ?.get("login")
-                ?.jsonPrimitive
+                ?.jsonPrimitiveOrNull
                 ?.contentOrNull
                 .orEmpty(),
         authorAvatarUrl =
             authorObj
                 ?.get("avatarUrl")
-                ?.jsonPrimitive
+                ?.jsonPrimitiveOrNull
                 ?.contentOrNull
                 .orEmpty(),
         categoryName =
             categoryObj
                 ?.get("name")
-                ?.jsonPrimitive
+                ?.jsonPrimitiveOrNull
                 ?.contentOrNull
                 .orEmpty(),
         categoryEmoji =
             categoryObj
                 ?.get("emoji")
-                ?.jsonPrimitive
+                ?.jsonPrimitiveOrNull
                 ?.contentOrNull
                 .orEmpty(),
         createdAt = rawCreatedAt.trim(),
         updatedAt = rawUpdatedAt.trim(),
-        commentsCount = commentsObj?.get("totalCount")?.jsonPrimitive?.intOrNull ?: 0,
-        upvoteCount = this["upvoteCount"]?.jsonPrimitive?.intOrNull ?: 0,
+        commentsCount = commentsObj?.get("totalCount")?.jsonPrimitiveOrNull?.intOrNull ?: 0,
+        upvoteCount = this["upvoteCount"]?.jsonPrimitiveOrNull?.intOrNull ?: 0,
         isAnswered = isAnswered,
     )
 }
 
 internal fun JsonObject.parseDiscussionCommentNode(): DiscussionComment? {
-    val id = this["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
-    val authorObj = runCatching { this["author"]?.jsonObject }.getOrNull()
-    val rawCreatedAt = this["createdAt"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val id = this["id"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+    val authorObj = this["author"]?.jsonObjectOrNull
+    val rawCreatedAt = this["createdAt"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty()
     val replyNodes =
-        runCatching {
-            this["replies"]?.jsonObject?.get("nodes")?.jsonArray
-        }.getOrNull().orEmpty()
+        this["replies"]
+            ?.jsonObjectOrNull
+            ?.get("nodes")
+            ?.jsonArrayOrNull
+            .orEmpty()
     val replies =
         replyNodes.mapNotNull { el ->
-            runCatching { el.jsonObject }.getOrNull()?.parseDiscussionCommentNode()
+            el.jsonObjectOrNull?.parseDiscussionCommentNode()
         }
     return DiscussionComment(
         id = id,
-        databaseId = this["databaseId"]?.jsonPrimitive?.longOrNull?.takeIf { it > 0L },
+        databaseId = this["databaseId"]?.jsonPrimitiveOrNull?.longOrNull?.takeIf { it > 0L },
         authorLogin =
             authorObj
                 ?.get("login")
-                ?.jsonPrimitive
+                ?.jsonPrimitiveOrNull
                 ?.contentOrNull
                 .orEmpty(),
         authorAvatarUrl =
             authorObj
                 ?.get("avatarUrl")
-                ?.jsonPrimitive
+                ?.jsonPrimitiveOrNull
                 ?.contentOrNull
                 .orEmpty(),
-        body = this["body"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        body = this["body"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty(),
         createdAt = rawCreatedAt.trim(),
-        isAnswer = this["isAnswer"]?.jsonPrimitive?.booleanOrNull ?: false,
-        upvoteCount = this["upvoteCount"]?.jsonPrimitive?.intOrNull ?: 0,
+        isAnswer = this["isAnswer"]?.jsonPrimitiveOrNull?.booleanOrNull ?: false,
+        upvoteCount = this["upvoteCount"]?.jsonPrimitiveOrNull?.intOrNull ?: 0,
         replies = replies,
     )
 }
 
 internal fun JsonObject.parseDiscussionDetailNode(): DiscussionDetail? {
     val summary = parseDiscussionSummaryNode() ?: return null
-    val body = this["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
-    val htmlUrl = this["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val body = this["body"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty()
+    val htmlUrl = this["url"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty()
     val commentNodes =
-        runCatching {
-            this["comments"]?.jsonObject?.get("nodes")?.jsonArray
-        }.getOrNull().orEmpty()
+        this["comments"]
+            ?.jsonObjectOrNull
+            ?.get("nodes")
+            ?.jsonArrayOrNull
+            .orEmpty()
     val comments =
         commentNodes.mapNotNull { el ->
-            runCatching { el.jsonObject }.getOrNull()?.parseDiscussionCommentNode()
+            el.jsonObjectOrNull?.parseDiscussionCommentNode()
         }
     return DiscussionDetail(
         summary = summary,
