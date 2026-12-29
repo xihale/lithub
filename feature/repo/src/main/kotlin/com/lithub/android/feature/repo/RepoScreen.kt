@@ -159,6 +159,7 @@ sealed interface RepoInitialDestination {
 
     data class CommitDetail(
         val sha: String,
+        val targetCommentId: Long? = null,
     ) : RepoInitialDestination
 
     data class Actions(
@@ -1833,7 +1834,8 @@ private fun RepoSubpageHost(
     val directDiscussions = initialDestination as? RepoInitialDestination.Discussions
     val directDiscussionNumber = directDiscussions?.discussionNumber
 
-    val isDirectCommitDetail = initialDestination is RepoInitialDestination.CommitDetail
+    val directCommitDetail = initialDestination as? RepoInitialDestination.CommitDetail
+    val isDirectCommitDetail = directCommitDetail != null
     val isDirectCommits = initialDestination is RepoInitialDestination.Commits
     val isAtCommitsExit =
         isDirectCommitDetail ||
@@ -1872,20 +1874,11 @@ private fun RepoSubpageHost(
             else -> false
         }
     val isDirectReleases = initialDestination is RepoInitialDestination.Releases
-    val directReleaseId = (initialDestination as? RepoInitialDestination.Releases)?.releaseId
-    val isDirectLatestRelease = (initialDestination as? RepoInitialDestination.Releases)?.selectLatest == true
-    val isDirectLatestSelected =
-        isDirectLatestRelease &&
-            backState.autoSelectedLatestReleaseId != null &&
-            backState.selectedReleaseId == backState.autoSelectedLatestReleaseId
     val isAtReleasesExit =
-        isDirectReleases &&
-            !backState.isReleaseComposerOpen &&
-            (
-                backState.selectedReleaseId == null ||
-                    (directReleaseId != null && backState.selectedReleaseId == directReleaseId.toString()) ||
-                    isDirectLatestSelected
-            )
+        isAtReleasesDirectExit(
+            initialDestination = initialDestination,
+            backState = backState,
+        )
     val isDirectPeople = initialDestination is RepoInitialDestination.People
     val isDirectForks = initialDestination is RepoInitialDestination.Forks
     val isDirectSettings = initialDestination is RepoInitialDestination.Settings
@@ -2107,6 +2100,7 @@ private fun RepoSubpageHost(
                         activeBranch = activeBranch,
                         isDirectCommitDetail = isDirectCommitDetail,
                         isDirectCommits = isDirectCommits,
+                        directCommitDetail = directCommitDetail,
                         onBack = onBack,
                         onUserClick = onUserClick,
                         openUrl = openUrl,
@@ -2548,6 +2542,7 @@ private fun RepoCommitsSubpageHost(
     activeBranch: String,
     isDirectCommitDetail: Boolean,
     isDirectCommits: Boolean,
+    directCommitDetail: RepoInitialDestination.CommitDetail? = null,
     onBack: () -> Unit,
     onUserClick: (String) -> Unit,
     openUrl: (String) -> Unit,
@@ -2570,6 +2565,10 @@ private fun RepoCommitsSubpageHost(
             )
         }
     val commitsState by viewModel.commitsState.collectAsStateWithLifecycle()
+    val activeTargetCommentId =
+        directCommitDetail
+            ?.takeIf { commitsState.selectedCommitSha?.equals(it.sha, ignoreCase = true) == true }
+            ?.targetCommentId
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
@@ -2582,6 +2581,7 @@ private fun RepoCommitsSubpageHost(
                     owner = resolvedOwner,
                     repoName = resolvedName,
                     repoViewModel = viewModel,
+                    targetCommentId = activeTargetCommentId,
                     onRetryCommits = viewModel::retryCommits,
                     onRefresh = viewModel::refreshCommits,
                     onLoadMore = viewModel::loadMoreCommits,
@@ -3330,6 +3330,31 @@ private fun BranchTagSwitcherSheetHost(
     )
 }
 
+internal fun isAtReleasesDirectExit(
+    initialDestination: RepoInitialDestination?,
+    backState: RepoSubpageBackState,
+): Boolean {
+    val releasesDestination = initialDestination as? RepoInitialDestination.Releases
+    val directReleaseId = releasesDestination?.releaseId
+    val directReleaseTag = releasesDestination?.tag?.trim()?.ifBlank { null }
+    val isDirectLatestSelected =
+        releasesDestination?.selectLatest == true &&
+            backState.autoSelectedLatestReleaseId != null &&
+            backState.selectedReleaseId == backState.autoSelectedLatestReleaseId
+    val isDirectTagSelected =
+        directReleaseTag != null &&
+            backState.autoSelectedTagReleaseId != null &&
+            backState.selectedReleaseId == backState.autoSelectedTagReleaseId
+    return releasesDestination != null &&
+        !backState.isReleaseComposerOpen &&
+        (
+            backState.selectedReleaseId == null ||
+                (directReleaseId != null && backState.selectedReleaseId == directReleaseId.toString()) ||
+                isDirectLatestSelected ||
+                isDirectTagSelected
+        )
+}
+
 internal fun shouldDismissRepoSubpageOnBack(
     activeSubpage: RepoActiveSubpage,
     backState: RepoSubpageBackState,
@@ -3370,6 +3395,7 @@ internal fun shouldDismissRepoSubpageOnBack(
                 isReleaseComposerOpen = uiState.releasesSheet.isComposerOpen,
                 selectedReleaseId = uiState.releasesSheet.selectedRelease?.id,
                 autoSelectedLatestReleaseId = uiState.releasesSheet.autoSelectedLatestReleaseId,
+                autoSelectedTagReleaseId = uiState.releasesSheet.autoSelectedTagReleaseId,
             ),
         hasNestedDiscussionsLayer = hasNestedDiscussionsLayer,
     )

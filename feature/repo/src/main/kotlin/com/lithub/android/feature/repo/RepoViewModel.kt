@@ -257,6 +257,7 @@ data class RepoIssuesSheetState(
     val isLoadingTemplates: Boolean = false,
     val hasLoadedTemplates: Boolean = false,
     val templateLoadError: GitHubError? = null,
+    val pinnedIssues: ImmutableList<IssueSummary> = persistentListOf(),
     val issues: ImmutableList<IssueSummary> = persistentListOf(),
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -420,6 +421,7 @@ data class RepoReleasesSheetState(
     val highlightedTag: String? = null,
     val selectLatestPending: Boolean = false,
     val autoSelectedLatestReleaseId: String? = null,
+    val autoSelectedTagReleaseId: String? = null,
     val page: Int = 1,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
@@ -496,6 +498,7 @@ data class RepoSubpageBackState(
     val isReleaseComposerOpen: Boolean = false,
     val selectedReleaseId: String? = null,
     val autoSelectedLatestReleaseId: String? = null,
+    val autoSelectedTagReleaseId: String? = null,
 )
 
 @Immutable
@@ -763,6 +766,7 @@ class RepoViewModel internal constructor(
         val isComposerOpen: Boolean,
         val selectedReleaseId: String?,
         val autoSelectedLatestReleaseId: String?,
+        val autoSelectedTagReleaseId: String?,
     )
 
     val subpageBackState: StateFlow<RepoSubpageBackState> =
@@ -795,6 +799,7 @@ class RepoViewModel internal constructor(
                         isComposerOpen = it.isComposerOpen,
                         selectedReleaseId = it.selectedRelease?.id,
                         autoSelectedLatestReleaseId = it.autoSelectedLatestReleaseId,
+                        autoSelectedTagReleaseId = it.autoSelectedTagReleaseId,
                     )
                 }.distinctUntilChanged(),
         ) { (hasSelectedCommit, isIssueComposerOpen, isPrComposerOpen), codeSlice, actionsSlice, releasesSlice ->
@@ -810,6 +815,7 @@ class RepoViewModel internal constructor(
                 isReleaseComposerOpen = releasesSlice.isComposerOpen,
                 selectedReleaseId = releasesSlice.selectedReleaseId,
                 autoSelectedLatestReleaseId = releasesSlice.autoSelectedLatestReleaseId,
+                autoSelectedTagReleaseId = releasesSlice.autoSelectedTagReleaseId,
             )
         }.distinctUntilChanged()
             .stateIn(
@@ -1374,14 +1380,27 @@ class RepoViewModel internal constructor(
                 }
                 val targetRunId = destination.runId
                 if (targetRunId != null) {
+                    val key = repoKey.value
                     val existing =
                         _actionsState.value.runs.firstOrNull {
                             it.id == targetRunId.toString()
                         }
+                    val fallbackHtmlUrl =
+                        key
+                            ?.let {
+                                GitHubUrlBuilder.workflowRunUrl(
+                                    owner = it.owner,
+                                    repo = it.name,
+                                    runId = targetRunId,
+                                    attemptNumber = destination.attemptNumber,
+                                    webBaseUrl = endpointProvider.webBaseUrl,
+                                )
+                            }.orEmpty()
                     val targetRun =
                         existing ?: WorkflowRunItem(
                             id = targetRunId.toString(),
                             name = "Workflow Run #$targetRunId",
+                            htmlUrl = fallbackHtmlUrl,
                         )
                     openWorkflowRun(
                         targetRun,
@@ -4131,10 +4150,32 @@ class RepoViewModel internal constructor(
                         )
                     }
             }
-            fetchWorkItemPage(kind = kind, key = key, filter = snapshot, page = 1)
+            val shouldLoadPinned =
+                kind == WorkItemKind.ISSUES &&
+                    shouldShowPinnedIssues(
+                        filterState = state,
+                        searchQuery = snapshot.searchQuery,
+                        labelFilter = snapshot.labelFilter,
+                        authorFilter = snapshot.authorFilter,
+                    )
+            val (pageResult, pinnedIssues) =
+                coroutineScope {
+                    val pageDeferred =
+                        async {
+                            fetchWorkItemPage(kind = kind, key = key, filter = snapshot, page = 1)
+                        }
+                    val pinnedDeferred =
+                        if (shouldLoadPinned) {
+                            async { fetchPinnedIssuesBestEffort(key) }
+                        } else {
+                            null
+                        }
+                    pageDeferred.await() to pinnedDeferred?.await().orEmpty()
+                }
+            pageResult
                 .onSuccess { page ->
                     if (repoKey.value != key) return@onSuccess
-                    applyWorkItemsPageOneSuccess(page)
+                    applyWorkItemsPageOneSuccess(page = page, pinnedIssues = pinnedIssues)
                 }.onFailure { error ->
                     if (repoKey.value != key) return@onFailure
                     applyWorkItemsPageOneFailure(kind = kind, isRefresh = isRefresh, error = error)
@@ -4142,11 +4183,27 @@ class RepoViewModel internal constructor(
         }
     }
 
-    private fun applyWorkItemsPageOneSuccess(page: WorkItemPage) {
+    private suspend fun fetchPinnedIssuesBestEffort(key: RepoKey): List<IssueSummary> =
+        try {
+            repository
+                .getRepoPinnedIssues(owner = key.owner, repo = key.name)
+                .getOrDefault(emptyList())
+                .take(MAX_PINNED_ISSUES)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+            emptyList()
+        }
+
+    private fun applyWorkItemsPageOneSuccess(
+        page: WorkItemPage,
+        pinnedIssues: List<IssueSummary>,
+    ) {
         when (page) {
             is WorkItemPage.Issues ->
                 _issuesState.update {
                     it.copy(
+                        pinnedIssues = pinnedIssues.toImmutableList(),
                         issues = page.paged.items.toImmutableList(),
                         isLoading = false,
                         isRefreshing = false,
@@ -5234,29 +5291,23 @@ class RepoViewModel internal constructor(
         val normalizedAttempt = attemptNumber?.takeIf { it > 0 }
         val runId = run.id.toLongOrNull()
         if (runId == null) {
-            _actionsState.update {
-                it.copy(
-                    selectedRun = run,
-                    selectedAttemptNumber = normalizedAttempt,
-                    jobs = persistentListOf(),
-                    isLoadingJobs = false,
-                    jobsError = GitHubError.Unknown,
-                    selectedJob = null,
-                    jobLogs = null,
-                    isLoadingLogs = false,
-                    logsError = null,
-                    artifacts = persistentListOf(),
-                    isLoadingArtifacts = false,
-                    artifactsError = null,
-                    downloadingArtifactId = null,
-                )
-            }
+            selectInvalidWorkflowRun(run = run, attemptNumber = normalizedAttempt)
             return
         }
+        val fallbackHtmlUrl =
+            GitHubUrlBuilder.workflowRunUrl(
+                owner = key.owner,
+                repo = key.name,
+                runId = runId,
+                attemptNumber = normalizedAttempt,
+                webBaseUrl = endpointProvider.webBaseUrl,
+            )
+        val shouldHydrateRun = run.needsMetadataHydration()
+        val initialRun = if (run.htmlUrl.isBlank()) run.copy(htmlUrl = fallbackHtmlUrl) else run
         launchLatest("workflowRun") {
             _actionsState.update {
                 it.copy(
-                    selectedRun = run,
+                    selectedRun = initialRun,
                     selectedAttemptNumber = normalizedAttempt,
                     jobs = persistentListOf(),
                     isLoadingJobs = true,
@@ -5271,17 +5322,82 @@ class RepoViewModel internal constructor(
                     downloadingArtifactId = null,
                 )
             }
+            if (shouldHydrateRun) {
+                launch {
+                    fetchWorkflowRunDetails(
+                        key = key,
+                        run = initialRun,
+                        runId = runId,
+                        fallbackHtmlUrl = fallbackHtmlUrl,
+                    )
+                }
+            }
             launch {
                 fetchWorkflowRunJobs(
                     key = key,
-                    run = run,
+                    run = initialRun,
                     runId = runId,
                     targetJobId = targetJobId,
                     attemptNumber = normalizedAttempt,
                 )
             }
-            launch { fetchWorkflowRunArtifacts(key = key, run = run, runId = runId) }
+            launch { fetchWorkflowRunArtifacts(key = key, run = initialRun, runId = runId) }
         }
+    }
+
+    private fun selectInvalidWorkflowRun(
+        run: WorkflowRunItem,
+        attemptNumber: Int?,
+    ) {
+        _actionsState.update {
+            it.copy(
+                selectedRun = run,
+                selectedAttemptNumber = attemptNumber,
+                jobs = persistentListOf(),
+                isLoadingJobs = false,
+                jobsError = GitHubError.Unknown,
+                selectedJob = null,
+                jobLogs = null,
+                isLoadingLogs = false,
+                logsError = null,
+                artifacts = persistentListOf(),
+                isLoadingArtifacts = false,
+                artifactsError = null,
+                downloadingArtifactId = null,
+            )
+        }
+    }
+
+    private fun WorkflowRunItem.needsMetadataHydration(): Boolean =
+        displayTitle.isBlank() || updatedAt.isBlank() || htmlUrl.isBlank()
+
+    private suspend fun fetchWorkflowRunDetails(
+        key: RepoKey,
+        run: WorkflowRunItem,
+        runId: Long,
+        fallbackHtmlUrl: String,
+    ) {
+        repository
+            .getWorkflowRunById(key.owner, key.name, runId)
+            .onSuccess { hydrated ->
+                if (repoKey.value != key || _actionsState.value.selectedRun?.id != run.id) {
+                    return@onSuccess
+                }
+                _actionsState.update { state ->
+                    val current = state.selectedRun
+                    if (repoKey.value != key || current?.id != run.id) {
+                        state
+                    } else {
+                        val resolvedRun =
+                            if (hydrated.htmlUrl.isBlank()) {
+                                hydrated.copy(htmlUrl = current.htmlUrl.ifBlank { fallbackHtmlUrl })
+                            } else {
+                                hydrated
+                            }
+                        state.copy(selectedRun = resolvedRun)
+                    }
+                }
+            }
     }
 
     private suspend fun fetchWorkflowRunJobs(
@@ -6220,37 +6336,54 @@ class RepoViewModel internal constructor(
         selectLatest: Boolean = false,
     ) {
         val current = _releasesState.value
-        val effectiveTag = highlightTag ?: current.highlightedTag
-        val matchedExisting =
+        val requestedTag = highlightTag?.trim()?.ifBlank { null }
+        val effectiveTag = requestedTag ?: current.highlightedTag
+        val matchedExistingById =
             releaseId?.let { targetId ->
                 current.releases.firstOrNull { it.id == targetId.toString() }
             }
+        val matchedExistingByTag =
+            if (releaseId == null && requestedTag != null) {
+                current.releases.firstOrNull { it.tagName == requestedTag }
+                    ?: current.releases.firstOrNull { it.tagName.equals(requestedTag, ignoreCase = true) }
+            } else {
+                null
+            }
+        val matchedExisting = matchedExistingById ?: matchedExistingByTag
+        val shouldLoadById = releaseId != null && matchedExistingById == null
+        val shouldLoadByTag = releaseId == null && requestedTag != null && matchedExistingByTag == null
         val latestExisting =
-            if (selectLatest && releaseId == null) {
+            if (selectLatest && releaseId == null && requestedTag == null) {
                 current.releases.firstOrNull { !it.isDraft && !it.isPrerelease }
                     ?: current.releases.firstOrNull { !it.isDraft }
             } else {
                 null
             }
-        val shouldDeferSelectLatest = selectLatest && releaseId == null && latestExisting == null
+        val shouldDeferSelectLatest =
+            selectLatest && releaseId == null && requestedTag == null && latestExisting == null
         _releasesState.update {
             current.copy(
-                highlightedTag = latestExisting?.tagName ?: effectiveTag,
+                highlightedTag = matchedExisting?.tagName ?: latestExisting?.tagName ?: effectiveTag,
                 selectLatestPending = shouldDeferSelectLatest,
                 autoSelectedLatestReleaseId = latestExisting?.id ?: current.autoSelectedLatestReleaseId,
-                selectedRelease = matchedExisting ?: latestExisting ?: current.selectedRelease,
+                autoSelectedTagReleaseId =
+                    matchedExistingByTag?.id ?: if (shouldLoadByTag) null else current.autoSelectedTagReleaseId,
+                selectedRelease =
+                    matchedExisting
+                        ?: latestExisting
+                        ?: if (shouldLoadById || shouldLoadByTag) null else current.selectedRelease,
                 releases = prioritizeReleaseByTag(current.releases, effectiveTag).toImmutableList(),
-                isLoading = if (releaseId != null && matchedExisting == null) true else current.isLoading,
+                isLoading = if (shouldLoadById || shouldLoadByTag) true else current.isLoading,
                 errorMessage = null,
             )
         }
         _activeSubpage.update {
             RepoActiveSubpage.RELEASES
         }
-        if (releaseId != null && matchedExisting == null) {
-            loadReleaseById(releaseId)
-        } else if (current.releases.isEmpty() && !current.isLoading) {
-            loadReleases()
+        when {
+            shouldLoadById -> loadReleaseById(releaseId)
+            shouldLoadByTag -> loadReleaseByTag(requestedTag)
+            current.releases.isEmpty() && !current.isLoading -> loadReleases()
         }
     }
 
@@ -6293,12 +6426,55 @@ class RepoViewModel internal constructor(
         }
     }
 
+    private fun loadReleaseByTag(tag: String) {
+        val key = repoKey.value ?: return
+        launchLatest("release_by_tag") {
+            repository
+                .getRepoReleaseByTag(key.owner, key.name, tag)
+                .onSuccess { release ->
+                    if (repoKey.value != key) return@onSuccess
+                    _releasesState.update { sheet ->
+                        val existing = sheet.releases
+                        val updatedList =
+                            if (existing.any { it.id == release.id }) {
+                                prioritizeReleaseByTag(existing, release.tagName).toImmutableList()
+                            } else {
+                                (listOf(release) + existing).toImmutableList()
+                            }
+                        sheet.copy(
+                            releases = updatedList,
+                            selectedRelease = release,
+                            highlightedTag = release.tagName,
+                            autoSelectedTagReleaseId = release.id,
+                            isLoading = false,
+                            errorMessage = null,
+                        )
+                    }
+                    // Warm the list behind it without blocking detail rendering
+                    if (_releasesState.value.releases.size <= 1) {
+                        loadReleases()
+                    }
+                }.onFailure {
+                    if (repoKey.value != key) return@onFailure
+                    _releasesState.update { sheet ->
+                        sheet.copy(
+                            selectedRelease = null,
+                            autoSelectedTagReleaseId = null,
+                            isLoading = false,
+                        )
+                    }
+                    loadReleases()
+                }
+        }
+    }
+
     fun dismissReleasesSheet() {
         _releasesState.update {
             it.copy(
                 highlightedTag = null,
                 selectLatestPending = false,
                 autoSelectedLatestReleaseId = null,
+                autoSelectedTagReleaseId = null,
                 selectedRelease = null,
                 isComposerOpen = false,
                 editingRelease = null,
@@ -6544,7 +6720,12 @@ class RepoViewModel internal constructor(
                 .onSuccess { paged ->
                     if (repoKey.value != key) return@onSuccess
                     _releasesState.update { sheet ->
-                        val ordered = prioritizeReleaseByTag(paged.items, sheet.highlightedTag)
+                        val baseItems =
+                            sheet.selectedRelease
+                                ?.takeIf { selected -> paged.items.none { it.id == selected.id } }
+                                ?.let { selected -> listOf(selected) + paged.items }
+                                ?: paged.items
+                        val ordered = prioritizeReleaseByTag(baseItems, sheet.highlightedTag)
                         val autoLatest =
                             if (sheet.selectLatestPending && sheet.selectedRelease == null) {
                                 ordered.firstOrNull { !it.isDraft && !it.isPrerelease }
@@ -7040,6 +7221,18 @@ class RepoViewModel internal constructor(
     private companion object {
         const val WORK_ITEM_SEARCH_DEBOUNCE_MS = 300L
         const val FORKS_CACHE_TTL_MS = 2 * 60 * 1000L
+        const val MAX_PINNED_ISSUES = 3
         val COMMIT_SHA_PREFIX_REGEX = Regex("^[0-9a-fA-F]{7,40}$")
     }
 }
+
+internal fun shouldShowPinnedIssues(
+    filterState: String,
+    searchQuery: String,
+    labelFilter: String?,
+    authorFilter: String?,
+): Boolean =
+    filterState.equals("open", ignoreCase = true) &&
+        searchQuery.isBlank() &&
+        labelFilter.isNullOrBlank() &&
+        authorFilter.isNullOrBlank()

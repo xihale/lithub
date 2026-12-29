@@ -1,5 +1,6 @@
 package com.lithub.android.feature.repo
 import android.text.format.Formatter
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -112,6 +113,7 @@ import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
+import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
@@ -146,6 +148,7 @@ import com.lithub.android.core.model.RepoWatchState
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -1216,6 +1219,15 @@ internal fun RepoIssuesScreen(
         remember(state.availableLabels) {
             state.availableLabels.associate { it.name to it.colorHex }
         }
+    val hasSearchQuery = rememberHasSearchQuery(searchQueryFlow)
+    val showPinnedStrip =
+        state.pinnedIssues.isNotEmpty() &&
+            shouldShowPinnedIssues(
+                filterState = state.filterState,
+                searchQuery = if (hasSearchQuery) "query" else "",
+                labelFilter = state.labelFilter,
+                authorFilter = state.authorFilter,
+            )
 
     RepoWorkItemListScaffold(
         title = stringResource(R.string.repo_settings_issues),
@@ -1255,6 +1267,17 @@ internal fun RepoIssuesScreen(
         centerErrorState = true,
         initialFiltersExpanded = state.initialFiltersExpanded,
         loadingMoreKey = "issues_loading_more",
+        headerContent =
+            if (showPinnedStrip) {
+                {
+                    RepoPinnedIssuesStrip(
+                        pinnedIssues = state.pinnedIssues,
+                        onOpenIssue = onOpenIssue,
+                    )
+                }
+            } else {
+                null
+            },
         primaryAction = {
             TextButton(
                 onClick = onOpenComposer,
@@ -1340,6 +1363,144 @@ internal fun RepoIssuesScreen(
         },
     )
 }
+
+@Composable
+internal fun RepoPinnedIssuesStrip(
+    pinnedIssues: ImmutableList<IssueSummary>,
+    onOpenIssue: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = LitHubIcons.PushPin,
+                contentDescription = stringResource(R.string.repo_issues_pinned_cd),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = stringResource(R.string.repo_issues_pinned_header),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            pinnedIssues.take(MAX_PINNED_ISSUES).forEach { issue ->
+                RepoPinnedIssueCard(
+                    issue = issue,
+                    onClick = { onOpenIssue(issue.number) },
+                )
+            }
+        }
+        LitHubHairlineDivider()
+    }
+}
+
+@Composable
+private fun RepoPinnedIssueCard(
+    issue: IssueSummary,
+    onClick: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val isClosed = issue.state.equals("closed", ignoreCase = true)
+    val statusColor = if (isClosed) extended.purple else extended.emerald
+    val statusIcon = if (isClosed) LitHubIcons.CheckCircleOutline else LitHubIcons.IssueOpened
+
+    Surface(
+        onClick = onClick,
+        shape = LitHubCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, extended.hairline),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .litHubMinTouchTarget(),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = statusIcon,
+                contentDescription = null,
+                tint = statusColor,
+                modifier = Modifier.padding(top = 2.dp).size(16.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = issue.title,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                RepoPinnedIssueMetaRow(issue = issue)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepoPinnedIssueMetaRow(issue: IssueSummary) {
+    val tertiary = LitHubTheme.extendedColors.textTertiary
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "#${issue.number}",
+            style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+            color = tertiary,
+        )
+        if (issue.commentsCount > 0) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Icon(
+                    imageVector = LitHubIcons.ChatBubbleOutline,
+                    contentDescription = null,
+                    tint = tertiary,
+                    modifier = Modifier.size(12.dp),
+                )
+                Text(
+                    text = issue.commentsCount.toString(),
+                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                    color = tertiary,
+                )
+            }
+        }
+    }
+}
+
+private const val MAX_PINNED_ISSUES = 3
 
 @Composable
 private fun RepoIssueRow(

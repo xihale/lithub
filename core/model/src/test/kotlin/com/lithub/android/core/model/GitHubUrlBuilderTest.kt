@@ -124,6 +124,58 @@ class GitHubUrlBuilderTest {
     }
 
     @Test
+    fun `workflowRunUrl builds canonical GitHub and GHES URLs with optional attempt, job, and segment encoding`() {
+        assertEquals(
+            "https://github.com/xihale/lithub/actions/runs/123456",
+            GitHubUrlBuilder.workflowRunUrl(
+                owner = "xihale",
+                repo = "lithub",
+                runId = 123456L,
+            ),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/actions/runs/123456/attempts/2",
+            GitHubUrlBuilder.workflowRunUrl(
+                owner = "xihale",
+                repo = "lithub",
+                runId = 123456L,
+                attemptNumber = 2,
+            ),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/actions/runs/123456/job/987654",
+            GitHubUrlBuilder.workflowRunUrl(
+                owner = "xihale",
+                repo = "lithub",
+                runId = 123456L,
+                jobId = 987654L,
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme%20org/my%20repo%231/actions/runs/42/attempts/3/job/99",
+            GitHubUrlBuilder.workflowRunUrl(
+                owner = "acme org",
+                repo = "my repo#1",
+                runId = 42L,
+                attemptNumber = 3,
+                jobId = 99L,
+                webBaseUrl = "https://git.corp.example:8443/",
+            ),
+        )
+        // Non-positive attemptNumber and jobId are omitted.
+        assertEquals(
+            "https://github.com/xihale/lithub/actions/runs/123456",
+            GitHubUrlBuilder.workflowRunUrl(
+                owner = "xihale",
+                repo = "lithub",
+                runId = 123456L,
+                attemptNumber = 0,
+                jobId = -5L,
+            ),
+        )
+    }
+
+    @Test
     fun `rawBaseUrl and blobBaseUrl encode slash refs and parent directories`() {
         assertEquals(
             "https://raw.githubusercontent.com/xihale/lithub/feature/nav%20%231/docs/my%20guides/",
