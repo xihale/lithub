@@ -44,6 +44,7 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPresetRowActions
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.component.rememberSyncedTextFieldState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -59,7 +60,20 @@ internal data class InboxFilterEditorDraft(
     val repoFullName: String? = null,
     val reason: NotificationReason? = null,
     val searchQuery: String = "",
-)
+) {
+    fun hasUnsavedChanges(
+        name: String,
+        baseFilter: InboxFilter,
+        selectedRepo: String?,
+        selectedReason: NotificationReason?,
+        searchQuery: String,
+    ): Boolean =
+        name != initialName ||
+            baseFilter != this.baseFilter ||
+            selectedRepo != repoFullName ||
+            selectedReason != reason ||
+            searchQuery != this.searchQuery
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -277,9 +291,22 @@ internal fun SaveInboxFilterDialog(
             searchQuery = searchQuery,
         )
     val canSave = !isNameBlank && !isNameTooLong && hasCriteria
+    val guard =
+        rememberLitHubUnsavedDraftGuard(
+            hasUnsavedChanges =
+                draft.hasUnsavedChanges(
+                    name = name,
+                    baseFilter = baseFilter,
+                    selectedRepo = selectedRepo,
+                    selectedReason = selectedReason,
+                    searchQuery = searchQuery,
+                ),
+            onConfirmExit = onDismiss,
+            interceptSystemBack = false,
+        )
 
     LitHubAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = guard::requestExit,
         title = {
             Text(
                 text =
@@ -424,7 +451,7 @@ internal fun SaveInboxFilterDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = guard::requestExit) {
                 Text(stringResource(R.string.inbox_action_cancel))
             }
         },

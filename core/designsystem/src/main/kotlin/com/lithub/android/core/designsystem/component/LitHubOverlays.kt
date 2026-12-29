@@ -528,6 +528,7 @@ fun LitHubModalBottomSheet(
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     dismissEnabled: Boolean = true,
+    shouldInterceptDismiss: () -> Boolean = { false },
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Work around a Material 3 1.5.0-alpha10 ModalBottomSheet bug where
@@ -542,6 +543,7 @@ fun LitHubModalBottomSheet(
             sheetState = sheetState,
             onDismissRequest = onDismissRequest,
             dismissEnabled = dismissEnabled,
+            shouldInterceptDismiss = shouldInterceptDismiss,
         )
 
     ModalBottomSheet(
@@ -606,6 +608,7 @@ private fun rememberModalSheetDragController(
     sheetState: SheetState,
     onDismissRequest: () -> Unit,
     dismissEnabled: Boolean,
+    shouldInterceptDismiss: () -> Boolean,
 ): ModalSheetDragController {
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -616,6 +619,7 @@ private fun rememberModalSheetDragController(
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val currentSheetState by rememberUpdatedState(sheetState)
     val currentDismissEnabled by rememberUpdatedState(dismissEnabled)
+    val currentShouldInterceptDismiss by rememberUpdatedState(shouldInterceptDismiss)
     val currentSpringResetSpec by rememberUpdatedState(
         LitHubMotion.specOrSnap(
             spring<Float>(
@@ -631,24 +635,22 @@ private fun rememberModalSheetDragController(
                 forceDismiss ||
                     (
                         currentDismissEnabled &&
-                            (
-                                dragOffsetY.value > dismissDistancePx ||
-                                    (dragOffsetY.value > 0f && velocityY > dismissVelocityPx)
-                            )
+                            isOverDismissThreshold(dragOffsetY.value, dismissDistancePx, velocityY, dismissVelocityPx)
                     )
             coroutineScope.launch {
-                if (shouldDismiss) {
+                if (shouldDismiss && currentShouldInterceptDismiss()) {
+                    currentOnDismissRequest()
+                    resetDragOffsetIfNeeded(dragOffsetY, currentSpringResetSpec)
+                } else if (shouldDismiss) {
                     isDismissing = true
                     runSheetHideAndReset(
                         currentSheetState,
                         currentOnDismissRequest,
                         dragOffsetY,
                         currentSpringResetSpec,
-                    ) {
-                        isDismissing = false
-                    }
-                } else if (dragOffsetY.value > 0f) {
-                    dragOffsetY.animateTo(targetValue = 0f, animationSpec = currentSpringResetSpec)
+                    ) { isDismissing = false }
+                } else {
+                    resetDragOffsetIfNeeded(dragOffsetY, currentSpringResetSpec)
                 }
             }
         }
@@ -760,6 +762,22 @@ private suspend fun runSheetHideAndReset(
             onCancelDismiss()
             dragOffsetY.animateTo(targetValue = 0f, animationSpec = resetSpec)
         }
+    }
+}
+
+private fun isOverDismissThreshold(
+    dragOffsetPx: Float,
+    dismissDistancePx: Float,
+    velocityY: Float,
+    dismissVelocityPx: Float,
+): Boolean = dragOffsetPx > dismissDistancePx || (dragOffsetPx > 0f && velocityY > dismissVelocityPx)
+
+private suspend fun resetDragOffsetIfNeeded(
+    dragOffsetY: Animatable<Float, *>,
+    resetSpec: FiniteAnimationSpec<Float>,
+) {
+    if (dragOffsetY.value > 0f) {
+        dragOffsetY.animateTo(targetValue = 0f, animationSpec = resetSpec)
     }
 }
 
