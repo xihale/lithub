@@ -370,26 +370,17 @@ internal fun StarListsSheet(
             }
 
             if (state.errorMessage != null) {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = state.errorMessage.asString(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (state.errorCanRetry) {
-                        TextButton(onClick = if (state.errorFromSave) onSave else onRetry) {
-                            Text(stringResource(R.string.repo_action_retry))
-                        }
-                    }
-                }
+                LitHubInlineStatusPill(
+                    message = state.errorMessage.asString(),
+                    onRetry =
+                        if (state.errorCanRetry) {
+                            if (state.errorFromSave) onSave else onRetry
+                        } else {
+                            null
+                        },
+                    retryLabel = stringResource(R.string.repo_action_retry),
+                    maxLines = 4,
+                )
             }
 
             when {
