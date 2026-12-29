@@ -483,12 +483,6 @@
     <string name="settings_contrast_high">High</string>
     <string name="settings_clear_cache_dialog_message">This removes saved web responses, images, and offline repository snapshots (%1$s). Your signed-in accounts and preferences will be kept.</string>
     <string name="settings_clear_cache_confirm">Clear</string>
-    <string name="settings_section_notifications">Notifications</string>
-    <string name="settings_notifications_desc">Alerts for mentions, PR reviews, and downloads</string>
-    <string name="settings_permission_allowed">Allowed</string>
-    <string name="settings_live_updates_title">Live Updates</string>
-    <string name="settings_live_updates_desc">Ongoing status bar progress for syncs and downloads</string>
-    <string name="settings_live_updates_unsupported">Live Updates are not supported on this system</string>
     <string name="settings_sync_interval_cd">Background sync interval</string>
     <string name="settings_battery_title">Unrestricted battery</string>
     <string name="settings_battery_desc">Exempt LitHub from battery optimizations to keep scheduled sync reliable</string>
@@ -508,29 +502,6 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
-    <string name="settings_day_mon">Mon</string>
-    <string name="settings_day_tue">Tue</string>
-    <string name="settings_day_wed">Wed</string>
-    <string name="settings_day_thu">Thu</string>
-    <string name="settings_day_fri">Fri</string>
-    <string name="settings_day_sat">Sat</string>
-    <string name="settings_day_sun">Sun</string>
-    <string name="settings_days_weekdays">Mon–Fri</string>
-    <string name="settings_days_every_day">Every day</string>
-    <string name="settings_alert_reason_review_requested">Pull requests awaiting your review</string>
-    <string name="settings_alert_reason_mention">Direct @mentions in issues, PRs, or comments</string>
-    <string name="settings_alert_reason_team_mention">Mentions of teams you belong to</string>
-    <string name="settings_alert_reason_assign">Issues or pull requests assigned to you</string>
-    <string name="settings_alert_reason_approval_requested">Deployment or workflow approval requests</string>
-    <string name="settings_alert_reason_security_alert">Dependabot and repository security advisories</string>
-    <string name="settings_alert_reason_comment">New comments on threads you participate in</string>
-    <string name="settings_alert_reason_author">Activity on issues or PRs you created</string>
-    <string name="settings_alert_reason_ci_activity">Workflow and CI status updates</string>
-    <string name="settings_alert_reason_state_change">Opened, closed, or merged thread updates</string>
-    <string name="settings_alert_reason_invitation">Repository and organization invitations</string>
-    <string name="settings_alert_reason_subscribed">Updates on watched repositories and threads</string>
-    <string name="settings_alert_reason_manual">Threads you subscribed to manually</string>
-    <string name="settings_alert_reason_other">Other GitHub notification events</string>
     <string name="settings_connection_diagnostics">Connection diagnostics</string>
     <string name="settings_connection_diagnostics_desc">Server latency, node optimization, and refresh schedule</string>
     <string name="settings_node_refresh_interval_cd">Node auto refresh interval</string>
@@ -572,7 +543,7 @@
     <string name="profile_field_bio">Bio</string>
     <string name="profile_field_bio_placeholder">Tell others a bit about yourself</string>
     <string name="profile_field_bio_counter">%1$d / %2$d</string>
-    <string name="profile_field_bio_too_long">Bio must be %1$d characters or fewer</string>
+    <string name="profile_field_bio_too_long" tools:ignore="PluralsCandidate">Bio must be %1$d characters or fewer</string>
     <string name="profile_field_company">Company</string>
     <string name="profile_field_location">Location</string>
     <string name="profile_field_website">Website</string>
