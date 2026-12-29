@@ -1,6 +1,8 @@
 package com.lithub.android.feature.search
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.IssuePrStateFilter
 import com.lithub.android.core.model.SearchScope
 
@@ -8,7 +10,7 @@ import com.lithub.android.core.model.SearchScope
 data class SearchQualifierSpec(
     val canonicalKey: String,
     val aliases: List<String>,
-    val description: String,
+    @param:StringRes val descriptionRes: Int,
     val example: String,
     val scopes: Set<SearchScope> = SearchScope.entries.toSet(),
     val valueSuggestions: List<String> = emptyList(),
@@ -41,7 +43,7 @@ data class ParsedSearchQuery(
 data class SearchSuggestionItem(
     val id: String,
     val label: String,
-    val description: String,
+    val description: UiText,
     val insertText: String,
     val replaceStart: Int,
     val replaceEnd: Int,
@@ -54,7 +56,7 @@ data class SearchSuggestionItem(
 data class IncompleteQualifierPrompt(
     val token: String,
     val canonicalKey: String,
-    val description: String,
+    @param:StringRes val descriptionRes: Int,
     val example: String,
     val fullExample: String,
 )
@@ -89,27 +91,27 @@ object SearchQueryParser {
             SearchQualifierSpec(
                 canonicalKey = "repo",
                 aliases = listOf("repo", "repository", "r"),
-                description = "Search within a repository",
+                descriptionRes = R.string.search_qualifier_desc_repo,
                 example = "owner/name",
                 valueSuggestions = emptyList(),
             ),
             SearchQualifierSpec(
                 canonicalKey = "org",
                 aliases = listOf("org", "organization", "o"),
-                description = "Filter by organization",
+                descriptionRes = R.string.search_qualifier_desc_org,
                 example = "google",
                 valueSuggestions = listOf("google", "JetBrains", "android", "square", "openai", "microsoft"),
             ),
             SearchQualifierSpec(
                 canonicalKey = "user",
                 aliases = listOf("user", "owner", "u"),
-                description = "Search within a user or org",
+                descriptionRes = R.string.search_qualifier_desc_user,
                 example = "torvalds",
             ),
             SearchQualifierSpec(
                 canonicalKey = "language",
                 aliases = listOf("language", "lang", "l"),
-                description = "Filter by programming language",
+                descriptionRes = R.string.search_qualifier_desc_language,
                 example = "kotlin",
                 scopes = setOf(SearchScope.REPOSITORIES, SearchScope.CODE, SearchScope.USERS),
                 valueSuggestions = listOf("kotlin", "rust", "typescript", "python", "go", "swift", "java", "c++"),
@@ -117,7 +119,7 @@ object SearchQueryParser {
             SearchQualifierSpec(
                 canonicalKey = "topic",
                 aliases = listOf("topic", "t"),
-                description = "Filter repositories by topic",
+                descriptionRes = R.string.search_qualifier_desc_topic,
                 example = "android",
                 scopes = setOf(SearchScope.REPOSITORIES),
                 valueSuggestions = listOf("android", "jetpack-compose", "llm", "cli", "devops", "self-hosted", "react"),
@@ -125,7 +127,7 @@ object SearchQueryParser {
             SearchQualifierSpec(
                 canonicalKey = "is",
                 aliases = listOf("is", "state"),
-                description = "Filter by state or kind",
+                descriptionRes = R.string.search_qualifier_desc_is,
                 example = "open",
                 scopes = setOf(SearchScope.ISSUES, SearchScope.PULL_REQUESTS, SearchScope.REPOSITORIES),
                 valueSuggestions = listOf("open", "closed", "merged", "draft", "pr", "issue", "public"),
@@ -133,7 +135,7 @@ object SearchQueryParser {
             SearchQualifierSpec(
                 canonicalKey = "stars",
                 aliases = listOf("stars", "star", "s"),
-                description = "Filter by star count",
+                descriptionRes = R.string.search_qualifier_desc_stars,
                 example = ">1k",
                 scopes = setOf(SearchScope.REPOSITORIES),
                 valueSuggestions = listOf(">100", ">1k", ">5k", ">10k"),
@@ -141,7 +143,7 @@ object SearchQueryParser {
             SearchQualifierSpec(
                 canonicalKey = "forks",
                 aliases = listOf("forks", "fork", "f"),
-                description = "Filter by fork count",
+                descriptionRes = R.string.search_qualifier_desc_forks,
                 example = ">100",
                 scopes = setOf(SearchScope.REPOSITORIES),
                 valueSuggestions = listOf(">50", ">100", ">500", ">1k"),
@@ -149,21 +151,21 @@ object SearchQueryParser {
             SearchQualifierSpec(
                 canonicalKey = "author",
                 aliases = listOf("author", "by"),
-                description = "Filter by author",
+                descriptionRes = R.string.search_qualifier_desc_author,
                 example = "octocat",
                 scopes = setOf(SearchScope.ISSUES, SearchScope.PULL_REQUESTS, SearchScope.COMMITS),
             ),
             SearchQualifierSpec(
                 canonicalKey = "assignee",
                 aliases = listOf("assignee"),
-                description = "Filter by assignee",
+                descriptionRes = R.string.search_qualifier_desc_assignee,
                 example = "octocat",
                 scopes = setOf(SearchScope.ISSUES, SearchScope.PULL_REQUESTS),
             ),
             SearchQualifierSpec(
                 canonicalKey = "label",
                 aliases = listOf("label", "lbl"),
-                description = "Filter by label",
+                descriptionRes = R.string.search_qualifier_desc_label,
                 example = "bug",
                 scopes = setOf(SearchScope.ISSUES, SearchScope.PULL_REQUESTS),
                 valueSuggestions = listOf("bug", "enhancement", "documentation", "good-first-issue"),
@@ -171,14 +173,14 @@ object SearchQueryParser {
             SearchQualifierSpec(
                 canonicalKey = "path",
                 aliases = listOf("path", "p"),
-                description = "Filter code by file path",
+                descriptionRes = R.string.search_qualifier_desc_path,
                 example = "src/main",
                 scopes = setOf(SearchScope.CODE),
             ),
             SearchQualifierSpec(
                 canonicalKey = "extension",
                 aliases = listOf("extension", "ext", "e"),
-                description = "Filter code by file extension",
+                descriptionRes = R.string.search_qualifier_desc_extension,
                 example = "kt",
                 scopes = setOf(SearchScope.CODE),
                 valueSuggestions = listOf("kt", "rs", "ts", "py", "go", "java", "md"),
@@ -186,7 +188,7 @@ object SearchQueryParser {
             SearchQualifierSpec(
                 canonicalKey = "in",
                 aliases = listOf("in"),
-                description = "Restrict where to match",
+                descriptionRes = R.string.search_qualifier_desc_in,
                 example = "readme",
                 scopes = setOf(SearchScope.REPOSITORIES, SearchScope.ISSUES, SearchScope.PULL_REQUESTS),
                 valueSuggestions = listOf("name", "description", "readme", "title", "body"),
@@ -194,7 +196,7 @@ object SearchQueryParser {
             SearchQualifierSpec(
                 canonicalKey = "type",
                 aliases = listOf("type"),
-                description = "Filter users or organizations",
+                descriptionRes = R.string.search_qualifier_desc_type,
                 example = "org",
                 scopes = setOf(SearchScope.USERS),
                 valueSuggestions = listOf("org", "user"),
@@ -466,7 +468,7 @@ object SearchQueryParser {
             IncompleteQualifierPrompt(
                 token = last,
                 canonicalKey = resolved.canonicalKey,
-                description = resolved.description,
+                descriptionRes = resolved.descriptionRes,
                 example = resolved.example,
                 fullExample = "$examplePrefix${resolved.example}",
             )
@@ -654,7 +656,7 @@ object SearchQueryParser {
                     SearchSuggestionItem(
                         id = "shorthand:user:$owner",
                         label = "$symPrefix@$owner",
-                        description = "Search within $owner",
+                        description = UiText.StringResource(R.string.search_qualifier_desc_user_named, owner),
                         insertText = "$symPrefix@$owner",
                         replaceStart = lastToken.start,
                         replaceEnd = lastToken.end,
@@ -673,7 +675,7 @@ object SearchQueryParser {
                     SearchSuggestionItem(
                         id = "shorthand:topic:$topic",
                         label = "$symPrefix#$topic",
-                        description = "Filter repositories by topic",
+                        description = UiText.StringResource(R.string.search_qualifier_desc_topic),
                         insertText = "$symPrefix#$topic",
                         replaceStart = lastToken.start,
                         replaceEnd = lastToken.end,
@@ -692,7 +694,7 @@ object SearchQueryParser {
                     SearchSuggestionItem(
                         id = "shorthand:ext:$ext",
                         label = "$symPrefix*.$ext",
-                        description = "Filter code by file extension",
+                        description = UiText.StringResource(R.string.search_qualifier_desc_extension),
                         insertText = "$symPrefix*.$ext",
                         replaceStart = lastToken.start,
                         replaceEnd = lastToken.end,
@@ -750,7 +752,7 @@ object SearchQueryParser {
                 SearchSuggestionItem(
                     id = "key:${spec.canonicalKey}",
                     label = "$prefix${spec.canonicalKey}:${spec.example}",
-                    description = spec.description,
+                    description = UiText.StringResource(spec.descriptionRes),
                     insertText = "$prefix${spec.canonicalKey}:",
                     replaceStart = lastToken.start,
                     replaceEnd = lastToken.end,
@@ -811,7 +813,7 @@ object SearchQueryParser {
             SearchSuggestionItem(
                 id = "val:${spec.canonicalKey}:$value",
                 label = "$prefix${spec.canonicalKey}:$value",
-                description = spec.description,
+                description = UiText.StringResource(spec.descriptionRes),
                 insertText = "$prefix${spec.canonicalKey}:$value",
                 replaceStart = replaceStart,
                 replaceEnd = replaceEnd,

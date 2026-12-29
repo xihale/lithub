@@ -1,9 +1,11 @@
 package com.lithub.android.profile.settings
 
+import com.lithub.android.R
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.ProfilePrefsSnapshot
 import com.lithub.android.core.database.StoredAccount
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.DnsHostSnapshot
@@ -240,7 +242,10 @@ class SettingsViewModelTest {
                 switchedCalled = true
             }
             assertFalse(switchedCalled)
-            assertEquals("Could not switch to @hubot. Please try again.", vm.uiState.value.statusMessage)
+            assertEquals(
+                UiText.StringResource(R.string.profile_account_switch_failed, "hubot"),
+                vm.uiState.value.statusMessage,
+            )
 
             vm.clearStatusMessage()
             var removedCalled = false
@@ -248,7 +253,10 @@ class SettingsViewModelTest {
                 removedCalled = true
             }
             assertFalse(removedCalled)
-            assertEquals("Could not remove @octocat. Please try again.", vm.uiState.value.statusMessage)
+            assertEquals(
+                UiText.StringResource(R.string.profile_account_remove_failed, "octocat"),
+                vm.uiState.value.statusMessage,
+            )
 
             collector.cancel()
         } finally {
@@ -282,7 +290,10 @@ class SettingsViewModelTest {
                 switchedCalled = true
             }
             assertTrue(switchedCalled)
-            assertEquals("Switched to @hubot", vm.uiState.value.statusMessage)
+            assertEquals(
+                UiText.StringResource(R.string.profile_account_switched, "hubot"),
+                vm.uiState.value.statusMessage,
+            )
 
             vm.clearStatusMessage()
             var removedCalled = false
@@ -290,7 +301,10 @@ class SettingsViewModelTest {
                 removedCalled = true
             }
             assertTrue(removedCalled)
-            assertEquals("Removed @hubot", vm.uiState.value.statusMessage)
+            assertEquals(
+                UiText.StringResource(R.string.profile_account_removed, "hubot"),
+                vm.uiState.value.statusMessage,
+            )
 
             collector.cancel()
         } finally {
@@ -310,11 +324,11 @@ class SettingsViewModelTest {
             val collector = scope.launch { vm.uiState.collect {} }
 
             vm.syncNow()
-            assertEquals("Synced", vm.uiState.value.statusMessage)
+            assertEquals(UiText.StringResource(R.string.profile_account_synced), vm.uiState.value.statusMessage)
 
             repo.refreshResult = Result.failure(IOException("network error"))
             vm.syncNow()
-            assertEquals("Sync failed", vm.uiState.value.statusMessage)
+            assertEquals(UiText.StringResource(R.string.profile_account_sync_failed), vm.uiState.value.statusMessage)
 
             collector.cancel()
         } finally {
@@ -374,20 +388,26 @@ class SettingsViewModelTest {
             assertEquals(listOf(2L), repo.retriedIds)
             assertEquals(2, vm.uiState.value.displayState.pendingActionsCount)
             assertEquals(1, vm.uiState.value.displayState.failedActionsCount)
-            assertTrue(
-                vm.uiState.value.statusMessage
-                    ?.isNotBlank() == true,
+            assertEquals(
+                UiText.StringResource(R.string.settings_status_retried_failed_action),
+                vm.uiState.value.statusMessage,
             )
 
             vm.discardOfflineAction(1L)
             assertEquals(listOf(1L), repo.discardedIds)
             assertEquals(1, vm.uiState.value.displayState.pendingActionsCount)
-            assertEquals("Discarded queued offline action", vm.uiState.value.statusMessage)
+            assertEquals(
+                UiText.StringResource(R.string.settings_status_discarded_action),
+                vm.uiState.value.statusMessage,
+            )
 
             vm.discardAllFailedActions()
             assertEquals(1, repo.discardAllFailedCalls)
             assertEquals(0, vm.uiState.value.displayState.failedActionsCount)
-            assertEquals("Discarded 1 failed action", vm.uiState.value.statusMessage)
+            assertEquals(
+                UiText.PluralResource(R.plurals.settings_status_discarded_failed_actions, 1, 1),
+                vm.uiState.value.statusMessage,
+            )
 
             // Re-seed failed action and test retryAllFailedActions
             repo.offlineActionsFlow.value = listOf(failedAction1, failedAction2)
@@ -395,7 +415,10 @@ class SettingsViewModelTest {
             assertEquals(1, repo.retryAllCalls)
             assertEquals(2, vm.uiState.value.displayState.pendingActionsCount)
             assertEquals(0, vm.uiState.value.displayState.failedActionsCount)
-            assertEquals("Retried and synced 2 actions", vm.uiState.value.statusMessage)
+            assertEquals(
+                UiText.PluralResource(R.plurals.settings_status_retried_actions, 2, 2),
+                vm.uiState.value.statusMessage,
+            )
 
             collector.cancel()
         } finally {
@@ -477,7 +500,10 @@ class SettingsViewModelTest {
                 }
 
                 assertEquals(1, probeCalls.get())
-                assertEquals("Optimized · Fastly 31ms · Core 54ms", vm.uiState.value.statusMessage)
+                assertEquals(
+                    UiText.StringResource(R.string.settings_status_dns_optimized_summary, "Fastly 31ms · Core 54ms"),
+                    vm.uiState.value.statusMessage,
+                )
                 assertFalse(dns.snapshotFlow.value.isRefreshing)
                 assertTrue(dnsPrefs.persistedSnapshots.isNotEmpty())
                 collector.cancel()
@@ -570,7 +596,10 @@ class SettingsViewModelTest {
                         delay(10L)
                     }
                 }
-                assertEquals("DNS optimization failed", vm.uiState.value.statusMessage)
+                assertEquals(
+                    UiText.StringResource(R.string.settings_status_dns_optimization_failed),
+                    vm.uiState.value.statusMessage,
+                )
                 assertFalse(dns.snapshotFlow.value.isRefreshing)
                 collector.cancel()
             } finally {

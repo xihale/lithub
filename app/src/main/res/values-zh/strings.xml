@@ -593,4 +593,106 @@
     <string name="profile_status_cleared">状态已清除</string>
     <string name="profile_updated">资料已更新</string>
     <string name="profile_permission_scope_error">当前令牌缺少更新资料或状态所需的 “user” 权限，请重新登录授权。</string>
+
+    <!-- Settings & Offline Queue status messages -->
+    <string name="settings_status_cache_cleared">本地缓存已清除</string>
+    <string name="settings_status_no_pending_actions">没有待同步的操作</string>
+    <plurals name="settings_status_synced_pending_actions">
+        <item quantity="other">已同步 %1$d 项待处理操作</item>
+    </plurals>
+    <string name="settings_status_sync_pending_failed">同步待处理操作失败</string>
+    <string name="settings_status_retried_failed_action">已重试并同步失败的操作</string>
+    <string name="settings_status_queued_failed_action">已将失败的操作加入重试队列</string>
+    <string name="settings_status_retry_action_failed">重试离线操作失败</string>
+    <string name="settings_status_queued_failed_actions">已将失败的操作加入重试队列</string>
+    <plurals name="settings_status_retried_actions">
+        <item quantity="other">已重试并同步 %1$d 项操作</item>
+    </plurals>
+    <string name="settings_status_retry_actions_failed">重试离线操作失败</string>
+    <string name="settings_status_discarded_action">已丢弃队列中的离线操作</string>
+    <string name="settings_status_discard_action_failed">无法丢弃离线操作</string>
+    <string name="settings_status_no_failed_actions_to_discard">没有可丢弃的失败操作</string>
+    <plurals name="settings_status_discarded_failed_actions">
+        <item quantity="other">已丢弃 %1$d 项失败操作</item>
+    </plurals>
+    <string name="settings_status_discard_failed_actions_failed">无法丢弃失败操作</string>
+    <string name="settings_status_dns_records_refreshed">DNS 记录已刷新</string>
+    <string name="settings_status_dns_optimized_summary">已优化 · %1$s</string>
+    <string name="settings_status_dns_nodes_refreshed">DNS 节点已刷新</string>
+    <string name="settings_status_dns_optimization_failed">DNS 优化失败</string>
+    <string name="settings_status_copied_dns_ips">已复制 %1$s 的 IP</string>
+    <string name="settings_status_copy_dns_ips_failed">复制 %1$s 的 IP 失败</string>
+
+    <!-- Saved Replies status messages -->
+    <string name="saved_reply_status_stored">快捷回复已保存到此设备</string>
+    <string name="saved_reply_status_save_failed">无法保存快捷回复</string>
+    <string name="saved_reply_status_deleted">快捷回复已删除</string>
+    <string name="saved_reply_status_delete_failed">无法删除快捷回复</string>
+
+    <!-- Magnetic Slider duration labels -->
+    <string name="settings_duration_immediate">立即</string>
+    <string name="settings_duration_immediate_short">立即</string>
+    <string name="settings_duration_seconds">%1$d 秒</string>
+    <string name="settings_duration_seconds_short">%1$d秒</string>
+    <string name="settings_duration_minutes">%1$d 分钟</string>
+    <string name="settings_duration_minutes_short">%1$d分</string>
+    <string name="settings_duration_hours">%1$d 小时</string>
+    <string name="settings_duration_hours_short">%1$d时</string>
+    <plurals name="settings_duration_days">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <string name="settings_duration_days_short">%1$d天</string>
+
+    <!-- Profile & Account Coordinator status messages -->
+    <string name="profile_account_synced">已同步</string>
+    <string name="profile_account_sync_failed">同步失败</string>
+    <string name="profile_account_switched">已切换至 @%1$s</string>
+    <string name="profile_account_removed">已移除 @%1$s</string>
+    <string name="profile_account_switch_failed">无法切换至 @%1$s，请重试。</string>
+    <string name="profile_account_remove_failed">无法移除 @%1$s，请重试。</string>
+
+    <!-- App Lock error messages -->
+    <string name="applock_error_verify_credentials">无法验证设备凭据，请点击“解锁”重试。</string>
+    <string name="applock_error_hw_unavailable">生物识别硬件暂时不可用，请点击“解锁”重试。</string>
+    <string name="applock_error_security_update_required">需要先进行安全更新才能解锁，请点击“解锁”重试。</string>
+    <string name="applock_error_unsupported">此设备不支持生物识别验证，请点击“解锁”重试。</string>
+    <string name="applock_error_status_unknown">无法验证设备身份验证状态，请点击“解锁”重试。</string>
+    <string name="applock_error_unavailable">身份验证暂时不可用，请点击“解锁”重试。</string>
+
+    <!-- Download validation messages -->
+    <string name="download_error_url_unavailable">下载链接不可用。</string>
+    <string name="download_error_https_only">仅支持 HTTPS 下载链接。</string>
+
+    <!-- Inbox & Live Update Notifications -->
+    <string name="notification_channel_inbox_name">收件箱提醒</string>
+    <string name="notification_channel_inbox_description">提及、代码评审请求、指派与参与主题的通知提醒</string>
+    <plurals name="notification_inbox_summary_title">
+        <item quantity="other">%1$d 条新的 GitHub 提醒</item>
+    </plurals>
+    <string name="notification_inbox_more_summary">收件箱中还有 %1$d 条通知</string>
+    <string name="notification_reason_review_requested">请求评审</string>
+    <string name="notification_reason_mention">提及了你</string>
+    <string name="notification_reason_team_mention">提及了团队</string>
+    <string name="notification_reason_assign">指派给你</string>
+    <string name="notification_reason_approval_requested">请求审批</string>
+    <string name="notification_reason_security_alert">安全警报</string>
+    <string name="notification_reason_comment">新评论</string>
+    <string name="notification_reason_author">你创建的</string>
+    <string name="notification_reason_subscribed">已订阅</string>
+    <string name="notification_reason_ci_activity">CI 动态</string>
+    <string name="notification_reason_state_change">状态变更</string>
+    <string name="notification_reason_manual">手动关注</string>
+    <string name="notification_reason_invitation">协作邀请</string>
+    <string name="notification_reason_other">其他</string>
+    <string name="live_update_channel_name">实时进度</string>
+    <string name="live_update_channel_description">GitHub 同步与 Actions 工作流的实时进度通知</string>
+    <string name="live_update_sync_title_in_progress">正在同步 GitHub</string>
+    <string name="live_update_sync_title_success">LitHub 同步完成</string>
+    <string name="live_update_sync_title_failed">LitHub 同步失败</string>
+    <string name="live_update_sync_chip_success">已同步</string>
+    <string name="live_update_sync_chip_failed">失败</string>
+    <string name="live_update_sync_step_fetching">正在拉取通知、PR 和仓库…</string>
+    <string name="live_update_sync_step_refreshing_profile">正在刷新个人动态…</string>
+    <string name="live_update_sync_step_up_to_date">已全部更新至最新</string>
+    <string name="live_update_sync_step_error">同步过程中遇到错误</string>
 </resources>

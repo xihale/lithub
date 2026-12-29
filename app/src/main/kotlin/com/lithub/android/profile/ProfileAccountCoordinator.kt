@@ -1,9 +1,11 @@
 package com.lithub.android.profile
 
+import com.lithub.android.R
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.notification.LitHubLiveUpdateManager
@@ -55,7 +57,7 @@ internal class ProfileAccountCoordinator(
     private val liveUpdateManager: LitHubLiveUpdateManager?,
     private val scope: CoroutineScope,
     private val updateWidgets: suspend () -> Unit,
-    private val onStatusMessage: (String) -> Unit,
+    private val onStatusMessage: (UiText) -> Unit,
 ) {
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
@@ -103,7 +105,7 @@ internal class ProfileAccountCoordinator(
             _isSyncing.value = true
             try {
                 liveUpdateManager?.showSyncProgress(
-                    stepLabel = "Fetching notifications, PRs, and repos…",
+                    stepLabelRes = R.string.live_update_sync_step_fetching,
                     progress = 25,
                 )
                 val result =
@@ -128,12 +130,23 @@ internal class ProfileAccountCoordinator(
                 onAfterRefreshAll()
                 updateWidgets()
                 liveUpdateManager?.showSyncProgress(
-                    stepLabel = if (result.isSuccess) "Everything is up to date" else "Sync encountered an error",
+                    stepLabelRes =
+                        if (result.isSuccess) {
+                            R.string.live_update_sync_step_up_to_date
+                        } else {
+                            R.string.live_update_sync_step_error
+                        },
                     progress = 100,
                     isCompleted = true,
                     isSuccess = result.isSuccess,
                 )
-                onStatusMessage(if (result.isSuccess) "Synced" else "Sync failed")
+                onStatusMessage(
+                    if (result.isSuccess) {
+                        UiText.StringResource(R.string.profile_account_synced)
+                    } else {
+                        UiText.StringResource(R.string.profile_account_sync_failed)
+                    },
+                )
             } finally {
                 _isSyncing.value = false
             }
@@ -161,7 +174,7 @@ internal class ProfileAccountCoordinator(
                 if (switched) {
                     onBeforeWidgetUpdate(login)
                     updateWidgets()
-                    onStatusMessage("Switched to @$login")
+                    onStatusMessage(UiText.StringResource(R.string.profile_account_switched, login))
                     onSwitched()
                 } else {
                     onStatusMessage(switchAccountFailureMessage(login))
@@ -202,10 +215,10 @@ internal class ProfileAccountCoordinator(
                     } finally {
                         _isSyncing.value = false
                     }
-                    onStatusMessage("Switched to @$nextActiveLogin")
+                    onStatusMessage(UiText.StringResource(R.string.profile_account_switched, nextActiveLogin))
                 }
                 else -> {
-                    onStatusMessage("Removed @$login")
+                    onStatusMessage(UiText.StringResource(R.string.profile_account_removed, login))
                 }
             }
             onRemoved()
@@ -213,8 +226,10 @@ internal class ProfileAccountCoordinator(
     }
 
     companion object {
-        fun switchAccountFailureMessage(login: String): String = "Could not switch to @$login. Please try again."
+        fun switchAccountFailureMessage(login: String): UiText =
+            UiText.StringResource(R.string.profile_account_switch_failed, login)
 
-        fun removeAccountFailureMessage(login: String): String = "Could not remove @$login. Please try again."
+        fun removeAccountFailureMessage(login: String): UiText =
+            UiText.StringResource(R.string.profile_account_remove_failed, login)
     }
 }

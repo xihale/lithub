@@ -351,7 +351,7 @@ fun SearchCodeScreen(
         }
 
     val onResultIssueClick: (IssueSearchItem) -> Unit =
-        remember(dismissKeyboard, viewModel, coroutineScope, snackbarHostState) {
+        remember(dismissKeyboard, viewModel, coroutineScope, snackbarHostState, resources) {
             { issue ->
                 dismissKeyboard()
                 if (issue.owner.isNotBlank() && issue.repo.isNotBlank()) {
@@ -359,7 +359,9 @@ fun SearchCodeScreen(
                     currentOnIssueClick(issue.owner, issue.repo, issue.number)
                 } else {
                     coroutineScope.launch {
-                        snackbarHostState.showSnackbar("Unable to open issue #${issue.number}")
+                        snackbarHostState.showSnackbar(
+                            resources.getString(R.string.search_error_open_issue, issue.number),
+                        )
                     }
                 }
             }
@@ -375,7 +377,7 @@ fun SearchCodeScreen(
         }
 
     val onOpenResultCommit: (CommitSearchResult) -> Unit =
-        remember(dismissKeyboard, viewModel, coroutineScope, snackbarHostState) {
+        remember(dismissKeyboard, viewModel, coroutineScope, snackbarHostState, resources) {
             { commit ->
                 dismissKeyboard()
                 val parts = commit.repoFullName.split("/")
@@ -389,7 +391,9 @@ fun SearchCodeScreen(
                     }
                 } else {
                     coroutineScope.launch {
-                        snackbarHostState.showSnackbar("Unable to open commit ${commit.shortSha}")
+                        snackbarHostState.showSnackbar(
+                            resources.getString(R.string.search_error_open_commit, commit.shortSha),
+                        )
                     }
                 }
             }
@@ -1225,8 +1229,9 @@ internal fun ParsedQualifiersStrip(
                             LitHubLanguageDot(language = qualifier.value, size = 7.dp)
                             Spacer(modifier = Modifier.width(2.dp))
                         }
+                        val prefix = if (qualifier.negated) "-" else ""
                         Text(
-                            text = "${if (qualifier.negated) "-" else ""}${qualifier.key}:",
+                            text = "$prefix${qualifier.key}:",
                             style =
                                 LitHubMonoMetaTextStyle.copy(
                                     fontSize = 11.5.sp,
@@ -1458,7 +1463,7 @@ private fun RepoSortRow(
                     onClick = { onSelectSort(option) },
                     label = {
                         Text(
-                            text = option.label,
+                            text = stringResource(option.labelRes),
                             style =
                                 MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -1970,7 +1975,7 @@ internal fun SearchFocusPane(
                             verticalArrangement = Arrangement.spacedBy(1.dp),
                         ) {
                             Text(
-                                text = spec.description,
+                                text = stringResource(spec.descriptionRes),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
@@ -2088,7 +2093,7 @@ internal fun IncompleteQualifierPromptBanner(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = prompt.description,
+                    text = stringResource(prompt.descriptionRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -2518,7 +2523,7 @@ internal fun ExploreTopicPickerSheet(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
                                             Text(
-                                                text = topic.label,
+                                                text = topic.label.asString(),
                                                 style =
                                                     MaterialTheme.typography.bodyMedium.copy(
                                                         fontWeight = FontWeight.SemiBold,
@@ -2543,9 +2548,10 @@ internal fun ExploreTopicPickerSheet(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                        if (topic.subtitle.isNotBlank() && topic.subtitle != "#${topic.id}") {
+                                        val topicSubtitle = topic.subtitle.asString()
+                                        if (topicSubtitle.isNotBlank() && topicSubtitle != "#${topic.id}") {
                                             Text(
-                                                text = topic.subtitle,
+                                                text = topicSubtitle,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 2,
@@ -2690,8 +2696,8 @@ private fun ExploreDiscoveryFeed(
                     contentType = { "explore_topic" },
                 ) { topic ->
                     ExploreTopicCard(
-                        title = topic.label,
-                        subtitle = topic.subtitle,
+                        title = topic.label.asString(),
+                        subtitle = topic.subtitle.asString(),
                         selected = selectedTopic?.id == topic.id,
                         accentColor = topicAccentColor(topic),
                         language = topic.language,
@@ -2703,12 +2709,13 @@ private fun ExploreDiscoveryFeed(
         }
 
         item(key = "section-trending", contentType = "section-header") {
+            val selectedTopicLabel = selectedTopic?.label?.asString()
             LitHubSectionHeader(
                 title =
-                    if (selectedTopic != null) {
-                        "Trending · ${selectedTopic.label}"
+                    if (selectedTopicLabel != null) {
+                        stringResource(R.string.search_trending_topic_header, selectedTopicLabel)
                     } else {
-                        "Trending Repositories"
+                        stringResource(R.string.search_trending_repositories_header)
                     },
                 modifier =
                     Modifier
@@ -2771,7 +2778,7 @@ private fun ExploreDiscoveryFeed(
                         onClick = { onSelectTrendingSort(option) },
                         label = {
                             Text(
-                                text = option.label,
+                                text = stringResource(option.labelRes),
                                 style =
                                     MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -2826,23 +2833,24 @@ private fun ExploreDiscoveryFeed(
             }
             LitHubLoadableSectionState.EMPTY -> {
                 item(key = "trending-empty", contentType = "empty") {
+                    val selectedTopicLabel = selectedTopic?.label?.asString()
                     LitHubEmptyState(
                         title =
-                            if (selectedTopic != null) {
-                                "No trending repos in ${selectedTopic.label}"
+                            if (selectedTopicLabel != null) {
+                                stringResource(R.string.search_trending_empty_topic_title, selectedTopicLabel)
                             } else {
-                                "No trending repositories yet"
+                                stringResource(R.string.search_trending_empty_title)
                             },
                         subtitle =
-                            if (selectedTopic != null) {
-                                "Try another topic or search all repositories in ${selectedTopic.label}."
+                            if (selectedTopicLabel != null) {
+                                stringResource(R.string.search_trending_empty_topic_subtitle, selectedTopicLabel)
                             } else {
-                                "Pick a topic above or type a query to search GitHub."
+                                stringResource(R.string.search_trending_empty_subtitle)
                             },
                         icon = LitHubIcons.Explore,
                         actionLabel =
-                            if (selectedTopic != null) {
-                                stringResource(R.string.search_topic_action, selectedTopic.label)
+                            if (selectedTopicLabel != null) {
+                                stringResource(R.string.search_topic_action, selectedTopicLabel)
                             } else {
                                 stringResource(R.string.search_action_refresh)
                             },
@@ -3827,7 +3835,7 @@ private fun UnsearchedQueryEmptyState(
         if (incompleteQualifierPrompt != null) {
             stringResource(
                 R.string.search_incomplete_qualifier_empty_subtitle,
-                incompleteQualifierPrompt.description,
+                stringResource(incompleteQualifierPrompt.descriptionRes),
                 incompleteQualifierPrompt.fullExample,
             )
         } else {

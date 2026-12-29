@@ -689,9 +689,19 @@ class DefaultAuthRepository private constructor(
             deviceCode.deviceCode.isBlank() ||
             deviceCode.userCode.isBlank()
         ) {
-            val message = deviceCode.errorDescription ?: deviceCode.error ?: "Invalid response from GitHub Device Flow."
-            reportAuthError(message, restoreStateOverride = previousSignedInState)
-            return Result.failure(IllegalStateException(message))
+            val serverMessage = deviceCode.errorDescription ?: deviceCode.error
+            if (!serverMessage.isNullOrBlank()) {
+                reportAuthError(serverMessage, restoreStateOverride = previousSignedInState)
+                return Result.failure(IllegalStateException(serverMessage))
+            }
+            val typedError = GitHubError.AuthDeviceFlowInvalidResponse
+            reportAuthError(typedError, restoreStateOverride = previousSignedInState)
+            return Result.failure(
+                IllegalStateException(
+                    GitHubErrorFormatter.run { typedError.defaultEnglish() },
+                    GitHubErrorException(typedError),
+                ),
+            )
         }
 
         _authState.value =
@@ -759,23 +769,31 @@ class DefaultAuthRepository private constructor(
                 }
                 "expired_token" -> {
                     reportAuthError(
-                        "Device code expired. Please request a new code.",
+                        GitHubError.AuthDeviceCodeExpired,
                         restoreStateOverride = restoreStateOnFailure,
                     )
                     return
                 }
                 "access_denied" -> {
                     reportAuthError(
-                        "GitHub authorization was cancelled.",
+                        GitHubError.AuthCanceled,
                         restoreStateOverride = restoreStateOnFailure,
                     )
                     return
                 }
                 else -> {
-                    reportAuthError(
-                        response.errorDescription ?: response.error ?: "GitHub authorization failed.",
-                        restoreStateOverride = restoreStateOnFailure,
-                    )
+                    val serverMessage = response.errorDescription ?: response.error
+                    if (!serverMessage.isNullOrBlank()) {
+                        reportAuthError(
+                            serverMessage,
+                            restoreStateOverride = restoreStateOnFailure,
+                        )
+                    } else {
+                        reportAuthError(
+                            GitHubError.AuthFailed,
+                            restoreStateOverride = restoreStateOnFailure,
+                        )
+                    }
                     return
                 }
             }
@@ -783,7 +801,7 @@ class DefaultAuthRepository private constructor(
 
         if (_authState.value is AuthState.AwaitingDeviceApproval) {
             reportAuthError(
-                "Device code expired. Please request a new code.",
+                GitHubError.AuthDeviceCodeExpired,
                 restoreStateOverride = restoreStateOnFailure,
             )
         }
@@ -836,7 +854,7 @@ class DefaultAuthRepository private constructor(
             if (error is CancellationException) throw error
             Timber.w(error, "Failed to build PKCE authorization URI")
             reportAuthError(
-                "Unable to start GitHub sign-in. Please try again.",
+                GitHubError.AuthStartFailed,
                 restoreStateOverride = previousSignedInState,
             )
             null
@@ -852,16 +870,16 @@ class DefaultAuthRepository private constructor(
                 ?.trim()
                 ?.replace('+', ' ')
                 ?.takeIf { it.isNotEmpty() }
-        val message =
-            when {
-                error.equals("access_denied", ignoreCase = true) ->
-                    "GitHub sign-in was canceled. Please try again."
-                error.equals("invalid_callback", ignoreCase = true) ->
-                    "GitHub sign-in callback was incomplete. Please try signing in again."
-                cleanDescription != null -> cleanDescription
-                else -> "GitHub sign-in could not be completed. Please try again."
-            }
-        reportAuthError(message)
+        when {
+            error.equals("access_denied", ignoreCase = true) ->
+                reportAuthError(GitHubError.AuthCanceled)
+            error.equals("invalid_callback", ignoreCase = true) ->
+                reportAuthError(GitHubError.AuthCallbackIncomplete)
+            cleanDescription != null ->
+                reportAuthError(cleanDescription)
+            else ->
+                reportAuthError(GitHubError.AuthFailed)
+        }
     }
 
     override suspend fun completePkceCallback(
@@ -871,16 +889,26 @@ class DefaultAuthRepository private constructor(
         val previousSignedInState = (_authState.value as? AuthState.SignedIn) ?: pendingRestoreSignedInState
         val session = preferences.getPendingPkceSession()
         if (session == null) {
-            val message = "GitHub sign-in session expired or could not be found. Please try signing in again."
-            reportAuthError(message, restoreStateOverride = previousSignedInState)
-            return Result.failure(IllegalStateException(message))
+            val typedError = GitHubError.AuthPkceSessionMissing
+            reportAuthError(typedError, restoreStateOverride = previousSignedInState)
+            return Result.failure(
+                IllegalStateException(
+                    GitHubErrorFormatter.run { typedError.defaultEnglish() },
+                    GitHubErrorException(typedError),
+                ),
+            )
         }
         val isExpired = (clock() - session.createdAtEpochMs) > PKCE_SESSION_TTL_MS
         if (isExpired) {
             preferences.setPendingPkceSession(null)
-            val message = "GitHub sign-in session expired. Please try signing in again."
-            reportAuthError(message, restoreStateOverride = previousSignedInState)
-            return Result.failure(IllegalStateException(message))
+            val typedError = GitHubError.AuthPkceSessionExpired
+            reportAuthError(typedError, restoreStateOverride = previousSignedInState)
+            return Result.failure(
+                IllegalStateException(
+                    GitHubErrorFormatter.run { typedError.defaultEnglish() },
+                    GitHubErrorException(typedError),
+                ),
+            )
         }
         val stateMatches =
             MessageDigest.isEqual(
@@ -914,10 +942,19 @@ class DefaultAuthRepository private constructor(
 
         val accessToken = tokenResponse.accessToken
         if (accessToken.isNullOrBlank()) {
-            val message =
-                tokenResponse.errorDescription ?: tokenResponse.error ?: "GitHub did not return an access token."
-            reportAuthError(message, restoreStateOverride = previousSignedInState)
-            return Result.failure(IllegalStateException(message))
+            val serverMessage = tokenResponse.errorDescription ?: tokenResponse.error
+            if (!serverMessage.isNullOrBlank()) {
+                reportAuthError(serverMessage, restoreStateOverride = previousSignedInState)
+                return Result.failure(IllegalStateException(serverMessage))
+            }
+            val typedError = GitHubError.AuthNoAccessToken
+            reportAuthError(typedError, restoreStateOverride = previousSignedInState)
+            return Result.failure(
+                IllegalStateException(
+                    GitHubErrorFormatter.run { typedError.defaultEnglish() },
+                    GitHubErrorException(typedError),
+                ),
+            )
         }
 
         return completeSignInWithToken(
@@ -933,14 +970,24 @@ class DefaultAuthRepository private constructor(
     override suspend fun signInWithPersonalAccessToken(token: String): Result<AuthSession> {
         val trimmed = token.trim()
         if (trimmed.isEmpty()) {
-            val message = "Personal access token cannot be empty."
-            reportAuthError(message)
-            return Result.failure(IllegalArgumentException(message))
+            val typedError = GitHubError.AuthEmptyToken
+            reportAuthError(typedError)
+            return Result.failure(
+                IllegalArgumentException(
+                    GitHubErrorFormatter.run { typedError.defaultEnglish() },
+                    GitHubErrorException(typedError),
+                ),
+            )
         }
         if (!trimmed.all { it in '\u0021'..'\u007e' }) {
-            val message = "Personal access token contains invalid characters."
-            reportAuthError(message)
-            return Result.failure(IllegalArgumentException(message))
+            val typedError = GitHubError.AuthInvalidTokenCharacters
+            reportAuthError(typedError)
+            return Result.failure(
+                IllegalArgumentException(
+                    GitHubErrorFormatter.run { typedError.defaultEnglish() },
+                    GitHubErrorException(typedError),
+                ),
+            )
         }
         cancelPollingInternal()
         return completeSignInWithToken(trimmed)
@@ -953,20 +1000,35 @@ class DefaultAuthRepository private constructor(
         val endpoint =
             GitHubEndpointProvider.normalizeHost(host)
                 ?: run {
-                    val message = "Enter a valid HTTPS GitHub Enterprise host (e.g. github.company.com)."
-                    reportAuthError(message)
-                    return Result.failure(IllegalArgumentException(message))
+                    val typedError = GitHubError.AuthInvalidEnterpriseHost
+                    reportAuthError(typedError)
+                    return Result.failure(
+                        IllegalArgumentException(
+                            GitHubErrorFormatter.run { typedError.defaultEnglish() },
+                            GitHubErrorException(typedError),
+                        ),
+                    )
                 }
         val trimmedToken = token.trim()
         if (trimmedToken.isEmpty()) {
-            val message = "Personal access token cannot be empty."
-            reportAuthError(message)
-            return Result.failure(IllegalArgumentException(message))
+            val typedError = GitHubError.AuthEmptyToken
+            reportAuthError(typedError)
+            return Result.failure(
+                IllegalArgumentException(
+                    GitHubErrorFormatter.run { typedError.defaultEnglish() },
+                    GitHubErrorException(typedError),
+                ),
+            )
         }
         if (!trimmedToken.all { it in '\u0021'..'\u007e' }) {
-            val message = "Personal access token contains invalid characters."
-            reportAuthError(message)
-            return Result.failure(IllegalArgumentException(message))
+            val typedError = GitHubError.AuthInvalidTokenCharacters
+            reportAuthError(typedError)
+            return Result.failure(
+                IllegalArgumentException(
+                    GitHubErrorFormatter.run { typedError.defaultEnglish() },
+                    GitHubErrorException(typedError),
+                ),
+            )
         }
 
         val (startGeneration, previousState, restoreState) =

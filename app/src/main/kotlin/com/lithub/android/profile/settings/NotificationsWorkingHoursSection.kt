@@ -230,7 +230,7 @@ internal fun AlertReasonsDisclosureSection(
                 val checked = reason in alertReasons
                 SettingsToggleRow(
                     icon = if (checked) LitHubIcons.NotificationsNone else LitHubIcons.NotificationsOff,
-                    title = LitHubSyncWorker.reasonLabel(reason),
+                    title = stringResource(LitHubSyncWorker.reasonLabelRes(reason)),
                     subtitle = ALERT_REASON_DESCRIPTIONS[reason] ?: "Other GitHub notification events",
                     checked = checked,
                     enabled = enabled,

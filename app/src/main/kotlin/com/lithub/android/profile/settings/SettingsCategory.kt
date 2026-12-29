@@ -2,6 +2,7 @@ package com.lithub.android.profile.settings
 
 import androidx.annotation.StringRes
 import com.lithub.android.R
+import com.lithub.android.core.designsystem.component.UiText
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -10,8 +11,8 @@ import kotlin.math.roundToInt
  * Shared contract for stops rendered by [SettingsMagneticSlider].
  */
 interface MagneticSliderStop {
-    val label: String
-    val shortLabel: String
+    val label: UiText
+    val shortLabel: UiText
     val showAxisLabel: Boolean
 }
 
@@ -20,8 +21,8 @@ interface MagneticSliderStop {
  */
 data class BiometricTimeoutStop(
     val seconds: Int,
-    override val label: String,
-    override val shortLabel: String,
+    override val label: UiText,
+    override val shortLabel: UiText,
     override val showAxisLabel: Boolean = false,
 ) : MagneticSliderStop
 
@@ -30,22 +31,62 @@ data class BiometricTimeoutStop(
  */
 data class SyncIntervalStop(
     val minutes: Int,
-    override val label: String,
-    override val shortLabel: String,
+    override val label: UiText,
+    override val shortLabel: UiText,
     override val showAxisLabel: Boolean = false,
 ) : MagneticSliderStop
 
 val SYNC_INTERVAL_STOPS: List<SyncIntervalStop> =
     listOf(
-        SyncIntervalStop(minutes = 15, label = "15 min", shortLabel = "15m", showAxisLabel = true),
-        SyncIntervalStop(minutes = 30, label = "30 min", shortLabel = "30m"),
-        SyncIntervalStop(minutes = 45, label = "45 min", shortLabel = "45m"),
-        SyncIntervalStop(minutes = 60, label = "1 hr", shortLabel = "1h", showAxisLabel = true),
-        SyncIntervalStop(minutes = 120, label = "2 hr", shortLabel = "2h"),
-        SyncIntervalStop(minutes = 180, label = "3 hr", shortLabel = "3h", showAxisLabel = true),
-        SyncIntervalStop(minutes = 360, label = "6 hr", shortLabel = "6h"),
-        SyncIntervalStop(minutes = 720, label = "12 hr", shortLabel = "12h"),
-        SyncIntervalStop(minutes = 1440, label = "24 hr", shortLabel = "24h", showAxisLabel = true),
+        SyncIntervalStop(
+            minutes = 15,
+            label = UiText.StringResource(R.string.settings_duration_minutes, 15),
+            shortLabel = UiText.StringResource(R.string.settings_duration_minutes_short, 15),
+            showAxisLabel = true,
+        ),
+        SyncIntervalStop(
+            minutes = 30,
+            label = UiText.StringResource(R.string.settings_duration_minutes, 30),
+            shortLabel = UiText.StringResource(R.string.settings_duration_minutes_short, 30),
+        ),
+        SyncIntervalStop(
+            minutes = 45,
+            label = UiText.StringResource(R.string.settings_duration_minutes, 45),
+            shortLabel = UiText.StringResource(R.string.settings_duration_minutes_short, 45),
+        ),
+        SyncIntervalStop(
+            minutes = 60,
+            label = UiText.StringResource(R.string.settings_duration_hours, 1),
+            shortLabel = UiText.StringResource(R.string.settings_duration_hours_short, 1),
+            showAxisLabel = true,
+        ),
+        SyncIntervalStop(
+            minutes = 120,
+            label = UiText.StringResource(R.string.settings_duration_hours, 2),
+            shortLabel = UiText.StringResource(R.string.settings_duration_hours_short, 2),
+        ),
+        SyncIntervalStop(
+            minutes = 180,
+            label = UiText.StringResource(R.string.settings_duration_hours, 3),
+            shortLabel = UiText.StringResource(R.string.settings_duration_hours_short, 3),
+            showAxisLabel = true,
+        ),
+        SyncIntervalStop(
+            minutes = 360,
+            label = UiText.StringResource(R.string.settings_duration_hours, 6),
+            shortLabel = UiText.StringResource(R.string.settings_duration_hours_short, 6),
+        ),
+        SyncIntervalStop(
+            minutes = 720,
+            label = UiText.StringResource(R.string.settings_duration_hours, 12),
+            shortLabel = UiText.StringResource(R.string.settings_duration_hours_short, 12),
+        ),
+        SyncIntervalStop(
+            minutes = 1440,
+            label = UiText.StringResource(R.string.settings_duration_hours, 24),
+            shortLabel = UiText.StringResource(R.string.settings_duration_hours_short, 24),
+            showAxisLabel = true,
+        ),
     )
 
 fun nearestSyncIntervalIndex(
@@ -72,16 +113,61 @@ fun nearestSyncIntervalIndex(
  */
 val BIOMETRIC_TIMEOUT_STOPS: List<BiometricTimeoutStop> =
     listOf(
-        BiometricTimeoutStop(seconds = 0, label = "Immediate", shortLabel = "Imm.", showAxisLabel = true),
-        BiometricTimeoutStop(seconds = 15, label = "15 sec", shortLabel = "15s"),
-        BiometricTimeoutStop(seconds = 30, label = "30 sec", shortLabel = "30s"),
-        BiometricTimeoutStop(seconds = 60, label = "1 min", shortLabel = "1m", showAxisLabel = true),
-        BiometricTimeoutStop(seconds = 120, label = "2 min", shortLabel = "2m"),
-        BiometricTimeoutStop(seconds = 300, label = "5 min", shortLabel = "5m", showAxisLabel = true),
-        BiometricTimeoutStop(seconds = 600, label = "10 min", shortLabel = "10m"),
-        BiometricTimeoutStop(seconds = 900, label = "15 min", shortLabel = "15m", showAxisLabel = true),
-        BiometricTimeoutStop(seconds = 1800, label = "30 min", shortLabel = "30m"),
-        BiometricTimeoutStop(seconds = 3600, label = "1 hr", shortLabel = "1h", showAxisLabel = true),
+        BiometricTimeoutStop(
+            seconds = 0,
+            label = UiText.StringResource(R.string.settings_duration_immediate),
+            shortLabel = UiText.StringResource(R.string.settings_duration_immediate_short),
+            showAxisLabel = true,
+        ),
+        BiometricTimeoutStop(
+            seconds = 15,
+            label = UiText.StringResource(R.string.settings_duration_seconds, 15),
+            shortLabel = UiText.StringResource(R.string.settings_duration_seconds_short, 15),
+        ),
+        BiometricTimeoutStop(
+            seconds = 30,
+            label = UiText.StringResource(R.string.settings_duration_seconds, 30),
+            shortLabel = UiText.StringResource(R.string.settings_duration_seconds_short, 30),
+        ),
+        BiometricTimeoutStop(
+            seconds = 60,
+            label = UiText.StringResource(R.string.settings_duration_minutes, 1),
+            shortLabel = UiText.StringResource(R.string.settings_duration_minutes_short, 1),
+            showAxisLabel = true,
+        ),
+        BiometricTimeoutStop(
+            seconds = 120,
+            label = UiText.StringResource(R.string.settings_duration_minutes, 2),
+            shortLabel = UiText.StringResource(R.string.settings_duration_minutes_short, 2),
+        ),
+        BiometricTimeoutStop(
+            seconds = 300,
+            label = UiText.StringResource(R.string.settings_duration_minutes, 5),
+            shortLabel = UiText.StringResource(R.string.settings_duration_minutes_short, 5),
+            showAxisLabel = true,
+        ),
+        BiometricTimeoutStop(
+            seconds = 600,
+            label = UiText.StringResource(R.string.settings_duration_minutes, 10),
+            shortLabel = UiText.StringResource(R.string.settings_duration_minutes_short, 10),
+        ),
+        BiometricTimeoutStop(
+            seconds = 900,
+            label = UiText.StringResource(R.string.settings_duration_minutes, 15),
+            shortLabel = UiText.StringResource(R.string.settings_duration_minutes_short, 15),
+            showAxisLabel = true,
+        ),
+        BiometricTimeoutStop(
+            seconds = 1800,
+            label = UiText.StringResource(R.string.settings_duration_minutes, 30),
+            shortLabel = UiText.StringResource(R.string.settings_duration_minutes_short, 30),
+        ),
+        BiometricTimeoutStop(
+            seconds = 3600,
+            label = UiText.StringResource(R.string.settings_duration_hours, 1),
+            shortLabel = UiText.StringResource(R.string.settings_duration_hours_short, 1),
+            showAxisLabel = true,
+        ),
     )
 
 /**
@@ -244,11 +330,36 @@ val ADVANCED_SETTINGS_CATEGORIES: List<SettingsCategory> =
 
 internal val DNS_REFRESH_INTERVAL_STOPS: List<SyncIntervalStop> =
     listOf(
-        SyncIntervalStop(minutes = 1_440, label = "1 day", shortLabel = "1d", showAxisLabel = true),
-        SyncIntervalStop(minutes = 4_320, label = "3 days", shortLabel = "3d", showAxisLabel = true),
-        SyncIntervalStop(minutes = 10_080, label = "7 days", shortLabel = "7d", showAxisLabel = true),
-        SyncIntervalStop(minutes = 20_160, label = "14 days", shortLabel = "14d", showAxisLabel = true),
-        SyncIntervalStop(minutes = 43_200, label = "30 days", shortLabel = "30d", showAxisLabel = true),
+        SyncIntervalStop(
+            minutes = 1_440,
+            label = UiText.PluralResource(R.plurals.settings_duration_days, 1, 1),
+            shortLabel = UiText.StringResource(R.string.settings_duration_days_short, 1),
+            showAxisLabel = true,
+        ),
+        SyncIntervalStop(
+            minutes = 4_320,
+            label = UiText.PluralResource(R.plurals.settings_duration_days, 3, 3),
+            shortLabel = UiText.StringResource(R.string.settings_duration_days_short, 3),
+            showAxisLabel = true,
+        ),
+        SyncIntervalStop(
+            minutes = 10_080,
+            label = UiText.PluralResource(R.plurals.settings_duration_days, 7, 7),
+            shortLabel = UiText.StringResource(R.string.settings_duration_days_short, 7),
+            showAxisLabel = true,
+        ),
+        SyncIntervalStop(
+            minutes = 20_160,
+            label = UiText.PluralResource(R.plurals.settings_duration_days, 14, 14),
+            shortLabel = UiText.StringResource(R.string.settings_duration_days_short, 14),
+            showAxisLabel = true,
+        ),
+        SyncIntervalStop(
+            minutes = 43_200,
+            label = UiText.PluralResource(R.plurals.settings_duration_days, 30, 30),
+            shortLabel = UiText.StringResource(R.string.settings_duration_days_short, 30),
+            showAxisLabel = true,
+        ),
     )
 
 internal fun nearestDnsRefreshIntervalIndex(minutes: Int): Int {

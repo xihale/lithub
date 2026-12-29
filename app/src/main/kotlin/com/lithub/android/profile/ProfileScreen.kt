@@ -174,7 +174,7 @@ fun ProfileScreen(
     SyncZenChromeAtTop(listState = listState, chromeState = chromeState)
 
     LaunchedEffect(uiState.statusMessage, uiState.statusActionLabel, uiState.statusEventId) {
-        val message = uiState.statusMessage ?: return@LaunchedEffect
+        val message = uiState.statusMessage?.resolve(context) ?: return@LaunchedEffect
         val actionLabel = uiState.statusActionLabel
         try {
             val result =

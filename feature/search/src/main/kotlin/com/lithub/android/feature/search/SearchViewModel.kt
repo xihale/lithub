@@ -1,9 +1,11 @@
 package com.lithub.android.feature.search
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CommitSearchResult
 import com.lithub.android.core.model.GitHubError
@@ -36,19 +38,19 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 enum class ExploreTopicCategory(
-    val label: String,
+    @param:StringRes val labelRes: Int,
 ) {
-    LANGUAGES("Languages"),
-    PLATFORMS("Platforms & UI"),
-    AI_AND_DATA("AI & Data"),
-    TOOLS_AND_INFRA("Tools & Infra"),
+    LANGUAGES(R.string.search_topic_category_languages),
+    PLATFORMS(R.string.search_topic_category_platforms),
+    AI_AND_DATA(R.string.search_topic_category_ai_data),
+    TOOLS_AND_INFRA(R.string.search_topic_category_tools_infra),
 }
 
 @Immutable
 data class ExploreTopic(
     val id: String,
-    val label: String,
-    val subtitle: String,
+    val label: UiText,
+    val subtitle: UiText,
     val query: String,
     val category: ExploreTopicCategory,
     val language: String? = null,
@@ -61,8 +63,8 @@ object ExploreTopicsCatalog {
             // Featured & Languages
             ExploreTopic(
                 id = "kotlin",
-                label = "Kotlin",
-                subtitle = "JVM & Multiplatform",
+                label = UiText.StringResource(R.string.search_topic_kotlin_label),
+                subtitle = UiText.StringResource(R.string.search_topic_kotlin_subtitle),
                 query = "language:kotlin",
                 category = ExploreTopicCategory.LANGUAGES,
                 language = "Kotlin",
@@ -70,32 +72,32 @@ object ExploreTopicsCatalog {
             ),
             ExploreTopic(
                 id = "android",
-                label = "Android",
-                subtitle = "Mobile & Jetpack",
+                label = UiText.StringResource(R.string.search_topic_android_label),
+                subtitle = UiText.StringResource(R.string.search_topic_android_subtitle),
                 query = "topic:android",
                 category = ExploreTopicCategory.PLATFORMS,
                 featured = true,
             ),
             ExploreTopic(
                 id = "compose",
-                label = "Compose",
-                subtitle = "Declarative UI",
+                label = UiText.StringResource(R.string.search_topic_compose_label),
+                subtitle = UiText.StringResource(R.string.search_topic_compose_subtitle),
                 query = "topic:jetpack-compose",
                 category = ExploreTopicCategory.PLATFORMS,
                 featured = true,
             ),
             ExploreTopic(
                 id = "llm",
-                label = "AI & LLM",
-                subtitle = "Models & Agents",
+                label = UiText.StringResource(R.string.search_topic_llm_label),
+                subtitle = UiText.StringResource(R.string.search_topic_llm_subtitle),
                 query = "topic:llm",
                 category = ExploreTopicCategory.AI_AND_DATA,
                 featured = true,
             ),
             ExploreTopic(
                 id = "rust",
-                label = "Rust",
-                subtitle = "Fast & memory-safe",
+                label = UiText.StringResource(R.string.search_topic_rust_label),
+                subtitle = UiText.StringResource(R.string.search_topic_rust_subtitle),
                 query = "language:rust",
                 category = ExploreTopicCategory.LANGUAGES,
                 language = "Rust",
@@ -103,8 +105,8 @@ object ExploreTopicsCatalog {
             ),
             ExploreTopic(
                 id = "typescript",
-                label = "TypeScript",
-                subtitle = "Typed JS & Web",
+                label = UiText.StringResource(R.string.search_topic_typescript_label),
+                subtitle = UiText.StringResource(R.string.search_topic_typescript_subtitle),
                 query = "language:typescript",
                 category = ExploreTopicCategory.LANGUAGES,
                 language = "TypeScript",
@@ -112,8 +114,8 @@ object ExploreTopicsCatalog {
             ),
             ExploreTopic(
                 id = "python",
-                label = "Python",
-                subtitle = "ML, scripting & web",
+                label = UiText.StringResource(R.string.search_topic_python_label),
+                subtitle = UiText.StringResource(R.string.search_topic_python_subtitle),
                 query = "language:python",
                 category = ExploreTopicCategory.LANGUAGES,
                 language = "Python",
@@ -121,8 +123,8 @@ object ExploreTopicsCatalog {
             ),
             ExploreTopic(
                 id = "go",
-                label = "Go",
-                subtitle = "Cloud & services",
+                label = UiText.StringResource(R.string.search_topic_go_label),
+                subtitle = UiText.StringResource(R.string.search_topic_go_subtitle),
                 query = "language:go",
                 category = ExploreTopicCategory.LANGUAGES,
                 language = "Go",
@@ -131,16 +133,16 @@ object ExploreTopicsCatalog {
             // Additional Languages
             ExploreTopic(
                 id = "swift",
-                label = "Swift",
-                subtitle = "Apple platforms",
+                label = UiText.StringResource(R.string.search_topic_swift_label),
+                subtitle = UiText.StringResource(R.string.search_topic_swift_subtitle),
                 query = "language:swift",
                 category = ExploreTopicCategory.LANGUAGES,
                 language = "Swift",
             ),
             ExploreTopic(
                 id = "cpp",
-                label = "C++",
-                subtitle = "Systems & engines",
+                label = UiText.StringResource(R.string.search_topic_cpp_label),
+                subtitle = UiText.StringResource(R.string.search_topic_cpp_subtitle),
                 query = "language:c++",
                 category = ExploreTopicCategory.LANGUAGES,
                 language = "C++",
@@ -148,15 +150,15 @@ object ExploreTopicsCatalog {
             // Additional Platforms & UI
             ExploreTopic(
                 id = "react",
-                label = "React",
-                subtitle = "Web UI ecosystem",
+                label = UiText.StringResource(R.string.search_topic_react_label),
+                subtitle = UiText.StringResource(R.string.search_topic_react_subtitle),
                 query = "topic:react",
                 category = ExploreTopicCategory.PLATFORMS,
             ),
             ExploreTopic(
                 id = "flutter",
-                label = "Flutter",
-                subtitle = "Cross-platform UI",
+                label = UiText.StringResource(R.string.search_topic_flutter_label),
+                subtitle = UiText.StringResource(R.string.search_topic_flutter_subtitle),
                 query = "topic:flutter",
                 category = ExploreTopicCategory.PLATFORMS,
                 language = "Dart",
@@ -164,30 +166,30 @@ object ExploreTopicsCatalog {
             // Additional AI & Data
             ExploreTopic(
                 id = "machine-learning",
-                label = "Machine Learning",
-                subtitle = "Training & inference",
+                label = UiText.StringResource(R.string.search_topic_ml_label),
+                subtitle = UiText.StringResource(R.string.search_topic_ml_subtitle),
                 query = "topic:machine-learning",
                 category = ExploreTopicCategory.AI_AND_DATA,
             ),
             // Tools & Infra
             ExploreTopic(
                 id = "cli",
-                label = "CLI Tools",
-                subtitle = "Terminal productivity",
+                label = UiText.StringResource(R.string.search_topic_cli_label),
+                subtitle = UiText.StringResource(R.string.search_topic_cli_subtitle),
                 query = "topic:cli",
                 category = ExploreTopicCategory.TOOLS_AND_INFRA,
             ),
             ExploreTopic(
                 id = "devops",
-                label = "DevOps",
-                subtitle = "Containers & CI/CD",
+                label = UiText.StringResource(R.string.search_topic_devops_label),
+                subtitle = UiText.StringResource(R.string.search_topic_devops_subtitle),
                 query = "topic:devops",
                 category = ExploreTopicCategory.TOOLS_AND_INFRA,
             ),
             ExploreTopic(
                 id = "self-hosted",
-                label = "Self-Hosted",
-                subtitle = "Own your services",
+                label = UiText.StringResource(R.string.search_topic_self_hosted_label),
+                subtitle = UiText.StringResource(R.string.search_topic_self_hosted_subtitle),
                 query = "topic:self-hosted",
                 category = ExploreTopicCategory.TOOLS_AND_INFRA,
             ),
@@ -197,21 +199,21 @@ object ExploreTopicsCatalog {
 }
 
 enum class TrendingSortOption(
-    val label: String,
+    @param:StringRes val labelRes: Int,
     val apiValue: String,
 ) {
-    ACTIVE("Active", "updated"),
-    TOP_STARRED("Top starred", "stars"),
+    ACTIVE(R.string.search_trending_sort_active, "updated"),
+    TOP_STARRED(R.string.search_trending_sort_top_starred, "stars"),
 }
 
 enum class RepoSortOption(
-    val label: String,
+    @param:StringRes val labelRes: Int,
     val apiValue: String?,
 ) {
-    BEST_MATCH("Best match", null),
-    STARS("Stars", "stars"),
-    FORKS("Forks", "forks"),
-    UPDATED("Updated", "updated"),
+    BEST_MATCH(R.string.search_repo_sort_best_match, null),
+    STARS(R.string.search_repo_sort_stars, "stars"),
+    FORKS(R.string.search_repo_sort_forks, "forks"),
+    UPDATED(R.string.search_repo_sort_updated, "updated"),
 }
 
 @Immutable
@@ -739,8 +741,8 @@ class SearchViewModel private constructor(
         val custom =
             ExploreTopic(
                 id = normalized,
-                label = normalized,
-                subtitle = "GitHub topic #$normalized",
+                label = UiText.DynamicString(normalized),
+                subtitle = UiText.StringResource(R.string.search_topic_custom_subtitle, normalized),
                 query = "topic:$normalized",
                 category = ExploreTopicCategory.TOOLS_AND_INFRA,
                 language = detectKnownLanguage(normalized),
@@ -1605,8 +1607,8 @@ internal fun TopicSearchItem.toExploreTopic(): ExploreTopic {
             }.ifBlank { "#$slug" }
     return ExploreTopic(
         id = slug,
-        label = effectiveTitle,
-        subtitle = conciseDesc,
+        label = UiText.DynamicString(effectiveTitle),
+        subtitle = UiText.DynamicString(conciseDesc),
         query = "topic:$slug",
         category =
             if (detectedLang != null) {

@@ -156,4 +156,9 @@
         <item quantity="one">%1$d result</item>
         <item quantity="other">%1$d results</item>
     </plurals>
+    <string name="today_error_refresh_banner">Could not refresh · %1$s</string>
+    <string name="today_error_load_title">Could not load Today</string>
+    <string name="today_error_load_tracked_items">Could not load %1$s items</string>
+    <string name="today_stale_cached_items_banner">Showing cached items · %1$s</string>
+    <string name="today_stale_cached_activity_banner">Showing cached activity · %1$s</string>
 </resources>

@@ -12,7 +12,6 @@ import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.GitHubError
-import com.lithub.android.core.model.GitHubErrorException
 import com.lithub.android.core.model.GitHubErrorFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
@@ -104,7 +103,7 @@ internal data class RepoCodePowerUiState(
     val codeSearchError: GitHubError? = null,
     // B3: File Edit / Create / Delete
     val editSheet: FileEditSheetState = FileEditSheetState(),
-    val actionMessage: String? = null,
+    val actionMessage: UiText? = null,
     val actionError: GitHubError? = null,
     // B4: Single-File Commit History
     val isFileHistoryOpen: Boolean = false,
@@ -748,14 +747,10 @@ class RepoCodePowerViewModel
                                     it.editSheet.copy(
                                         isSubmitting = false,
                                         errorMessage =
-                                            GitHubErrorFormatter
-                                                .classify(
-                                                    branchFailure
-                                                        ?: GitHubErrorException(
-                                                            GitHubError.Unknown,
-                                                            "Failed to create branch",
-                                                        ),
-                                                ).toUiText(),
+                                            (
+                                                branchFailure?.let(GitHubErrorFormatter::classify)
+                                                    ?: GitHubError.Unknown
+                                            ).toUiText(),
                                     ),
                             )
                         }
@@ -805,7 +800,7 @@ class RepoCodePowerViewModel
                 }
 
                 // Step 3 (optional): Open Pull Request
-                var feedbackMessage: String? = null
+                var feedbackMessage: UiText? = null
                 var feedbackError: GitHubError? = null
                 if (createPr) {
                     val prTitle = rawPrTitle.trim().ifBlank { commitMessage }
@@ -821,7 +816,13 @@ class RepoCodePowerViewModel
                         )
                     prResult.fold(
                         onSuccess = { pr ->
-                            feedbackMessage = "Opened PR #${pr.number} ($targetBranch -> $baseBranch)"
+                            feedbackMessage =
+                                UiText.StringResource(
+                                    R.string.repo_code_action_opened_pr,
+                                    pr.number,
+                                    targetBranch,
+                                    baseBranch,
+                                )
                         },
                         onFailure = { error ->
                             feedbackError = GitHubErrorFormatter.classify(error)
@@ -830,9 +831,24 @@ class RepoCodePowerViewModel
                 } else {
                     feedbackMessage =
                         when (sheet.mode) {
-                            FileEditMode.CREATE -> "Created $cleanPath on $targetBranch"
-                            FileEditMode.EDIT -> "Committed changes to $fileName on $targetBranch"
-                            FileEditMode.DELETE -> "Deleted $cleanPath from $targetBranch"
+                            FileEditMode.CREATE ->
+                                UiText.StringResource(
+                                    R.string.repo_code_action_created_file,
+                                    cleanPath,
+                                    targetBranch,
+                                )
+                            FileEditMode.EDIT ->
+                                UiText.StringResource(
+                                    R.string.repo_code_action_committed_file,
+                                    fileName,
+                                    targetBranch,
+                                )
+                            FileEditMode.DELETE ->
+                                UiText.StringResource(
+                                    R.string.repo_code_action_deleted_file,
+                                    cleanPath,
+                                    targetBranch,
+                                )
                         }
                 }
 

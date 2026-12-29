@@ -10,6 +10,7 @@ import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.GitHubError
@@ -85,7 +86,7 @@ data class ProfileUiState(
     val statusMutationError: String? = null,
     val isSavingProfile: Boolean = false,
     val profileEditError: String? = null,
-    val statusMessage: String? = null,
+    val statusMessage: UiText? = null,
     val statusActionLabel: String? = null,
     val statusEventId: Long = 0L,
 )
@@ -100,7 +101,7 @@ private data class ProfileMutationBundle(
 
 private data class SyncStatusBundle(
     val isSyncing: Boolean,
-    val statusMessage: String?,
+    val statusMessage: UiText?,
     val statusActionLabel: String?,
     val statusEventId: Long,
     val mutation: ProfileMutationBundle = ProfileMutationBundle(),
@@ -425,7 +426,7 @@ class ProfileViewModel
         private val scope: CoroutineScope
             get() = customScope ?: viewModelScope
 
-        private val statusMessage = MutableStateFlow<String?>(null)
+        private val statusMessage = MutableStateFlow<UiText?>(null)
         private val statusActionLabel = MutableStateFlow<String?>(null)
         private val statusEventIdFlow = MutableStateFlow(0L)
         private val mutationState = MutableStateFlow(ProfileMutationBundle())
@@ -619,7 +620,7 @@ class ProfileViewModel
                     },
                 onAfterRefreshAll = {
                     liveUpdateManager?.showSyncProgress(
-                        stepLabel = "Refreshing profile activity…",
+                        stepLabelRes = R.string.live_update_sync_step_refreshing_profile,
                         progress = 75,
                     )
                     if (initialLogin == null) {
@@ -744,9 +745,9 @@ class ProfileViewModel
                             applyUpdatedStatus(updatedStatus)
                             val feedback =
                                 if (request.isClearing || updatedStatus == null) {
-                                    resolveString(R.string.profile_status_cleared, "Status cleared")
+                                    UiText.StringResource(R.string.profile_status_cleared)
                                 } else {
-                                    resolveString(R.string.profile_status_updated, "Status updated")
+                                    UiText.StringResource(R.string.profile_status_updated)
                                 }
                             emitStatusSnackbar(feedback)
                             onSuccess()
@@ -831,7 +832,7 @@ class ProfileViewModel
                             updatedDetail.status ?: remoteLoader.state.value.profileDetail
                                 ?.status
                         remoteLoader.updateProfileDetail(updatedDetail.copy(status = preservedStatus))
-                        emitStatusSnackbar(resolveString(R.string.profile_updated, "Profile updated"))
+                        emitStatusSnackbar(UiText.StringResource(R.string.profile_updated))
                         onSuccess()
                     },
                     onFailure = { error ->
@@ -870,7 +871,7 @@ class ProfileViewModel
             }
         }
 
-        private fun emitStatusSnackbar(message: String) {
+        private fun emitStatusSnackbar(message: UiText) {
             statusMessage.value = message
             statusEventIdFlow.update { it + 1L }
         }

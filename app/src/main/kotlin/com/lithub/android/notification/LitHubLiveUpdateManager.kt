@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -46,6 +47,22 @@ class LitHubLiveUpdateManager
         }
 
         fun showSyncProgress(
+            @StringRes stepLabelRes: Int,
+            progress: Int,
+            maxProgress: Int = 100,
+            isCompleted: Boolean = false,
+            isSuccess: Boolean = true,
+        ) {
+            showSyncProgress(
+                stepLabel = context.getString(stepLabelRes),
+                progress = progress,
+                maxProgress = maxProgress,
+                isCompleted = isCompleted,
+                isSuccess = isSuccess,
+            )
+        }
+
+        fun showSyncProgress(
             stepLabel: String,
             progress: Int,
             maxProgress: Int = 100,
@@ -56,14 +73,26 @@ class LitHubLiveUpdateManager
                 notificationId = NOTIFICATION_ID_SYNC,
                 title =
                     if (isCompleted) {
-                        if (isSuccess) "LitHub synced" else "LitHub sync failed"
+                        context.getString(
+                            if (isSuccess) {
+                                R.string.live_update_sync_title_success
+                            } else {
+                                R.string.live_update_sync_title_failed
+                            },
+                        )
                     } else {
-                        "Syncing GitHub"
+                        context.getString(R.string.live_update_sync_title_in_progress)
                     },
                 subtitle = stepLabel,
                 shortChipText =
                     if (isCompleted) {
-                        if (isSuccess) "Synced" else "Failed"
+                        context.getString(
+                            if (isSuccess) {
+                                R.string.live_update_sync_chip_success
+                            } else {
+                                R.string.live_update_sync_chip_failed
+                            },
+                        )
                     } else {
                         "${((progress.coerceIn(0, maxProgress) * 100) / maxProgress.coerceAtLeast(1))}%"
                     },
@@ -147,15 +176,13 @@ class LitHubLiveUpdateManager
         }
 
         private fun ensureChannel() {
-            val existing = notificationManager.getNotificationChannel(CHANNEL_ID)
-            if (existing != null) return
             val channel =
                 NotificationChannel(
                     CHANNEL_ID,
-                    "Live Updates",
+                    context.getString(R.string.live_update_channel_name),
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
-                    description = "Live progress updates for GitHub sync and Actions workflows"
+                    description = context.getString(R.string.live_update_channel_description)
                     setShowBadge(false)
                 }
             notificationManager.createNotificationChannel(channel)

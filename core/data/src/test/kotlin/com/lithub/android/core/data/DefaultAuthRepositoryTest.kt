@@ -9,6 +9,7 @@ import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.TokenReadResult
 import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.TokenRefreshResult
 import com.lithub.android.core.network.DeviceCodeDto
@@ -1994,7 +1995,7 @@ class DefaultAuthRepositoryTest {
                 assertTrue(result.isFailure)
                 val state = repo.authState.value
                 assertTrue("Expected AuthState.Error but got $state", state is AuthState.Error)
-                assertTrue((state as AuthState.Error).message.contains("expired", ignoreCase = true))
+                assertEquals(GitHubError.AuthPkceSessionMissing, (state as AuthState.Error).error)
             } finally {
                 testScope.cancel()
             }
@@ -2067,12 +2068,12 @@ class DefaultAuthRepositoryTest {
                 signedOutRepo.reportPkceCallbackError(error = "access_denied")
                 val deniedState = signedOutRepo.authState.value
                 assertTrue(deniedState is AuthState.Error)
-                assertTrue((deniedState as AuthState.Error).message.contains("canceled", ignoreCase = true))
+                assertEquals(GitHubError.AuthCanceled, (deniedState as AuthState.Error).error)
 
                 signedOutRepo.reportPkceCallbackError(error = "invalid_callback")
                 val incompleteState = signedOutRepo.authState.value
                 assertTrue(incompleteState is AuthState.Error)
-                assertTrue((incompleteState as AuthState.Error).message.contains("incomplete", ignoreCase = true))
+                assertEquals(GitHubError.AuthCallbackIncomplete, (incompleteState as AuthState.Error).error)
 
                 val signedInUser = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
                 val signedInStore = FakeAuthSessionStore(initialToken = "ghp_active", initialUser = signedInUser)

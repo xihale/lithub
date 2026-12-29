@@ -702,4 +702,8 @@
     <string name="repo_code_blame_empty_title">暂无追溯数据</string>
     <string name="repo_code_blame_empty_subtitle">GitHub 未返回此文件的行级追溯信息。</string>
     <string name="repo_code_blame_unknown_author">未知作者</string>
+    <string name="repo_code_action_opened_pr">已创建 PR #%1$d（%2$s → %3$s）</string>
+    <string name="repo_code_action_created_file">已在 %2$s 上创建 %1$s</string>
+    <string name="repo_code_action_committed_file">已将 %1$s 的更改提交到 %2$s</string>
+    <string name="repo_code_action_deleted_file">已从 %2$s 删除 %1$s</string>
 </resources>

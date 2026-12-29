@@ -4,7 +4,9 @@ import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lithub.android.R
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.SavedReply
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -19,7 +21,7 @@ import javax.inject.Inject
 @Immutable
 data class SavedRepliesUiState(
     val savedReplies: List<SavedReply> = emptyList(),
-    val statusMessage: String? = null,
+    val statusMessage: UiText? = null,
     val pendingUndoSavedReply: SavedReply? = null,
 )
 
@@ -41,7 +43,7 @@ class SavedRepliesViewModel
         private val scope: CoroutineScope
             get() = customScope ?: viewModelScope
 
-        private val statusMessage = MutableStateFlow<String?>(null)
+        private val statusMessage = MutableStateFlow<UiText?>(null)
         private val pendingUndoSavedReply = MutableStateFlow<SavedReply?>(null)
         private val latestSavedReplies = MutableStateFlow<List<SavedReply>>(emptyList())
 
@@ -74,10 +76,10 @@ class SavedRepliesViewModel
             scope.launch {
                 repository.saveSavedReply(title = trimmedTitle, body = trimmedBody, id = id).fold(
                     onSuccess = {
-                        statusMessage.value = "Saved reply stored on this device"
+                        statusMessage.value = UiText.StringResource(R.string.saved_reply_status_stored)
                     },
                     onFailure = {
-                        statusMessage.value = "Could not save reply"
+                        statusMessage.value = UiText.StringResource(R.string.saved_reply_status_save_failed)
                     },
                 )
             }
@@ -93,11 +95,11 @@ class SavedRepliesViewModel
                         if (deletedReply != null) {
                             pendingUndoSavedReply.value = deletedReply
                         } else {
-                            statusMessage.value = "Saved reply deleted"
+                            statusMessage.value = UiText.StringResource(R.string.saved_reply_status_deleted)
                         }
                     },
                     onFailure = {
-                        statusMessage.value = "Could not delete reply"
+                        statusMessage.value = UiText.StringResource(R.string.saved_reply_status_delete_failed)
                     },
                 )
             }

@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -73,12 +74,13 @@ class LitHubSyncWorker
                         requestCode = notificationId,
                         deepLinkUri = deepLinkUriFor(item, webBaseUrl = activeWebBaseUrl),
                     )
+                val reasonText = applicationContext.getString(reasonLabelRes(item.reason))
                 val notification =
                     NotificationCompat
                         .Builder(applicationContext, CHANNEL_ID_INBOX_ALERTS)
                         .setSmallIcon(R.drawable.ic_launcher_monochrome)
                         .setContentTitle(item.title)
-                        .setContentText("${item.repoFullName} · ${reasonLabel(item.reason)}")
+                        .setContentText("${item.repoFullName} · $reasonText")
                         .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                         .setPriority(NotificationCompat.PRIORITY_HIGH)
                         .setAutoCancel(true)
@@ -91,15 +93,24 @@ class LitHubSyncWorker
             }
 
             if (items.size > 1) {
+                val summaryTitle =
+                    applicationContext.resources.getQuantityString(
+                        R.plurals.notification_inbox_summary_title,
+                        items.size,
+                        items.size,
+                    )
                 val inboxStyle =
                     NotificationCompat
                         .InboxStyle()
-                        .setBigContentTitle("${items.size} new GitHub alerts")
+                        .setBigContentTitle(summaryTitle)
                 visibleItems.forEach { item ->
                     inboxStyle.addLine("${item.repoFullName}: ${item.title}")
                 }
                 if (items.size > visibleItems.size) {
-                    inboxStyle.setSummaryText("+${items.size - visibleItems.size} more in Inbox")
+                    val remaining = items.size - visibleItems.size
+                    inboxStyle.setSummaryText(
+                        applicationContext.getString(R.string.notification_inbox_more_summary, remaining),
+                    )
                 }
 
                 val summaryIntent =
@@ -111,7 +122,7 @@ class LitHubSyncWorker
                     NotificationCompat
                         .Builder(applicationContext, CHANNEL_ID_INBOX_ALERTS)
                         .setSmallIcon(R.drawable.ic_launcher_monochrome)
-                        .setContentTitle("${items.size} new GitHub alerts")
+                        .setContentTitle(summaryTitle)
                         .setContentText(visibleItems.first().title)
                         .setStyle(inboxStyle)
                         .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -139,14 +150,13 @@ class LitHubSyncWorker
         }
 
         private fun ensureInboxAlertChannel(notificationManager: NotificationManager) {
-            if (notificationManager.getNotificationChannel(CHANNEL_ID_INBOX_ALERTS) != null) return
             val channel =
                 NotificationChannel(
                     CHANNEL_ID_INBOX_ALERTS,
-                    CHANNEL_NAME_INBOX_ALERTS,
+                    applicationContext.getString(R.string.notification_channel_inbox_name),
                     NotificationManager.IMPORTANCE_HIGH,
                 ).apply {
-                    description = CHANNEL_DESCRIPTION_INBOX_ALERTS
+                    description = applicationContext.getString(R.string.notification_channel_inbox_description)
                 }
             notificationManager.createNotificationChannel(channel)
         }
@@ -173,9 +183,6 @@ class LitHubSyncWorker
 
         companion object {
             const val CHANNEL_ID_INBOX_ALERTS = "lithub_inbox_alerts"
-            private const val CHANNEL_NAME_INBOX_ALERTS = "Inbox Alerts"
-            private const val CHANNEL_DESCRIPTION_INBOX_ALERTS =
-                "Mentions, review requests, assignments, and authored thread alerts"
             private const val GROUP_KEY_INBOX_ALERTS = "com.lithub.android.INBOX_ALERTS"
             private const val INBOX_DEEP_LINK_URI = "lithub://tab/inbox"
             private const val SUMMARY_NOTIFICATION_ID = 4100
@@ -359,22 +366,23 @@ class LitHubSyncWorker
                     ?.coerceAtLeast(0L)
             }
 
-            internal fun reasonLabel(reason: NotificationReason): String =
+            @StringRes
+            internal fun reasonLabelRes(reason: NotificationReason): Int =
                 when (reason) {
-                    NotificationReason.REVIEW_REQUESTED -> "Review requested"
-                    NotificationReason.MENTION -> "Mentioned"
-                    NotificationReason.TEAM_MENTION -> "Team mentioned"
-                    NotificationReason.ASSIGN -> "Assigned"
-                    NotificationReason.APPROVAL_REQUESTED -> "Approval requested"
-                    NotificationReason.SECURITY_ALERT -> "Security alert"
-                    NotificationReason.COMMENT -> "Comment"
-                    NotificationReason.AUTHOR -> "Authored"
-                    NotificationReason.SUBSCRIBED -> "Subscribed"
-                    NotificationReason.CI_ACTIVITY -> "CI activity"
-                    NotificationReason.STATE_CHANGE -> "State changed"
-                    NotificationReason.MANUAL -> "Manual"
-                    NotificationReason.INVITATION -> "Invitation"
-                    NotificationReason.OTHER -> "Other"
+                    NotificationReason.REVIEW_REQUESTED -> R.string.notification_reason_review_requested
+                    NotificationReason.MENTION -> R.string.notification_reason_mention
+                    NotificationReason.TEAM_MENTION -> R.string.notification_reason_team_mention
+                    NotificationReason.ASSIGN -> R.string.notification_reason_assign
+                    NotificationReason.APPROVAL_REQUESTED -> R.string.notification_reason_approval_requested
+                    NotificationReason.SECURITY_ALERT -> R.string.notification_reason_security_alert
+                    NotificationReason.COMMENT -> R.string.notification_reason_comment
+                    NotificationReason.AUTHOR -> R.string.notification_reason_author
+                    NotificationReason.SUBSCRIBED -> R.string.notification_reason_subscribed
+                    NotificationReason.CI_ACTIVITY -> R.string.notification_reason_ci_activity
+                    NotificationReason.STATE_CHANGE -> R.string.notification_reason_state_change
+                    NotificationReason.MANUAL -> R.string.notification_reason_manual
+                    NotificationReason.INVITATION -> R.string.notification_reason_invitation
+                    NotificationReason.OTHER -> R.string.notification_reason_other
                 }
         }
     }

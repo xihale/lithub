@@ -4,6 +4,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.AuthRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
@@ -20,7 +21,7 @@ import javax.inject.Inject
 data class SignInUiState(
     val authState: AuthState = AuthState.SignedOut,
     val configuredClientId: String = "",
-    val statusMessage: String? = null,
+    val statusMessage: UiText? = null,
     val isSubmitting: Boolean = false,
     val error: GitHubError? = null,
     val errorMessage: String? = null,
@@ -44,7 +45,7 @@ class SignInViewModel
         private val scope: CoroutineScope
             get() = customScope ?: viewModelScope
 
-        private val statusMessage = MutableStateFlow<String?>(null)
+        private val statusMessage = MutableStateFlow<UiText?>(null)
         private val isSubmitting = MutableStateFlow(false)
         private val uiError = MutableStateFlow<GitHubError?>(null)
         private val errorMessage = MutableStateFlow<String?>(null)
@@ -130,7 +131,10 @@ class SignInViewModel
                     errorMessage.value == null &&
                     statusMessage.value == null
                 ) {
-                    statusMessage.value = "Unable to start GitHub sign-in. Please try again."
+                    statusMessage.value =
+                        UiText.StringResource(
+                            com.lithub.android.core.designsystem.R.string.designsystem_error_auth_start_failed,
+                        )
                 }
             }
         }
@@ -185,7 +189,7 @@ class SignInViewModel
         }
 
         fun showMessage(message: String) {
-            statusMessage.value = message
+            statusMessage.value = UiText.DynamicString(message)
         }
 
         fun clearStatusMessage() {
