@@ -982,7 +982,7 @@ fun SyncOverlayZenStatusBar(hideStatusBar: Boolean = LocalZenStatusBarHidden.cur
         val applyNow = {
             val window = findDialogWindow(view)
             if (window != null) {
-                applyZenStatusBarToWindow(window, hideStatusBar = true)
+                applyWindowStatusBarMode(window, hideStatusBar = true)
             } else {
                 applyZenStatusBarToView(view, hideStatusBar = true)
             }
@@ -1044,7 +1044,11 @@ private fun applyZenStatusBarToView(
     }
 }
 
-private fun applyZenStatusBarToWindow(
+/**
+ * Applies Zen Mode status-bar visibility and display-cutout layout mode to [window],
+ * preserving transient swipe-to-reveal behavior and skipping redundant attribute updates.
+ */
+fun applyWindowStatusBarMode(
     window: Window,
     hideStatusBar: Boolean,
 ) {

@@ -133,9 +133,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.os.LocaleListCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -168,6 +165,7 @@ import com.lithub.android.core.designsystem.component.LocalSvgAdaptationMode
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
 import com.lithub.android.core.designsystem.component.SvgAdaptationMode
 import com.lithub.android.core.designsystem.component.UiText
+import com.lithub.android.core.designsystem.component.applyWindowStatusBarMode
 import com.lithub.android.core.designsystem.component.copyTextToClipboard
 import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.extractMediaTitleFromUrl
@@ -347,41 +345,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyStatusBarMode(hide: Boolean) {
         hideStatusBar = hide
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val targetMode =
-                if (hide) {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                } else {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
-                }
-            if (window.attributes.layoutInDisplayCutoutMode != targetMode) {
-                window.attributes =
-                    window.attributes.apply {
-                        layoutInDisplayCutoutMode = targetMode
-                    }
-            }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val targetMode =
-                if (hide) {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                } else {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
-                }
-            if (window.attributes.layoutInDisplayCutoutMode != targetMode) {
-                window.attributes =
-                    window.attributes.apply {
-                        layoutInDisplayCutoutMode = targetMode
-                    }
-            }
-        }
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        controller.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (hide) {
-            controller.hide(WindowInsetsCompat.Type.statusBars())
-        } else {
-            controller.show(WindowInsetsCompat.Type.statusBars())
-        }
+        applyWindowStatusBarMode(window, hideStatusBar = hide)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
