@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSwitchRow
@@ -191,7 +192,10 @@ private fun UserStatusSheetContent(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (!errorMessage.isNullOrBlank()) {
-            ProfileSheetErrorBanner(message = errorMessage)
+            LitHubInlineStatusPill(
+                message = errorMessage,
+                maxLines = 4,
+            )
         }
         UserStatusEmojiPicker(selectedEmoji = selectedEmoji, enabled = !isSaving, onEmojiToggle = onEmojiToggle)
         ProfileLabeledField(label = stringResource(R.string.profile_status_message_label)) {
