@@ -19,7 +19,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +45,7 @@ import com.lithub.android.core.designsystem.component.LitHubListSkeleton
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
+import com.lithub.android.core.designsystem.component.LitHubSwitchRow
 import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.formatCompactCount
@@ -169,39 +169,23 @@ internal fun GistEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (!isEdit) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text =
-                                    stringResource(
-                                        if (isPublic) R.string.user_public_gist else R.string.user_secret_gist,
-                                    ),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text =
-                                    stringResource(
-                                        if (isPublic) {
-                                            R.string.user_public_gist_subtitle
-                                        } else {
-                                            R.string.user_secret_gist_subtitle
-                                        },
-                                    ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = isPublic,
-                            onCheckedChange = { isPublic = it },
-                            enabled = !isSubmitting,
-                        )
-                    }
+                    LitHubSwitchRow(
+                        title =
+                            stringResource(
+                                if (isPublic) R.string.user_public_gist else R.string.user_secret_gist,
+                            ),
+                        subtitle =
+                            stringResource(
+                                if (isPublic) {
+                                    R.string.user_public_gist_subtitle
+                                } else {
+                                    R.string.user_secret_gist_subtitle
+                                },
+                            ),
+                        checked = isPublic,
+                        onCheckedChange = { isPublic = it },
+                        enabled = !isSubmitting,
+                    )
                 }
                 if (errorMessage != null) {
                     Text(

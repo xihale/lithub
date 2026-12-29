@@ -48,7 +48,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
@@ -104,6 +103,7 @@ import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
+import com.lithub.android.core.designsystem.component.LitHubSwitchRow
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
@@ -314,29 +314,13 @@ internal fun StarListsSheet(
                         enabled = !state.isCreatingList,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.repo_star_lists_private_title),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.repo_star_lists_private_subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = newListPrivate,
-                            onCheckedChange = { newListPrivate = it },
-                            enabled = !state.isCreatingList,
-                        )
-                    }
+                    LitHubSwitchRow(
+                        title = stringResource(R.string.repo_star_lists_private_title),
+                        subtitle = stringResource(R.string.repo_star_lists_private_subtitle),
+                        checked = newListPrivate,
+                        onCheckedChange = { newListPrivate = it },
+                        enabled = !state.isCreatingList,
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
@@ -2205,36 +2189,13 @@ private fun CreatePullRequestSheetContent(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = !isSubmitting) { isDraft = !isDraft }
-                            .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.repo_pr_composer_draft_title),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = stringResource(R.string.repo_pr_composer_draft_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = isDraft,
-                        onCheckedChange = { isDraft = it },
-                        enabled = !isSubmitting,
-                    )
-                }
+                LitHubSwitchRow(
+                    title = stringResource(R.string.repo_pr_composer_draft_title),
+                    subtitle = stringResource(R.string.repo_pr_composer_draft_subtitle),
+                    checked = isDraft,
+                    onCheckedChange = { isDraft = it },
+                    enabled = !isSubmitting,
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -3619,39 +3580,19 @@ internal fun ReleaseComposerSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.repo_releases_save_as_draft),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Switch(
-                    checked = isDraft,
-                    onCheckedChange = { isDraft = it },
-                    enabled = !isSaving,
-                )
-            }
+            LitHubSwitchRow(
+                title = stringResource(R.string.repo_releases_save_as_draft),
+                checked = isDraft,
+                onCheckedChange = { isDraft = it },
+                enabled = !isSaving,
+            )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.repo_releases_mark_prerelease),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Switch(
-                    checked = isPrerelease,
-                    onCheckedChange = { isPrerelease = it },
-                    enabled = !isSaving,
-                )
-            }
+            LitHubSwitchRow(
+                title = stringResource(R.string.repo_releases_mark_prerelease),
+                checked = isPrerelease,
+                onCheckedChange = { isPrerelease = it },
+                enabled = !isSaving,
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

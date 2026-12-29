@@ -43,7 +43,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
@@ -105,6 +104,7 @@ import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
+import com.lithub.android.core.designsystem.component.LitHubSwitchRow
 import com.lithub.android.core.designsystem.component.LitHubTodaySkeleton
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.LitHubTouchTarget
@@ -2564,61 +2564,13 @@ internal fun CreateRepoSheetContent(
                 enabled = !isCreating,
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.today_private_repo),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.today_private_repo_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                val sheetHaptics = rememberLitHubHaptics()
-                Switch(
-                    checked = isPrivate,
-                    onCheckedChange = { checked ->
-                        if (checked) sheetHaptics.toggleOn() else sheetHaptics.toggleOff()
-                        onPrivateChange(checked)
-                    },
-                    enabled = !isCreating,
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.today_init_readme),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.today_init_readme_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                val autoInitHaptics = rememberLitHubHaptics()
-                Switch(
-                    checked = autoInit,
-                    onCheckedChange = { checked ->
-                        if (checked) autoInitHaptics.toggleOn() else autoInitHaptics.toggleOff()
-                        onAutoInitChange(checked)
-                    },
-                    enabled = !isCreating,
-                )
-            }
+            CreateRepoOptionsToggles(
+                isPrivate = isPrivate,
+                autoInit = autoInit,
+                isCreating = isCreating,
+                onPrivateChange = onPrivateChange,
+                onAutoInitChange = onAutoInitChange,
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2667,6 +2619,33 @@ internal fun CreateRepoSheetContent(
             }
         }
     }
+}
+
+@Composable
+internal fun CreateRepoOptionsToggles(
+    isPrivate: Boolean,
+    autoInit: Boolean,
+    isCreating: Boolean,
+    onPrivateChange: (Boolean) -> Unit,
+    onAutoInitChange: (Boolean) -> Unit,
+) {
+    LitHubSwitchRow(
+        title = stringResource(R.string.today_private_repo),
+        subtitle = stringResource(R.string.today_private_repo_desc),
+        checked = isPrivate,
+        onCheckedChange = onPrivateChange,
+        enabled = !isCreating,
+        hapticFeedback = true,
+    )
+
+    LitHubSwitchRow(
+        title = stringResource(R.string.today_init_readme),
+        subtitle = stringResource(R.string.today_init_readme_desc),
+        checked = autoInit,
+        onCheckedChange = onAutoInitChange,
+        enabled = !isCreating,
+        hapticFeedback = true,
+    )
 }
 
 private enum class MuteEntryKind(
@@ -2720,72 +2699,22 @@ internal fun FollowingFeedFilterSheetContent(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // Toggle 1: Hide Star & Fork noise
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(0.dp))
-                        .clickable {
-                            val next = !preferences.hideStarForkNoise
-                            if (next) filterHaptics.toggleOn() else filterHaptics.toggleOff()
-                            onToggleHideStarForkNoise(next)
-                        }.padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(
-                        text = stringResource(R.string.today_hide_star_fork_title),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    )
-                    Text(
-                        text = stringResource(R.string.today_hide_star_fork_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = extended.textTertiary,
-                    )
-                }
-                Switch(
-                    checked = preferences.hideStarForkNoise,
-                    onCheckedChange = { checked ->
-                        if (checked) filterHaptics.toggleOn() else filterHaptics.toggleOff()
-                        onToggleHideStarForkNoise(checked)
-                    },
-                )
-            }
+            LitHubSwitchRow(
+                title = stringResource(R.string.today_hide_star_fork_title),
+                subtitle = stringResource(R.string.today_hide_star_fork_desc),
+                checked = preferences.hideStarForkNoise,
+                onCheckedChange = onToggleHideStarForkNoise,
+                hapticFeedback = true,
+            )
 
             // Toggle 2: Collapse repeated events
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(0.dp))
-                        .clickable {
-                            val next = !preferences.collapseRepeatedEvents
-                            if (next) filterHaptics.toggleOn() else filterHaptics.toggleOff()
-                            onToggleCollapseRepeated(next)
-                        }.padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(
-                        text = stringResource(R.string.today_collapse_repeated_title),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    )
-                    Text(
-                        text = stringResource(R.string.today_collapse_repeated_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = extended.textTertiary,
-                    )
-                }
-                Switch(
-                    checked = preferences.collapseRepeatedEvents,
-                    onCheckedChange = { checked ->
-                        if (checked) filterHaptics.toggleOn() else filterHaptics.toggleOff()
-                        onToggleCollapseRepeated(checked)
-                    },
-                )
-            }
+            LitHubSwitchRow(
+                title = stringResource(R.string.today_collapse_repeated_title),
+                subtitle = stringResource(R.string.today_collapse_repeated_desc),
+                checked = preferences.collapseRepeatedEvents,
+                onCheckedChange = onToggleCollapseRepeated,
+                hapticFeedback = true,
+            )
 
             Spacer(modifier = Modifier.height(4.dp))
 

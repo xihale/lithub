@@ -1,8 +1,14 @@
 package com.lithub.android.core.designsystem.component
 
+import android.view.HapticFeedbackConstants
+import android.widget.FrameLayout
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -29,6 +35,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -149,5 +156,93 @@ class LitHubPresetControlsTest {
 
         assertTrue(checked)
         switchRow.assertIsOn()
+    }
+
+    @Test
+    fun switchRow_appliesCustomContentPaddingAndBlocksClicksWhenDisabled() {
+        var checked by mutableStateOf(false)
+        var enabled by mutableStateOf(false)
+
+        composeRule.setContent {
+            LitHubTheme {
+                LitHubSwitchRow(
+                    title = "Create missing labels",
+                    checked = checked,
+                    onCheckedChange = { checked = it },
+                    enabled = enabled,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
+        }
+
+        val switchRow = composeRule.onNodeWithText("Create missing labels")
+        switchRow
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsToggleable()
+            .assertIsNotEnabled()
+            .assertIsOff()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+
+        switchRow.performClick()
+        composeRule.waitForIdle()
+        assertFalse(checked)
+
+        enabled = true
+        composeRule.waitForIdle()
+        switchRow.assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertTrue(checked)
+        switchRow.assertIsOn()
+    }
+
+    @Test
+    fun switchRow_triggersToggleHapticsOnlyWhenEnabled() {
+        val recordedHaptics = mutableListOf<Int>()
+        val recordingView =
+            object : FrameLayout(RuntimeEnvironment.getApplication()) {
+                override fun performHapticFeedback(feedbackConstant: Int): Boolean {
+                    recordedHaptics += feedbackConstant
+                    return true
+                }
+            }
+        var hapticChecked by mutableStateOf(false)
+        var silentChecked by mutableStateOf(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalView provides recordingView) {
+                LitHubTheme {
+                    Column {
+                        LitHubSwitchRow(
+                            title = "Haptic toggle",
+                            checked = hapticChecked,
+                            onCheckedChange = { hapticChecked = it },
+                            hapticFeedback = true,
+                        )
+                        LitHubSwitchRow(
+                            title = "Silent toggle",
+                            checked = silentChecked,
+                            onCheckedChange = { silentChecked = it },
+                            hapticFeedback = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Silent toggle").performClick()
+        composeRule.waitForIdle()
+        assertTrue(silentChecked)
+        assertTrue("Expected zero haptics when hapticFeedback = false", recordedHaptics.isEmpty())
+
+        composeRule.onNodeWithText("Haptic toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Haptic toggle").performClick()
+        composeRule.waitForIdle()
+
+        assertFalse(hapticChecked)
+        assertEquals(
+            listOf(HapticFeedbackConstants.TOGGLE_ON, HapticFeedbackConstants.TOGGLE_OFF),
+            recordedHaptics,
+        )
     }
 }

@@ -3,9 +3,15 @@ package com.lithub.android.feature.repo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsToggleable
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -14,6 +20,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.WorkflowDispatchInput
+import com.lithub.android.core.model.WorkflowDispatchInputType
+import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -154,6 +163,141 @@ class RepoCodeTouchTargetTest {
         clearNode.performClick()
 
         assertEquals(1, clearClicks)
+    }
+
+    @Test
+    fun dispatchBooleanInputField_exposesSingleSwitchRoleAndTogglesOnLabelTap() {
+        var values by mutableStateOf(mapOf("dry_run" to "false"))
+        var enabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            LitHubTheme {
+                DispatchWorkflowInputsSection(
+                    inputsState =
+                        DispatchWorkflowInputsState(
+                            hasWorkflowDispatchTrigger = true,
+                            inputs =
+                                persistentListOf(
+                                    WorkflowDispatchInput(
+                                        key = "dry_run",
+                                        description = "Run without publishing",
+                                        type = WorkflowDispatchInputType.BOOLEAN,
+                                    ),
+                                ),
+                        ),
+                    values = values,
+                    validationErrors = emptyMap(),
+                    enabled = enabled,
+                    onValueChange = { key, value -> values = values + (key to value) },
+                    onRetry = {},
+                    onViewWorkflowYaml = {},
+                )
+            }
+        }
+
+        val toggleRow = composeRule.onNodeWithText("dry_run")
+        toggleRow
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsToggleable()
+            .assertIsOff()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+
+        toggleRow.performClick()
+        composeRule.waitForIdle()
+        assertEquals("true", values["dry_run"])
+        toggleRow.assertIsOn()
+
+        enabled = false
+        composeRule.waitForIdle()
+        toggleRow.assertIsNotEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals("true", values["dry_run"])
+    }
+
+    @Test
+    fun releaseComposerSheet_togglesExposeMergedSwitchRoleAndRespectSavingState() {
+        var isSaving by mutableStateOf(false)
+
+        composeRule.setContent {
+            LitHubTheme {
+                ReleaseComposerSheet(
+                    editingRelease = null,
+                    isSaving = isSaving,
+                    isGeneratingNotes = false,
+                    onGenerateNotes = { _, _ -> },
+                    onSave = { _, _, _, _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val draftRow = composeRule.onNodeWithText("Save as draft").performScrollTo()
+        val prereleaseRow = composeRule.onNodeWithText("Mark as pre-release").performScrollTo()
+
+        draftRow
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsToggleable()
+            .assertIsOff()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+        prereleaseRow
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsToggleable()
+            .assertIsOff()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+
+        draftRow.performClick()
+        prereleaseRow.performClick()
+        composeRule.waitForIdle()
+        draftRow.assertIsOn()
+        prereleaseRow.assertIsOn()
+
+        isSaving = true
+        composeRule.waitForIdle()
+        draftRow.assertIsNotEnabled().performClick()
+        prereleaseRow.assertIsNotEnabled().performClick()
+        composeRule.waitForIdle()
+        draftRow.assertIsOn()
+        prereleaseRow.assertIsOn()
+    }
+
+    @Test
+    fun prComposerDraftToggle_exposesMergedSwitchRoleAndTogglesOnLabelTap() {
+        composeRule.setContent {
+            LitHubTheme {
+                RepoPullRequestsScreen(
+                    owner = "xihale",
+                    repoName = "lithub",
+                    defaultBranch = "main",
+                    activeBranch = "feat/switch",
+                    state =
+                        RepoPullRequestsSheetState(
+                            isComposerOpen = true,
+                            initialBaseBranch = "main",
+                            initialHeadBranch = "feat/switch",
+                        ),
+                    onSelectFilter = {},
+                    onRetry = {},
+                    onRefresh = {},
+                    onOpenPr = { _, _ -> },
+                    onOpenComposer = {},
+                    onDismissComposer = {},
+                    onRetryBranches = {},
+                    onCreatePullRequest = { _, _, _, _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val draftRow = composeRule.onNodeWithText("Create as draft").performScrollTo()
+        draftRow
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsToggleable()
+            .assertIsOff()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+
+        draftRow.performClick()
+        composeRule.waitForIdle()
+        draftRow.assertIsOn()
     }
 
     @Test
