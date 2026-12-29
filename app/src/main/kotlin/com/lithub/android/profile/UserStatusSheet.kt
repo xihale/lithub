@@ -3,7 +3,6 @@ package com.lithub.android.profile
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -328,7 +328,8 @@ private fun UserStatusEmojiPicker(
                                 } else {
                                     extended.surfaceInset
                                 },
-                            ).clickable(
+                            ).selectable(
+                                selected = isSelected,
                                 enabled = enabled,
                                 role = Role.RadioButton,
                             ) {
@@ -366,7 +367,8 @@ private fun UserStatusExpirationPicker(
                         Modifier
                             .clip(CircleShape)
                             .litHubMinTouchTarget()
-                            .clickable(
+                            .selectable(
+                                selected = isSelected,
                                 enabled = enabled,
                                 role = Role.RadioButton,
                             ) {
