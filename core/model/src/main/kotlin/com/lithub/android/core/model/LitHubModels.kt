@@ -946,6 +946,7 @@ data class TopicSearchItem(
 data class DiscussionCategory(
     val id: String,
     val name: String,
+    val slug: String = "",
     val emoji: String = "",
     val description: String = "",
     val isAnswerable: Boolean = false,
@@ -970,6 +971,7 @@ data class DiscussionSummary(
 @Serializable
 data class DiscussionComment(
     val id: String,
+    val databaseId: Long? = null,
     val authorLogin: String = "",
     val authorAvatarUrl: String = "",
     val body: String = "",

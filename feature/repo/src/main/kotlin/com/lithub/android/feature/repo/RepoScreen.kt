@@ -195,6 +195,11 @@ sealed interface RepoInitialDestination {
 
     data class Discussions(
         val discussionNumber: Int? = null,
+        val categorySlug: String? = null,
+        val openComposer: Boolean = false,
+        val initialTitle: String? = null,
+        val initialBody: String? = null,
+        val targetCommentId: Long? = null,
     ) : RepoInitialDestination
 
     data class Security(
@@ -1796,7 +1801,8 @@ private fun RepoSubpageHost(
 
     val isDirectDiscussions = initialDestination is RepoInitialDestination.Discussions
     var hasNestedDiscussionsLayer by remember { mutableStateOf(false) }
-    val directDiscussionNumber = (initialDestination as? RepoInitialDestination.Discussions)?.discussionNumber
+    val directDiscussions = initialDestination as? RepoInitialDestination.Discussions
+    val directDiscussionNumber = directDiscussions?.discussionNumber
 
     val isDirectCommitDetail = initialDestination is RepoInitialDestination.CommitDetail
     val isDirectCommits = initialDestination is RepoInitialDestination.Commits
@@ -2199,6 +2205,11 @@ private fun RepoSubpageHost(
                             onOpenSavedReplies = onOpenSavedReplies,
                             onNestedLayerOpenChanged = { hasNestedDiscussionsLayer = it },
                             initialDiscussionNumber = directDiscussionNumber,
+                            initialCategorySlug = directDiscussions?.categorySlug,
+                            openComposer = directDiscussions?.openComposer == true,
+                            initialTitle = directDiscussions?.initialTitle,
+                            initialBody = directDiscussions?.initialBody,
+                            targetCommentId = directDiscussions?.targetCommentId,
                             exitOnInitialDiscussionBack = directDiscussionNumber != null,
                         )
                     }

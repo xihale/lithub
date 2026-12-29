@@ -245,22 +245,72 @@ class GitHubDeepLinkParserTest {
     }
 
     @Test
-    fun `parses discussion detail and falls back to null for categories and invalid subpaths`() {
+    fun `parses discussion detail, comment anchors, and rejects invalid subpaths`() {
         assertEquals(
             LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp", discussionNumber = 42),
             GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/42/"),
         )
         assertEquals(
-            LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp", discussionNumber = 42),
+            LitHubRoute.RepoDiscussions(
+                owner = "square",
+                repo = "okhttp",
+                discussionNumber = 42,
+                targetCommentId = 1L,
+            ),
             GitHubDeepLinkParser.parse(
                 "https://www.github.com/square/okhttp/discussions/42?sort=top#discussioncomment-1",
             ),
         )
-        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/categories/general"))
-        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/new"))
+        assertEquals(
+            LitHubRoute.RepoDiscussions(
+                owner = "square",
+                repo = "okhttp",
+                discussionNumber = 42,
+                targetCommentId = 987654321L,
+            ),
+            GitHubDeepLinkParser.parse(
+                "https://github.com/square/okhttp/discussions/42#DISCUSSIONCOMMENT-987654321",
+            ),
+        )
+        assertEquals(
+            LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp", discussionNumber = 42),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/42#discussioncomment-0"),
+        )
         assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/0"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/-5"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/42/extra"))
+    }
+
+    @Test
+    fun `parses discussion categories and new discussion composer prefills`() {
+        assertEquals(
+            LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp", categorySlug = "general"),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/categories/general"),
+        )
+        assertEquals(
+            LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp", categorySlug = "q-a"),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/categories/q-a/"),
+        )
+        assertEquals(
+            LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp", openComposer = true),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/new"),
+        )
+        val composerUrl =
+            "https://github.com/square/okhttp/discussions/new" +
+                "?category=ideas&title=Support+HTTP%2F3&body=Details+here"
+        assertEquals(
+            LitHubRoute.RepoDiscussions(
+                owner = "square",
+                repo = "okhttp",
+                categorySlug = "ideas",
+                openComposer = true,
+                initialTitle = "Support HTTP/3",
+                initialBody = "Details here",
+            ),
+            GitHubDeepLinkParser.parse(composerUrl),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/categories"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/categories/general/extra"))
     }
 
     @Test

@@ -350,22 +350,14 @@ object GitHubDeepLinkParser {
                 }
             }
 
-            "discussions" -> {
-                if (segments.size == 3) {
-                    LitHubRoute.RepoDiscussions(owner = owner, repo = repo)
-                } else {
-                    val number = segments.getOrNull(3)?.toIntOrNull()
-                    if (number != null && number > 0 && segments.size == 4) {
-                        LitHubRoute.RepoDiscussions(
-                            owner = owner,
-                            repo = repo,
-                            discussionNumber = number,
-                        )
-                    } else {
-                        null
-                    }
-                }
-            }
+            "discussions" ->
+                DeepLinkSubpaths.parseDiscussionsPath(
+                    owner = owner,
+                    repo = repo,
+                    segments = segments,
+                    uri = uri,
+                    parseDiscussionCommentId = DeepLinkAnchors::parseDiscussionCommentId,
+                )
 
             "commit" -> {
                 val sha = segments.getOrNull(3)?.takeIf { it.isNotBlank() }
@@ -685,7 +677,62 @@ private object DeepLinkSubpaths {
     private const val MAX_TOPIC_LENGTH = 50
     private const val ORG_TAB_SEGMENT_COUNT = 3
     private const val GRAPHS_CONTRIBUTORS_SEGMENT_COUNT = 4
+    private const val DISCUSSION_ROOT_SEGMENT_COUNT = 3
+    private const val DISCUSSION_SUBSEGMENT_INDEX = 3
+    private const val DISCUSSION_DETAIL_SEGMENT_COUNT = 4
+    private const val DISCUSSION_CATEGORY_SEGMENT_COUNT = 5
+    private const val DISCUSSION_CATEGORY_SLUG_INDEX = 4
     private val TOPIC_SEGMENT_REGEX = Regex("^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
+
+    fun parseDiscussionsPath(
+        owner: String,
+        repo: String,
+        segments: List<String>,
+        uri: URI,
+        parseDiscussionCommentId: (String?) -> Long?,
+    ): LitHubRoute? =
+        when {
+            segments.size == DISCUSSION_ROOT_SEGMENT_COUNT -> LitHubRoute.RepoDiscussions(owner = owner, repo = repo)
+            segments.size == DISCUSSION_DETAIL_SEGMENT_COUNT &&
+                segments[DISCUSSION_SUBSEGMENT_INDEX].equals("new", ignoreCase = true) -> {
+                val rawQuery = uri.rawQuery
+                LitHubRoute.RepoDiscussions(
+                    owner = owner,
+                    repo = repo,
+                    categorySlug =
+                        extractQueryParams(
+                            rawQuery,
+                            "category",
+                        ).firstOrNull()?.trim()?.takeIf { it.isNotEmpty() },
+                    openComposer = true,
+                    initialTitle = extractQueryParams(rawQuery, "title").firstOrNull()?.takeIf { it.isNotBlank() },
+                    initialBody = extractQueryParams(rawQuery, "body").firstOrNull()?.takeIf { it.isNotBlank() },
+                )
+            }
+            segments.size == DISCUSSION_CATEGORY_SEGMENT_COUNT &&
+                segments[DISCUSSION_SUBSEGMENT_INDEX].equals("categories", ignoreCase = true) -> {
+                val slug = segments[DISCUSSION_CATEGORY_SLUG_INDEX].trim().takeIf { it.isNotEmpty() }
+                slug?.let {
+                    LitHubRoute.RepoDiscussions(
+                        owner = owner,
+                        repo = repo,
+                        categorySlug = it,
+                    )
+                }
+            }
+            segments.size == DISCUSSION_DETAIL_SEGMENT_COUNT -> {
+                val number = segments[DISCUSSION_SUBSEGMENT_INDEX].toIntOrNull()?.takeIf { it > 0 }
+                number?.let {
+                    LitHubRoute.RepoDiscussions(
+                        owner = owner,
+                        repo = repo,
+                        discussionNumber = it,
+                        targetCommentId = parseDiscussionCommentId(uri.fragment),
+                    )
+                }
+            }
+            else -> null
+        }
 
     fun parsePullRequestCommit(
         owner: String,
@@ -874,6 +921,13 @@ private object DeepLinkAnchors {
             ?.trim()
             ?.takeIf { it.startsWith("pullrequestreview-", ignoreCase = true) }
             ?.substring("pullrequestreview-".length)
+            ?.let(::parsePositiveAnchorId)
+
+    fun parseDiscussionCommentId(rawFragment: String?): Long? =
+        rawFragment
+            ?.trim()
+            ?.takeIf { it.startsWith("discussioncomment-", ignoreCase = true) }
+            ?.substring("discussioncomment-".length)
             ?.let(::parsePositiveAnchorId)
 
     fun parseCommentAnchor(rawFragment: String?): NotificationCommentAnchor? {
