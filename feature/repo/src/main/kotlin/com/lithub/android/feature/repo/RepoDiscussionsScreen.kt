@@ -74,6 +74,7 @@ import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
 import com.lithub.android.core.designsystem.component.LitHubCommentSectionHeader
 import com.lithub.android.core.designsystem.component.LitHubComposerScaffold
+import com.lithub.android.core.designsystem.component.LitHubDetailExternalActions
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenu
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
@@ -1025,8 +1026,8 @@ fun RepoDiscussionsSheet(
     initialBody: String? = null,
     targetCommentId: Long? = null,
     exitOnInitialDiscussionBack: Boolean = false,
+    viewModel: RepoDiscussionsViewModel = hiltViewModel(),
 ) {
-    val viewModel: RepoDiscussionsViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
     val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
@@ -1090,12 +1091,38 @@ fun RepoDiscussionsSheet(
     }
 
     val context = LocalContext.current
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
     val haptics = rememberLitHubHaptics()
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val clipboardFeedbackHost =
+        remember(coroutineScope, snackbarHostState, haptics) {
+            ClipboardFeedbackHost(coroutineScope, snackbarHostState, haptics)
+        }
     val copyFailedMessage = stringResource(DesignSystemR.string.designsystem_clipboard_copy_failed)
     val copiedValueFormat = stringResource(DesignSystemR.string.designsystem_clipboard_copied_value)
     val copyDiscussionUrlLabel = stringResource(R.string.repo_discussions_copy_url_label)
+    val openExternalUrl: (String) -> Unit = { url ->
+        externalUrlOpener?.invoke(url)
+            ?: onOpenUrl?.invoke(url)
+            ?: runCatching { uriHandler.openUri(url) }.getOrElse {}
+    }
+    val activeCategorySlug =
+        resolveDiscussionsListCategorySlug(
+            uiState = uiState,
+            initialCategorySlug = initialCategorySlug,
+        )
+    val listExternalUrl =
+        if (owner.isNotBlank() && repo.isNotBlank()) {
+            GitHubUrlBuilder.discussionsUrl(
+                owner = owner,
+                repo = repo,
+                categorySlug = activeCategorySlug,
+                webBaseUrl = webBaseUrl,
+            )
+        } else {
+            ""
+        }
 
     Box(modifier = Modifier.fillMaxSize()) {
         RepoSubpageScaffold(
@@ -1116,6 +1143,10 @@ fun RepoDiscussionsSheet(
                         owner = owner,
                         repo = repo,
                         uiState = uiState,
+                        initialCategorySlug = initialCategorySlug,
+                        initialDiscussionNumber = initialDiscussionNumber,
+                        targetCommentId = targetCommentId,
+                        feedbackHost = clipboardFeedbackHost,
                         onBack = onBack,
                         onNewDiscussion = {
                             viewModel.dismissActionBanner()
@@ -1139,12 +1170,10 @@ fun RepoDiscussionsSheet(
                                         copied = String.format(copiedValueFormat, url),
                                         failed = copyFailedMessage,
                                     ),
-                                feedbackHost = ClipboardFeedbackHost(coroutineScope, snackbarHostState, haptics),
+                                feedbackHost = clipboardFeedbackHost,
                             )
                         },
-                        onOpenExternal = { url ->
-                            externalUrlOpener?.invoke(url) ?: runCatching { uriHandler.openUri(url) }.getOrElse {}
-                        },
+                        onOpenExternal = openExternalUrl,
                     )
                 }
             },
@@ -1183,6 +1212,10 @@ fun RepoDiscussionsSheet(
                             useInitialComposerPrefill = false
                             showCreateDialog = true
                         },
+                        onOpenInBrowser =
+                            listExternalUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                { openExternalUrl(url) }
+                            },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -1285,8 +1318,28 @@ fun RepoDiscussionsSheet(
     }
 }
 
+internal fun resolveDiscussionsListCategorySlug(
+    uiState: RepoDiscussionsUiState,
+    initialCategorySlug: String?,
+): String? {
+    val selectedId = uiState.selectedCategoryId
+    return when {
+        selectedId != null ->
+            uiState.categories
+                .firstOrNull { it.id == selectedId }
+                ?.slug
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: initialCategorySlug?.trim()?.takeIf { it.isNotEmpty() }
+        uiState.categories.isEmpty() ->
+            initialCategorySlug?.trim()?.takeIf { it.isNotEmpty() }
+        else -> null
+    }
+}
+
 @Composable
-private fun DiscussionsSheetHeader(
+@Suppress("LongParameterList", "LongMethod")
+internal fun DiscussionsSheetHeader(
     owner: String,
     repo: String,
     uiState: RepoDiscussionsUiState,
@@ -1295,8 +1348,21 @@ private fun DiscussionsSheetHeader(
     onShareUrl: (url: String, title: String, subject: String) -> Unit,
     onCopyUrl: (String) -> Unit,
     onOpenExternal: (String) -> Unit,
+    initialCategorySlug: String? = null,
+    initialDiscussionNumber: Int? = null,
+    targetCommentId: Long? = null,
+    feedbackHost: ClipboardFeedbackHost? = null,
 ) {
     val activeNumber = uiState.activeDiscussionNumber
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
+    val coroutineScope = rememberCoroutineScope()
+    val fallbackSnackbarHostState = remember { SnackbarHostState() }
+    val resolvedFeedbackHost =
+        feedbackHost
+            ?: remember(coroutineScope, fallbackSnackbarHostState) {
+                ClipboardFeedbackHost(coroutineScope, fallbackSnackbarHostState, haptics = null)
+            }
+    val copyDiscussionUrlLabel = stringResource(R.string.repo_discussions_copy_url_label)
     LitHubTopAppBar(
         navigationIcon = {
             IconButton(onClick = onBack) {
@@ -1364,11 +1430,55 @@ private fun DiscussionsSheetHeader(
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
+                val activeCategorySlug =
+                    resolveDiscussionsListCategorySlug(
+                        uiState = uiState,
+                        initialCategorySlug = initialCategorySlug,
+                    )
+                val listExternalUrl =
+                    if (owner.isNotBlank() && repo.isNotBlank()) {
+                        GitHubUrlBuilder.discussionsUrl(
+                            owner = owner,
+                            repo = repo,
+                            categorySlug = activeCategorySlug,
+                            webBaseUrl = webBaseUrl,
+                        )
+                    } else {
+                        ""
+                    }
+                val listSubject =
+                    if (activeCategorySlug != null) {
+                        "$owner/$repo · $activeCategorySlug"
+                    } else {
+                        "$owner/$repo"
+                    }
+                val listShareTitle =
+                    stringResource(
+                        DesignSystemR.string.designsystem_share_chooser_title,
+                        listSubject,
+                    )
+                LitHubDetailExternalActions(
+                    url = listExternalUrl,
+                    copyLabel = copyDiscussionUrlLabel,
+                    shareSubject = listSubject,
+                    shareTitle = listShareTitle,
+                    feedbackHost = resolvedFeedbackHost,
+                    onOpenInBrowser = onOpenExternal,
+                    showShareButton = false,
+                    onShare = { url -> onShareUrl(url, listShareTitle, listSubject) },
+                    onCopyUrl = onCopyUrl,
+                )
             } else {
-                val normalizedWebBase = GitHubUrlBuilder.normalizeWebBaseUrl(LocalGitHubWebBaseUrl.current)
+                val activeCommentId = targetCommentId.takeIf { activeNumber == initialDiscussionNumber }
                 val externalUrl =
                     uiState.activeDetail?.htmlUrl?.takeIf { it.isNotBlank() }
-                        ?: "$normalizedWebBase/$owner/$repo/discussions/$activeNumber"
+                        ?: GitHubUrlBuilder.discussionsUrl(
+                            owner = owner,
+                            repo = repo,
+                            discussionNumber = activeNumber,
+                            commentId = activeCommentId,
+                            webBaseUrl = webBaseUrl,
+                        )
                 val discussionSubject = "$owner/$repo#$activeNumber"
                 val shareTitle =
                     stringResource(
@@ -1424,6 +1534,7 @@ private fun DiscussionsSheetHeader(
 }
 
 @Composable
+@Suppress("LongParameterList")
 internal fun DiscussionsListBody(
     uiState: RepoDiscussionsUiState,
     onSelectCategory: (String?) -> Unit,
@@ -1433,6 +1544,7 @@ internal fun DiscussionsListBody(
     onLoadMore: () -> Unit,
     onNewDiscussion: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenInBrowser: (() -> Unit)? = null,
 ) {
     Column(modifier = modifier) {
         if (uiState.categories.isNotEmpty()) {
@@ -1468,6 +1580,13 @@ internal fun DiscussionsListBody(
                     title = stringResource(R.string.repo_discussions_load_error_title),
                     error = uiState.listError ?: GitHubError.Unknown,
                     onRetry = onRetry,
+                    secondaryActionLabel =
+                        if (onOpenInBrowser != null) {
+                            stringResource(DesignSystemR.string.designsystem_action_open_in_browser)
+                        } else {
+                            null
+                        },
+                    onSecondaryAction = onOpenInBrowser,
                 )
 
             LitHubLoadableSectionState.EMPTY ->

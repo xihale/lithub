@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
@@ -644,15 +646,18 @@ fun LitHubEmptyState(
 }
 
 /**
- * Flat, editorial error state sitting directly on the canvas with optional retry action,
+ * Flat, editorial error state sitting directly on the canvas with optional retry and secondary actions,
  * accepting a typed [GitHubError] resolved dynamically for the active locale.
  */
 @Composable
+@Suppress("LongParameterList")
 fun LitHubErrorState(
     error: GitHubError,
     title: String = stringResource(R.string.designsystem_error_title),
     retryLabel: String = stringResource(R.string.designsystem_error_retry),
     onRetry: (() -> Unit)? = null,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     LitHubErrorState(
@@ -660,22 +665,29 @@ fun LitHubErrorState(
         title = title,
         retryLabel = retryLabel,
         onRetry = onRetry,
+        secondaryActionLabel = secondaryActionLabel,
+        onSecondaryAction = onSecondaryAction,
         modifier = modifier,
     )
 }
 
 /**
- * Flat, editorial error state sitting directly on the canvas with optional retry action.
+ * Flat, editorial error state sitting directly on the canvas with optional retry and secondary actions.
  */
 @Composable
+@Suppress("LongParameterList")
 fun LitHubErrorState(
     message: String,
     title: String = stringResource(R.string.designsystem_error_title),
     retryLabel: String = stringResource(R.string.designsystem_error_retry),
     onRetry: (() -> Unit)? = null,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
+    val resolvedSecondaryLabel = secondaryActionLabel?.trim()?.takeIf { it.isNotEmpty() }
+    val hasSecondaryAction = resolvedSecondaryLabel != null && onSecondaryAction != null
     Column(
         modifier =
             modifier
@@ -703,9 +715,32 @@ fun LitHubErrorState(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        if (onRetry != null) {
+        if (onRetry != null || hasSecondaryAction) {
             Spacer(modifier = Modifier.height(6.dp))
-            val contrast = LitHubTheme.themeContrast
+            LitHubErrorStateActions(
+                retryLabel = retryLabel,
+                onRetry = onRetry,
+                secondaryActionLabel = resolvedSecondaryLabel,
+                onSecondaryAction = onSecondaryAction,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LitHubErrorStateActions(
+    retryLabel: String,
+    onRetry: (() -> Unit)?,
+    secondaryActionLabel: String?,
+    onSecondaryAction: (() -> Unit)?,
+) {
+    val extended = LitHubTheme.extendedColors
+    val contrast = LitHubTheme.themeContrast
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (onRetry != null) {
             OutlinedButton(
                 onClick = onRetry,
                 shape = RoundedCornerShape(0.dp),
@@ -724,6 +759,19 @@ fun LitHubErrorState(
             ) {
                 Text(
                     text = retryLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+        if (secondaryActionLabel != null && onSecondaryAction != null) {
+            TextButton(
+                onClick = onSecondaryAction,
+                shape = RoundedCornerShape(0.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+            ) {
+                Text(
+                    text = secondaryActionLabel,
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
