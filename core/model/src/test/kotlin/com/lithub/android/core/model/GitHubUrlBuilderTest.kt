@@ -124,6 +124,58 @@ class GitHubUrlBuilderTest {
     }
 
     @Test
+    fun `workflowRunUrl builds canonical GitHub and GHES URLs with optional attempt, job, and segment encoding`() {
+        assertEquals(
+            "https://github.com/xihale/lithub/actions/runs/123456",
+            GitHubUrlBuilder.workflowRunUrl(
+                owner = "xihale",
+                repo = "lithub",
+                runId = 123456L,
+            ),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/actions/runs/123456/attempts/2",
+            GitHubUrlBuilder.workflowRunUrl(
+                owner = "xihale",
+                repo = "lithub",
+                runId = 123456L,
+                attemptNumber = 2,
+            ),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/actions/runs/123456/job/987654",
+            GitHubUrlBuilder.workflowRunUrl(
+                owner = "xihale",
+                repo = "lithub",
+                runId = 123456L,
+                jobId = 987654L,
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme%20org/my%20repo%231/actions/runs/42/attempts/3/job/99",
+            GitHubUrlBuilder.workflowRunUrl(
+                owner = "acme org",
+                repo = "my repo#1",
+                runId = 42L,
+                attemptNumber = 3,
+                jobId = 99L,
+                webBaseUrl = "https://git.corp.example:8443/",
+            ),
+        )
+        // Non-positive attemptNumber and jobId are omitted.
+        assertEquals(
+            "https://github.com/xihale/lithub/actions/runs/123456",
+            GitHubUrlBuilder.workflowRunUrl(
+                owner = "xihale",
+                repo = "lithub",
+                runId = 123456L,
+                attemptNumber = 0,
+                jobId = -5L,
+            ),
+        )
+    }
+
+    @Test
     fun `rawBaseUrl and blobBaseUrl encode slash refs and parent directories`() {
         assertEquals(
             "https://raw.githubusercontent.com/xihale/lithub/feature/nav%20%231/docs/my%20guides/",
@@ -212,6 +264,108 @@ class GitHubUrlBuilderTest {
         assertEquals("http://git.local:3000", GitHubUrlBuilder.normalizeWebBaseUrl("http://git.local:3000/"))
         assertEquals("https://github.com", GitHubUrlBuilder.normalizeWebBaseUrl("javascript:alert(1)"))
         assertEquals("https://github.com", GitHubUrlBuilder.normalizeWebBaseUrl("   "))
+    }
+
+    @Test
+    fun `pullDiffUrl builds files and commit range URLs with GHES support`() {
+        val ghes = "https://git.corp.example:8443/"
+        assertEquals(
+            "https://github.com/xihale/lithub/pull/42/files",
+            GitHubUrlBuilder.pullDiffUrl(owner = "xihale", repo = "lithub", prNumber = 42),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/pull/42/changes/abc1234..def5678",
+            GitHubUrlBuilder.pullDiffUrl(
+                owner = "xihale",
+                repo = "lithub",
+                prNumber = 42,
+                baseSha = "abc1234",
+                headSha = "def5678",
+            ),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/pull/42/files",
+            GitHubUrlBuilder.pullDiffUrl(
+                owner = "xihale",
+                repo = "lithub",
+                prNumber = 42,
+                baseSha = "abc1234",
+                headSha = "  ",
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/pull/19/changes/base%201..head%232",
+            GitHubUrlBuilder.pullDiffUrl(
+                owner = "acme",
+                repo = "service",
+                prNumber = 19,
+                baseSha = "base 1",
+                headSha = "head#2",
+                webBaseUrl = ghes,
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/pull/19/files",
+            GitHubUrlBuilder.pullDiffUrl(
+                repoFullName = "acme/service",
+                prNumber = 19,
+                webBaseUrl = ghes,
+            ),
+        )
+        assertEquals(
+            null,
+            GitHubUrlBuilder.pullDiffUrl(repoFullName = "invalid", prNumber = 19),
+        )
+    }
+
+    @Test
+    fun `discussionsUrl builds root, category, detail, and comment anchor URLs with GHES support`() {
+        val ghes = "https://git.corp.example:8443/"
+        assertEquals(
+            "https://github.com/xihale/lithub/discussions",
+            GitHubUrlBuilder.discussionsUrl(owner = "xihale", repo = "lithub"),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/discussions/categories/q-a",
+            GitHubUrlBuilder.discussionsUrl(owner = "xihale", repo = "lithub", categorySlug = "q-a"),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/discussions/categories/show%20and%20tell",
+            GitHubUrlBuilder.discussionsUrl(owner = "xihale", repo = "lithub", categorySlug = "show and tell"),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/discussions/17",
+            GitHubUrlBuilder.discussionsUrl(owner = "xihale", repo = "lithub", discussionNumber = 17),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/discussions/17#discussioncomment-9001",
+            GitHubUrlBuilder.discussionsUrl(
+                owner = "xihale",
+                repo = "lithub",
+                discussionNumber = 17,
+                commentId = 9001L,
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/discussions/categories/announcements",
+            GitHubUrlBuilder.discussionsUrl(
+                owner = "acme",
+                repo = "service",
+                categorySlug = "announcements",
+                webBaseUrl = ghes,
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/discussions/8#discussioncomment-42",
+            GitHubUrlBuilder.discussionsUrl(
+                owner = "acme",
+                repo = "service",
+                categorySlug = "announcements",
+                discussionNumber = 8,
+                commentId = 42L,
+                webBaseUrl = ghes,
+            ),
+        )
     }
 
     @Test

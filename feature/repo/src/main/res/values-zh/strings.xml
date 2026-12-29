@@ -674,4 +674,18 @@
     <string name="repo_forks_title">复刻</string>
     <string name="repo_forks_empty_title">暂无复刻</string>
     <string name="repo_forks_empty_subtitle">此仓库的复刻将显示在这里。</string>
+    <string name="repo_issues_pinned_header">置顶</string>
+    <string name="repo_issues_pinned_cd">已置顶的 Issue</string>
+
+    <!-- Inline Git Blame -->
+    <string name="repo_code_blame">追溯</string>
+    <string name="repo_code_blame_enable_cd">显示 Git Blame</string>
+    <string name="repo_code_blame_disable_cd">隐藏 Git Blame</string>
+    <string name="repo_code_blame_view_prior_cd">查看此次更改之前的追溯</string>
+    <string name="repo_code_blame_prior_banner">历史追溯：%1$s</string>
+    <string name="repo_code_blame_step_back">上一步</string>
+    <string name="repo_code_blame_back_to_branch">返回 %1$s</string>
+    <string name="repo_code_blame_empty_title">暂无追溯数据</string>
+    <string name="repo_code_blame_empty_subtitle">GitHub 未返回此文件的行级追溯信息。</string>
+    <string name="repo_code_blame_unknown_author">未知作者</string>
 </resources>

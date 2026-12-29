@@ -94,6 +94,7 @@ fun IssueDetailScreen(
     onOpenSyncSettings: () -> Unit = {},
     onOpenSavedReplies: (() -> Unit)? = null,
     onRedirectToPullRequest: ((repoFullName: String, number: Int, targetCommentId: Long?) -> Unit)? = null,
+    onIssueTransferred: ((owner: String, repo: String, number: Int) -> Unit)? = null,
     targetCommentId: Long? = null,
     modifier: Modifier = Modifier,
     viewModel: IssueDetailViewModel = hiltViewModel(),
@@ -108,6 +109,13 @@ fun IssueDetailScreen(
     LaunchedEffect(owner, repo, issueNumber, loadedIssue?.number, loadedIssue?.isPullRequest) {
         if (loadedIssue != null && loadedIssue.number == issueNumber && loadedIssue.isPullRequest) {
             onRedirectToPullRequest?.invoke("$owner/$repo", issueNumber, targetCommentId)
+        }
+    }
+    val transferredIssue = uiState.transferredIssue
+    LaunchedEffect(transferredIssue) {
+        if (transferredIssue != null) {
+            viewModel.consumeTransferredIssue()
+            onIssueTransferred?.invoke(transferredIssue.owner, transferredIssue.repo, transferredIssue.number)
         }
     }
     val savedReplies by viewModel.savedReplies.collectAsStateWithLifecycle()
@@ -288,6 +296,34 @@ fun IssueDetailScreen(
                                         if (isLocked) viewModel.unlockIssue() else viewModel.openLockDialog()
                                     },
                                 )
+                                val isPinned = uiState.issue?.isPinned == true
+                                LitHubDropdownMenuItem(
+                                    text =
+                                        stringResource(
+                                            if (isPinned) {
+                                                R.string.pr_unpin_issue
+                                            } else {
+                                                R.string.pr_pin_issue
+                                            },
+                                        ),
+                                    leadingIcon = LitHubIcons.PushPin,
+                                    enabled = !uiState.isUpdatingPin,
+                                    onClick = {
+                                        dismiss()
+                                        if (isPinned) viewModel.unpinIssue() else viewModel.pinIssue()
+                                    },
+                                )
+                                if (uiState.isOpen && uiState.issue?.isPullRequest != true) {
+                                    LitHubDropdownMenuItem(
+                                        text = stringResource(R.string.pr_transfer_issue),
+                                        leadingIcon = LitHubIcons.SwapHoriz,
+                                        enabled = !uiState.isTransferring,
+                                        onClick = {
+                                            dismiss()
+                                            viewModel.openTransferSheet()
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -696,6 +732,24 @@ fun IssueDetailScreen(
         onConfirmLock = viewModel::lockIssue,
         composerExtras = composerExtras,
     )
+
+    if (uiState.isTransferSheetOpen) {
+        TransferIssueBottomSheet(
+            owner = owner,
+            issueNumber = issueNumber,
+            repos = uiState.transferableRepos,
+            isLoading = uiState.isLoadingTransferRepos,
+            errorMessage = uiState.transferReposError,
+            selectedRepoId = uiState.selectedTransferRepoId,
+            createMissingLabels = uiState.transferCreateMissingLabels,
+            isTransferring = uiState.isTransferring,
+            onSelectRepo = viewModel::selectTransferRepo,
+            onCreateMissingLabelsChange = viewModel::setTransferCreateMissingLabels,
+            onRetry = viewModel::loadTransferableRepos,
+            onConfirm = viewModel::confirmTransferIssue,
+            onDismiss = viewModel::dismissTransferSheet,
+        )
+    }
 }
 
 @Composable

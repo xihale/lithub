@@ -9,6 +9,7 @@ import com.lithub.android.core.database.RepoEntity
 import com.lithub.android.core.database.RepoSummaryProjection
 import com.lithub.android.core.database.SearchHistoryEntity
 import com.lithub.android.core.model.ActivityEvent
+import com.lithub.android.core.model.BlameRange
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CodeSearchMatch
@@ -31,6 +32,7 @@ import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.NotificationCommentKind
@@ -60,6 +62,7 @@ import com.lithub.android.core.model.SecurityAlertItem
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowArtifact
 import com.lithub.android.core.model.WorkflowJobItem
@@ -942,6 +945,7 @@ internal fun FollowingEventEntity.toModel() =
 internal fun GitHubUserDto.toUserProfileDetail(
     isFollowing: Boolean = false,
     isCurrentUser: Boolean = false,
+    status: UserStatus? = null,
 ): UserProfileDetail =
     UserProfileDetail(
         login = login,
@@ -962,7 +966,102 @@ internal fun GitHubUserDto.toUserProfileDetail(
         createdAt = createdAt,
         isFollowing = isFollowing,
         isCurrentUser = isCurrentUser,
+        status = status?.takeUnless { it.isEmpty },
     )
+
+internal fun GitHubUserDto.toGitHubUser(): GitHubUser =
+    GitHubUser(
+        login = login,
+        name = name?.takeIf { it.isNotBlank() } ?: login,
+        avatarUrl = avatarUrl,
+        bio = bio.orEmpty(),
+        publicRepos = publicRepos,
+        followers = followers,
+    )
+
+internal fun JsonObject.parseUserStatusQueryResponse(): UserStatus? =
+    this["data"]
+        ?.jsonObjectOrNull
+        ?.get("user")
+        ?.jsonObjectOrNull
+        ?.get("status")
+        ?.jsonObjectOrNull
+        ?.toUserStatus()
+
+internal fun JsonObject.parseChangeUserStatusResponse(): UserStatus? =
+    this["data"]
+        ?.jsonObjectOrNull
+        ?.get("changeUserStatus")
+        ?.jsonObjectOrNull
+        ?.get("status")
+        ?.jsonObjectOrNull
+        ?.toUserStatus()
+
+internal fun JsonObject.toUserStatus(): UserStatus? {
+    val rawEmoji =
+        this["emoji"]
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
+    val rawEmojiHtml =
+        this["emojiHTML"]
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
+    val resolvedEmoji = resolveUserStatusEmoji(rawEmoji, rawEmojiHtml)
+    val message =
+        this["message"]
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
+    val indicatesLimitedAvailability =
+        this["indicatesLimitedAvailability"]?.jsonPrimitiveOrNull?.booleanOrNull ?: false
+    val expiresAt =
+        this["expiresAt"]
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
+    val organizationLogin =
+        this["organization"]
+            ?.jsonObjectOrNull
+            ?.get("login")
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
+    val status =
+        UserStatus(
+            emoji = resolvedEmoji,
+            message = message,
+            indicatesLimitedAvailability = indicatesLimitedAvailability,
+            expiresAt = expiresAt,
+            organizationLogin = organizationLogin,
+        )
+    return status.takeUnless { it.isEmpty }
+}
+
+private val htmlTagRegex = Regex("<[^>]+>")
+
+private fun resolveUserStatusEmoji(
+    emoji: String,
+    emojiHtml: String,
+): String {
+    val isShortcode = emoji.length > 2 && emoji.startsWith(":") && emoji.endsWith(":")
+    val resolvedFromHtml =
+        emojiHtml
+            .takeIf { it.isNotEmpty() }
+            ?.let { htmlTagRegex.replace(it, "").trim() }
+            ?.takeIf { it.isNotEmpty() }
+    return when {
+        emoji.isNotEmpty() && !isShortcode -> emoji
+        resolvedFromHtml != null -> resolvedFromHtml
+        else -> emoji
+    }
+}
 
 internal fun GitHubUserDto.toUserSummary(): UserSummary =
     UserSummary(
@@ -1494,7 +1593,7 @@ internal fun JsonObject.extractGraphQlError(): Pair<GitHubError, String>? {
             GitHubErrorFormatter.isOAuthAppRestrictionError(IllegalStateException(rawMessage)) ->
                 GitHubErrorFormatter.classify(IllegalStateException(rawMessage))
             errorType == "NOT_FOUND" -> GitHubError.NotFound
-            errorType == "FORBIDDEN" -> GitHubError.Forbidden
+            errorType == "FORBIDDEN" || errorType == "INSUFFICIENT_SCOPES" -> GitHubError.Forbidden
             errorType == "RATE_LIMITED" -> GitHubError.RateLimited
             else -> {
                 val formatted = GitHubErrorFormatter.classify(IllegalStateException(rawMessage))
@@ -1962,13 +2061,35 @@ internal fun buildRepoIssuesSearchQuery(
     label: String? = null,
     author: String? = null,
 ): String {
+    val trimmedOwner = owner.trim()
+    val trimmedRepo = repo.trim()
+    val repoQualifier = "repo:$trimmedOwner/$trimmedRepo"
+    val cleanQuery = query.trim()
+    val queryQualifiers = extractSearchQualifiers(cleanQuery)
     val parts = mutableListOf<String>()
-    parts.add("repo:${owner.trim()}/${repo.trim()}")
+    if (!queryQualifiers.any { it.equals(repoQualifier, ignoreCase = true) }) {
+        parts.add(repoQualifier)
+    }
     if (isPullRequest != null) {
-        parts.add(if (isPullRequest) "is:pr" else "is:issue")
+        val hasTypeQualifier =
+            queryQualifiers.any {
+                it.equals("is:pr", ignoreCase = true) || it.equals("is:issue", ignoreCase = true)
+            }
+        if (!hasTypeQualifier) {
+            parts.add(if (isPullRequest) "is:pr" else "is:issue")
+        }
     }
     val normalizedState = state?.trim()?.lowercase()
-    if (normalizedState == "open" || normalizedState == "closed") {
+    val hasStateQualifier =
+        queryQualifiers.any { token ->
+            val lower = token.lowercase()
+            lower == "is:open" ||
+                lower == "is:closed" ||
+                lower == "is:merged" ||
+                lower == "state:open" ||
+                lower == "state:closed"
+        }
+    if ((normalizedState == "open" || normalizedState == "closed") && !hasStateQualifier) {
         parts.add("is:$normalizedState")
     }
     val cleanLabel = label?.trim().orEmpty()
@@ -1984,11 +2105,36 @@ internal fun buildRepoIssuesSearchQuery(
     if (cleanAuthor.isNotEmpty()) {
         parts.add("author:$cleanAuthor")
     }
-    val cleanQuery = query.trim()
     if (cleanQuery.isNotEmpty()) {
         parts.add(cleanQuery)
     }
     return parts.joinToString(" ")
+}
+
+private fun extractSearchQualifiers(query: String): List<String> {
+    if (query.isEmpty()) return emptyList()
+    val tokens = mutableListOf<String>()
+    val current = StringBuilder()
+    var inQuotes = false
+    for (ch in query) {
+        when {
+            ch == '"' -> {
+                inQuotes = !inQuotes
+                current.append(ch)
+            }
+            ch.isWhitespace() && !inQuotes -> {
+                if (current.isNotEmpty()) {
+                    tokens.add(current.toString())
+                    current.clear()
+                }
+            }
+            else -> current.append(ch)
+        }
+    }
+    if (current.isNotEmpty()) {
+        tokens.add(current.toString())
+    }
+    return tokens.filter { !it.startsWith('"') && !it.startsWith('-') && it.contains(':') }
 }
 
 // --- Phase 3 Mappers ---
@@ -2191,3 +2337,89 @@ internal fun JsonObject.parseDiscussionDetailNode(): DiscussionDetail? {
         htmlUrl = htmlUrl,
     )
 }
+
+private const val BLAME_MIN_AGE = 1
+private const val BLAME_MAX_AGE = 10
+private const val BLAME_ABBREVIATED_SHA_LENGTH = 7
+
+internal fun JsonObject.parseRepoFileBlameRanges(): List<BlameRange> {
+    val rangesArray =
+        this["data"]
+            ?.jsonObjectOrNull
+            ?.get("repository")
+            ?.jsonObjectOrNull
+            ?.get("object")
+            ?.jsonObjectOrNull
+            ?.get("blame")
+            ?.jsonObjectOrNull
+            ?.get("ranges")
+            ?.jsonArrayOrNull
+            ?: return emptyList()
+
+    return rangesArray.mapNotNull { element -> element.jsonObjectOrNull?.parseBlameRangeNode() }
+}
+
+private fun JsonObject.parseBlameRangeNode(): BlameRange? {
+    val startingLine = this["startingLine"]?.jsonPrimitiveOrNull?.contentOrNull?.toIntOrNull()
+    val endingLine = this["endingLine"]?.jsonPrimitiveOrNull?.contentOrNull?.toIntOrNull()
+    val commitObj = this["commit"]?.jsonObjectOrNull
+    val commitSha =
+        commitObj
+            ?.get("oid")
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
+    val invalidRange = startingLine == null || endingLine == null || startingLine <= 0 || endingLine < startingLine
+    if (invalidRange || commitSha.isEmpty()) return null
+
+    val age =
+        (this["age"]?.jsonPrimitiveOrNull?.contentOrNull?.toIntOrNull() ?: BLAME_MIN_AGE)
+            .coerceIn(BLAME_MIN_AGE, BLAME_MAX_AGE)
+    val abbreviatedSha =
+        commitObj?.stringField("abbreviatedOid")
+            ?: commitSha.take(BLAME_ABBREVIATED_SHA_LENGTH)
+    val authorObj = commitObj?.get("author")?.jsonObjectOrNull
+    val authorUserObj = authorObj?.get("user")?.jsonObjectOrNull
+    val authorName = authorUserObj?.stringField("login") ?: authorObj?.stringField("name").orEmpty()
+    val authorAvatarUrl = authorUserObj?.stringField("avatarUrl") ?: authorObj?.stringField("avatarUrl").orEmpty()
+    val parentCommitSha =
+        commitObj
+            ?.get("parents")
+            ?.jsonObjectOrNull
+            ?.get("nodes")
+            ?.jsonArrayOrNull
+            ?.firstOrNull()
+            ?.jsonObjectOrNull
+            ?.stringField("oid")
+
+    return BlameRange(
+        startingLine = startingLine,
+        endingLine = endingLine,
+        age = age,
+        commitSha = commitSha,
+        abbreviatedSha = abbreviatedSha,
+        messageHeadline =
+            commitObj
+                ?.get("messageHeadline")
+                ?.jsonPrimitiveOrNull
+                ?.contentOrNull
+                .orEmpty(),
+        committedDate =
+            commitObj
+                ?.get("committedDate")
+                ?.jsonPrimitiveOrNull
+                ?.contentOrNull
+                .orEmpty(),
+        authorName = authorName,
+        authorAvatarUrl = authorAvatarUrl,
+        parentCommitSha = parentCommitSha,
+    )
+}
+
+private fun JsonObject.stringField(key: String): String? =
+    this[key]
+        ?.jsonPrimitiveOrNull
+        ?.contentOrNull
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }

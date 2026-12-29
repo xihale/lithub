@@ -689,5 +689,19 @@
     <string name="repo_forks_title">Forks</string>
     <string name="repo_forks_empty_title">No forks yet</string>
     <string name="repo_forks_empty_subtitle">Forks of this repository will appear here.</string>
+    <string name="repo_issues_pinned_header">Pinned</string>
+    <string name="repo_issues_pinned_cd">Pinned issue</string>
     <string name="repo_readme_filename" translatable="false">README.md</string>
+
+    <!-- Inline Git Blame -->
+    <string name="repo_code_blame">Blame</string>
+    <string name="repo_code_blame_enable_cd">Show Git Blame</string>
+    <string name="repo_code_blame_disable_cd">Hide Git Blame</string>
+    <string name="repo_code_blame_view_prior_cd">View blame prior to this change</string>
+    <string name="repo_code_blame_prior_banner">Prior blame at %1$s</string>
+    <string name="repo_code_blame_step_back">Previous</string>
+    <string name="repo_code_blame_back_to_branch">Back to %1$s</string>
+    <string name="repo_code_blame_empty_title">No blame data available</string>
+    <string name="repo_code_blame_empty_subtitle">GitHub did not return blame ranges for this file.</string>
+    <string name="repo_code_blame_unknown_author">Unknown</string>
 </resources>

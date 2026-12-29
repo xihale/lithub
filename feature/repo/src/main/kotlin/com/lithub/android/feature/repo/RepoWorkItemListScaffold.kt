@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -132,14 +133,24 @@ internal fun <T> RepoWorkItemListScaffold(
     showTopBarDivider: Boolean = false,
     tintFilterIconWhenExpanded: Boolean = false,
     centerErrorState: Boolean = false,
+    initialFiltersExpanded: Boolean = false,
     loadingMoreKey: Any = "work_items_loading_more",
+    headerContent: (@Composable () -> Unit)? = null,
     primaryAction: @Composable RowScope.() -> Unit,
     emptyContent: @Composable ColumnScope.() -> Unit,
     composerContent: @Composable () -> Unit,
     itemContent: @Composable (T) -> Unit,
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    var isFilterExpanded by remember { mutableStateOf(false) }
+    var isFilterExpanded by remember { mutableStateOf(initialFiltersExpanded) }
+    val autoExpandedRef = remember { BooleanArray(1) { initialFiltersExpanded } }
+
+    LaunchedEffect(initialFiltersExpanded) {
+        if (initialFiltersExpanded && !autoExpandedRef[0]) {
+            isFilterExpanded = true
+            autoExpandedRef[0] = true
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         RepoSubpageScaffold(
@@ -150,14 +161,20 @@ internal fun <T> RepoWorkItemListScaffold(
             onRefresh = onRefresh,
             showTopBarDivider = showTopBarDivider,
             transientBackEnabled = isFilterExpanded && !isComposerOpen,
-            onTransientBack = { isFilterExpanded = false },
+            onTransientBack = {
+                isFilterExpanded = false
+                autoExpandedRef[0] = true
+            },
             actions = {
                 RepoWorkItemFilterToggleButton(
                     searchQueryFlow = searchQueryFlow,
                     hasNonSearchFilters = hasActiveFilters,
                     isFilterExpanded = isFilterExpanded,
                     tintFilterIconWhenExpanded = tintFilterIconWhenExpanded,
-                    onToggle = { isFilterExpanded = !isFilterExpanded },
+                    onToggle = {
+                        isFilterExpanded = !isFilterExpanded
+                        autoExpandedRef[0] = true
+                    },
                 )
                 primaryAction()
             },
@@ -264,6 +281,14 @@ internal fun <T> RepoWorkItemListScaffold(
                                     .weight(1f),
                             contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
                         ) {
+                            if (headerContent != null) {
+                                item(
+                                    key = "work_items_header",
+                                    contentType = "work_items_header",
+                                ) {
+                                    headerContent()
+                                }
+                            }
                             itemsIndexed(
                                 items = items,
                                 key = { _, item -> itemKey(item) },

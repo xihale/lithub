@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.model.BlameRange
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitSummary
@@ -67,6 +68,20 @@ internal data class IndexedFilePath(
 )
 
 @Immutable
+internal data class BlameUiState(
+    val isEnabled: Boolean = false,
+    val baseFileKey: String? = null,
+    val fileKey: String? = null,
+    val baseRef: String = "",
+    val activeRef: String = "",
+    val priorRefStack: ImmutableList<String> = persistentListOf(),
+    val ranges: ImmutableList<BlameRange> = persistentListOf(),
+    val overrideLines: ImmutableList<String>? = null,
+    val isLoading: Boolean = false,
+    val error: GitHubError? = null,
+)
+
+@Immutable
 internal data class RepoCodePowerUiState(
     // B2: File Jump & Repo Code Search
     val isFinderOpen: Boolean = false,
@@ -101,9 +116,12 @@ internal data class RepoCodePowerUiState(
     val commitCommentsError: GitHubError? = null,
     val isPostingCommitComment: Boolean = false,
     val commitCommentError: GitHubError? = null,
+    // Inline Git Blame
+    val blame: BlameUiState = BlameUiState(),
 )
 
 private const val DRAFT_SHARING_STOP_TIMEOUT_MS = 5_000L
+private const val BLAME_CACHE_MAX_ENTRIES = 24
 
 @HiltViewModel
 class RepoCodePowerViewModel
@@ -218,6 +236,15 @@ class RepoCodePowerViewModel
         private var codeSearchJob: Job? = null
         private var fileHistoryJob: Job? = null
         private var commitCommentsJob: Job? = null
+        private var blameJob: Job? = null
+
+        private data class CachedBlameEntry(
+            val ranges: ImmutableList<BlameRange>,
+            val overrideLines: ImmutableList<String>?,
+        )
+
+        private val blameCache =
+            LinkedHashMap<String, CachedBlameEntry>(BLAME_CACHE_MAX_ENTRIES, 0.75f, true)
 
         // --- B2: File Jump & Repo Code Search ---
 
@@ -1045,7 +1072,360 @@ class RepoCodePowerViewModel
                     }
             }
         }
+
+        // --- Inline Git Blame ---
+
+        private data class BlameLoadRequest(
+            val owner: String,
+            val repo: String,
+            val path: String,
+            val targetRef: String,
+            val fetchFileLines: Boolean,
+            val force: Boolean,
+        )
+
+        private fun BlameUiState.hasActiveState(): Boolean =
+            isEnabled || isLoading || ranges.isNotEmpty() || error != null
+
+        internal fun toggleBlame(
+            owner: String,
+            repo: String,
+            path: String,
+            ref: String,
+        ) {
+            if (mutableUiState.value.blame.isEnabled) {
+                disableBlame()
+                return
+            }
+            val cleanOwner = owner.trim()
+            val cleanRepo = repo.trim()
+            val cleanPath = path.trim().trimStart('/')
+            val cleanRef = ref.trim().ifEmpty { "HEAD" }
+            if (cleanOwner.isEmpty() || cleanRepo.isEmpty() || cleanPath.isEmpty()) return
+
+            val baseKey = blameCacheKey(cleanOwner, cleanRepo, cleanRef, cleanPath)
+            mutableUiState.update {
+                it.copy(
+                    blame =
+                        BlameUiState(
+                            isEnabled = true,
+                            baseFileKey = baseKey,
+                            fileKey = baseKey,
+                            baseRef = cleanRef,
+                            activeRef = cleanRef,
+                        ),
+                )
+            }
+            loadBlame(
+                BlameLoadRequest(
+                    owner = cleanOwner,
+                    repo = cleanRepo,
+                    path = cleanPath,
+                    targetRef = cleanRef,
+                    fetchFileLines = false,
+                    force = false,
+                ),
+            )
+        }
+
+        internal fun syncBlameContext(
+            owner: String,
+            repo: String,
+            path: String?,
+            ref: String,
+            eligible: Boolean,
+        ) {
+            val current = mutableUiState.value.blame
+            val cleanPath = path?.trim()?.trimStart('/').orEmpty()
+            val cleanOwner = owner.trim()
+            val cleanRepo = repo.trim()
+            val hasValidTarget = cleanPath.isNotEmpty() && cleanOwner.isNotEmpty() && cleanRepo.isNotEmpty()
+            if (!eligible || !hasValidTarget) {
+                if (current.hasActiveState()) {
+                    disableBlame()
+                }
+                return
+            }
+            if (!current.isEnabled) return
+
+            val cleanRef = ref.trim().ifEmpty { "HEAD" }
+            val expectedBaseKey = blameCacheKey(cleanOwner, cleanRepo, cleanRef, cleanPath)
+            if (current.baseFileKey != expectedBaseKey) {
+                mutableUiState.update {
+                    it.copy(
+                        blame =
+                            BlameUiState(
+                                isEnabled = true,
+                                baseFileKey = expectedBaseKey,
+                                fileKey = expectedBaseKey,
+                                baseRef = cleanRef,
+                                activeRef = cleanRef,
+                            ),
+                    )
+                }
+                loadBlame(
+                    BlameLoadRequest(
+                        owner = cleanOwner,
+                        repo = cleanRepo,
+                        path = cleanPath,
+                        targetRef = cleanRef,
+                        fetchFileLines = false,
+                        force = false,
+                    ),
+                )
+            }
+        }
+
+        internal fun retryBlame(
+            owner: String,
+            repo: String,
+            path: String,
+        ) {
+            val current = mutableUiState.value.blame
+            if (!current.isEnabled || current.activeRef.isBlank()) return
+            val cleanOwner = owner.trim()
+            val cleanRepo = repo.trim()
+            val cleanPath = path.trim().trimStart('/')
+            if (cleanOwner.isEmpty() || cleanRepo.isEmpty() || cleanPath.isEmpty()) return
+
+            loadBlame(
+                BlameLoadRequest(
+                    owner = cleanOwner,
+                    repo = cleanRepo,
+                    path = cleanPath,
+                    targetRef = current.activeRef,
+                    fetchFileLines = current.priorRefStack.isNotEmpty(),
+                    force = true,
+                ),
+            )
+        }
+
+        internal fun openPriorBlame(
+            owner: String,
+            repo: String,
+            path: String,
+            parentSha: String,
+        ) {
+            val current = mutableUiState.value.blame
+            val cleanParent = parentSha.trim()
+            if (!current.isEnabled || cleanParent.isEmpty() || current.activeRef == cleanParent) return
+            val cleanOwner = owner.trim()
+            val cleanRepo = repo.trim()
+            val cleanPath = path.trim().trimStart('/')
+            if (cleanOwner.isEmpty() || cleanRepo.isEmpty() || cleanPath.isEmpty()) return
+
+            val nextStack = (current.priorRefStack + current.activeRef).toImmutableList()
+            val targetKey = blameCacheKey(cleanOwner, cleanRepo, cleanParent, cleanPath)
+            mutableUiState.update { state ->
+                state.copy(
+                    blame =
+                        state.blame.copy(
+                            fileKey = targetKey,
+                            activeRef = cleanParent,
+                            priorRefStack = nextStack,
+                        ),
+                )
+            }
+            loadBlame(
+                BlameLoadRequest(
+                    owner = cleanOwner,
+                    repo = cleanRepo,
+                    path = cleanPath,
+                    targetRef = cleanParent,
+                    fetchFileLines = true,
+                    force = false,
+                ),
+            )
+        }
+
+        internal fun stepBackPriorBlame(
+            owner: String,
+            repo: String,
+            path: String,
+        ) {
+            val current = mutableUiState.value.blame
+            if (!current.isEnabled || current.priorRefStack.isEmpty()) return
+            val cleanOwner = owner.trim()
+            val cleanRepo = repo.trim()
+            val cleanPath = path.trim().trimStart('/')
+            if (cleanOwner.isEmpty() || cleanRepo.isEmpty() || cleanPath.isEmpty()) return
+
+            val previousRef = current.priorRefStack.last()
+            val remainingStack = current.priorRefStack.dropLast(1).toImmutableList()
+            val targetKey = blameCacheKey(cleanOwner, cleanRepo, previousRef, cleanPath)
+            mutableUiState.update { state ->
+                state.copy(
+                    blame =
+                        state.blame.copy(
+                            fileKey = targetKey,
+                            activeRef = previousRef,
+                            priorRefStack = remainingStack,
+                        ),
+                )
+            }
+            loadBlame(
+                BlameLoadRequest(
+                    owner = cleanOwner,
+                    repo = cleanRepo,
+                    path = cleanPath,
+                    targetRef = previousRef,
+                    fetchFileLines = remainingStack.isNotEmpty(),
+                    force = false,
+                ),
+            )
+        }
+
+        internal fun returnToOriginalBlameRef(
+            owner: String,
+            repo: String,
+            path: String,
+        ) {
+            val current = mutableUiState.value.blame
+            if (!current.isEnabled || current.priorRefStack.isEmpty()) return
+            val cleanOwner = owner.trim()
+            val cleanRepo = repo.trim()
+            val cleanPath = path.trim().trimStart('/')
+            if (cleanOwner.isEmpty() || cleanRepo.isEmpty() || cleanPath.isEmpty()) return
+
+            val originalRef = current.baseRef.ifBlank { current.priorRefStack.first() }
+            val targetKey = blameCacheKey(cleanOwner, cleanRepo, originalRef, cleanPath)
+            mutableUiState.update { state ->
+                state.copy(
+                    blame =
+                        state.blame.copy(
+                            fileKey = targetKey,
+                            activeRef = originalRef,
+                            priorRefStack = persistentListOf(),
+                        ),
+                )
+            }
+            loadBlame(
+                BlameLoadRequest(
+                    owner = cleanOwner,
+                    repo = cleanRepo,
+                    path = cleanPath,
+                    targetRef = originalRef,
+                    fetchFileLines = false,
+                    force = false,
+                ),
+            )
+        }
+
+        private fun disableBlame() {
+            blameJob?.cancel()
+            blameJob = null
+            mutableUiState.update { it.copy(blame = BlameUiState()) }
+        }
+
+        private fun loadBlame(request: BlameLoadRequest) {
+            val key = blameCacheKey(request.owner, request.repo, request.targetRef, request.path)
+            val cached = if (request.force) null else blameCache[key]
+            if (cached != null) {
+                blameJob?.cancel()
+                blameJob = null
+                applyBlameUpdateIfActive(key) { blame ->
+                    blame.copy(
+                        ranges = cached.ranges,
+                        overrideLines = if (request.fetchFileLines) cached.overrideLines else null,
+                        isLoading = false,
+                        error = null,
+                    )
+                }
+                return
+            }
+
+            blameJob?.cancel()
+            blameJob =
+                scope.launch {
+                    fetchAndApplyBlame(request = request, key = key)
+                }
+        }
+
+        private suspend fun fetchAndApplyBlame(
+            request: BlameLoadRequest,
+            key: String,
+        ) {
+            applyBlameUpdateIfActive(key) { blame ->
+                blame.copy(
+                    ranges = persistentListOf(),
+                    overrideLines = null,
+                    isLoading = true,
+                    error = null,
+                )
+            }
+            repository
+                .getRepoFileBlame(
+                    owner = request.owner,
+                    repo = request.repo,
+                    path = request.path,
+                    ref = request.targetRef,
+                ).onSuccess { ranges ->
+                    val immutableRanges = ranges.toImmutableList()
+                    val historicalLines = fetchHistoricalBlameLines(request)
+                    putBlameCache(
+                        key = key,
+                        entry = CachedBlameEntry(ranges = immutableRanges, overrideLines = historicalLines),
+                    )
+                    applyBlameUpdateIfActive(key) { blame ->
+                        blame.copy(
+                            ranges = immutableRanges,
+                            overrideLines = historicalLines,
+                            isLoading = false,
+                            error = null,
+                        )
+                    }
+                }.onFailure { error ->
+                    val classified = GitHubErrorFormatter.classify(error)
+                    applyBlameUpdateIfActive(key) { blame ->
+                        blame.copy(isLoading = false, error = classified)
+                    }
+                }
+        }
+
+        private suspend fun fetchHistoricalBlameLines(request: BlameLoadRequest): ImmutableList<String>? {
+            if (!request.fetchFileLines) return null
+            return repository
+                .getRepoFileContent(
+                    owner = request.owner,
+                    repo = request.repo,
+                    path = request.path,
+                    ref = request.targetRef,
+                ).getOrNull()
+                ?.lines
+                ?.toImmutableList()
+        }
+
+        private inline fun applyBlameUpdateIfActive(
+            key: String,
+            crossinline transform: (BlameUiState) -> BlameUiState,
+        ) {
+            mutableUiState.update { state ->
+                if (!state.blame.isEnabled || state.blame.fileKey != key) {
+                    state
+                } else {
+                    state.copy(blame = transform(state.blame))
+                }
+            }
+        }
+
+        private fun putBlameCache(
+            key: String,
+            entry: CachedBlameEntry,
+        ) {
+            blameCache[key] = entry
+            while (blameCache.size > BLAME_CACHE_MAX_ENTRIES) {
+                val eldestKey = blameCache.entries.firstOrNull()?.key ?: break
+                blameCache.remove(eldestKey)
+            }
+        }
     }
+
+internal fun blameCacheKey(
+    owner: String,
+    repo: String,
+    ref: String,
+    path: String,
+): String = "${owner.trim()}/${repo.trim()}@${ref.trim().ifEmpty { "HEAD" }}:${path.trim().trimStart('/')}"
 
 internal fun indexFilePaths(paths: List<String>): ImmutableList<IndexedFilePath> {
     if (paths.isEmpty()) return persistentListOf()

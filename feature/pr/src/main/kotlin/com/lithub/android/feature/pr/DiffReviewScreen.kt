@@ -108,6 +108,7 @@ import com.lithub.android.core.designsystem.component.ClipboardFeedbackMessages
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubCommentTextArea
+import com.lithub.android.core.designsystem.component.LitHubDetailExternalActions
 import com.lithub.android.core.designsystem.component.LitHubDiffSkeleton
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
@@ -142,6 +143,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.LocalReducedMotion
 import com.lithub.android.core.designsystem.theme.scrollToItemRespectingMotion
@@ -168,6 +170,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 private const val REVIEW_COMMENT_HIGHLIGHT_DURATION_MS = 2400L
 private const val DIFF_LINE_NUMBER_FONT_DELTA_SP = 1.5f
@@ -217,6 +220,87 @@ internal fun findTargetReviewCommentListIndex(
     }
 }
 
+@Immutable
+internal data class DiffLineAnchorHighlight(
+    val side: String,
+    val startLine: Int,
+    val endLine: Int? = null,
+) {
+    val lineRange: IntRange
+        get() =
+            if (endLine != null) {
+                minOf(startLine, endLine)..maxOf(startLine, endLine)
+            } else {
+                startLine..startLine
+            }
+}
+
+private fun diffLineAnchorNumber(
+    line: DiffLine,
+    side: String,
+): Int? =
+    if (side.equals("LEFT", ignoreCase = true)) {
+        line.oldLineNumber
+    } else {
+        line.newLineNumber
+    }
+
+internal fun findTargetDiffAnchorHunkIndex(
+    hunks: List<DiffHunk>,
+    targetSide: String?,
+    targetStartLine: Int?,
+    targetEndLine: Int? = null,
+): Int? {
+    val side = targetSide?.takeIf { it.equals("LEFT", ignoreCase = true) || it.equals("RIGHT", ignoreCase = true) }
+    val start = targetStartLine?.takeIf { it > 0 }
+    if (side == null || start == null || hunks.isEmpty()) return null
+    val exactHunk =
+        hunks.indexOfFirst { hunk ->
+            hunk.lines.any { line -> diffLineAnchorNumber(line, side) == start }
+        }
+    val range =
+        targetEndLine?.takeIf { it > 0 }?.let { end ->
+            minOf(start, end)..maxOf(start, end)
+        }
+    val fallbackHunk =
+        if (exactHunk < 0 && range != null) {
+            hunks.indexOfFirst { hunk ->
+                hunk.lines.any { line -> diffLineAnchorNumber(line, side)?.let { it in range } == true }
+            }
+        } else {
+            -1
+        }
+    return when {
+        exactHunk >= 0 -> exactHunk
+        fallbackHunk >= 0 -> fallbackHunk
+        else -> null
+    }
+}
+
+internal fun isDiffLineMatchingAnchor(
+    line: DiffLine,
+    targetAnchor: DiffLineAnchorHighlight?,
+    sideOverride: String? = null,
+): Boolean {
+    if (targetAnchor == null) return false
+    val sideMatches = sideOverride == null || sideOverride.equals(targetAnchor.side, ignoreCase = true)
+    val lineNumber = if (sideMatches) diffLineAnchorNumber(line, targetAnchor.side) else null
+    return lineNumber != null && lineNumber in targetAnchor.lineRange
+}
+
+internal fun hasDiffHunkTargetAnchorBeyondCap(
+    lines: List<DiffLine>,
+    targetAnchor: DiffLineAnchorHighlight?,
+    maxInitialLines: Int = DIFF_HUNK_MAX_INITIAL_LINES,
+): Boolean {
+    if (targetAnchor == null || lines.size <= maxInitialLines) {
+        return false
+    }
+    return (maxInitialLines until lines.size).any { idx ->
+        isDiffLineMatchingAnchor(lines[idx], targetAnchor)
+    }
+}
+
 @Composable
 fun DiffReviewScreen(
     repoFullName: String,
@@ -224,14 +308,44 @@ fun DiffReviewScreen(
     baseSha: String? = null,
     headSha: String? = null,
     targetReviewCommentId: Long? = null,
+    targetFileHash: String? = null,
+    targetDiffSide: String? = null,
+    targetStartLine: Int? = null,
+    targetEndLine: Int? = null,
     onBack: () -> Unit = {},
     onUserClick: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: DiffReviewViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(repoFullName, prNumber, baseSha, headSha, targetReviewCommentId) {
-        viewModel.bind(repoFullName, prNumber, baseSha, headSha, targetReviewCommentId)
+    LaunchedEffect(
+        repoFullName,
+        prNumber,
+        baseSha,
+        headSha,
+        targetReviewCommentId,
+        targetFileHash,
+        targetDiffSide,
+        targetStartLine,
+        targetEndLine,
+    ) {
+        val diffAnchor =
+            targetFileHash?.let { hash ->
+                DiffTargetAnchor(
+                    fileHash = hash,
+                    side = targetDiffSide,
+                    startLine = targetStartLine,
+                    endLine = targetEndLine,
+                )
+            }
+        viewModel.bind(
+            repoFullName = repoFullName,
+            prNumber = prNumber,
+            baseSha = baseSha,
+            headSha = headSha,
+            targetReviewCommentId = targetReviewCommentId,
+            targetDiffAnchor = diffAnchor,
+        )
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -340,6 +454,25 @@ fun DiffReviewScreen(
     )
 
     val webBaseUrl = LocalGitHubWebBaseUrl.current
+    val externalUrlOpener = LocalExternalUrlOpener.current
+    val openInBrowser: (String) -> Unit = { url ->
+        externalUrlOpener?.invoke(url) ?: onOpenUrl(url)
+    }
+    val useFullDiffFallback = uiState.isRangeFallback && uiState.currentFile != null
+    val effectiveBaseSha = if (useFullDiffFallback) null else uiState.baseSha ?: baseSha
+    val effectiveHeadSha = if (useFullDiffFallback) null else uiState.headSha ?: headSha
+    val diffWebUrl =
+        remember(repoFullName, prNumber, effectiveBaseSha, effectiveHeadSha, webBaseUrl) {
+            GitHubUrlBuilder
+                .pullDiffUrl(
+                    repoFullName = repoFullName,
+                    prNumber = prNumber,
+                    baseSha = effectiveBaseSha,
+                    headSha = effectiveHeadSha,
+                    webBaseUrl = webBaseUrl,
+                ).orEmpty()
+        }
+    val diffShareSubject = "$repoFullName#$prNumber"
     val baseRawImageUrl =
         remember(repoFullName, webBaseUrl) {
             repoFullName.takeIf { it.contains("/") }?.let { full ->
@@ -409,6 +542,10 @@ fun DiffReviewScreen(
                     onToggleWrap = viewModel::toggleWrapLines,
                     onToggleRangeSelect = viewModel::toggleRangeSelectionMode,
                     onCancelRangeSelect = viewModel::cancelRangeSelection,
+                    externalUrl = diffWebUrl,
+                    shareSubject = diffShareSubject,
+                    clipboardFeedbackHost = clipboardFeedbackHost,
+                    onOpenInBrowser = openInBrowser,
                 )
             }
 
@@ -466,6 +603,16 @@ fun DiffReviewScreen(
                                 message = errorMessage,
                                 retryLabel = stringResource(R.string.pr_action_retry),
                                 onRetry = viewModel::retry,
+                                secondaryActionLabel =
+                                    if (diffWebUrl.isNotBlank()) {
+                                        stringResource(DesignSystemR.string.designsystem_action_open_in_browser)
+                                    } else {
+                                        null
+                                    },
+                                onSecondaryAction =
+                                    diffWebUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                        { openInBrowser(url) }
+                                    },
                             )
                         }
                     }
@@ -543,10 +690,60 @@ fun DiffReviewScreen(
                                     null
                                 }
                             }
+                        val pendingTargetDiffHunkIndex =
+                            remember(
+                                uiState.targetFileHash,
+                                uiState.targetDiffSide,
+                                uiState.targetStartLine,
+                                uiState.targetEndLine,
+                                uiState.resolvedTargetDiffFilePath,
+                                uiState.hasFocusedTargetDiffAnchor,
+                                targetFile.path,
+                                targetFile.hunks,
+                            ) {
+                                if (
+                                    uiState.targetFileHash != null &&
+                                    !uiState.hasFocusedTargetDiffAnchor &&
+                                    uiState.resolvedTargetDiffFilePath == targetFile.path
+                                ) {
+                                    findTargetDiffAnchorHunkIndex(
+                                        hunks = targetFile.hunks,
+                                        targetSide = uiState.targetDiffSide,
+                                        targetStartLine = uiState.targetStartLine,
+                                        targetEndLine = uiState.targetEndLine,
+                                    )
+                                } else {
+                                    null
+                                }
+                            }
+                        val targetAnchorHighlight =
+                            remember(
+                                uiState.resolvedTargetDiffFilePath,
+                                uiState.targetDiffSide,
+                                uiState.targetStartLine,
+                                uiState.targetEndLine,
+                                targetFile.path,
+                            ) {
+                                val side = uiState.targetDiffSide
+                                val startLine = uiState.targetStartLine
+                                if (
+                                    uiState.resolvedTargetDiffFilePath == targetFile.path &&
+                                    side != null &&
+                                    startLine != null
+                                ) {
+                                    DiffLineAnchorHighlight(
+                                        side = side,
+                                        startLine = startLine,
+                                        endLine = uiState.targetEndLine,
+                                    )
+                                } else {
+                                    null
+                                }
+                            }
                         SyncZenChromeAtTop(listState = listState, chromeState = scrollChromeState)
                         LaunchedEffect(targetKey) {
                             flingJob?.cancel()
-                            if (pendingTargetScrollIndex == null) {
+                            if (pendingTargetScrollIndex == null && pendingTargetDiffHunkIndex == null) {
                                 listState.scrollToItem(0)
                             }
                             sharedHorizontalScroll.scrollTo(0)
@@ -565,6 +762,26 @@ fun DiffReviewScreen(
                             listState.scrollToItemRespectingMotion(clampedIndex, currentReducedMotion)
                             highlightedReviewCommentId = targetId
                             viewModel.markTargetReviewCommentFocused(targetId)
+                        }
+                        LaunchedEffect(
+                            targetKey,
+                            uiState.resolvedTargetDiffFilePath,
+                            uiState.hasFocusedTargetDiffAnchor,
+                            pendingTargetDiffHunkIndex,
+                        ) {
+                            val targetHash = uiState.targetFileHash ?: return@LaunchedEffect
+                            if (uiState.hasFocusedTargetDiffAnchor) return@LaunchedEffect
+                            if (uiState.resolvedTargetDiffFilePath != targetFile.path) return@LaunchedEffect
+                            val targetIndex = pendingTargetDiffHunkIndex
+                            if (targetIndex != null) {
+                                flingJob?.cancel()
+                                sharedHorizontalScroll.scrollTo(0)
+                                scrollChromeState.show()
+                                val totalItems = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+                                val clampedIndex = targetIndex.coerceIn(0, totalItems - 1)
+                                listState.scrollToItemRespectingMotion(clampedIndex, currentReducedMotion)
+                            }
+                            viewModel.markTargetDiffAnchorFocused(targetHash)
                         }
                         val loadingMoreFilesLabel = stringResource(R.string.pr_loading_more_files)
                         val filesPaginationState =
@@ -815,6 +1032,7 @@ fun DiffReviewScreen(
                                             isSubmittingReply = uiState.isSubmittingReply,
                                             resolvingThreadIds = uiState.resolvingThreadIds,
                                             highlightedCommentId = highlightedReviewCommentId,
+                                            targetAnchorHighlight = targetAnchorHighlight,
                                             baseRawImageUrl = baseRawImageUrl,
                                             baseWebUrl = baseWebUrl,
                                             pageWebUrl = pageWebUrl,
@@ -992,6 +1210,10 @@ internal fun DiffStickyHeader(
     onToggleWrap: () -> Unit,
     onToggleRangeSelect: () -> Unit,
     onCancelRangeSelect: () -> Unit,
+    externalUrl: String = "",
+    shareSubject: String? = null,
+    clipboardFeedbackHost: ClipboardFeedbackHost? = null,
+    onOpenInBrowser: ((String) -> Unit)? = null,
 ) {
     val extended = LitHubTheme.extendedColors
     val isViewed = file?.isViewed == true
@@ -1162,6 +1384,17 @@ internal fun DiffStickyHeader(
                             color = viewedTextColor,
                         )
                     }
+                }
+
+                if (externalUrl.isNotBlank() && clipboardFeedbackHost != null && onOpenInBrowser != null) {
+                    LitHubDetailExternalActions(
+                        url = externalUrl,
+                        copyLabel = "Diff URL",
+                        shareSubject = shareSubject,
+                        feedbackHost = clipboardFeedbackHost,
+                        onOpenInBrowser = onOpenInBrowser,
+                        showShareButton = false,
+                    )
                 }
             }
 
@@ -1688,6 +1921,7 @@ private fun DiffHunkCard(
     isSubmittingReply: Boolean,
     resolvingThreadIds: ImmutableSet<String>,
     highlightedCommentId: Long? = null,
+    targetAnchorHighlight: DiffLineAnchorHighlight? = null,
     baseRawImageUrl: String?,
     baseWebUrl: String?,
     pageWebUrl: String? = null,
@@ -1718,14 +1952,19 @@ private fun DiffHunkCard(
     val maxInitialLines = DIFF_HUNK_MAX_INITIAL_LINES
     var showAllLines by rememberSaveable(fileName, hunk.header) { mutableStateOf(false) }
     val hasActivityBeyondCap =
-        remember(hunk.lines, threadsBySideLine, activeComposerLine, composerSide) {
+        remember(hunk.lines, threadsBySideLine, activeComposerLine, composerSide, targetAnchorHighlight) {
             hasDiffHunkActivityBeyondCap(
                 lines = hunk.lines,
                 threadsBySideLine = threadsBySideLine,
                 activeComposerLine = activeComposerLine,
                 composerSide = composerSide,
                 maxInitialLines = maxInitialLines,
-            )
+            ) ||
+                hasDiffHunkTargetAnchorBeyondCap(
+                    lines = hunk.lines,
+                    targetAnchor = targetAnchorHighlight,
+                    maxInitialLines = maxInitialLines,
+                )
         }
     val isCapped = hunk.lines.size > maxInitialLines && !showAllLines && !hasActivityBeyondCap
     val visibleLines =
@@ -1872,6 +2111,7 @@ private fun DiffHunkCard(
                             composerSide = composerSide,
                             rangeAnchorLine = rangeAnchorLine,
                             rangeAnchorSide = rangeAnchorSide,
+                            targetAnchorHighlight = targetAnchorHighlight,
                             onLineClick = onLineClick,
                             clipboardFeedbackHost = clipboardFeedbackHost,
                         )
@@ -1885,6 +2125,7 @@ private fun DiffHunkCard(
                             composerSide = composerSide,
                             rangeAnchorLine = rangeAnchorLine,
                             rangeAnchorSide = rangeAnchorSide,
+                            targetAnchorHighlight = targetAnchorHighlight,
                             onLineClick = onLineClick,
                             clipboardFeedbackHost = clipboardFeedbackHost,
                         )
@@ -2057,6 +2298,7 @@ internal fun UnifiedCodeRun(
     composerSide: String,
     rangeAnchorLine: Int?,
     rangeAnchorSide: String,
+    targetAnchorHighlight: DiffLineAnchorHighlight? = null,
     onLineClick: (Int, String) -> Unit,
     clipboardFeedbackHost: ClipboardFeedbackHost,
 ) {
@@ -2077,7 +2319,11 @@ internal fun UnifiedCodeRun(
                     composerSide = composerSide,
                     rangeAnchorLine = rangeAnchorLine,
                     rangeAnchorSide = rangeAnchorSide,
-                )
+                ) ||
+                    isDiffLineMatchingAnchor(
+                        line = line,
+                        targetAnchor = targetAnchorHighlight,
+                    )
             val highlightedCode =
                 highlightedLines.getOrElse(index) {
                     AnnotatedString(line.content.replace("\t", "    "))
@@ -2280,6 +2526,7 @@ internal fun SplitCodeRun(
     composerSide: String,
     rangeAnchorLine: Int?,
     rangeAnchorSide: String,
+    targetAnchorHighlight: DiffLineAnchorHighlight? = null,
     onLineClick: (Int, String) -> Unit,
     clipboardFeedbackHost: ClipboardFeedbackHost,
 ) {
@@ -2292,7 +2539,10 @@ internal fun SplitCodeRun(
         side: String,
     ): Boolean =
         line != null &&
-            isDiffLineHighlighted(line, composerRange, composerSide, rangeAnchorLine, rangeAnchorSide, side)
+            (
+                isDiffLineHighlighted(line, composerRange, composerSide, rangeAnchorLine, rangeAnchorSide, side) ||
+                    isDiffLineMatchingAnchor(line, targetAnchorHighlight, sideOverride = side)
+            )
 
     Column(modifier = Modifier.fillMaxWidth()) {
         splitRows.forEach { row ->

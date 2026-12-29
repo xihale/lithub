@@ -25,6 +25,8 @@ import com.lithub.android.core.model.IssueTemplate
 import com.lithub.android.core.model.RepoWatchState
 import com.lithub.android.core.model.ThemeMode
 import com.lithub.android.core.model.UpdateRepoSettingsRequest
+import com.lithub.android.core.model.UpdateUserProfileRequest
+import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.network.GitHubApiService
 import com.lithub.android.core.network.GitHubCheckRunDto
 import com.lithub.android.core.network.GitHubCheckRunsResponseDto
@@ -52,6 +54,7 @@ import com.lithub.android.core.network.GitHubPullRequestFileDto
 import com.lithub.android.core.network.GitHubReactionItemDto
 import com.lithub.android.core.network.GitHubReactionsDto
 import com.lithub.android.core.network.GitHubReadmeDto
+import com.lithub.android.core.network.GitHubReleaseDto
 import com.lithub.android.core.network.GitHubRepoDto
 import com.lithub.android.core.network.GitHubRepoSubscriptionDto
 import com.lithub.android.core.network.GitHubRepoSubscriptionRequestDto
@@ -73,6 +76,7 @@ import com.lithub.android.core.network.GitHubWorkflowsResponseDto
 import com.lithub.android.core.network.GraphQlRequestDto
 import com.lithub.android.core.network.HttpCacheController
 import com.lithub.android.core.network.RepoPermissionsDto
+import com.lithub.android.core.network.UpdateAuthenticatedUserRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -2987,6 +2991,66 @@ class DefaultLitHubRepositoryTest {
                 listOf("square", "okhttp", 301L, 25, 2, "alice", "main", "workflow_dispatch", "success"),
                 capturedCalls[1].second,
             )
+        }
+
+    @Test
+    fun `getWorkflowRunById fetches single run endpoint and maps dto to WorkflowRunItem`() =
+        runBlocking {
+            val capturedCalls = mutableListOf<Pair<String, List<Any?>>>()
+
+            val api =
+                fakeApi { methodName, args ->
+                    when (methodName) {
+                        "getWorkflowRunById" -> {
+                            capturedCalls += methodName to args.orEmpty().dropLast(1)
+                            GitHubWorkflowRunDto(
+                                id = 987654321L,
+                                name = "Android CI",
+                                displayTitle = "Fix workflow run hydration",
+                                runNumber = 412,
+                                headBranch = "main",
+                                event = "pull_request",
+                                status = "completed",
+                                conclusion = "success",
+                                actor = GitHubOwnerDto(login = "xihale"),
+                                updatedAt = "2026-06-01T12:00:00Z",
+                                htmlUrl = "https://github.com/xihale/lithub/actions/runs/987654321",
+                            )
+                        }
+                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                    }
+                }
+
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            val run =
+                repository
+                    .getWorkflowRunById(
+                        owner = "xihale",
+                        repo = "lithub",
+                        runId = 987654321L,
+                    ).getOrThrow()
+
+            assertEquals(1, capturedCalls.size)
+            assertEquals("getWorkflowRunById", capturedCalls[0].first)
+            assertEquals(listOf("xihale", "lithub", 987654321L), capturedCalls[0].second)
+            assertEquals("987654321", run.id)
+            assertEquals("Android CI", run.name)
+            assertEquals("Fix workflow run hydration", run.displayTitle)
+            assertEquals(412, run.runNumber)
+            assertEquals("main", run.branch)
+            assertEquals("pull_request", run.event)
+            assertEquals(CheckStatus.PASSING, run.status)
+            assertEquals("success", run.conclusion)
+            assertEquals("xihale", run.actorLogin)
+            assertEquals("2026-06-01T12:00:00Z", run.updatedAt)
+            assertEquals("https://github.com/xihale/lithub/actions/runs/987654321", run.htmlUrl)
         }
 
     @Test
@@ -6226,6 +6290,385 @@ class DefaultLitHubRepositoryTest {
             assertTrue(repository.refreshNotifications(force = true).isSuccess)
             assertEquals(1, notifCallCount.get())
             assertTrue(notificationDao.observeAll().first().isEmpty())
+        }
+
+    @Test
+    fun `getRepoReleaseByTag encodes segments while preserving slashes and maps release`() =
+        runBlocking {
+            val requestedTags = Collections.synchronizedList(mutableListOf<String>())
+            val api =
+                fakeApi { methodName, args ->
+                    when (methodName) {
+                        "getReleaseByTag" -> {
+                            val tagArg = args?.get(2) as String
+                            requestedTags.add(tagArg)
+                            GitHubReleaseDto(
+                                id = 42L,
+                                tagName = "releases/v1.2.3+build 1#rc",
+                                name = "Release 1.2.3",
+                                body = "Notes",
+                                author = GitHubOwnerDto(login = "xihale"),
+                                publishedAt = "2026-01-15T10:00:00Z",
+                                htmlUrl = "https://github.com/xihale/lithub/releases/tag/releases/v1.2.3",
+                            )
+                        }
+                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                    }
+                }
+
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            val plainResult = repository.getRepoReleaseByTag("xihale", "lithub", "v1.2.3")
+            val slashResult = repository.getRepoReleaseByTag("xihale", "lithub", "releases/v1.2.3")
+            val specialResult =
+                repository.getRepoReleaseByTag("xihale", "lithub", "releases/v1.2.3+build 1#rc")
+            val blankResult = repository.getRepoReleaseByTag("xihale", "lithub", "   ")
+
+            assertTrue(plainResult.isSuccess)
+            assertTrue(slashResult.isSuccess)
+            assertTrue(specialResult.isSuccess)
+            assertEquals("42", specialResult.getOrThrow().id)
+            assertEquals("Release 1.2.3", specialResult.getOrThrow().name)
+            assertEquals(
+                listOf("v1.2.3", "releases/v1.2.3", "releases/v1.2.3%2Bbuild%201%23rc"),
+                requestedTags,
+            )
+            assertTrue(blankResult.isFailure)
+        }
+
+    @Test
+    fun `getRepoReleaseByTag returns failure on 404`() =
+        runBlocking {
+            val api =
+                fakeApi { methodName, _ ->
+                    when (methodName) {
+                        "getReleaseByTag" -> {
+                            throw HttpException(
+                                Response.error<GitHubReleaseDto>(
+                                    404,
+                                    """{"message":"Not Found"}""".toResponseBody("application/json".toMediaType()),
+                                ),
+                            )
+                        }
+                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                    }
+                }
+
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            val result = repository.getRepoReleaseByTag("xihale", "lithub", "missing-tag")
+            assertTrue(result.isFailure)
+            val error = result.exceptionOrNull()
+            assertTrue(error is HttpException && error.code() == 404)
+        }
+
+    @Test
+    fun getUserProfile_parsesGraphQlUserStatusWithShortcodeFallback() =
+        runBlocking {
+            val api =
+                fakeApi { methodName, args ->
+                    when (methodName) {
+                        "getUser" ->
+                            GitHubUserDto(
+                                login = "teammate",
+                                name = "Alex Rivera",
+                                avatarUrl = "https://example.com/alex.png",
+                                bio = "Building LitHub",
+                            )
+                        "checkFollowingUser" -> Response.success<Unit>(204, Unit)
+                        "executeGraphQl" -> {
+                            val req = args!![0] as GraphQlRequestDto
+                            assertTrue(req.query.contains("status"))
+                            buildJsonObject {
+                                putJsonObject("data") {
+                                    putJsonObject("user") {
+                                        putJsonObject("status") {
+                                            put("emoji", ":computer:")
+                                            put("emojiHTML", "<g-emoji alias=\"computer\">💻</g-emoji>")
+                                            put("message", "Deep focus on v2.4")
+                                            put("indicatesLimitedAvailability", true)
+                                            put("expiresAt", "2026-12-29T18:00:00Z")
+                                            putJsonObject("organization") {
+                                                put("login", "lithub-labs")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                    }
+                }
+            val prefs =
+                FakeUserPreferencesStore(
+                    token = "gho_test",
+                    initialUser = GitHubUser(login = "me", name = "Me", avatarUrl = ""),
+                )
+            val repository =
+                DefaultLitHubRepository(InMemoryRepoDao(), InMemoryNotificationDao(), prefs, api)
+
+            val detail = repository.getUserProfile("teammate").getOrThrow()
+            assertEquals("Alex Rivera", detail.name)
+            assertTrue(detail.isFollowing)
+            val status = requireNotNull(detail.status)
+            assertEquals("💻", status.emoji)
+            assertEquals("Deep focus on v2.4", status.message)
+            assertTrue(status.indicatesLimitedAvailability)
+            assertEquals("2026-12-29T18:00:00Z", status.expiresAt)
+            assertEquals("lithub-labs", status.organizationLogin)
+        }
+
+    @Test
+    fun getUserProfile_degradesSilentlyWhenSignedOutOrGraphQlFails() =
+        runBlocking {
+            val graphQlCalls = AtomicInteger(0)
+            val api =
+                fakeApi { methodName, _ ->
+                    when (methodName) {
+                        "getUser" ->
+                            GitHubUserDto(
+                                login = "octocat",
+                                name = "Octocat",
+                                avatarUrl = "https://example.com/octo.png",
+                            )
+                        "checkFollowingUser" -> Response.error<Unit>(404, "".toResponseBody(null))
+                        "executeGraphQl" -> {
+                            graphQlCalls.incrementAndGet()
+                            throw IOException("GraphQL offline")
+                        }
+                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                    }
+                }
+            val prefs = FakeUserPreferencesStore(token = null, initialUser = null)
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = prefs,
+                    apiService = api,
+                )
+
+            // Signed out: GraphQL should not even be called
+            val signedOutResult = repository.getUserProfile("octocat")
+            assertTrue(signedOutResult.isSuccess)
+            assertNull(signedOutResult.getOrThrow().status)
+            assertEquals(0, graphQlCalls.get())
+
+            // Signed in, GraphQL throws: REST profile still succeeds with status = null
+            prefs.token = "gho_test"
+            val signedInRepo =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = prefs,
+                    apiService = api,
+                )
+            val fallbackResult = signedInRepo.getUserProfile("octocat")
+            assertTrue(fallbackResult.isSuccess)
+            assertNull(fallbackResult.getOrThrow().status)
+            assertEquals(1, graphQlCalls.get())
+        }
+
+    @Test
+    fun changeUserStatus_setsAndClearsStatusAndRefreshesCachedProfile() =
+        runBlocking {
+            val capturedInputs = mutableListOf<JsonObject>()
+            val api = createStatusMutationFakeApi(capturedInputs)
+            val prefs =
+                FakeUserPreferencesStore(
+                    token = "gho_test",
+                    initialUser = GitHubUser(login = "arivera", name = "Alex Rivera", avatarUrl = ""),
+                )
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = prefs,
+                    apiService = api,
+                )
+
+            assertNull(repository.getUserProfile("arivera").getOrThrow().status)
+
+            val setRes =
+                repository.changeUserStatus(
+                    emoji = "🎯",
+                    message = "Shipping v2.4",
+                    limitedAvailability = true,
+                    expiresAt = "2026-12-29T20:00:00Z",
+                )
+            assertTrue(setRes.isSuccess)
+            assertEquals(
+                UserStatus(emoji = "🎯", message = "Shipping v2.4", indicatesLimitedAvailability = true),
+                setRes.getOrThrow(),
+            )
+            assertEquals(
+                "Shipping v2.4",
+                repository
+                    .getUserProfile("arivera")
+                    .getOrThrow()
+                    .status
+                    ?.message,
+            )
+
+            val clearRes = repository.changeUserStatus(emoji = "", message = "", limitedAvailability = false)
+            assertTrue(clearRes.isSuccess)
+            assertNull(clearRes.getOrThrow())
+            assertNull(repository.getUserProfile("arivera").getOrThrow().status)
+            assertEquals(2, capturedInputs.size)
+        }
+
+    private fun createStatusMutationFakeApi(capturedInputs: MutableList<JsonObject>): GitHubApiService =
+        fakeApi { methodName, args ->
+            when (methodName) {
+                "getAuthenticatedUser" ->
+                    GitHubUserDto(login = "arivera", name = "Alex Rivera", avatarUrl = "")
+                "executeGraphQl" -> {
+                    val req = args!![0] as GraphQlRequestDto
+                    if (req.query.contains("changeUserStatus")) {
+                        val input = req.variables!!["input"] as JsonObject
+                        capturedInputs += input
+                        buildChangeUserStatusResponse(input)
+                    } else {
+                        buildJsonObject {
+                            putJsonObject("data") {
+                                putJsonObject("user") { put("status", JsonNull) }
+                            }
+                        }
+                    }
+                }
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
+        }
+
+    private fun buildChangeUserStatusResponse(input: JsonObject): JsonObject {
+        val msg = input["message"]?.jsonPrimitive?.content.orEmpty()
+        val emoji = input["emoji"]?.jsonPrimitive?.content.orEmpty()
+        val busy = input["limitedAvailability"]?.jsonPrimitive?.content == "true"
+        return buildJsonObject {
+            putJsonObject("data") {
+                putJsonObject("changeUserStatus") {
+                    if (msg.isEmpty() && emoji.isEmpty() && !busy) {
+                        put("status", JsonNull)
+                    } else {
+                        putJsonObject("status") {
+                            put("emoji", emoji)
+                            put("message", msg)
+                            put("indicatesLimitedAvailability", busy)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun updateAuthenticatedUserProfile_serializesOnlyModifiedFieldsAndRefreshesCaches() =
+        runBlocking {
+            val capturedRequests = mutableListOf<UpdateAuthenticatedUserRequest>()
+            val prefs =
+                FakeUserPreferencesStore(
+                    token = "gho_test",
+                    initialUser = GitHubUser(login = "arivera", name = "Alex Rivera", avatarUrl = ""),
+                )
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = prefs,
+                    apiService = createProfilePatchFakeApi(capturedRequests),
+                )
+
+            assertEquals(
+                "Deep focus",
+                repository
+                    .getUserProfile("arivera")
+                    .getOrThrow()
+                    .status
+                    ?.message,
+            )
+
+            val tooLongResult =
+                repository.updateAuthenticatedUserProfile(UpdateUserProfileRequest(bio = "a".repeat(161)))
+            assertTrue(tooLongResult.isFailure)
+            assertTrue(capturedRequests.isEmpty())
+
+            val patchResult =
+                repository.updateAuthenticatedUserProfile(
+                    UpdateUserProfileRequest(
+                        bio = "Building calm mobile tools",
+                        company = "",
+                        twitterUsername = "arivera_dev",
+                    ),
+                )
+            assertTrue(patchResult.isSuccess)
+            val updated = patchResult.getOrThrow()
+            assertEquals("Building calm mobile tools", updated.bio)
+            assertEquals("", updated.company)
+            assertEquals("arivera_dev", updated.twitterUsername)
+            assertEquals("Deep focus", updated.status?.message)
+            assertEquals("Building calm mobile tools", prefs.cachedUserFlow.first()?.bio)
+
+            val json =
+                Json {
+                    ignoreUnknownKeys = true
+                    coerceInputValues = true
+                    isLenient = true
+                }
+            val serialized = json.encodeToString(UpdateAuthenticatedUserRequest.serializer(), capturedRequests.single())
+            assertTrue(serialized.contains("\"bio\":\"Building calm mobile tools\""))
+            assertTrue(serialized.contains("\"company\":\"\""))
+            assertTrue(serialized.contains("\"twitter_username\":\"arivera_dev\""))
+            assertFalse(serialized.contains("\"name\""))
+            assertFalse(serialized.contains("\"location\""))
+            assertFalse(serialized.contains("\"blog\""))
+        }
+
+    private fun createProfilePatchFakeApi(
+        capturedRequests: MutableList<UpdateAuthenticatedUserRequest>,
+    ): GitHubApiService =
+        fakeApi { methodName, args ->
+            when (methodName) {
+                "getAuthenticatedUser" ->
+                    GitHubUserDto(login = "arivera", name = "Alex Rivera", bio = "Old bio", company = "Old Co")
+                "executeGraphQl" ->
+                    buildJsonObject {
+                        putJsonObject("data") {
+                            putJsonObject("user") {
+                                putJsonObject("status") {
+                                    put("emoji", "💻")
+                                    put("message", "Deep focus")
+                                    put("indicatesLimitedAvailability", true)
+                                }
+                            }
+                        }
+                    }
+                "updateAuthenticatedUser" -> {
+                    val req = args!![0] as UpdateAuthenticatedUserRequest
+                    capturedRequests += req
+                    GitHubUserDto(
+                        login = "arivera",
+                        name = "Alex Rivera",
+                        bio = req.bio ?: "Old bio",
+                        company = req.company ?: "Old Co",
+                        location = req.location ?: "",
+                        blog = req.blog ?: "",
+                        twitterUsername = req.twitterUsername ?: "",
+                    )
+                }
+                else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+            }
         }
 }
 

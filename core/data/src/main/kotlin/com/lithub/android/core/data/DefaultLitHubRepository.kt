@@ -31,6 +31,7 @@ import com.lithub.android.core.database.TrackedItemsCacheEntry
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.database.UserPreferencesStore
 import com.lithub.android.core.model.ActivityEvent
+import com.lithub.android.core.model.BlameRange
 import com.lithub.android.core.model.CacheStorageStats
 import com.lithub.android.core.model.CheckRunAnnotation
 import com.lithub.android.core.model.CheckStatus
@@ -118,9 +119,13 @@ import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKey
 import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
+import com.lithub.android.core.model.TransferableRepo
+import com.lithub.android.core.model.TransferredIssue
 import com.lithub.android.core.model.UpdateRepoSettingsRequest
+import com.lithub.android.core.model.UpdateUserProfileRequest
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
+import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowArtifact
 import com.lithub.android.core.model.WorkflowDispatchParser
@@ -171,6 +176,7 @@ import com.lithub.android.core.network.GraphQlRequestDto
 import com.lithub.android.core.network.HttpCacheController
 import com.lithub.android.core.network.LockIssueRequestDto
 import com.lithub.android.core.network.RepoPermissionsDto
+import com.lithub.android.core.network.UpdateAuthenticatedUserRequest
 import dagger.Lazy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -2868,6 +2874,16 @@ class DefaultLitHubRepository private constructor(
         httpCacheController.evictUrlsMatching { url -> url.lowercase().contains(userPath) }
     }
 
+    private suspend fun invalidateCurrentUserCaches(username: String?) {
+        if (!username.isNullOrBlank()) {
+            invalidateUserCaches(username)
+        }
+        httpCacheController.evictUrlsMatching { url ->
+            val path = url.lowercase().substringBefore('?')
+            path.endsWith("/user") || path.endsWith("/graphql")
+        }
+    }
+
     // --- Users & Social ---
 
     override suspend fun getUserProfile(username: String): Result<UserProfileDetail> {
@@ -2880,53 +2896,162 @@ class DefaultLitHubRepository private constructor(
                 key = cleanUsername.lowercase(),
                 forceRefresh = httpCacheController.isForceRefreshActive,
             ) {
-                val hasToken = !preferences.getAccessToken().isNullOrBlank()
-                val currentLogin = preferences.cachedUserFlow.first()?.login
-                val isRequestedCurrentUser =
-                    hasToken &&
-                        !currentLogin.isNullOrBlank() &&
-                        cleanUsername.equals(currentLogin, ignoreCase = true)
-                coroutineScope {
-                    val userDeferred =
-                        async {
-                            if (isRequestedCurrentUser) {
-                                apiService.getAuthenticatedUser()
-                            } else {
-                                apiService.getUser(cleanUsername)
-                            }
-                        }
-                    val followingDeferred =
-                        async {
-                            if (!hasToken || isRequestedCurrentUser) {
-                                false
-                            } else {
-                                runCatchingCancellable {
-                                    apiService.checkFollowingUser(cleanUsername).code() == 204
-                                }.onFailureCancellable { error ->
-                                    Timber.d(error, "Failed to check follow status for %s", cleanUsername)
-                                }.getOrDefault(false)
-                            }
-                        }
-
-                    val userDto = userDeferred.await()
-                    val isCurrentUser =
-                        !currentLogin.isNullOrBlank() &&
-                            userDto.login.equals(currentLogin, ignoreCase = true)
-                    val isFollowing =
-                        if (isCurrentUser) {
-                            followingDeferred.cancel()
-                            false
-                        } else {
-                            followingDeferred.await()
-                        }
-
-                    userDto.toUserProfileDetail(
-                        isFollowing = isFollowing,
-                        isCurrentUser = isCurrentUser,
-                    )
-                }
+                fetchUserProfileRemote(cleanUsername)
             }.onFailureLogged("Failed to fetch user profile for %s", username)
     }
+
+    private suspend fun fetchUserProfileRemote(cleanUsername: String): UserProfileDetail {
+        val hasToken = !preferences.getAccessToken().isNullOrBlank()
+        val currentLogin = preferences.cachedUserFlow.first()?.login
+        val isRequestedCurrentUser =
+            hasToken &&
+                !currentLogin.isNullOrBlank() &&
+                cleanUsername.equals(currentLogin, ignoreCase = true)
+        return coroutineScope {
+            val userDeferred =
+                async {
+                    if (isRequestedCurrentUser) {
+                        apiService.getAuthenticatedUser()
+                    } else {
+                        apiService.getUser(cleanUsername)
+                    }
+                }
+            val followingDeferred =
+                async {
+                    if (!hasToken || isRequestedCurrentUser) {
+                        false
+                    } else {
+                        runCatchingCancellable {
+                            apiService.checkFollowingUser(cleanUsername).code() == 204
+                        }.onFailureCancellable { error ->
+                            Timber.d(error, "Failed to check follow status for %s", cleanUsername)
+                        }.getOrDefault(false)
+                    }
+                }
+            val statusDeferred =
+                async {
+                    if (hasToken) fetchUserStatusOrNull(cleanUsername) else null
+                }
+
+            val userDto = userDeferred.await()
+            val isCurrentUser =
+                !currentLogin.isNullOrBlank() &&
+                    userDto.login.equals(currentLogin, ignoreCase = true)
+            val isFollowing =
+                if (isCurrentUser) {
+                    followingDeferred.cancel()
+                    false
+                } else {
+                    followingDeferred.await()
+                }
+            val status =
+                if (userDto.type.equals("Organization", ignoreCase = true)) {
+                    statusDeferred.cancel()
+                    null
+                } else {
+                    statusDeferred.await()
+                }
+
+            userDto.toUserProfileDetail(
+                isFollowing = isFollowing,
+                isCurrentUser = isCurrentUser,
+                status = status,
+            )
+        }
+    }
+
+    override suspend fun changeUserStatus(
+        emoji: String?,
+        message: String?,
+        limitedAvailability: Boolean,
+        expiresAt: String?,
+    ): Result<UserStatus?> =
+        runCatchingCancellable {
+            requireSignedIn("update your status")
+            val trimmedEmoji = emoji?.trim().orEmpty()
+            val trimmedMessage = message?.trim().orEmpty()
+            val trimmedExpiresAt = expiresAt?.trim().orEmpty()
+            val isClearing = trimmedEmoji.isEmpty() && trimmedMessage.isEmpty() && !limitedAvailability
+            val input =
+                buildJsonObject {
+                    put("emoji", if (isClearing) "" else trimmedEmoji)
+                    put("message", if (isClearing) "" else trimmedMessage)
+                    put("limitedAvailability", if (isClearing) false else limitedAvailability)
+                    if (!isClearing && trimmedExpiresAt.isNotEmpty()) {
+                        put("expiresAt", trimmedExpiresAt)
+                    }
+                }
+            val variables = buildJsonObject { put("input", input) }
+            val response = executeGraphQlChecked(CHANGE_USER_STATUS_MUTATION, variables)
+            val updatedStatus = response.parseChangeUserStatusResponse()
+            val currentLogin = preferences.cachedUserFlow.first()?.login
+            val cachedProfile =
+                currentLogin
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { memoryCache.userProfiles.getStale(it.lowercase()) }
+            invalidateCurrentUserCaches(currentLogin)
+            if (cachedProfile != null && !currentLogin.isNullOrBlank()) {
+                memoryCache.userProfiles.put(
+                    currentLogin.lowercase(),
+                    cachedProfile.copy(status = updatedStatus),
+                )
+            }
+            updatedStatus
+        }.onFailureLogged("Failed to change user status")
+
+    override suspend fun updateAuthenticatedUserProfile(request: UpdateUserProfileRequest): Result<UserProfileDetail> =
+        runCatchingCancellable {
+            requireSignedIn("update your profile")
+            val bio = request.bio
+            require(bio == null || bio.length <= UserProfileDetail.MAX_BIO_LENGTH) {
+                "Bio must be ${UserProfileDetail.MAX_BIO_LENGTH} characters or fewer"
+            }
+            val currentLogin = preferences.cachedUserFlow.first()?.login
+            val existingStatus =
+                currentLogin
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { memoryCache.userProfiles.getStale(it.lowercase())?.status }
+            val dto =
+                UpdateAuthenticatedUserRequest(
+                    name = request.name,
+                    bio = request.bio,
+                    company = request.company,
+                    location = request.location,
+                    blog = request.blog,
+                    twitterUsername = request.twitterUsername,
+                )
+            val updatedUserDto = apiService.updateAuthenticatedUser(dto)
+            val effectiveLogin = updatedUserDto.login.ifBlank { currentLogin.orEmpty() }
+            val updatedProfile =
+                updatedUserDto.toUserProfileDetail(
+                    isFollowing = false,
+                    isCurrentUser = true,
+                    status = existingStatus,
+                )
+            preferences.setCachedUser(updatedUserDto.toGitHubUser())
+            invalidateCurrentUserCaches(effectiveLogin)
+            if (effectiveLogin.isNotBlank()) {
+                memoryCache.userProfiles.put(effectiveLogin.lowercase(), updatedProfile)
+            }
+            updatedProfile
+        }.onFailureLogged("Failed to update authenticated user profile")
+
+    private suspend fun fetchUserStatusOrNull(username: String): UserStatus? =
+        runCatchingCancellable {
+            val response =
+                apiService.executeGraphQl(
+                    GraphQlRequestDto(
+                        query = USER_STATUS_QUERY,
+                        variables = buildJsonObject { put("login", username) },
+                    ),
+                )
+            if (response.extractGraphQlError() != null) {
+                return@runCatchingCancellable null
+            }
+            response.parseUserStatusQueryResponse()
+        }.onFailureCancellable { error ->
+            Timber.d(error, "Failed to fetch GraphQL user status for %s", username)
+        }.getOrNull()
 
     override suspend fun getUserPublicEvents(
         username: String,
@@ -3434,18 +3559,186 @@ class DefaultLitHubRepository private constructor(
                             runCatchingCancellable { preferences.cachedUserFlow.first()?.login }
                                 .getOrNull()
                         }
+                    val isPinnedDeferred =
+                        async {
+                            fetchIssueIsPinned(owner = owner, repo = repo, number = number)
+                        }
                     val issueDto = issueDeferred.await()
                     val repoPermissions = permissionsDeferred.await()
                     val viewerLogin = viewerLoginDeferred.await()
-                    issueDto.toIssueDetail(
-                        owner = owner,
-                        repo = repo,
-                        comments = emptyList(),
-                        repoPermissions = repoPermissions,
-                        viewerLogin = viewerLogin,
-                    )
+                    val isPinned = if (issueDto.pullRequest != null) false else isPinnedDeferred.await()
+                    issueDto
+                        .toIssueDetail(
+                            owner = owner,
+                            repo = repo,
+                            comments = emptyList(),
+                            repoPermissions = repoPermissions,
+                            viewerLogin = viewerLogin,
+                        ).copy(isPinned = isPinned)
                 }
             }.onFailureLogged("Failed to fetch issue detail #%d", number)
+    }
+
+    override suspend fun getRepoPinnedIssues(
+        owner: String,
+        repo: String,
+    ): Result<List<IssueSummary>> =
+        runCatchingLogged("Failed to fetch pinned issues for %s/%s", owner, repo) {
+            val token = preferences.getAccessToken()
+            if (token.isNullOrBlank()) {
+                emptyList()
+            } else {
+                val response =
+                    executeGraphQlChecked(
+                        query = GRAPHQL_FETCH_REPO_PINNED_ISSUES,
+                        variables =
+                            buildJsonObject {
+                                put("owner", owner.trim())
+                                put("repo", repo.trim())
+                            },
+                    )
+                response.parseRepoPinnedIssues(owner = owner.trim(), repo = repo.trim())
+            }
+        }
+
+    override suspend fun pinIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+        issueNodeId: String?,
+    ): Result<Unit> =
+        runCatchingLogged("Failed to pin %s/%s#%d", owner, repo, number) {
+            requireSignedIn("pin issues")
+            val resolvedNodeId =
+                resolveIssueNodeId(owner = owner, repo = repo, number = number, knownNodeId = issueNodeId)
+            executeGraphQlChecked(
+                query = GRAPHQL_PIN_ISSUE,
+                variables =
+                    buildJsonObject {
+                        put("issueId", resolvedNodeId)
+                    },
+            )
+            invalidateIssueAndPrCache(owner, repo, number)
+        }
+
+    override suspend fun unpinIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+        issueNodeId: String?,
+    ): Result<Unit> =
+        runCatchingLogged("Failed to unpin %s/%s#%d", owner, repo, number) {
+            requireSignedIn("unpin issues")
+            val resolvedNodeId =
+                resolveIssueNodeId(owner = owner, repo = repo, number = number, knownNodeId = issueNodeId)
+            executeGraphQlChecked(
+                query = GRAPHQL_UNPIN_ISSUE,
+                variables =
+                    buildJsonObject {
+                        put("issueId", resolvedNodeId)
+                    },
+            )
+            invalidateIssueAndPrCache(owner, repo, number)
+        }
+
+    override suspend fun getTransferableRepos(
+        owner: String,
+        currentRepo: String,
+    ): Result<List<TransferableRepo>> =
+        runCatchingLogged("Failed to load transferable repositories for %s", owner) {
+            requireSignedIn("transfer issues")
+            val cleanOwner = owner.trim()
+            val cleanCurrentRepo = currentRepo.trim()
+            val response =
+                executeGraphQlChecked(
+                    query = GRAPHQL_FETCH_TRANSFERABLE_REPOS,
+                    variables =
+                        buildJsonObject {
+                            put("owner", cleanOwner)
+                        },
+                )
+            response.parseTransferableRepos(owner = cleanOwner, currentRepo = cleanCurrentRepo)
+        }
+
+    override suspend fun transferIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+        issueNodeId: String?,
+        targetRepositoryId: String,
+        createLabelsIfMissing: Boolean,
+    ): Result<TransferredIssue> =
+        runCatchingLogged("Failed to transfer %s/%s#%d", owner, repo, number) {
+            requireSignedIn("transfer issues")
+            val cleanTargetId = targetRepositoryId.trim()
+            require(cleanTargetId.isNotEmpty()) { "Target repository ID cannot be empty" }
+            val resolvedNodeId =
+                resolveIssueNodeId(owner = owner, repo = repo, number = number, knownNodeId = issueNodeId)
+            val response =
+                executeGraphQlChecked(
+                    query = GRAPHQL_TRANSFER_ISSUE,
+                    variables =
+                        buildJsonObject {
+                            put("issueId", resolvedNodeId)
+                            put("repositoryId", cleanTargetId)
+                            put("createLabelsIfMissing", createLabelsIfMissing)
+                        },
+                )
+            val transferred =
+                response.parseTransferredIssue()
+                    ?: throw GitHubErrorException(
+                        GitHubError.ServerUnavailable,
+                        "Unable to parse transferred issue response",
+                    )
+            invalidateIssueAndPrCache(owner, repo, number)
+            transferred
+        }
+
+    private suspend fun fetchIssueIsPinned(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Boolean =
+        runCatchingCancellable {
+            val token = preferences.getAccessToken()
+            if (token.isNullOrBlank()) {
+                false
+            } else {
+                executeGraphQlChecked(
+                    query = GRAPHQL_FETCH_ISSUE_PIN_STATE,
+                    variables =
+                        buildJsonObject {
+                            put("owner", owner.trim())
+                            put("repo", repo.trim())
+                            put("number", number)
+                        },
+                ).parseIssueIsPinned()
+            }
+        }.getOrDefault(false)
+
+    private suspend fun resolveIssueNodeId(
+        owner: String,
+        repo: String,
+        number: Int,
+        knownNodeId: String?,
+    ): String {
+        val trimmed = knownNodeId?.trim()?.takeIf { it.isNotEmpty() }
+        if (trimmed != null) return trimmed
+        val response =
+            executeGraphQlChecked(
+                query = GRAPHQL_FETCH_ISSUE_NODE_ID,
+                variables =
+                    buildJsonObject {
+                        put("owner", owner.trim())
+                        put("repo", repo.trim())
+                        put("number", number)
+                    },
+            )
+        return response.parseIssueNodeId()
+            ?: throw GitHubErrorException(
+                GitHubError.NotFound,
+                "Issue #$number is missing node ID",
+            )
     }
 
     override suspend fun updateIssue(
@@ -3478,18 +3771,16 @@ class DefaultLitHubRepository private constructor(
                         ),
                 )
             val cacheKey = "${owner.lowercase()}/${repo.lowercase()}#$number"
-            val cachedComments =
-                memoryCache.issueDetails
-                    .getStale(cacheKey)
-                    ?.comments
-                    .orEmpty()
+            val staleCached = memoryCache.issueDetails.getStale(cacheKey)
+            val cachedComments = staleCached?.comments.orEmpty()
             val updatedDetail =
-                updatedDto.toIssueDetail(
-                    owner = owner,
-                    repo = repo,
-                    comments = cachedComments,
-                    viewerCanEditOverride = true,
-                )
+                updatedDto
+                    .toIssueDetail(
+                        owner = owner,
+                        repo = repo,
+                        comments = cachedComments,
+                        viewerCanEditOverride = true,
+                    ).copy(isPinned = staleCached?.isPinned == true)
             memoryCache.issueDetails.put(cacheKey, updatedDetail)
             updatedDetail
         }
@@ -4943,6 +5234,20 @@ class DefaultLitHubRepository private constructor(
             apiService.getReleaseById(owner = owner, repo = repo, releaseId = releaseId).toReleaseItem()
         }
 
+    override suspend fun getRepoReleaseByTag(
+        owner: String,
+        repo: String,
+        tag: String,
+    ): Result<ReleaseItem> {
+        val encodedTag = GitHubUrlBuilder.encodePathSegments(tag.trim())
+        if (encodedTag.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Release tag must not be blank"))
+        }
+        return runCatchingLogged("Failed to fetch release tag %s for %s/%s", tag, owner, repo) {
+            apiService.getReleaseByTag(owner = owner, repo = repo, tag = encodedTag).toReleaseItem()
+        }
+    }
+
     override suspend fun getRepoWorkflowRunsPaged(
         owner: String,
         repo: String,
@@ -4994,6 +5299,15 @@ class DefaultLitHubRepository private constructor(
             mapItems = { dtos -> dtos.map { it.toWorkflowRunItem() } },
         )
     }
+
+    override suspend fun getWorkflowRunById(
+        owner: String,
+        repo: String,
+        runId: Long,
+    ): Result<WorkflowRunItem> =
+        runCatchingLogged("Failed to fetch workflow run %d for %s/%s", runId, owner, repo) {
+            apiService.getWorkflowRunById(owner = owner, repo = repo, runId = runId).toWorkflowRunItem()
+        }
 
     override suspend fun getCommitRangeDiffFiles(
         repoFullName: String,
@@ -6430,6 +6744,34 @@ class DefaultLitHubRepository private constructor(
             },
             mapItems = { dtos -> dtos.map { it.toCommitSummary() } },
         )
+
+    override suspend fun getRepoFileBlame(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String,
+    ): Result<List<BlameRange>> =
+        runCatchingLogged("Failed to fetch file blame for %s/%s@%s:%s", owner, repo, ref, path) {
+            val cleanOwner = owner.trim()
+            val cleanRepo = repo.trim()
+            val cleanPath = path.trim().trimStart('/')
+            val cleanRef = ref.trim().ifEmpty { "HEAD" }
+            require(cleanOwner.isNotEmpty() && cleanRepo.isNotEmpty() && cleanPath.isNotEmpty()) {
+                "Owner, repo, and file path are required for blame"
+            }
+            val response =
+                executeGraphQlChecked(
+                    query = REPO_FILE_BLAME_QUERY,
+                    variables =
+                        buildJsonObject {
+                            put("owner", cleanOwner)
+                            put("repo", cleanRepo)
+                            put("expression", cleanRef)
+                            put("path", cleanPath)
+                        },
+                )
+            response.parseRepoFileBlameRanges()
+        }
 
     override suspend fun getCommitComments(
         owner: String,
@@ -8992,6 +9334,40 @@ mutation(${'$'}threadId: ID!) {
 }
 """
 
+private const val USER_STATUS_QUERY = """
+query(${'$'}login: String!) {
+  user(login: ${'$'}login) {
+    status {
+      emoji
+      emojiHTML
+      message
+      indicatesLimitedAvailability
+      expiresAt
+      organization {
+        login
+      }
+    }
+  }
+}
+"""
+
+private const val CHANGE_USER_STATUS_MUTATION = """
+mutation(${'$'}input: ChangeUserStatusInput!) {
+  changeUserStatus(input: ${'$'}input) {
+    status {
+      emoji
+      emojiHTML
+      message
+      indicatesLimitedAvailability
+      expiresAt
+      organization {
+        login
+      }
+    }
+  }
+}
+"""
+
 private const val GRAPHQL_FETCH_PINNED_REPOS = """
 query(${'$'}login: String!) {
   repositoryOwner(login: ${'$'}login) {
@@ -10045,3 +10421,46 @@ private fun decodeGitHubBase64(
         String(bytes, StandardCharsets.UTF_8)
     }.getOrDefault("")
 }
+
+private val REPO_FILE_BLAME_QUERY =
+    """
+    query RepoFileBlame(
+      ${'$'}owner: String!,
+      ${'$'}repo: String!,
+      ${'$'}expression: String!,
+      ${'$'}path: String!
+    ) {
+      repository(owner: ${'$'}owner, name: ${'$'}repo) {
+        object(expression: ${'$'}expression) {
+          ... on Commit {
+            blame(path: ${'$'}path) {
+              ranges {
+                startingLine
+                endingLine
+                age
+                commit {
+                  oid
+                  abbreviatedOid
+                  messageHeadline
+                  committedDate
+                  author {
+                    name
+                    avatarUrl
+                    user {
+                      login
+                      avatarUrl
+                    }
+                  }
+                  parents(first: 1) {
+                    nodes {
+                      oid
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    """.trimIndent()

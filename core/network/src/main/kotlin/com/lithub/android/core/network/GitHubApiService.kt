@@ -1030,9 +1030,24 @@ data class GitHubDependabotAlertDto(
     @SerialName("html_url") val htmlUrl: String = "",
 )
 
+@Serializable
+data class UpdateAuthenticatedUserRequest(
+    val name: String? = null,
+    val bio: String? = null,
+    val company: String? = null,
+    val location: String? = null,
+    val blog: String? = null,
+    @SerialName("twitter_username") val twitterUsername: String? = null,
+)
+
 interface GitHubApiService {
     @GET("user")
     suspend fun getAuthenticatedUser(): GitHubUserDto
+
+    @PATCH("user")
+    suspend fun updateAuthenticatedUser(
+        @Body request: UpdateAuthenticatedUserRequest,
+    ): GitHubUserDto
 
     @GET
     @Headers("${GitHubAuthInterceptor.HEADER_CREDENTIAL_PROBE}: true")
@@ -1453,6 +1468,13 @@ interface GitHubApiService {
         @Query("event") event: String? = null,
         @Query("status") status: String? = null,
     ): Response<GitHubWorkflowRunsResponseDto>
+
+    @GET("repos/{owner}/{repo}/actions/runs/{run_id}")
+    suspend fun getWorkflowRunById(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("run_id") runId: Long,
+    ): GitHubWorkflowRunDto
 
     @GET("repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs")
     suspend fun getWorkflowRunsByWorkflowPaged(
@@ -1958,6 +1980,13 @@ interface GitHubApiService {
         @Path("owner") owner: String,
         @Path("repo") repo: String,
         @Path("release_id") releaseId: Long,
+    ): GitHubReleaseDto
+
+    @GET("repos/{owner}/{repo}/releases/tags/{tag}")
+    suspend fun getReleaseByTag(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path(value = "tag", encoded = true) tag: String,
     ): GitHubReleaseDto
 
     @PATCH("repos/{owner}/{repo}/releases/{release_id}")
