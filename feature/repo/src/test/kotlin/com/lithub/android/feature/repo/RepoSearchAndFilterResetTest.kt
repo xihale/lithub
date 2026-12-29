@@ -33,12 +33,12 @@ class RepoSearchAndFilterResetTest {
     fun repoListFilterBar_submitsSearchAndClearsFiltersViaFilterChip() {
         var searchSubmitted = 0
         var clearFiltersClicks = 0
-        var latestQuery = "crash"
+        val searchQueryFlow = MutableStateFlow("crash")
 
         composeRule.setContent {
             LitHubTheme {
                 RepoListFilterBar(
-                    searchQuery = latestQuery,
+                    searchQueryFlow = searchQueryFlow,
                     searchPlaceholder = "Search issues",
                     labelFilter = "bug",
                     authorFilter = null,
@@ -46,7 +46,7 @@ class RepoSearchAndFilterResetTest {
                     availableLabels = persistentListOf(),
                     isLoadingLabels = false,
                     hasActiveFilters = true,
-                    onSearchQueryChange = { latestQuery = it },
+                    onSearchQueryChange = { searchQueryFlow.value = it },
                     onSearchSubmit = { searchSubmitted++ },
                     onLabelFilterChange = {},
                     onAuthorFilterChange = {},
@@ -66,7 +66,7 @@ class RepoSearchAndFilterResetTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeRule.waitForIdle()
-        assertEquals("", latestQuery)
+        assertEquals("", searchQueryFlow.value)
 
         val clearChip = composeRule.onNodeWithText("Clear").assertIsDisplayed()
         val clearTouchBounds = clearChip.fetchSemanticsNode().touchBoundsInRoot
