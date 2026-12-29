@@ -78,6 +78,7 @@ internal data class BlameUiState(
     val ranges: ImmutableList<BlameRange> = persistentListOf(),
     val overrideLines: ImmutableList<String>? = null,
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val error: GitHubError? = null,
 )
 
@@ -1082,6 +1083,7 @@ class RepoCodePowerViewModel
             val targetRef: String,
             val fetchFileLines: Boolean,
             val force: Boolean,
+            val isRefresh: Boolean = false,
         )
 
         private fun BlameUiState.hasActiveState(): Boolean =
@@ -1181,6 +1183,23 @@ class RepoCodePowerViewModel
             repo: String,
             path: String,
         ) {
+            reloadActiveBlame(owner = owner, repo = repo, path = path, isRefresh = false)
+        }
+
+        internal fun refreshBlame(
+            owner: String,
+            repo: String,
+            path: String,
+        ) {
+            reloadActiveBlame(owner = owner, repo = repo, path = path, isRefresh = true)
+        }
+
+        private fun reloadActiveBlame(
+            owner: String,
+            repo: String,
+            path: String,
+            isRefresh: Boolean,
+        ) {
             val current = mutableUiState.value.blame
             if (!current.isEnabled || current.activeRef.isBlank()) return
             val cleanOwner = owner.trim()
@@ -1196,6 +1215,7 @@ class RepoCodePowerViewModel
                     targetRef = current.activeRef,
                     fetchFileLines = current.priorRefStack.isNotEmpty(),
                     force = true,
+                    isRefresh = isRefresh,
                 ),
             )
         }
@@ -1328,6 +1348,7 @@ class RepoCodePowerViewModel
                         ranges = cached.ranges,
                         overrideLines = if (request.fetchFileLines) cached.overrideLines else null,
                         isLoading = false,
+                        isRefreshing = false,
                         error = null,
                     )
                 }
@@ -1347,9 +1368,10 @@ class RepoCodePowerViewModel
         ) {
             applyBlameUpdateIfActive(key) { blame ->
                 blame.copy(
-                    ranges = persistentListOf(),
-                    overrideLines = null,
-                    isLoading = true,
+                    ranges = if (request.isRefresh) blame.ranges else persistentListOf(),
+                    overrideLines = if (request.isRefresh) blame.overrideLines else null,
+                    isLoading = !request.isRefresh || blame.ranges.isEmpty(),
+                    isRefreshing = request.isRefresh,
                     error = null,
                 )
             }
@@ -1371,13 +1393,14 @@ class RepoCodePowerViewModel
                             ranges = immutableRanges,
                             overrideLines = historicalLines,
                             isLoading = false,
+                            isRefreshing = false,
                             error = null,
                         )
                     }
                 }.onFailure { error ->
                     val classified = GitHubErrorFormatter.classify(error)
                     applyBlameUpdateIfActive(key) { blame ->
-                        blame.copy(isLoading = false, error = classified)
+                        blame.copy(isLoading = false, isRefreshing = false, error = classified)
                     }
                 }
         }
