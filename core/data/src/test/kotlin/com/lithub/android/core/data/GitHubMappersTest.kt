@@ -1493,4 +1493,248 @@ class GitHubMappersTest {
         assertEquals(1002L, parsed.replies[0].databaseId)
         assertEquals(null, parsed.replies[1].databaseId)
     }
+
+    @Test
+    fun `toPrTimelineEvent maps 100-item page with JsonNull fields consistently and measures mapping time`() {
+        val page = buildTimelinePageWithJsonNulls(size = 100)
+
+        // Warmup JIT
+        var warmupCount = 0
+        repeat(50) {
+            warmupCount += page.mapIndexedNotNull { idx, obj -> obj.toPrTimelineEvent(idx) }.size
+        }
+        assertEquals(50 * 100, warmupCount)
+
+        val iterations = 200
+        val startNs = System.nanoTime()
+        var mapped: List<com.lithub.android.core.model.PrTimelineEvent> = emptyList()
+        repeat(iterations) {
+            mapped = page.mapIndexedNotNull { idx, obj -> obj.toPrTimelineEvent(idx) }
+        }
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
+        val perPageUs = (elapsedMs * 1000.0) / iterations
+        println(
+            "BENCHMARK toPrTimelineEvent(100 items with JsonNull): %.2f us/page (%.2f ms total)".format(
+                perPageUs,
+                elapsedMs,
+            ),
+        )
+
+        assertEquals(100, mapped.size)
+        assertTimelinePageWithJsonNulls(mapped)
+    }
+
+    @Test
+    fun `parseReviewThreadNode preserves comment and databaseId inclusion semantics in single pass`() {
+        val thread = buildSinglePassReviewThreadNode().parseReviewThreadNode()!!
+
+        assertEquals("PRRT_single_pass", thread.threadId)
+        assertFalse(thread.isResolved)
+        assertTrue(thread.isOutdated)
+        assertTrue(thread.isPending)
+        assertEquals(42, thread.line)
+        assertEquals("LEFT", thread.diffSide)
+        assertEquals(listOf(501L, 0L, 502L), thread.commentDatabaseIds)
+        assertEquals(listOf("PRRC_1", "PRRC_no_dbid", "502"), thread.comments.map { it.id })
+        assertEquals("", thread.comments[0].authorLogin)
+        assertEquals("2026-04-01T10:00:00Z", thread.comments[0].createdAt)
+        assertTrue(thread.comments[1].isPending)
+    }
+
+    @Test
+    fun `GraphQL error and review thread mappers handle JsonNull fields safely`() {
+        val errorPayload =
+            Json.parseToJsonElement("""{"errors":[null]}""") as JsonObject
+        assertEquals("GraphQL request failed", errorPayload.extractGraphQlErrorMessage())
+        assertEquals("GraphQL request failed", errorPayload.extractGraphQlError()?.second)
+
+        val nullReviewThreads =
+            Json.parseToJsonElement(
+                """{"data":{"repository":{"pullRequest":{"reviewThreads":null}}}}""",
+            ) as JsonObject
+        assertEquals(emptyList<Any>(), nullReviewThreads.parsePullRequestReviewThreads())
+    }
+
+    @Test
+    fun `pending review and discussion mappers handle JsonNull fields safely`() {
+        val pendingPayload =
+            Json.parseToJsonElement(
+                """
+                {
+                  "data": {
+                    "repository": {
+                      "pullRequest": {
+                        "reviews": {
+                          "nodes": [
+                            null,
+                            {
+                              "id": "PRR_1",
+                              "databaseId": 77,
+                              "state": "PENDING",
+                              "viewerDidAuthor": true,
+                              "author": null,
+                              "comments": null,
+                              "body": "Draft review"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+                """.trimIndent(),
+            ) as JsonObject
+        val pending = pendingPayload.parsePendingPullRequestReview(viewerLogin = "octocat")!!
+        assertEquals("PRR_1", pending.reviewId)
+        assertEquals(77L, pending.databaseId)
+        assertEquals(0, pending.commentCount)
+        assertEquals("", pending.authorLogin)
+
+        val discussionNode =
+            Json.parseToJsonElement(
+                """
+                {
+                  "id": "D_1",
+                  "number": 9,
+                  "title": "RFC",
+                  "author": null,
+                  "category": null,
+                  "comments": { "totalCount": 1, "nodes": [null, { "id": "DC_1", "author": null, "replies": null }] },
+                  "answer": null
+                }
+                """.trimIndent(),
+            ) as JsonObject
+        val detail = discussionNode.parseDiscussionDetailNode()!!
+        assertEquals(9, detail.summary.number)
+        assertFalse(detail.summary.isAnswered)
+        assertEquals(1, detail.comments.size)
+        assertEquals("DC_1", detail.comments[0].id)
+    }
+
+    @Test
+    fun `normalizeGitHubWebUrl and normalizeGitHubCommitUrl handle edge cases without double scanning`() {
+        assertEquals(
+            "https://github.com/org/repo/pull/42?w=1#discussion",
+            normalizeGitHubWebUrl("HTTP://API.GITHUB.COM/repos/org/repo/pulls/42?w=1#discussion"),
+        )
+        assertEquals(
+            "https://github.com/org/repo/pull/42",
+            normalizeGitHubWebUrl("https://github.com/org/repo/pull/42"),
+        )
+        assertEquals(
+            "https://ghes.internal/org/repo/commit/deadbeef1234?diff=split",
+            normalizeGitHubCommitUrl("https://ghes.internal/api/v3/repos/org/repo/commits/deadbeef1234?diff=split"),
+        )
+        assertEquals(
+            "https://example.com/custom/path",
+            normalizeGitHubCommitUrl("https://example.com/custom/path"),
+        )
+    }
+
+    private fun buildSinglePassReviewThreadNode(): JsonObject =
+        Json.parseToJsonElement(
+            """
+            {
+              "id": "PRRT_single_pass",
+              "isResolved": false,
+              "isOutdated": true,
+              "path": "src/App.kt",
+              "line": null,
+              "originalLine": 42,
+              "diffSide": "LEFT",
+              "comments": {
+                "nodes": [
+                  null,
+                  {
+                    "id": "PRRC_1",
+                    "databaseId": 501,
+                    "author": null,
+                    "body": "First comment",
+                    "createdAt": " 2026-04-01T10:00:00Z ",
+                    "state": "SUBMITTED",
+                    "pullRequestReview": null
+                  },
+                  {
+                    "id": "PRRC_no_dbid",
+                    "databaseId": null,
+                    "author": { "login": "octocat", "avatarUrl": "https://avatars.example/octocat.png" },
+                    "body": "Pending comment without databaseId",
+                    "createdAt": "2026-04-01T10:05:00Z",
+                    "pullRequestReview": { "state": "PENDING" }
+                  },
+                  {
+                    "id": "",
+                    "databaseId": 0,
+                    "body": "Skipped comment with zero databaseId"
+                  },
+                  {
+                    "id": "",
+                    "databaseId": 502,
+                    "body": "Fallback id from databaseId"
+                  }
+                ]
+              }
+            }
+            """.trimIndent(),
+        ) as JsonObject
+
+    private fun buildTimelinePageWithJsonNulls(size: Int): List<JsonObject> {
+        val nullFields =
+            """"label":null,"assignee":null,"requested_reviewer":null,"requested_team":null,""" +
+                """"rename":null,"milestone":null,"issue_type":null,"source":null,""" +
+                """"subject":null,"dismissed_review":null"""
+        return List(size) { i ->
+            val raw =
+                when (i % 4) {
+                    0 ->
+                        """{"id":${1000 + i},"event":"commented","actor":null,"author":null,"committer":null,""" +
+                            """"user":{"login":"octocat","avatar_url":"https://avatars.example/octocat.png"},""" +
+                            """"created_at":"2026-04-01T12:00:00Z","body":"Comment #$i",""" +
+                            """"author_association":"MEMBER","reactions":null,$nullFields}"""
+                    1 ->
+                        """{"id":${1000 + i},"event":"labeled","actor":{"login":"hubot","avatar_url":""},""" +
+                            """"author":null,"committer":null,"created_at":"2026-04-01T12:01:00Z",""" +
+                            """"label":{"name":"bug","color":"d73a4a"},"assignee":null,"requested_reviewer":null,""" +
+                            """"requested_team":null,"rename":null,"milestone":null,"issue_type":null,""" +
+                            """"source":null,"subject":null,"dismissed_review":null}"""
+                    2 ->
+                        """{"sha":"abcdef1234567890","event":"committed","actor":null,"user":null,""" +
+                            """"author":{"name":"Ada","date":"2026-04-01T12:02:00Z"},"committer":null,""" +
+                            """"message":"Commit #$i",""" +
+                            """"commit_url":"https://api.github.com/repos/org/repo/commits/abcdef1234567890",""" +
+                            """$nullFields}"""
+                    else ->
+                        """{"id":${1000 + i},"event":"cross-referenced","actor":{"login":"alice","avatar_url":""},""" +
+                            """"created_at":"2026-04-01T12:03:00Z","label":null,"assignee":null,""" +
+                            """"requested_reviewer":null,"requested_team":null,"rename":null,"milestone":null,""" +
+                            """"issue_type":null,"subject":null,"dismissed_review":null,"source":{"issue":{""" +
+                            """"title":"Linked PR","number":99,"state":"open",""" +
+                            """"url":"https://api.github.com/repos/org/repo/pulls/99",""" +
+                            """"repository":{"full_name":"org/repo"},"pull_request":{}}}}"""
+                }
+            Json.parseToJsonElement(raw) as JsonObject
+        }
+    }
+
+    private fun assertTimelinePageWithJsonNulls(mapped: List<com.lithub.android.core.model.PrTimelineEvent>) {
+        assertEquals("commented", mapped[0].eventType)
+        assertEquals("octocat", mapped[0].actorLogin)
+        assertEquals("Member", mapped[0].authorRole)
+        assertEquals(emptyMap<String, Int>(), mapped[0].reactions)
+
+        assertEquals("labeled", mapped[1].eventType)
+        assertEquals("bug", mapped[1].labelName)
+        assertEquals("d73a4a", mapped[1].labelColor)
+
+        assertEquals("committed", mapped[2].eventType)
+        assertEquals("Ada", mapped[2].actorLogin)
+        assertEquals("https://github.com/org/repo/commit/abcdef1234567890", mapped[2].commitUrl)
+
+        assertEquals("cross-referenced", mapped[3].eventType)
+        assertEquals("Linked PR", mapped[3].referenceTitle)
+        assertEquals(99, mapped[3].referenceNumber)
+        assertEquals("https://github.com/org/repo/pull/99", mapped[3].referenceUrl)
+        assertEquals("org/repo", mapped[3].referenceRepoFullName)
+        assertTrue(mapped[3].referenceIsPullRequest)
+    }
 }

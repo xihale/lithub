@@ -37,19 +37,23 @@ object OnboardingPermissionHelper {
         BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
-    fun queryStatus(context: Context): OnboardingPermissionStatus {
+    fun queryNotificationStatus(context: Context): OnboardingPermissionStatus {
         val promotedGranted = canPostPromotedNotifications(context)
-        val hasPromotedSettings = hasPromotedNotificationSettingsScreen(context)
+        val hasPromotedSettings = !promotedGranted && hasPromotedNotificationSettingsScreen(context)
         val isAndroid16Plus = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
         return OnboardingPermissionStatus(
             notificationsGranted = areNotificationsEffectivelyEnabled(context),
             supportsPromotedNotifications = isAndroid16Plus && (promotedGranted || hasPromotedSettings),
             promotedNotificationsGranted = promotedGranted,
             promotedNotificationsUnavailableOnRom = isAndroid16Plus && !promotedGranted && !hasPromotedSettings,
+        )
+    }
+
+    fun queryStatus(context: Context): OnboardingPermissionStatus =
+        queryNotificationStatus(context).copy(
             ignoringBatteryOptimizations = isIgnoringBatteryOptimizations(context),
             supportsBiometricLock = canUseBiometricLock(context),
         )
-    }
 
     fun hasPromotedNotificationSettingsScreen(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return false

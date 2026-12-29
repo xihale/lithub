@@ -2449,4 +2449,244 @@ class LitHubMarkdownParserTest {
             parens10kMs < 250L,
         )
     }
+
+    @Test
+    fun `decodeHtmlEntities decodes all 22 named and numeric entities in one pass without double-unescaping`() {
+        val cases =
+            listOf(
+                "&nbsp;" to " ",
+                "&mdash;" to "\u2014",
+                "&ndash;" to "\u2013",
+                "&hellip;" to "\u2026",
+                "&lsquo;" to "\u2018",
+                "&rsquo;" to "\u2019",
+                "&ldquo;" to "\u201C",
+                "&rdquo;" to "\u201D",
+                "&bull;" to "\u2022",
+                "&middot;" to "\u00B7",
+                "&copy;" to "\u00A9",
+                "&reg;" to "\u00AE",
+                "&trade;" to "\u2122",
+                "&times;" to "\u00D7",
+                "&rarr;" to "\u2192",
+                "&larr;" to "\u2190",
+                "&quot;" to "\"",
+                "&apos;" to "'",
+                "&#39;" to "'",
+                "&lt;" to "<",
+                "&gt;" to ">",
+                "&amp;" to "&",
+                "&#65;&#x42;&#x2713;&#x1F680;" to "AB\u2713\uD83D\uDE80",
+                "&amp;lt;div&amp;gt; &amp;amp; &amp;#39;" to "&lt;div&gt; &amp; &#39;",
+                "a & b &lt; c && d &amp; e" to "a & b < c && d & e",
+                "&a&lt;&gt;" to "&a<>",
+                "&#0; &#x0; &#x110000; &#99999999; &#X2713; &unknown;" to
+                    "&#0; &#x0; &#x110000; &#99999999; &#X2713; &unknown;",
+            )
+        for ((input, expected) in cases) {
+            assertEquals("Failed for input: $input", expected, decodeHtmlEntities(input))
+        }
+    }
+
+    @Test
+    fun `decodeHtmlEntities returns exact same string reference when no valid entity is decoded`() {
+        val unchangedInputs =
+            listOf(
+                "Plain prose with no ampersands at all",
+                "if (a && b && c) return x & y",
+                "https://github.com/xihale/lithub/issues?q=is%3Aissue&state=open&sort=updated",
+                "a & b; &unknown; &123; &; &a; &lt &#0; &#x0; &#x110000; &#99999999;",
+            )
+        for (input in unchangedInputs) {
+            val decoded = decodeHtmlEntities(input)
+            assertSame("Expected original String reference for: $input", input, decoded)
+        }
+    }
+
+    @Test
+    fun `inline-code-heavy prose preserves inline code while autolinking repo refs, mentions, links, and entities`() {
+        val md =
+            """
+            Use `preprocessProseChunk` && `decodeHtmlEntities` for #42 and xihale/lithub#99 (GH-7).
+            Keep `<img src="a.png">`, `@ignored`, `#999`, and `&lt;tag&gt;` untouched inside code.
+            Check [Guide](docs/guide.md), ![Icon](assets/icon.png), @octocat, and https://example.com?a=1&b=2.
+            Escaped: &amp;lt;div&amp;gt; and D&#39;s &#x2713;.
+
+
+
+            Final paragraph after excess blank lines.
+            """.trimIndent()
+
+        val sections =
+            preprocessGitHubMarkdownSections(
+                rawMarkdown = md,
+                baseRawImageUrl = "https://raw.githubusercontent.com/xihale/lithub/main/",
+                baseWebUrl = "https://github.com/xihale/lithub/blob/main/",
+            )
+        val content = (sections.single() as MarkdownSection.Content).markdown
+        assertTrue(content.contains("`preprocessProseChunk` && `decodeHtmlEntities`"))
+        assertTrue(content.contains("[#42](https://github.com/xihale/lithub/issues/42)"))
+        assertTrue(content.contains("[xihale/lithub#99](https://github.com/xihale/lithub/issues/99)"))
+        assertTrue(content.contains("[GH-7](https://github.com/xihale/lithub/issues/7)"))
+        assertTrue(content.contains("`<img src=\"a.png\">`"))
+        assertTrue(content.contains("`@ignored`"))
+        assertTrue(content.contains("`#999`"))
+        assertTrue(content.contains("`&lt;tag&gt;`"))
+        assertTrue(content.contains("[Guide](https://github.com/xihale/lithub/blob/main/docs/guide.md)"))
+        assertTrue(content.contains("![Icon](https://raw.githubusercontent.com/xihale/lithub/main/assets/icon.png)"))
+        assertTrue(content.contains("[@octocat](lithub-user://octocat)"))
+        assertTrue(content.contains("https://example.com?a=1&b=2"))
+        assertTrue(content.contains("Escaped: &lt;div&gt; and D's \u2713."))
+        assertFalse(content.contains("\n\n\n"))
+    }
+
+    private fun buildBenchmarkShortComment(): String =
+        buildString {
+            append("Reviewed `LitHubMarkdown.kt` and `rememberParsedMarkdown` for #142. ")
+            append("When `markdown.length <= 2048` && `isDark == false`, `preprocessProseChunk` ")
+            append("splits prose around `transformOutsideInlineCode`, `extractGitHubRepoContext`, ")
+            append("`decodeHtmlEntities`, `autolinkGitHubIssueReferences`, and `GitHubEmoji`. ")
+            append("See https://example.com/search?q=markdown&sort=updated&order=desc&page=2 ")
+            append("for query params && `a && b` checks. ")
+            append("Also check `MD_IMAGE_REGEX`, `MD_LINK_REGEX`, `MENTION_REGEX`, `HTML_HR_REGEX`, ")
+            append("`STANDALONE_BR_REGEX`, `HTML_PARAGRAPH_TAG_REGEX`, and `EXCESS_BLANK_LINES_REGEX` ")
+            append("across `Content`, `Alert`, and `Details` sections. ")
+            append("Related: xihale/lithub#99 and GH-77, cc @octocat. ")
+            append("Note: `foo & bar` and plain text a & b && c & d have no entities.")
+        }
+
+    private fun buildBenchmarkLargeReadme(): String =
+        buildString {
+            appendLine("# LitHub &mdash; Android GitHub Client")
+            appendLine()
+            appendLine(
+                "[![Build](https://img.shields.io/badge/build-passing-brightgreen.svg)]" +
+                    "(https://github.com/xihale/lithub/actions)",
+            )
+            appendLine()
+            repeat(24) { idx ->
+                appendLine("## Section $idx &ndash; Overview")
+                appendLine()
+                appendLine(
+                    "Module `feature-$idx` uses `rememberParsedMarkdown`, `preprocessProseChunk`, " +
+                        "`decodeHtmlEntities`, and `resolveRelativeUrl` with query " +
+                        "https://example.com/api?v=$idx&format=json&pretty=1 && flags.",
+                )
+                appendLine()
+                appendLine(
+                    "See [Guide $idx](docs/guide-$idx.md), ![Icon $idx](assets/icon-$idx.png), " +
+                        "issue #${idx + 10}, and @octocat &bull; D&#39;s &#x2713; &amp;lt;tag&amp;gt;.",
+                )
+                appendLine()
+                appendLine("```kotlin")
+                appendLine("val ok$idx = a && b && url.contains(\"foo=1&bar=2\")")
+                appendLine("```")
+                appendLine()
+            }
+        }
+
+    private fun legacyDecodeHtmlEntities(input: String): String {
+        if (!input.contains('&')) return input
+        return input
+            .replace("&nbsp;", " ")
+            .replace("&mdash;", "\u2014")
+            .replace("&ndash;", "\u2013")
+            .replace("&hellip;", "\u2026")
+            .replace("&lsquo;", "\u2018")
+            .replace("&rsquo;", "\u2019")
+            .replace("&ldquo;", "\u201C")
+            .replace("&rdquo;", "\u201D")
+            .replace("&bull;", "\u2022")
+            .replace("&middot;", "\u00B7")
+            .replace("&copy;", "\u00A9")
+            .replace("&reg;", "\u00AE")
+            .replace("&trade;", "\u2122")
+            .replace("&times;", "\u00D7")
+            .replace("&rarr;", "\u2192")
+            .replace("&larr;", "\u2190")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&#39;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&")
+    }
+
+    private fun measureMedianNs(
+        warmup: Int,
+        iterations: Int,
+        block: () -> Any,
+    ): Long {
+        var sink: Any? = null
+        repeat(warmup) { sink = block() }
+        val samples = LongArray(iterations)
+        for (i in 0 until iterations) {
+            val start = System.nanoTime()
+            sink = block()
+            samples[i] = System.nanoTime() - start
+        }
+        assertNotNull(sink)
+        samples.sort()
+        return samples[iterations / 2]
+    }
+
+    @Test
+    fun `benchmark markdown preprocessing on short inline-code comments, large READMEs, and raw ampersands`() {
+        val baseRawUrl = "https://raw.githubusercontent.com/xihale/lithub/main/"
+        val baseWebUrl = "https://github.com/xihale/lithub/blob/main/"
+        val shortComment = buildBenchmarkShortComment()
+        assertTrue("Short comment must be <= 2048 chars", shortComment.length <= 2_048)
+        val largeReadme = buildBenchmarkLargeReadme()
+        val rawAmpersandInputs =
+            listOf(
+                "https://github.com/xihale/lithub/issues?q=is%3Aissue&state=open&sort=updated&direction=desc",
+                "if (a && b && c && d && e) return x & y & z",
+                "plain text with a & b and c & d and no semicolons at all",
+                "query?foo=1&bar=2; not an entity &unknown; &123; && done",
+            )
+
+        val shortCommentMedianUs =
+            measureMedianNs(warmup = 40, iterations = 150) {
+                preprocessGitHubMarkdownSections(shortComment, baseRawUrl, baseWebUrl)
+            } / 1_000L
+        val largeReadmeMedianUs =
+            measureMedianNs(warmup = 15, iterations = 45) {
+                preprocessGitHubMarkdownSections(largeReadme, baseRawUrl, baseWebUrl)
+            } / 1_000L
+        val legacyRawAmpMedianNs =
+            measureMedianNs(warmup = 200, iterations = 500) {
+                rawAmpersandInputs.fold("") { _, s -> legacyDecodeHtmlEntities(s) }
+            }
+        val singlePassRawAmpMedianNs =
+            measureMedianNs(warmup = 200, iterations = 500) {
+                rawAmpersandInputs.fold("") { _, s -> decodeHtmlEntities(s) }
+            }
+
+        println(
+            "BENCHMARK_RESULT shortCommentMedianUs=$shortCommentMedianUs " +
+                "largeReadmeMedianUs=$largeReadmeMedianUs " +
+                "legacyRawAmpMedianNs=$legacyRawAmpMedianNs " +
+                "singlePassRawAmpMedianNs=$singlePassRawAmpMedianNs",
+        )
+
+        for (input in rawAmpersandInputs) {
+            assertSame(input, decodeHtmlEntities(input))
+        }
+        assertTrue(
+            "Expected single-pass raw-amp decode (${singlePassRawAmpMedianNs}ns) to be faster than " +
+                "legacy 22-replace chain (${legacyRawAmpMedianNs}ns)",
+            singlePassRawAmpMedianNs < legacyRawAmpMedianNs,
+        )
+
+        val shortContent =
+            (
+                preprocessGitHubMarkdownSections(shortComment, baseRawUrl, baseWebUrl)
+                    .single() as MarkdownSection.Content
+            ).markdown
+        assertTrue(shortContent.contains("[#142](https://github.com/xihale/lithub/issues/142)"))
+        assertTrue(shortContent.contains("[xihale/lithub#99](https://github.com/xihale/lithub/issues/99)"))
+        assertTrue(shortContent.contains("[GH-77](https://github.com/xihale/lithub/issues/77)"))
+        assertTrue(shortContent.contains("[@octocat](lithub-user://octocat)"))
+        assertTrue(shortContent.contains("https://example.com/search?q=markdown&sort=updated&order=desc&page=2"))
+    }
 }

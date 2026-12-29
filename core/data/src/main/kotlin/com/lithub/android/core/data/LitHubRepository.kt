@@ -421,6 +421,8 @@ interface LitHubRepository {
 
     suspend fun refreshAll(force: Boolean): Result<Unit> = refreshAll()
 
+    suspend fun refreshNotifications(force: Boolean = true): Result<Unit> = refreshAll(force)
+
     suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
 
     suspend fun clearLocalData()
@@ -1056,13 +1058,14 @@ interface LitHubRepository {
     suspend fun searchRepoIssuesPaged(
         owner: String,
         repo: String,
-        isPullRequest: Boolean,
+        isPullRequest: Boolean? = null,
         state: String? = null,
         query: String = "",
         label: String? = null,
         author: String? = null,
         sort: String? = null,
         page: Int = 1,
+        perPage: Int = 30,
     ): Result<PagedResult<IssueSummary>> =
         Result.failure(UnsupportedOperationException("Repo issue search not supported"))
 

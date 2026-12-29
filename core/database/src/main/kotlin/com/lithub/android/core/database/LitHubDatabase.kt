@@ -815,6 +815,9 @@ interface OfflinePendingActionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: OfflinePendingActionEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<OfflinePendingActionEntity>): List<Long>
+
     @Query("UPDATE offline_pending_actions SET status = :status, retryCount = :retryCount WHERE id = :id")
     suspend fun updateStatus(
         id: Long,

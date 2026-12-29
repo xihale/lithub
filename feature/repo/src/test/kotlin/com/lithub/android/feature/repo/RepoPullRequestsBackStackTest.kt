@@ -88,7 +88,7 @@ class RepoPullRequestsBackStackTest {
             assertEquals(listOf("xihale/lithub" to 42), openedPrs)
             assertEquals(RepoActiveSubpage.PULL_REQUESTS, vm.activeSubpage.value)
             assertEquals("closed", vm.pullRequestsState.value.filterState)
-            assertEquals("routing", vm.pullRequestsState.value.searchQuery)
+            assertEquals("routing", vm.pullRequestsSearchQuery.value)
             assertEquals("bug", vm.pullRequestsState.value.labelFilter)
         } finally {
             scope.cancel()
@@ -254,13 +254,14 @@ private class PullRequestsTestHarness {
             override suspend fun searchRepoIssuesPaged(
                 owner: String,
                 repo: String,
-                isPullRequest: Boolean,
+                isPullRequest: Boolean?,
                 state: String?,
                 query: String,
                 label: String?,
                 author: String?,
                 sort: String?,
                 page: Int,
+                perPage: Int,
             ): Result<PagedResult<IssueSummary>> =
                 Result.success(
                     PagedResult(

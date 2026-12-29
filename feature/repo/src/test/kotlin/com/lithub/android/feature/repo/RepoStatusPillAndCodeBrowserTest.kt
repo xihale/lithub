@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -45,7 +46,7 @@ class RepoStatusPillAndCodeBrowserTest {
                     title = "Issues",
                     subtitle = "xihale/lithub",
                     filterState = "open",
-                    searchQuery = "",
+                    searchQueryFlow = MutableStateFlow(""),
                     searchPlaceholder = "Search issues",
                     labelFilter = null,
                     authorFilter = null,

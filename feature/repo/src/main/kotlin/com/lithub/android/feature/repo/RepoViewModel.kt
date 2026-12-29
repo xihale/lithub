@@ -238,7 +238,6 @@ enum class IssueComposerTriageKind(
 @Immutable
 data class RepoIssuesSheetState(
     val filterState: String = "open", // "open" | "closed"
-    val searchQuery: String = "",
     val labelFilter: String? = null,
     val authorFilter: String? = null,
     val sortOption: RepoIssueSort = RepoIssueSort.UPDATED,
@@ -275,7 +274,7 @@ data class RepoIssuesSheetState(
     val hasActiveFilters: Boolean
         get() =
             hasActiveWorkItemFilters(
-                searchQuery = searchQuery,
+                searchQuery = "",
                 labelFilter = labelFilter,
                 authorFilter = authorFilter,
                 sortOption = sortOption,
@@ -285,7 +284,6 @@ data class RepoIssuesSheetState(
 @Immutable
 data class RepoPullRequestsSheetState(
     val filterState: String = "open", // "open" | "closed"
-    val searchQuery: String = "",
     val labelFilter: String? = null,
     val authorFilter: String? = null,
     val sortOption: RepoIssueSort = RepoIssueSort.UPDATED,
@@ -315,7 +313,7 @@ data class RepoPullRequestsSheetState(
     val hasActiveFilters: Boolean
         get() =
             hasActiveWorkItemFilters(
-                searchQuery = searchQuery,
+                searchQuery = "",
                 labelFilter = labelFilter,
                 authorFilter = authorFilter,
                 sortOption = sortOption,
@@ -350,7 +348,7 @@ private data class WorkItemFilterSnapshot(
             )
 }
 
-private fun RepoIssuesSheetState.filterSnapshot(): WorkItemFilterSnapshot =
+private fun RepoIssuesSheetState.filterSnapshot(searchQuery: String): WorkItemFilterSnapshot =
     WorkItemFilterSnapshot(
         filterState = filterState,
         searchQuery = searchQuery,
@@ -359,7 +357,7 @@ private fun RepoIssuesSheetState.filterSnapshot(): WorkItemFilterSnapshot =
         sortOption = sortOption,
     )
 
-private fun RepoPullRequestsSheetState.filterSnapshot(): WorkItemFilterSnapshot =
+private fun RepoPullRequestsSheetState.filterSnapshot(searchQuery: String): WorkItemFilterSnapshot =
     WorkItemFilterSnapshot(
         filterState = filterState,
         searchQuery = searchQuery,
@@ -705,8 +703,14 @@ class RepoViewModel internal constructor(
     private val _issuesState = MutableStateFlow(RepoIssuesSheetState())
     val issuesState: StateFlow<RepoIssuesSheetState> = _issuesState.asStateFlow()
 
+    private val _issuesSearchQuery = MutableStateFlow("")
+    val issuesSearchQuery: StateFlow<String> = _issuesSearchQuery.asStateFlow()
+
     private val _pullRequestsState = MutableStateFlow(RepoPullRequestsSheetState())
     val pullRequestsState: StateFlow<RepoPullRequestsSheetState> = _pullRequestsState.asStateFlow()
+
+    private val _pullRequestsSearchQuery = MutableStateFlow("")
+    val pullRequestsSearchQuery: StateFlow<String> = _pullRequestsSearchQuery.asStateFlow()
 
     private val _commitsState = MutableStateFlow(RepoCommitsSheetState())
     val commitsState: StateFlow<RepoCommitsSheetState> = _commitsState.asStateFlow()
@@ -882,7 +886,9 @@ class RepoViewModel internal constructor(
         _codeBrowserState.value = RepoCodeBrowserState()
         _branchSheetState.value = RepoBranchSheetState()
         _issuesState.value = RepoIssuesSheetState()
+        _issuesSearchQuery.value = ""
         _pullRequestsState.value = RepoPullRequestsSheetState()
+        _pullRequestsSearchQuery.value = ""
         _commitsState.value = RepoCommitsSheetState()
         _compareState.value = RepoCompareSheetState()
         _actionsState.value = RepoActionsSheetState()
@@ -3825,8 +3831,8 @@ class RepoViewModel internal constructor(
 
     private fun workItemFilterSnapshot(kind: WorkItemKind): WorkItemFilterSnapshot =
         when (kind) {
-            WorkItemKind.ISSUES -> _issuesState.value.filterSnapshot()
-            WorkItemKind.PULL_REQUESTS -> _pullRequestsState.value.filterSnapshot()
+            WorkItemKind.ISSUES -> _issuesState.value.filterSnapshot(_issuesSearchQuery.value)
+            WorkItemKind.PULL_REQUESTS -> _pullRequestsState.value.filterSnapshot(_pullRequestsSearchQuery.value)
         }
 
     private fun updateWorkItemFilter(
@@ -3836,10 +3842,9 @@ class RepoViewModel internal constructor(
         when (kind) {
             WorkItemKind.ISSUES ->
                 _issuesState.update { sheet ->
-                    val next = transform(sheet.filterSnapshot())
+                    val next = transform(sheet.filterSnapshot(_issuesSearchQuery.value))
                     sheet.copy(
                         filterState = next.filterState,
-                        searchQuery = next.searchQuery,
                         labelFilter = next.labelFilter,
                         authorFilter = next.authorFilter,
                         sortOption = next.sortOption,
@@ -3848,10 +3853,9 @@ class RepoViewModel internal constructor(
                 }
             WorkItemKind.PULL_REQUESTS ->
                 _pullRequestsState.update { sheet ->
-                    val next = transform(sheet.filterSnapshot())
+                    val next = transform(sheet.filterSnapshot(_pullRequestsSearchQuery.value))
                     sheet.copy(
                         filterState = next.filterState,
-                        searchQuery = next.searchQuery,
                         labelFilter = next.labelFilter,
                         authorFilter = next.authorFilter,
                         sortOption = next.sortOption,
@@ -3879,8 +3883,13 @@ class RepoViewModel internal constructor(
         kind: WorkItemKind,
         query: String,
     ) {
-        if (workItemFilterSnapshot(kind).searchQuery == query) return
-        updateWorkItemFilter(kind) { it.copy(searchQuery = query) }
+        val queryFlow =
+            when (kind) {
+                WorkItemKind.ISSUES -> _issuesSearchQuery
+                WorkItemKind.PULL_REQUESTS -> _pullRequestsSearchQuery
+            }
+        if (queryFlow.value == query) return
+        queryFlow.value = query
         loadWorkItemsPageOne(kind = kind, debounceMs = WORK_ITEM_SEARCH_DEBOUNCE_MS)
     }
 
@@ -3915,6 +3924,10 @@ class RepoViewModel internal constructor(
 
     private fun clearWorkItemFilters(kind: WorkItemKind) {
         if (!workItemFilterSnapshot(kind).hasActiveFilters) return
+        when (kind) {
+            WorkItemKind.ISSUES -> _issuesSearchQuery.value = ""
+            WorkItemKind.PULL_REQUESTS -> _pullRequestsSearchQuery.value = ""
+        }
         updateWorkItemFilter(kind) {
             it.copy(
                 searchQuery = "",
