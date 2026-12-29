@@ -106,7 +106,7 @@ class RepoPullRequestsBackStackTest {
             vm.loadRepo(
                 owner = "xihale",
                 name = "lithub",
-                initialDestination = RepoInitialDestination.PullRequests,
+                initialDestination = RepoInitialDestination.PullRequests(),
             )
             composeRule.setContent {
                 LitHubTheme {
@@ -133,6 +133,50 @@ class RepoPullRequestsBackStackTest {
             composeRule.waitForIdle()
 
             assertEquals(1, backCalls)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun directPullRequestsDestination_withInitialQueryAutoExpandsFilterBar() {
+        val harness = PullRequestsTestHarness()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+        try {
+            val vm = harness.createViewModel(scope)
+            vm.loadRepo(
+                owner = "xihale",
+                name = "lithub",
+                initialDestination =
+                    RepoInitialDestination.PullRequests(
+                        initialQuery = """is:merged assignee:octocat label:"release blocker"""",
+                    ),
+            )
+            composeRule.setContent {
+                LitHubTheme {
+                    RepoPullRequestsSubpageHost(
+                        viewModel = vm,
+                        resolvedOwner = "xihale",
+                        resolvedName = "lithub",
+                        defaultBranch = "main",
+                        activeBranch = "main",
+                        isDirectPullRequests = true,
+                        onOpenPr = { _, _ -> },
+                        onUserClick = {},
+                        onBack = {},
+                        openUrl = {},
+                        onOpenSavedReplies = null,
+                        snackbarHostState = remember { SnackbarHostState() },
+                        coroutineScope = rememberCoroutineScope(),
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithContentDescription("Hide filters").assertIsDisplayed()
+            composeRule.onNodeWithText("is:merged assignee:octocat").assertIsDisplayed()
+            composeRule.onNodeWithText("Clear").assertIsDisplayed()
         } finally {
             scope.cancel()
         }

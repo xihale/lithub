@@ -119,12 +119,14 @@ sealed interface LitHubRoute : NavKey {
         val initialTitle: String? = null,
         val initialBody: String? = null,
         val initialLabels: List<String> = emptyList(),
+        val initialQuery: String? = null,
     ) : LitHubRoute
 
     @Serializable
     data class RepoPullRequests(
         val owner: String,
         val repo: String,
+        val initialQuery: String? = null,
     ) : LitHubRoute
 
     @Serializable

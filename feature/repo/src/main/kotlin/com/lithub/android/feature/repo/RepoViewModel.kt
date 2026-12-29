@@ -238,6 +238,8 @@ enum class IssueComposerTriageKind(
 @Immutable
 data class RepoIssuesSheetState(
     val filterState: String = "open", // "open" | "closed"
+    val omitStateInSearch: Boolean = false,
+    val initialFiltersExpanded: Boolean = false,
     val labelFilter: String? = null,
     val authorFilter: String? = null,
     val sortOption: RepoIssueSort = RepoIssueSort.UPDATED,
@@ -284,6 +286,8 @@ data class RepoIssuesSheetState(
 @Immutable
 data class RepoPullRequestsSheetState(
     val filterState: String = "open", // "open" | "closed"
+    val omitStateInSearch: Boolean = false,
+    val initialFiltersExpanded: Boolean = false,
     val labelFilter: String? = null,
     val authorFilter: String? = null,
     val sortOption: RepoIssueSort = RepoIssueSort.UPDATED,
@@ -333,6 +337,7 @@ private fun hasActiveWorkItemFilters(
 
 private data class WorkItemFilterSnapshot(
     val filterState: String,
+    val omitStateInSearch: Boolean = false,
     val searchQuery: String,
     val labelFilter: String?,
     val authorFilter: String?,
@@ -351,6 +356,7 @@ private data class WorkItemFilterSnapshot(
 private fun RepoIssuesSheetState.filterSnapshot(searchQuery: String): WorkItemFilterSnapshot =
     WorkItemFilterSnapshot(
         filterState = filterState,
+        omitStateInSearch = omitStateInSearch,
         searchQuery = searchQuery,
         labelFilter = labelFilter,
         authorFilter = authorFilter,
@@ -360,6 +366,7 @@ private fun RepoIssuesSheetState.filterSnapshot(searchQuery: String): WorkItemFi
 private fun RepoPullRequestsSheetState.filterSnapshot(searchQuery: String): WorkItemFilterSnapshot =
     WorkItemFilterSnapshot(
         filterState = filterState,
+        omitStateInSearch = omitStateInSearch,
         searchQuery = searchQuery,
         labelFilter = labelFilter,
         authorFilter = authorFilter,
@@ -1391,7 +1398,7 @@ class RepoViewModel internal constructor(
                 )
             }
             is RepoInitialDestination.Issues -> {
-                openIssuesSheet()
+                openIssuesSheet(initialQuery = destination.initialQuery)
                 if (destination.openComposer) {
                     openIssueComposer(
                         preferChooser = destination.preferChooser,
@@ -1401,7 +1408,9 @@ class RepoViewModel internal constructor(
                     )
                 }
             }
-            RepoInitialDestination.PullRequests -> openPullRequestsSheet()
+            is RepoInitialDestination.PullRequests -> {
+                openPullRequestsSheet(initialQuery = destination.initialQuery)
+            }
             is RepoInitialDestination.Commits -> {
                 val initialTail =
                     (destination.refAndPath ?: destination.branch)
@@ -3229,16 +3238,47 @@ class RepoViewModel internal constructor(
 
     // --- Issues Sheet ---
 
-    fun openIssuesSheet() {
-        val current = _issuesState.value
-        _issuesState.update {
-            current.copy(isComposerOpen = false, errorMessage = null)
+    fun openIssuesSheet(initialQuery: String? = null) {
+        val key = repoKey.value
+        val parsed =
+            initialQuery?.let {
+                RepoWorkItemQueryParser.parse(
+                    rawQuery = it,
+                    owner = key?.owner,
+                    repo = key?.name,
+                )
+            }
+        if (parsed != null) {
+            _issuesSearchQuery.value = parsed.searchQuery
+        }
+        val targetState =
+            if (parsed != null) {
+                parsed.filterState
+            } else {
+                _issuesState.value.filterState
+            }
+        _issuesState.update { current ->
+            if (parsed != null) {
+                current.copy(
+                    filterState = parsed.filterState,
+                    omitStateInSearch = parsed.omitStateInSearch,
+                    initialFiltersExpanded = parsed.hasActiveFilters,
+                    labelFilter = parsed.labelFilter,
+                    authorFilter = parsed.authorFilter,
+                    sortOption = parsed.sortOption,
+                    isComposerOpen = false,
+                    errorMessage = null,
+                    loadMoreError = null,
+                )
+            } else {
+                current.copy(isComposerOpen = false, errorMessage = null)
+            }
         }
         _activeSubpage.update {
             RepoActiveSubpage.ISSUES
         }
         ensureRepoLabelsLoaded()
-        loadIssues(current.filterState)
+        loadIssues(targetState)
     }
 
     fun dismissIssuesSheet() {
@@ -3548,16 +3588,46 @@ class RepoViewModel internal constructor(
 
     // --- Pull Requests Sheet ---
 
-    fun openPullRequestsSheet() {
-        val current = _pullRequestsState.value
-        _pullRequestsState.update {
-            current.copy(errorMessage = null)
+    fun openPullRequestsSheet(initialQuery: String? = null) {
+        val key = repoKey.value
+        val parsed =
+            initialQuery?.let {
+                RepoWorkItemQueryParser.parse(
+                    rawQuery = it,
+                    owner = key?.owner,
+                    repo = key?.name,
+                )
+            }
+        if (parsed != null) {
+            _pullRequestsSearchQuery.value = parsed.searchQuery
+        }
+        val targetState =
+            if (parsed != null) {
+                parsed.filterState
+            } else {
+                _pullRequestsState.value.filterState
+            }
+        _pullRequestsState.update { current ->
+            if (parsed != null) {
+                current.copy(
+                    filterState = parsed.filterState,
+                    omitStateInSearch = parsed.omitStateInSearch,
+                    initialFiltersExpanded = parsed.hasActiveFilters,
+                    labelFilter = parsed.labelFilter,
+                    authorFilter = parsed.authorFilter,
+                    sortOption = parsed.sortOption,
+                    errorMessage = null,
+                    loadMoreError = null,
+                )
+            } else {
+                current.copy(errorMessage = null)
+            }
         }
         _activeSubpage.update {
             RepoActiveSubpage.PULL_REQUESTS
         }
         ensureRepoLabelsLoaded()
-        loadPullRequests(current.filterState)
+        loadPullRequests(targetState)
     }
 
     fun dismissPullRequestsSheet() {
@@ -3845,6 +3915,7 @@ class RepoViewModel internal constructor(
                     val next = transform(sheet.filterSnapshot(_issuesSearchQuery.value))
                     sheet.copy(
                         filterState = next.filterState,
+                        omitStateInSearch = next.omitStateInSearch,
                         labelFilter = next.labelFilter,
                         authorFilter = next.authorFilter,
                         sortOption = next.sortOption,
@@ -3856,6 +3927,7 @@ class RepoViewModel internal constructor(
                     val next = transform(sheet.filterSnapshot(_pullRequestsSearchQuery.value))
                     sheet.copy(
                         filterState = next.filterState,
+                        omitStateInSearch = next.omitStateInSearch,
                         labelFilter = next.labelFilter,
                         authorFilter = next.authorFilter,
                         sortOption = next.sortOption,
@@ -3874,8 +3946,9 @@ class RepoViewModel internal constructor(
                 WorkItemKind.ISSUES -> _issuesState.value.issues.isNotEmpty()
                 WorkItemKind.PULL_REQUESTS -> _pullRequestsState.value.pullRequests.isNotEmpty()
             }
-        if (workItemFilterSnapshot(kind).filterState == state && hasItems) return
-        updateWorkItemFilter(kind) { it.copy(filterState = state) }
+        val snapshot = workItemFilterSnapshot(kind)
+        if (snapshot.filterState == state && !snapshot.omitStateInSearch && hasItems) return
+        updateWorkItemFilter(kind) { it.copy(filterState = state, omitStateInSearch = false) }
         loadWorkItemsPageOne(kind = kind, state = state)
     }
 
@@ -3931,6 +4004,7 @@ class RepoViewModel internal constructor(
         updateWorkItemFilter(kind) {
             it.copy(
                 searchQuery = "",
+                omitStateInSearch = false,
                 labelFilter = null,
                 authorFilter = null,
                 sortOption = RepoIssueSort.UPDATED,
@@ -3944,8 +4018,9 @@ class RepoViewModel internal constructor(
         key: RepoKey,
         filter: WorkItemFilterSnapshot,
         page: Int,
-    ): Result<WorkItemPage> =
-        when (kind) {
+    ): Result<WorkItemPage> {
+        val searchState = if (filter.omitStateInSearch) null else filter.filterState
+        return when (kind) {
             WorkItemKind.ISSUES -> {
                 val result =
                     if (filter.hasActiveFilters) {
@@ -3953,7 +4028,7 @@ class RepoViewModel internal constructor(
                             owner = key.owner,
                             repo = key.name,
                             isPullRequest = false,
-                            state = filter.filterState,
+                            state = searchState,
                             query = filter.searchQuery,
                             label = filter.labelFilter,
                             author = filter.authorFilter,
@@ -3979,7 +4054,7 @@ class RepoViewModel internal constructor(
                                 owner = key.owner,
                                 repo = key.name,
                                 isPullRequest = true,
-                                state = filter.filterState,
+                                state = searchState,
                                 query = filter.searchQuery,
                                 label = filter.labelFilter,
                                 author = filter.authorFilter,
@@ -4018,6 +4093,7 @@ class RepoViewModel internal constructor(
                 result.map { WorkItemPage.PullRequests(it) }
             }
         }
+    }
 
     private fun loadWorkItemsPageOne(
         kind: WorkItemKind,
