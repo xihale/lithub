@@ -76,4 +76,7 @@
     <string name="user_gist_validation_filename_required">请输入文件名</string>
     <string name="user_gist_validation_content_required">文件内容不能为空</string>
     <string name="user_org_teams_member_required_error">你需要成为该组织的成员才能查看其团队。如果你已是成员，请退出并重新登录以刷新组织权限。</string>
+    <string name="user_status_set_prompt">设置状态</string>
+    <string name="user_status_busy_badge">忙碌</string>
+    <string name="user_action_edit_profile">编辑资料</string>
 </resources>

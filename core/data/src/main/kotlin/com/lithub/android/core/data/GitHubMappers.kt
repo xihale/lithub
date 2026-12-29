@@ -32,6 +32,7 @@ import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
+import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.NotificationCommentKind
@@ -61,6 +62,7 @@ import com.lithub.android.core.model.SecurityAlertItem
 import com.lithub.android.core.model.SimpleUser
 import com.lithub.android.core.model.TimelineComment
 import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowArtifact
 import com.lithub.android.core.model.WorkflowJobItem
@@ -943,6 +945,7 @@ internal fun FollowingEventEntity.toModel() =
 internal fun GitHubUserDto.toUserProfileDetail(
     isFollowing: Boolean = false,
     isCurrentUser: Boolean = false,
+    status: UserStatus? = null,
 ): UserProfileDetail =
     UserProfileDetail(
         login = login,
@@ -963,7 +966,102 @@ internal fun GitHubUserDto.toUserProfileDetail(
         createdAt = createdAt,
         isFollowing = isFollowing,
         isCurrentUser = isCurrentUser,
+        status = status?.takeUnless { it.isEmpty },
     )
+
+internal fun GitHubUserDto.toGitHubUser(): GitHubUser =
+    GitHubUser(
+        login = login,
+        name = name?.takeIf { it.isNotBlank() } ?: login,
+        avatarUrl = avatarUrl,
+        bio = bio.orEmpty(),
+        publicRepos = publicRepos,
+        followers = followers,
+    )
+
+internal fun JsonObject.parseUserStatusQueryResponse(): UserStatus? =
+    this["data"]
+        ?.jsonObjectOrNull
+        ?.get("user")
+        ?.jsonObjectOrNull
+        ?.get("status")
+        ?.jsonObjectOrNull
+        ?.toUserStatus()
+
+internal fun JsonObject.parseChangeUserStatusResponse(): UserStatus? =
+    this["data"]
+        ?.jsonObjectOrNull
+        ?.get("changeUserStatus")
+        ?.jsonObjectOrNull
+        ?.get("status")
+        ?.jsonObjectOrNull
+        ?.toUserStatus()
+
+internal fun JsonObject.toUserStatus(): UserStatus? {
+    val rawEmoji =
+        this["emoji"]
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
+    val rawEmojiHtml =
+        this["emojiHTML"]
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
+    val resolvedEmoji = resolveUserStatusEmoji(rawEmoji, rawEmojiHtml)
+    val message =
+        this["message"]
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
+    val indicatesLimitedAvailability =
+        this["indicatesLimitedAvailability"]?.jsonPrimitiveOrNull?.booleanOrNull ?: false
+    val expiresAt =
+        this["expiresAt"]
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
+    val organizationLogin =
+        this["organization"]
+            ?.jsonObjectOrNull
+            ?.get("login")
+            ?.jsonPrimitiveOrNull
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
+    val status =
+        UserStatus(
+            emoji = resolvedEmoji,
+            message = message,
+            indicatesLimitedAvailability = indicatesLimitedAvailability,
+            expiresAt = expiresAt,
+            organizationLogin = organizationLogin,
+        )
+    return status.takeUnless { it.isEmpty }
+}
+
+private val htmlTagRegex = Regex("<[^>]+>")
+
+private fun resolveUserStatusEmoji(
+    emoji: String,
+    emojiHtml: String,
+): String {
+    val isShortcode = emoji.length > 2 && emoji.startsWith(":") && emoji.endsWith(":")
+    val resolvedFromHtml =
+        emojiHtml
+            .takeIf { it.isNotEmpty() }
+            ?.let { htmlTagRegex.replace(it, "").trim() }
+            ?.takeIf { it.isNotEmpty() }
+    return when {
+        emoji.isNotEmpty() && !isShortcode -> emoji
+        resolvedFromHtml != null -> resolvedFromHtml
+        else -> emoji
+    }
+}
 
 internal fun GitHubUserDto.toUserSummary(): UserSummary =
     UserSummary(
@@ -1495,7 +1593,7 @@ internal fun JsonObject.extractGraphQlError(): Pair<GitHubError, String>? {
             GitHubErrorFormatter.isOAuthAppRestrictionError(IllegalStateException(rawMessage)) ->
                 GitHubErrorFormatter.classify(IllegalStateException(rawMessage))
             errorType == "NOT_FOUND" -> GitHubError.NotFound
-            errorType == "FORBIDDEN" -> GitHubError.Forbidden
+            errorType == "FORBIDDEN" || errorType == "INSUFFICIENT_SCOPES" -> GitHubError.Forbidden
             errorType == "RATE_LIMITED" -> GitHubError.RateLimited
             else -> {
                 val formatted = GitHubErrorFormatter.classify(IllegalStateException(rawMessage))

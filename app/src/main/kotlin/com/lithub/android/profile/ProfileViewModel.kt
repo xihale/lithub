@@ -5,19 +5,23 @@ import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lithub.android.R
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.ContributionCalendar
+import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.UpdateUserProfileRequest
 import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.loadStateOfSuccess
 import com.lithub.android.core.model.toFailure
 import com.lithub.android.core.model.toLoadingOrRefreshing
@@ -48,6 +52,16 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 
 @Immutable
+data class EditProfileDraft(
+    val name: String = "",
+    val bio: String = "",
+    val company: String = "",
+    val location: String = "",
+    val blog: String = "",
+    val twitterUsername: String = "",
+)
+
+@Immutable
 data class ProfileUiState(
     val authState: AuthState = AuthState.Restoring,
     val signedInUser: GitHubUser? = null,
@@ -66,9 +80,20 @@ data class ProfileUiState(
     val isLoadingActivity: Boolean = false,
     val unreadNotificationCount: Int = 0,
     val isSyncing: Boolean = false,
+    val isSavingStatus: Boolean = false,
+    val statusMutationError: String? = null,
+    val isSavingProfile: Boolean = false,
+    val profileEditError: String? = null,
     val statusMessage: String? = null,
     val statusActionLabel: String? = null,
     val statusEventId: Long = 0L,
+)
+
+private data class ProfileMutationBundle(
+    val isSavingStatus: Boolean = false,
+    val statusMutationError: String? = null,
+    val isSavingProfile: Boolean = false,
+    val profileEditError: String? = null,
 )
 
 private data class SyncStatusBundle(
@@ -76,6 +101,7 @@ private data class SyncStatusBundle(
     val statusMessage: String?,
     val statusActionLabel: String?,
     val statusEventId: Long,
+    val mutation: ProfileMutationBundle = ProfileMutationBundle(),
 )
 
 private data class ProfileMetaBundle(
@@ -169,6 +195,10 @@ internal class ProfileRemoteSectionLoader(
             }
         fetchAllJob = job
         job.join()
+    }
+
+    fun updateProfileDetail(detail: UserProfileDetail) {
+        _state.update { it.copy(profileDetailState = LoadState.Content(detail)) }
     }
 
     fun retryProfileDetail(login: String) {
@@ -396,6 +426,7 @@ class ProfileViewModel
         private val statusMessage = MutableStateFlow<String?>(null)
         private val statusActionLabel = MutableStateFlow<String?>(null)
         private val statusEventIdFlow = MutableStateFlow(0L)
+        private val mutationState = MutableStateFlow(ProfileMutationBundle())
         private var pendingStatusRetryAction: (() -> Unit)? = null
         private val remoteLoader =
             ProfileRemoteSectionLoader(
@@ -503,12 +534,14 @@ class ProfileViewModel
                 statusMessage,
                 statusActionLabel,
                 statusEventIdFlow,
-            ) { syncing, message, actionLabel, eventId ->
+                mutationState,
+            ) { syncing, message, actionLabel, eventId, mutation ->
                 SyncStatusBundle(
                     isSyncing = syncing,
                     statusMessage = message,
                     statusActionLabel = actionLabel,
                     statusEventId = eventId,
+                    mutation = mutation,
                 )
             }
 
@@ -537,6 +570,10 @@ class ProfileViewModel
                     isLoadingActivity = remote.isLoadingActivity,
                     unreadNotificationCount = meta.unreadNotificationCount,
                     isSyncing = syncStatus.isSyncing,
+                    isSavingStatus = syncStatus.mutation.isSavingStatus,
+                    statusMutationError = syncStatus.mutation.statusMutationError,
+                    isSavingProfile = syncStatus.mutation.isSavingProfile,
+                    profileEditError = syncStatus.mutation.profileEditError,
                     statusMessage = syncStatus.statusMessage,
                     statusActionLabel = syncStatus.statusActionLabel,
                     statusEventId = syncStatus.statusEventId,
@@ -629,6 +666,192 @@ class ProfileViewModel
                 },
             )
         }
+
+        fun saveUserStatus(
+            emoji: String?,
+            message: String?,
+            limitedAvailability: Boolean,
+            expiresAt: String? = null,
+            onSuccess: () -> Unit = {},
+        ) {
+            if (mutationState.value.isSavingStatus) return
+            scope.launch {
+                mutationState.update { it.copy(isSavingStatus = true, statusMutationError = null) }
+                repository
+                    .changeUserStatus(
+                        emoji = emoji,
+                        message = message,
+                        limitedAvailability = limitedAvailability,
+                        expiresAt = expiresAt,
+                    ).fold(
+                        onSuccess = { updatedStatus ->
+                            mutationState.update { it.copy(isSavingStatus = false, statusMutationError = null) }
+                            applyUpdatedStatus(updatedStatus)
+                            val feedback =
+                                if (updatedStatus == null) {
+                                    resolveString(R.string.profile_status_cleared, "Status cleared")
+                                } else {
+                                    resolveString(R.string.profile_status_updated, "Status updated")
+                                }
+                            emitStatusSnackbar(feedback)
+                            onSuccess()
+                        },
+                        onFailure = { error ->
+                            if (error is CancellationException) throw error
+                            mutationState.update {
+                                it.copy(
+                                    isSavingStatus = false,
+                                    statusMutationError = formatProfileMutationError(error),
+                                )
+                            }
+                        },
+                    )
+            }
+        }
+
+        fun clearUserStatus(onSuccess: () -> Unit = {}) {
+            saveUserStatus(
+                emoji = "",
+                message = "",
+                limitedAvailability = false,
+                expiresAt = null,
+                onSuccess = onSuccess,
+            )
+        }
+
+        fun updateProfile(
+            draft: EditProfileDraft,
+            onSuccess: () -> Unit = {},
+        ) {
+            if (mutationState.value.isSavingProfile) return
+            val trimmedBio = draft.bio.trim()
+            if (trimmedBio.length > UserProfileDetail.MAX_BIO_LENGTH) {
+                mutationState.update {
+                    it.copy(
+                        profileEditError =
+                            resolveString(
+                                R.string.profile_field_bio_too_long,
+                                "Bio must be ${UserProfileDetail.MAX_BIO_LENGTH} characters or fewer",
+                                UserProfileDetail.MAX_BIO_LENGTH,
+                            ),
+                    )
+                }
+                return
+            }
+
+            val request = buildProfilePatchRequest(draft, trimmedBio)
+            if (!request.hasChanges) {
+                mutationState.update { it.copy(profileEditError = null) }
+                onSuccess()
+            } else {
+                submitProfilePatch(request, onSuccess)
+            }
+        }
+
+        private fun buildProfilePatchRequest(
+            draft: EditProfileDraft,
+            trimmedBio: String,
+        ): UpdateUserProfileRequest {
+            val currentDetail = remoteLoader.state.value.profileDetail
+            val currentUser = uiState.value.signedInUser
+            val initialName = currentDetail?.name ?: currentUser?.name.orEmpty()
+            val initialBio = currentDetail?.bio ?: currentUser?.bio.orEmpty()
+            val initialCompany = currentDetail?.company.orEmpty()
+            val initialLocation = currentDetail?.location.orEmpty()
+            val initialBlog = currentDetail?.blog.orEmpty()
+            val initialTwitter = currentDetail?.twitterUsername.orEmpty()
+
+            val trimmedTwitter = draft.twitterUsername.trim().removePrefix("@")
+            return UpdateUserProfileRequest(
+                name = draft.name.trim().takeIf { it != initialName.trim() },
+                bio = trimmedBio.takeIf { it != initialBio.trim() },
+                company = draft.company.trim().takeIf { it != initialCompany.trim() },
+                location = draft.location.trim().takeIf { it != initialLocation.trim() },
+                blog = draft.blog.trim().takeIf { it != initialBlog.trim() },
+                twitterUsername = trimmedTwitter.takeIf { it != initialTwitter.trim().removePrefix("@") },
+            )
+        }
+
+        private fun submitProfilePatch(
+            request: UpdateUserProfileRequest,
+            onSuccess: () -> Unit,
+        ) {
+            scope.launch {
+                mutationState.update { it.copy(isSavingProfile = true, profileEditError = null) }
+                repository.updateAuthenticatedUserProfile(request).fold(
+                    onSuccess = { updatedDetail ->
+                        mutationState.update { it.copy(isSavingProfile = false, profileEditError = null) }
+                        val preservedStatus =
+                            updatedDetail.status ?: remoteLoader.state.value.profileDetail
+                                ?.status
+                        remoteLoader.updateProfileDetail(updatedDetail.copy(status = preservedStatus))
+                        emitStatusSnackbar(resolveString(R.string.profile_updated, "Profile updated"))
+                        onSuccess()
+                    },
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
+                        mutationState.update {
+                            it.copy(
+                                isSavingProfile = false,
+                                profileEditError = formatProfileMutationError(error),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+
+        fun clearStatusMutationError() {
+            mutationState.update { it.copy(statusMutationError = null) }
+        }
+
+        fun clearProfileEditError() {
+            mutationState.update { it.copy(profileEditError = null) }
+        }
+
+        private fun applyUpdatedStatus(updatedStatus: UserStatus?) {
+            val currentDetail = remoteLoader.state.value.profileDetail
+            if (currentDetail != null) {
+                remoteLoader.updateProfileDetail(currentDetail.copy(status = updatedStatus))
+            } else {
+                val login =
+                    uiState.value.signedInUser
+                        ?.login
+                        ?.takeIf { it.isNotBlank() }
+                if (login != null) {
+                    remoteLoader.retryProfileDetail(login)
+                }
+            }
+        }
+
+        private fun emitStatusSnackbar(message: String) {
+            statusMessage.value = message
+            statusEventIdFlow.update { it + 1L }
+        }
+
+        private fun formatProfileMutationError(error: Throwable): String {
+            val classified = GitHubErrorFormatter.classify(error)
+            return if (classified == GitHubError.Forbidden) {
+                resolveString(
+                    R.string.profile_permission_scope_error,
+                    "Your token lacks the required 'user' permission to update your profile or status. " +
+                        "Sign in again to grant access.",
+                )
+            } else {
+                GitHubErrorFormatter.run { classified.defaultEnglish() }
+            }
+        }
+
+        private fun resolveString(
+            resId: Int,
+            fallback: String,
+            vararg args: Any,
+        ): String =
+            appContext?.let { ctx ->
+                runCatching {
+                    if (args.isEmpty()) ctx.getString(resId) else ctx.getString(resId, *args)
+                }.getOrDefault(fallback)
+            } ?: fallback
 
         fun clearStatusMessage() {
             pendingStatusRetryAction = null

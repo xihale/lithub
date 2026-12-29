@@ -76,4 +76,7 @@
     <string name="user_gist_validation_filename_required">Filename is required</string>
     <string name="user_gist_validation_content_required">File content cannot be empty</string>
     <string name="user_org_teams_member_required_error">You need to be a member of this organization to view its teams. If you are already a member, sign out and sign back in to refresh your organization permissions.</string>
+    <string name="user_status_set_prompt">Set status</string>
+    <string name="user_status_busy_badge">Busy</string>
+    <string name="user_action_edit_profile">Edit profile</string>
 </resources>
