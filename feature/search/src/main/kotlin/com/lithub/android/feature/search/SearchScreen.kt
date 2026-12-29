@@ -3854,7 +3854,7 @@ private fun ScopeEmptyResult(
     query: String,
     onClearQuery: () -> Unit = {},
     subtitleOverride: String? = null,
-    actionLabel: String = "Clear search",
+    actionLabel: String = stringResource(R.string.search_clear_cd),
     onAction: () -> Unit = onClearQuery,
 ) {
     Box(
@@ -3868,7 +3868,7 @@ private fun ScopeEmptyResult(
             title = stringResource(R.string.search_no_results_title, scopeName),
             subtitle =
                 subtitleOverride
-                    ?: "No results matched \"${query.trim()}\". Try another keyword or switch scopes.",
+                    ?: stringResource(R.string.search_no_results_subtitle, query.trim()),
             icon = LitHubIcons.Search,
             actionLabel = actionLabel,
             onAction = onAction,

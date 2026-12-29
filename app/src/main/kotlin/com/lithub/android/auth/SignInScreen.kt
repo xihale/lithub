@@ -95,6 +95,8 @@ import com.lithub.android.ExternalBrowserLauncher
 import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubAlertDialog
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusTone
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPredictiveBackContainer
@@ -386,7 +388,6 @@ fun SignInScreen(
                                             val typedError = (authState as? AuthState.Error)?.error ?: stage.error
                                             val resolvedErrorMessage = typedError?.asString() ?: stage.errorMessage
                                             if (!resolvedErrorMessage.isNullOrBlank()) {
-                                                val extended = LitHubTheme.extendedColors
                                                 val isSessionExpired =
                                                     typedError == GitHubError.SessionExpired ||
                                                         resolvedErrorMessage.contains("expired", ignoreCase = true) ||
@@ -396,65 +397,22 @@ fun SignInScreen(
                                                             ignoreCase = true,
                                                         ) ||
                                                         resolvedErrorMessage.contains("401", ignoreCase = true)
-                                                val bannerAccent =
-                                                    if (isSessionExpired) {
-                                                        extended.amber
-                                                    } else {
-                                                        MaterialTheme.colorScheme.error
-                                                    }
-                                                val bannerBg =
-                                                    if (isSessionExpired) {
-                                                        extended.amberContainer
-                                                    } else {
-                                                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
-                                                    }
-                                                Surface(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    shape = RoundedCornerShape(0.dp),
-                                                    color = bannerBg,
-                                                ) {
-                                                    Row(
-                                                        modifier =
-                                                            Modifier
-                                                                .fillMaxWidth()
-                                                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                                                        verticalAlignment = Alignment.Top,
-                                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = LitHubIcons.ErrorOutline,
-                                                            contentDescription = null,
-                                                            tint = bannerAccent,
-                                                            modifier =
-                                                                Modifier
-                                                                    .padding(top = 1.dp)
-                                                                    .size(18.dp),
-                                                        )
-                                                        Column(
-                                                            modifier = Modifier.weight(1f),
-                                                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                                                        ) {
-                                                            Text(
-                                                                text =
-                                                                    if (isSessionExpired) {
-                                                                        stringResource(R.string.signin_session_expired)
-                                                                    } else {
-                                                                        stringResource(R.string.signin_needed)
-                                                                    },
-                                                                style =
-                                                                    MaterialTheme.typography.labelLarge.copy(
-                                                                        fontWeight = FontWeight.SemiBold,
-                                                                    ),
-                                                                color = MaterialTheme.colorScheme.onSurface,
-                                                            )
-                                                            Text(
-                                                                text = resolvedErrorMessage,
-                                                                style = MaterialTheme.typography.bodySmall,
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            )
-                                                        }
-                                                    }
-                                                }
+                                                LitHubInlineStatusPill(
+                                                    title =
+                                                        if (isSessionExpired) {
+                                                            stringResource(R.string.signin_session_expired)
+                                                        } else {
+                                                            stringResource(R.string.signin_needed)
+                                                        },
+                                                    message = resolvedErrorMessage,
+                                                    tone =
+                                                        if (isSessionExpired) {
+                                                            LitHubInlineStatusTone.Warning
+                                                        } else {
+                                                            LitHubInlineStatusTone.Error
+                                                        },
+                                                    maxLines = Int.MAX_VALUE,
+                                                )
                                             }
 
                                             Button(
