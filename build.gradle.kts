@@ -324,15 +324,72 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
             Regex("""\b(contentDescription|title|subtitle|label|placeholder|actionLabel)\s*=\s*"((?:[^"\\]|\\.)*)"""")
         val namedParamMultiLineRegex =
             Regex("""\b(contentDescription|title|subtitle|label|placeholder|actionLabel)\s*=\s*$""")
+        val composableDefaultParamSingleLineRegex =
+            Regex("""\b([A-Za-z_][A-Za-z0-9_]*)\s*:\s*String\??\s*=\s*"((?:[^"\\]|\\.)*)"""")
+        val composableDefaultParamMultiLineRegex =
+            Regex("""\b([A-Za-z_][A-Za-z0-9_]*)\s*:\s*String\??\s*=\s*$""")
         val standaloneLiteralRegex = Regex("""^\s*"((?:[^"\\]|\\.)*)"\s*[,)]?""")
         val templateExprRegex = Regex("""\$\{[^}]*}|\$[A-Za-z_][A-Za-z0-9_]*""")
         val wordRegex = Regex("""[A-Za-z]{2,}""")
         val debugLabelIdentifierRegex = Regex("""^[a-z][A-Za-z0-9_.-]*$""")
+        val pascalCaseDebugLabelRegex = Regex("""^[A-Z][a-z0-9]+(?:[A-Z][A-Za-z0-9]*)+$""")
         val previewAnnotationRegex = Regex("""^\s*@Preview\b""")
+        val composableAnnotationRegex = Regex("""^\s*@Composable\b""")
+        val funDeclRegex = Regex("""\bfun\b""")
+        val nonFunDeclRegex =
+            Regex(
+                """^\s*(?:(?:public|internal|private|protected|sealed|data|value|enum|abstract|open|final)\s+)*(?:class|interface|object|typealias|val|var)\b""",
+            )
+        val ignoredComposableDefaultParams =
+            setOf(
+                "contentType",
+                "keyPrefix",
+                "animationLabel",
+                "animationLabelPrefix",
+                "testTag",
+                "route",
+                "repoFullName",
+                "primaryLanguage",
+            )
 
         val lines = source.lines()
         val findings = mutableListOf<Pair<Int, String>>()
         val recordedLines = hashSetOf<Int>()
+
+        fun isNonUiDefaultParam(paramName: String): Boolean {
+            if (paramName in ignoredComposableDefaultParams) return true
+            return paramName.endsWith("Key") ||
+                paramName.endsWith("KeyPrefix") ||
+                paramName.endsWith("ContentType") ||
+                paramName.endsWith("TestTag") ||
+                paramName.endsWith("AnimationLabel") ||
+                paramName.endsWith("LabelPrefix")
+        }
+
+        fun countUnquotedParens(line: String): Pair<Int, Int> {
+            var opens = 0
+            var closes = 0
+            var inString = false
+            var i = 0
+            while (i < line.length) {
+                val c = line[i]
+                if (!inString && c == '/' && i + 1 < line.length && line[i + 1] == '/') {
+                    break
+                }
+                if (c == '\\' && inString) {
+                    i += 2
+                    continue
+                }
+                if (c == '"') {
+                    inString = !inString
+                } else if (!inString) {
+                    if (c == '(') opens++
+                    if (c == ')') closes++
+                }
+                i++
+            }
+            return opens to closes
+        }
 
         fun isUserFacingLiteral(
             rawLiteral: String,
@@ -342,7 +399,9 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
             if (!wordRegex.containsMatchIn(stripped)) return false
             if (paramName == "label") {
                 val collapsed = templateExprRegex.replace(rawLiteral, "").trim()
-                if (debugLabelIdentifierRegex.matches(collapsed)) return false
+                if (debugLabelIdentifierRegex.matches(collapsed) || pascalCaseDebugLabelRegex.matches(collapsed)) {
+                    return false
+                }
             }
             return true
         }
@@ -360,6 +419,10 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
         var inPreviewBody = false
         var previewBraceDepth = 0
         var inBlockComment = false
+        var pendingComposableFun = false
+        var inComposableParams = false
+        var hasSeenComposableParamOpen = false
+        var composableParamParenDepth = 0
 
         var index = 0
         while (index < lines.size) {
@@ -387,6 +450,10 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
 
             if (previewAnnotationRegex.containsMatchIn(line)) {
                 inPreviewAnnotation = true
+                pendingComposableFun = false
+                inComposableParams = false
+                hasSeenComposableParamOpen = false
+                composableParamParenDepth = 0
                 index++
                 continue
             }
@@ -409,6 +476,64 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
                 }
                 index++
                 continue
+            }
+
+            if (!inComposableParams) {
+                if (composableAnnotationRegex.containsMatchIn(line)) {
+                    pendingComposableFun = true
+                }
+                if (pendingComposableFun) {
+                    if (funDeclRegex.containsMatchIn(line)) {
+                        pendingComposableFun = false
+                        inComposableParams = true
+                        hasSeenComposableParamOpen = false
+                        composableParamParenDepth = 0
+                    } else if (nonFunDeclRegex.containsMatchIn(line)) {
+                        pendingComposableFun = false
+                    }
+                }
+            }
+
+            if (inComposableParams) {
+                val (opens, closes) = countUnquotedParens(line)
+                if (opens > 0) {
+                    hasSeenComposableParamOpen = true
+                }
+                composableParamParenDepth += opens - closes
+
+                // 7. Single-line hardcoded String default parameter on @Composable function
+                composableDefaultParamSingleLineRegex.findAll(line).forEach { match ->
+                    val paramName = match.groupValues[1]
+                    val literal = match.groupValues[2]
+                    if (!isNonUiDefaultParam(paramName) && isUserFacingLiteral(literal, paramName)) {
+                        recordFinding(index + 1, trimmed)
+                    }
+                }
+
+                // 8. Multi-line hardcoded String default parameter on @Composable function
+                val multiDefaultMatch = composableDefaultParamMultiLineRegex.find(line)
+                if (multiDefaultMatch != null) {
+                    val paramName = multiDefaultMatch.groupValues[1]
+                    if (!isNonUiDefaultParam(paramName)) {
+                        val lookaheadEnd = minOf(lines.lastIndex, index + 2)
+                        for (nextIndex in (index + 1)..lookaheadEnd) {
+                            val nextLine = lines[nextIndex]
+                            val nextTrimmed = nextLine.trim()
+                            if (nextTrimmed.startsWith("//")) continue
+                            val literalMatch = standaloneLiteralRegex.find(nextLine)
+                            if (literalMatch != null && isUserFacingLiteral(literalMatch.groupValues[1], paramName)) {
+                                recordFinding(nextIndex + 1, nextTrimmed)
+                            }
+                            break
+                        }
+                    }
+                }
+
+                if (hasSeenComposableParamOpen && composableParamParenDepth <= 0) {
+                    inComposableParams = false
+                    hasSeenComposableParamOpen = false
+                    composableParamParenDepth = 0
+                }
             }
 
             // 1. Single-line Text("...") or Text(text = "...")

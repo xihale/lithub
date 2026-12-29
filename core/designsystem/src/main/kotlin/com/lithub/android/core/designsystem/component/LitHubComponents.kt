@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lithub.android.core.designsystem.R
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
@@ -956,7 +957,7 @@ fun LitHubZenDisclosureRow(
 @Composable
 fun LitHubPaginationLoadingFooter(
     modifier: Modifier = Modifier,
-    label: String = "Loading more…",
+    label: String = stringResource(R.string.designsystem_pagination_loading_more),
     verticalPadding: Dp = 14.dp,
     textStyle: TextStyle = MaterialTheme.typography.bodySmall,
     textColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
