@@ -174,6 +174,8 @@ private fun SettingsCategoryDetailContent(
             AccountsSettingsScreen(state = state, callbacks = callbacks, onBack = onBack)
         SettingsCategory.PRIVACY ->
             PrivacySettingsScreen(state = state, callbacks = callbacks, onBack = onBack)
+        SettingsCategory.NOTIFICATIONS ->
+            NotificationsSettingsScreen(state = state, callbacks = callbacks, onBack = onBack)
         SettingsCategory.SYNC_STORAGE ->
             SyncAndStorageSettingsScreen(state = state, callbacks = callbacks, onBack = onBack)
         SettingsCategory.NETWORK ->
