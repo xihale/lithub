@@ -73,7 +73,6 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -167,21 +166,17 @@ internal fun RepoCompareScreen(
     LaunchedEffect(zenMode.isImmersiveReadingActive, state.selectedTab, state.baseRef, state.headRef) {
         scrollChromeState.show()
     }
-    val hideTopChrome = zenMode.isImmersiveReadingActive && !scrollChromeState.isChromeVisible
 
     RepoSubpageScaffold(
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
         modifier = Modifier.nestedScroll(scrollChromeState.nestedScrollConnection),
-        contentModifier =
-            if (hideTopChrome) {
-                Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
-            } else {
-                Modifier
-            },
         snackbarHost = { LitHubSnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            ZenAutoHideHeader(state = scrollChromeState) {
+            ZenAutoHideHeader(
+                state = scrollChromeState,
+                preserveTopInsets = true,
+            ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     LitHubTopAppBar(
                         title = stringResource(R.string.repo_compare_title),

@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -83,7 +82,6 @@ import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSp
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
-import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.isImageFilePath
 import com.lithub.android.core.designsystem.component.isMarkdownFilePath
 import com.lithub.android.core.designsystem.component.isSvgFilePath
@@ -201,9 +199,6 @@ internal fun CodeBrowserScreen(
             enabled = zenMode.isImmersiveReadingActive && selectedFile != null,
         )
     val explicitImmersiveActive = zenMode.isImmersiveReadingActive && isExplicitImmersive && selectedFile != null
-    val hideTopChrome =
-        explicitImmersiveActive ||
-            (zenMode.isImmersiveReadingActive && selectedFile != null && !scrollChromeState.isChromeVisible)
 
     LaunchedEffect(zenMode.isImmersiveReadingActive, selectedFile?.path, showSource, isBlameEligible) {
         if (!zenMode.isImmersiveReadingActive || selectedFile == null) {
@@ -267,12 +262,6 @@ internal fun CodeBrowserScreen(
                 }
             },
             modifier = Modifier.nestedScroll(scrollChromeState.nestedScrollConnection),
-            contentModifier =
-                if (hideTopChrome) {
-                    Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
-                } else {
-                    Modifier
-                },
             transientBackEnabled = explicitImmersiveActive || canStepBackBlame,
             onTransientBack = {
                 when (backAction) {
@@ -296,6 +285,7 @@ internal fun CodeBrowserScreen(
                     state = scrollChromeState,
                     forceVisible = selectedFile == null,
                     forceHidden = explicitImmersiveActive,
+                    preserveTopInsets = true,
                 ) {
                     LitHubTopAppBar(
                         navigationIcon = {

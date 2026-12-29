@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -84,7 +83,6 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -222,7 +220,6 @@ internal fun RepoCommitsScreen(
     val isAtBottom by remember(detailListState) {
         derivedStateOf { !detailListState.canScrollForward }
     }
-    val hideTopChrome = zenMode.isImmersiveReadingActive && !scrollChromeState.isChromeVisible
     val hideBottomChrome =
         zenMode.isImmersiveReadingActive &&
             !hasCommitCommentDraft &&
@@ -264,241 +261,233 @@ internal fun RepoCommitsScreen(
             }
         },
         modifier = Modifier.nestedScroll(scrollChromeState.nestedScrollConnection),
-        contentModifier =
-            if (hideTopChrome) {
-                Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
-            } else {
-                Modifier
-            },
         topBar = {
-            ZenAutoHideHeader(state = scrollChromeState) {
-                Box(modifier = Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())) {
-                    // Enclosing Box already applies defaultLitHubTopAppBarWindowInsets().
-                    @Suppress("LitHubDesignSystemGuardrail")
-                    LitHubTopAppBar(
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            IconButton(onClick = handleBack) {
-                                Icon(
-                                    imageVector = LitHubIcons.ArrowBack,
-                                    contentDescription =
+            ZenAutoHideHeader(
+                state = scrollChromeState,
+                preserveTopInsets = true,
+            ) {
+                LitHubTopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = handleBack) {
+                            Icon(
+                                imageVector = LitHubIcons.ArrowBack,
+                                contentDescription =
+                                    stringResource(
+                                        if (selectedSha != null &&
+                                            !isDirectCommitDetail &&
+                                            state.returnSubpage == null
+                                        ) {
+                                            R.string.repo_commits_back_to_commits_cd
+                                        } else {
+                                            R.string.repo_back_cd
+                                        },
+                                    ),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    },
+                    title = {
+                        if (selectedSha != null) {
+                            Column {
+                                Text(
+                                    text =
                                         stringResource(
-                                            if (selectedSha != null &&
-                                                !isDirectCommitDetail &&
-                                                state.returnSubpage == null
-                                            ) {
-                                                R.string.repo_commits_back_to_commits_cd
-                                            } else {
-                                                R.string.repo_back_cd
-                                            },
+                                            R.string.repo_commits_commit_sha_title,
+                                            selectedSha.take(7),
                                         ),
-                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                            }
-                        },
-                        title = {
-                            if (selectedSha != null) {
-                                Column {
+                                val detail = state.commitDetail
+                                if (detail != null) {
                                     Text(
                                         text =
-                                            stringResource(
-                                                R.string.repo_commits_commit_sha_title,
-                                                selectedSha.take(7),
+                                            pluralStringResource(
+                                                R.plurals.repo_commits_files_changed,
+                                                detail.files.size,
+                                                detail.files.size,
                                             ),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        style = LitHubMetaTextStyle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    val detail = state.commitDetail
-                                    if (detail != null) {
-                                        Text(
-                                            text =
-                                                pluralStringResource(
-                                                    R.plurals.repo_commits_files_changed,
-                                                    detail.files.size,
-                                                    detail.files.size,
-                                                ),
-                                            style = LitHubMetaTextStyle,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
                                 }
-                            } else {
-                                Text(
-                                    text = stringResource(R.string.repo_commits_title),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
                             }
-                        },
-                        actions = {
-                            if (selectedSha != null) {
-                                val context = LocalContext.current
-                                val webBaseUrl = LocalGitHubWebBaseUrl.current
-                                val commitUrl =
-                                    if (resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()) {
-                                        GitHubUrlBuilder.commitUrl(
-                                            owner = resolvedOwner,
-                                            repo = resolvedRepo,
-                                            sha = selectedSha,
-                                            webBaseUrl = webBaseUrl,
-                                        )
-                                    } else {
-                                        ""
-                                    }
-                                val shareTitle =
-                                    stringResource(
-                                        DesignSystemR.string.designsystem_share_chooser_title,
-                                        selectedSha.take(7),
+                        } else {
+                            Text(
+                                text = stringResource(R.string.repo_commits_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    },
+                    actions = {
+                        if (selectedSha != null) {
+                            val context = LocalContext.current
+                            val webBaseUrl = LocalGitHubWebBaseUrl.current
+                            val commitUrl =
+                                if (resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()) {
+                                    GitHubUrlBuilder.commitUrl(
+                                        owner = resolvedOwner,
+                                        repo = resolvedRepo,
+                                        sha = selectedSha,
+                                        webBaseUrl = webBaseUrl,
                                     )
-                                var overflowExpanded by remember(selectedSha) { mutableStateOf(false) }
-                                LitHubLineWrapToggleButton(
-                                    wrapped = wrapLines,
-                                    onToggle = { wrapLinesOverride = !wrapLines },
-                                )
-                                if (commitUrl.isNotBlank()) {
-                                    IconButton(
-                                        onClick = {
-                                            shareTextUrl(
-                                                context = context,
-                                                url = commitUrl,
-                                                title = shareTitle,
-                                                subject = "$resolvedOwner/$resolvedRepo@${selectedSha.take(7)}",
-                                            )
-                                        },
-                                    ) {
-                                        Icon(
-                                            imageVector = LitHubIcons.Share,
-                                            contentDescription =
-                                                stringResource(
-                                                    DesignSystemR.string.designsystem_action_share,
-                                                ),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
+                                } else {
+                                    ""
                                 }
-                                Box {
-                                    IconButton(onClick = { overflowExpanded = true }) {
-                                        Icon(
-                                            imageVector = LitHubIcons.MoreVert,
-                                            contentDescription =
-                                                stringResource(
-                                                    DesignSystemR.string.designsystem_action_more_options,
-                                                ),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            val shareTitle =
+                                stringResource(
+                                    DesignSystemR.string.designsystem_share_chooser_title,
+                                    selectedSha.take(7),
+                                )
+                            var overflowExpanded by remember(selectedSha) { mutableStateOf(false) }
+                            LitHubLineWrapToggleButton(
+                                wrapped = wrapLines,
+                                onToggle = { wrapLinesOverride = !wrapLines },
+                            )
+                            if (commitUrl.isNotBlank()) {
+                                IconButton(
+                                    onClick = {
+                                        shareTextUrl(
+                                            context = context,
+                                            url = commitUrl,
+                                            title = shareTitle,
+                                            subject = "$resolvedOwner/$resolvedRepo@${selectedSha.take(7)}",
                                         )
-                                    }
-                                    LitHubDropdownMenu(
-                                        expanded = overflowExpanded,
-                                        onDismissRequest = { overflowExpanded = false },
-                                        offset = DpOffset((-12).dp, 4.dp),
-                                    ) {
-                                        if (commitUrl.isNotBlank()) {
-                                            LitHubDropdownMenuItem(
-                                                text =
-                                                    stringResource(
-                                                        DesignSystemR.string.designsystem_action_copy_url,
-                                                    ),
-                                                leadingIcon = LitHubIcons.ContentCopy,
-                                                onClick = {
-                                                    overflowExpanded = false
-                                                    onCopyCommitUrl(commitUrl)
-                                                },
-                                            )
-                                            LitHubDropdownMenuItem(
-                                                text =
-                                                    stringResource(
-                                                        DesignSystemR.string.designsystem_action_open_in_browser,
-                                                    ),
-                                                leadingIcon = LitHubIcons.OpenInNew,
-                                                onClick = {
-                                                    overflowExpanded = false
-                                                    onOpenCommitInBrowser(commitUrl)
-                                                },
-                                            )
-                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = LitHubIcons.Share,
+                                        contentDescription =
+                                            stringResource(
+                                                DesignSystemR.string.designsystem_action_share,
+                                            ),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            Box {
+                                IconButton(onClick = { overflowExpanded = true }) {
+                                    Icon(
+                                        imageVector = LitHubIcons.MoreVert,
+                                        contentDescription =
+                                            stringResource(
+                                                DesignSystemR.string.designsystem_action_more_options,
+                                            ),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                LitHubDropdownMenu(
+                                    expanded = overflowExpanded,
+                                    onDismissRequest = { overflowExpanded = false },
+                                    offset = DpOffset((-12).dp, 4.dp),
+                                ) {
+                                    if (commitUrl.isNotBlank()) {
                                         LitHubDropdownMenuItem(
-                                            text = stringResource(R.string.repo_commits_copy_sha),
+                                            text =
+                                                stringResource(
+                                                    DesignSystemR.string.designsystem_action_copy_url,
+                                                ),
                                             leadingIcon = LitHubIcons.ContentCopy,
                                             onClick = {
                                                 overflowExpanded = false
-                                                onCopySha(selectedSha)
+                                                onCopyCommitUrl(commitUrl)
+                                            },
+                                        )
+                                        LitHubDropdownMenuItem(
+                                            text =
+                                                stringResource(
+                                                    DesignSystemR.string.designsystem_action_open_in_browser,
+                                                ),
+                                            leadingIcon = LitHubIcons.OpenInNew,
+                                            onClick = {
+                                                overflowExpanded = false
+                                                onOpenCommitInBrowser(commitUrl)
                                             },
                                         )
                                     }
-                                }
-                            } else {
-                                if (onOpenCompare != null) {
-                                    IconButton(onClick = onOpenCompare) {
-                                        Icon(
-                                            imageVector = LitHubIcons.CompareArrows,
-                                            contentDescription = stringResource(R.string.repo_commits_compare_cd),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                                val canSwitchBranch = onOpenBranchSwitcher != null && displayBranch.isNotBlank()
-                                val switchBranchLabel = stringResource(R.string.repo_switch_branch_or_tag_cd)
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .padding(end = 8.dp)
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .clip(LitHubControlShape)
-                                            .then(
-                                                if (onOpenBranchSwitcher != null && displayBranch.isNotBlank()) {
-                                                    Modifier.clickable(
-                                                        role = Role.Button,
-                                                        onClickLabel = switchBranchLabel,
-                                                        onClick = onOpenBranchSwitcher,
-                                                    )
-                                                } else {
-                                                    Modifier
-                                                },
-                                            ).padding(horizontal = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.AccountTree,
-                                        contentDescription = null,
-                                        tint =
-                                            if (canSwitchBranch) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                        modifier = Modifier.size(13.dp),
+                                    LitHubDropdownMenuItem(
+                                        text = stringResource(R.string.repo_commits_copy_sha),
+                                        leadingIcon = LitHubIcons.ContentCopy,
+                                        onClick = {
+                                            overflowExpanded = false
+                                            onCopySha(selectedSha)
+                                        },
                                     )
-                                    Text(
-                                        text = displayBranch,
-                                        style = LitHubMonoMetaTextStyle,
-                                        color =
-                                            if (canSwitchBranch) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.widthIn(max = 140.dp),
-                                    )
-                                    if (canSwitchBranch) {
-                                        Icon(
-                                            imageVector = LitHubIcons.KeyboardArrowDown,
-                                            contentDescription = switchBranchLabel,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                    }
                                 }
                             }
-                        },
-                    )
-                }
+                        } else {
+                            if (onOpenCompare != null) {
+                                IconButton(onClick = onOpenCompare) {
+                                    Icon(
+                                        imageVector = LitHubIcons.CompareArrows,
+                                        contentDescription = stringResource(R.string.repo_commits_compare_cd),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            val canSwitchBranch = onOpenBranchSwitcher != null && displayBranch.isNotBlank()
+                            val switchBranchLabel = stringResource(R.string.repo_switch_branch_or_tag_cd)
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .padding(end = 8.dp)
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .clip(LitHubControlShape)
+                                        .then(
+                                            if (onOpenBranchSwitcher != null && displayBranch.isNotBlank()) {
+                                                Modifier.clickable(
+                                                    role = Role.Button,
+                                                    onClickLabel = switchBranchLabel,
+                                                    onClick = onOpenBranchSwitcher,
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
+                                        ).padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(
+                                    imageVector = LitHubIcons.AccountTree,
+                                    contentDescription = null,
+                                    tint =
+                                        if (canSwitchBranch) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = displayBranch,
+                                    style = LitHubMonoMetaTextStyle,
+                                    color =
+                                        if (canSwitchBranch) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 140.dp),
+                                )
+                                if (canSwitchBranch) {
+                                    Icon(
+                                        imageVector = LitHubIcons.KeyboardArrowDown,
+                                        contentDescription = switchBranchLabel,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
             }
         },
         bottomBar = {

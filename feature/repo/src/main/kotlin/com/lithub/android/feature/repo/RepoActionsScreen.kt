@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -98,7 +97,6 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -279,26 +277,22 @@ internal fun RepoActionsScreen(
     ) {
         scrollChromeState.show()
     }
-    val hideTopChrome = zenMode.isImmersiveReadingActive && !scrollChromeState.isChromeVisible
 
     Box(modifier = Modifier.fillMaxSize()) {
         RepoSubpageScaffold(
             isRefreshing = state.isRefreshing,
             onRefresh = { onRefresh(selectedActionsTab) },
             modifier = Modifier.nestedScroll(scrollChromeState.nestedScrollConnection),
-            contentModifier =
-                if (hideTopChrome) {
-                    Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
-                } else {
-                    Modifier
-                },
             snackbarHost = {
                 if (snackbarHostState == null) {
                     LitHubSnackbarHost(hostState = effectiveSnackbarHostState)
                 }
             },
             topBar = {
-                ZenAutoHideHeader(state = scrollChromeState) {
+                ZenAutoHideHeader(
+                    state = scrollChromeState,
+                    preserveTopInsets = true,
+                ) {
                     when {
                         selectedJob != null -> {
                             val jobSubtitle =
