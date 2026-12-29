@@ -7,7 +7,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.lithub.android.core.data.AuthRepository
-import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
@@ -207,7 +206,7 @@ class DetailCommentDraftBackGuardTest {
     private class FakeDetailRepository(
         private val prDetail: PullRequestDetail? = null,
         private val issueDetail: IssueDetail? = null,
-    ) : LitHubRepository by unimplementedRepo {
+    ) : PrTestRepositoryBase() {
         override fun observePullRequest(
             repoFullName: String,
             number: Int,
@@ -286,14 +285,6 @@ class DetailCommentDraftBackGuardTest {
     }
 
     companion object {
-        private val unimplementedRepo: LitHubRepository =
-            Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                error("Unexpected call to LitHubRepository.${method.name}")
-            } as LitHubRepository
-
         private val unimplementedAuthRepo: AuthRepository =
             Proxy.newProxyInstance(
                 AuthRepository::class.java.classLoader,

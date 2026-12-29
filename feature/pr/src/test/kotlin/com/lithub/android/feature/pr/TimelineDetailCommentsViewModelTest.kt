@@ -1,7 +1,6 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
-import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
@@ -31,7 +30,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.lang.reflect.Proxy
 
 class TimelineDetailCommentsViewModelTest {
     @Test
@@ -388,7 +386,7 @@ class TimelineDetailCommentsViewModelTest {
         private val prDetail: PullRequestDetail? = null,
         private val issueDetail: IssueDetail? = null,
         private val timelinePages: Map<Int, PagedResult<PrTimelineEvent>>,
-    ) : LitHubRepository by unimplementedRepo {
+    ) : PrTestRepositoryBase() {
         val timelinePageCalls = mutableListOf<Int>()
         var nextReactionResult: CompletableDeferred<Result<Boolean>>? = null
 
@@ -492,15 +490,5 @@ class TimelineDetailCommentsViewModelTest {
         override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = flowOf(emptyList())
 
         override fun observeSavedReplies() = flowOf(emptyList<com.lithub.android.core.model.SavedReply>())
-
-        companion object {
-            private val unimplementedRepo: LitHubRepository =
-                Proxy.newProxyInstance(
-                    LitHubRepository::class.java.classLoader,
-                    arrayOf(LitHubRepository::class.java),
-                ) { _, method, _ ->
-                    throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
-                } as LitHubRepository
-        }
     }
 }

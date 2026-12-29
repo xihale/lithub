@@ -1,6 +1,5 @@
 package com.lithub.android.feature.pr
 
-import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.PendingPullRequestReview
@@ -14,7 +13,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
-import java.lang.reflect.Proxy
 
 class PrReviewSubmissionCoordinatorTest {
     private data class PendingSubmitCall(
@@ -32,7 +30,7 @@ class PrReviewSubmissionCoordinatorTest {
         val body: String,
     )
 
-    private class FakeCoordinatorRepository : LitHubRepository by unimplementedCoordinatorRepo {
+    private class FakeCoordinatorRepository : PrTestRepositoryBase() {
         val pendingSubmits = mutableListOf<PendingSubmitCall>()
         val directSubmits = mutableListOf<DirectSubmitCall>()
         val deletedReviewIds = mutableListOf<String>()
@@ -380,15 +378,5 @@ class PrReviewSubmissionCoordinatorTest {
         } finally {
             scope.cancel()
         }
-    }
-
-    companion object {
-        private val unimplementedCoordinatorRepo: LitHubRepository =
-            Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                throw UnsupportedOperationException("Unexpected call: ${method.name}")
-            } as LitHubRepository
     }
 }

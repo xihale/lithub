@@ -1,7 +1,6 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
-import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckRunAnnotation
@@ -233,21 +232,8 @@ class PrDetailCheckRerunViewModelTest {
         val rerunCalls = mutableListOf<RerunCall>()
         val detailCalls = AtomicInteger(0)
 
-        val unusedRepo =
-            Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                when (method.name) {
-                    "toString" -> "UnusedLitHubRepository"
-                    "hashCode" -> 0
-                    "equals" -> false
-                    else -> throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
-                }
-            } as LitHubRepository
-
         val repo =
-            object : LitHubRepository by unusedRepo {
+            object : PrTestRepositoryBase() {
                 override fun observePullRequest(
                     repoFullName: String,
                     number: Int,
@@ -259,8 +245,6 @@ class PrDetailCheckRerunViewModelTest {
                     repoFullName: String,
                     prNumber: Int,
                 ) = flowOf(null)
-
-                override suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
 
                 override suspend fun getPullRequestDetail(
                     repoFullName: String,

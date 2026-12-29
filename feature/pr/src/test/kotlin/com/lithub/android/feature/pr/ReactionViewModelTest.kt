@@ -1,7 +1,6 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
-import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
@@ -31,7 +30,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.lang.reflect.Proxy
 
 class ReactionViewModelTest {
     @Test
@@ -238,7 +236,7 @@ class ReactionViewModelTest {
         private val prDetail: PullRequestDetail? = null,
         private val issueDetail: IssueDetail? = null,
         private val issueReactions: List<CommentReaction> = emptyList(),
-    ) : LitHubRepository by unimplementedRepo {
+    ) : PrTestRepositoryBase() {
         var nextToggleDeferred: CompletableDeferred<Result<Boolean>>? = null
 
         override fun observePullRequest(
@@ -293,15 +291,5 @@ class ReactionViewModelTest {
         }
 
         override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = flowOf(emptyList())
-
-        companion object {
-            private val unimplementedRepo: LitHubRepository =
-                Proxy.newProxyInstance(
-                    LitHubRepository::class.java.classLoader,
-                    arrayOf(LitHubRepository::class.java),
-                ) { _, method, _ ->
-                    throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
-                } as LitHubRepository
-        }
     }
 }

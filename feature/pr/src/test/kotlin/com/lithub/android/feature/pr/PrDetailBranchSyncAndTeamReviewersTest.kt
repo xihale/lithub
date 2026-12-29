@@ -1,7 +1,6 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
-import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.GitHubUser
@@ -281,31 +280,21 @@ class PrDetailBranchSyncAndTeamReviewersTest {
         val observedPrFlow = MutableStateFlow<PullRequestDetail?>(pr)
         val trackedFlow = MutableStateFlow<List<TrackedItemKey>>(emptyList())
 
-        val unusedRepo =
-            Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                when (method.name) {
-                    "toString" -> "UnusedLitHubRepository"
-                    "hashCode" -> 0
-                    "equals" -> false
-                    "observeSavedReplies" -> flowOf(emptyList<com.lithub.android.core.model.SavedReply>())
-                    "observePendingPullRequestReview" -> flowOf(null)
-                    else -> flowOf<Any>()
-                }
-            } as LitHubRepository
-
         val repo =
-            object : LitHubRepository by unusedRepo {
-                override suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
-
+            object : PrTestRepositoryBase() {
                 override fun observePullRequest(
                     repoFullName: String,
                     number: Int,
                 ) = observedPrFlow
 
                 override fun observeManualTrackedItems() = trackedFlow
+
+                override fun observeSavedReplies() = flowOf(emptyList<com.lithub.android.core.model.SavedReply>())
+
+                override fun observePendingPullRequestReview(
+                    repoFullName: String,
+                    prNumber: Int,
+                ) = flowOf(null)
 
                 override suspend fun getPullRequestDetail(
                     repoFullName: String,

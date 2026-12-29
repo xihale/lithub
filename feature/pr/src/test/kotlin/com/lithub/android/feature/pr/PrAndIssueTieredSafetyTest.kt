@@ -1,7 +1,6 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
-import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
@@ -51,15 +50,13 @@ class PrAndIssueTieredSafetyTest {
     private class FakeSafetyRepository(
         var prDetail: PullRequestDetail = samplePr(),
         var issueDetail: IssueDetail = sampleIssue(),
-    ) : LitHubRepository by unimplementedRepo() {
+    ) : PrTestRepositoryBase() {
         val updatePrCalls = mutableListOf<PrUpdateCall>()
         val convertToDraftCalls = mutableListOf<String>()
         val markReadyCalls = mutableListOf<String>()
         val prDetailFetches = mutableListOf<Pair<String, Int>>()
         val timelineFetches = mutableListOf<Triple<String, String, Int>>()
         val updateIssueCalls = mutableListOf<IssueUpdateCall>()
-
-        override suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
 
         override fun observePullRequest(
             repoFullName: String,
@@ -508,14 +505,6 @@ class PrAndIssueTieredSafetyTest {
                 author = "alice",
                 viewerCanEdit = true,
             )
-
-        private fun unimplementedRepo(): LitHubRepository =
-            Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                throw UnsupportedOperationException("Unexpected repo call: ${method.name}")
-            } as LitHubRepository
 
         private fun unimplementedAuth(): AuthRepository =
             Proxy.newProxyInstance(

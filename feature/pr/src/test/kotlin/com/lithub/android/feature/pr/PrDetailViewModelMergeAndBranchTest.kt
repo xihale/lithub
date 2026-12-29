@@ -1,7 +1,6 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
-import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
@@ -435,21 +434,8 @@ class PrDetailViewModelMergeAndBranchTest {
         val prFlow = MutableStateFlow<PullRequestDetail?>(pr)
         val trackedFlow = MutableStateFlow<List<TrackedItemKey>>(emptyList())
 
-        val unusedRepo =
-            Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                when (method.name) {
-                    "toString" -> "UnusedLitHubRepository"
-                    "hashCode" -> 0
-                    "equals" -> false
-                    else -> throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
-                }
-            } as LitHubRepository
-
         val repo =
-            object : LitHubRepository by unusedRepo {
+            object : PrTestRepositoryBase() {
                 override fun observePullRequest(
                     repoFullName: String,
                     number: Int,

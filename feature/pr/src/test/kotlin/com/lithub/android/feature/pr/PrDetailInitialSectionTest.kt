@@ -1,7 +1,6 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
-import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommitSummary
@@ -33,7 +32,7 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class PrDetailInitialSectionTest {
-    private class FakePrRepository : LitHubRepository by unimplementedRepo() {
+    private class FakePrRepository : PrTestRepositoryBase() {
         val samplePr =
             PullRequestDetail(
                 id = "pr-42",
@@ -187,19 +186,6 @@ class PrDetailInitialSectionTest {
         }
 
     companion object {
-        private fun unimplementedRepo(): LitHubRepository =
-            Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                when (method.returnType) {
-                    Flow::class.java -> flowOf<Any>()
-                    Boolean::class.javaPrimitiveType -> false
-                    Int::class.javaPrimitiveType -> 0
-                    else -> null
-                }
-            } as LitHubRepository
-
         private fun unimplementedAuth(): AuthRepository =
             Proxy.newProxyInstance(
                 AuthRepository::class.java.classLoader,

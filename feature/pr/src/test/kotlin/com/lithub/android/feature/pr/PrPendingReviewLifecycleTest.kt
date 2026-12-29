@@ -1,7 +1,6 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
-import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
@@ -35,7 +34,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.lang.reflect.Proxy
 
 class PrPendingReviewLifecycleTest {
     private class FakePrRepository(
@@ -44,7 +42,7 @@ class PrPendingReviewLifecycleTest {
         initialPending: PendingPullRequestReview? = null,
         initialThreads: List<PullRequestReviewThread> = emptyList(),
         initialReviews: List<PrReviewSummary> = emptyList(),
-    ) : LitHubRepository by unimplementedRepo {
+    ) : PrTestRepositoryBase() {
         val pendingFlow = MutableStateFlow(initialPending)
         var serverPending: PendingPullRequestReview? = initialPending
         var serverThreads: MutableList<PullRequestReviewThread> = initialThreads.toMutableList()
@@ -242,16 +240,6 @@ class PrPendingReviewLifecycleTest {
         ): Result<List<PrReviewSummary>> = Result.success(serverReviews)
 
         override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = MutableStateFlow(emptyList())
-
-        companion object {
-            private val unimplementedRepo: LitHubRepository =
-                Proxy.newProxyInstance(
-                    LitHubRepository::class.java.classLoader,
-                    arrayOf(LitHubRepository::class.java),
-                ) { _, method, _ ->
-                    throw UnsupportedOperationException("Unexpected call: ${method.name}")
-                } as LitHubRepository
-        }
     }
 
     private class FakeAuthRepository(

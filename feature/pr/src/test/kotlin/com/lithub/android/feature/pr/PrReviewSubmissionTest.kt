@@ -1,7 +1,6 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
-import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.CommitSummary
@@ -43,7 +42,7 @@ class PrReviewSubmissionTest {
     private class FakePrRepository(
         private val prDetail: PullRequestDetail,
         private val submitHandler: suspend (RecordedReviewCall) -> Result<Unit> = { Result.success(Unit) },
-    ) : LitHubRepository by unimplementedRepository() {
+    ) : PrTestRepositoryBase() {
         val submittedReviews = mutableListOf<RecordedReviewCall>()
 
         override fun observePullRequest(
@@ -352,14 +351,6 @@ class PrReviewSubmissionTest {
         }
     }
 }
-
-private fun unimplementedRepository(): LitHubRepository =
-    Proxy.newProxyInstance(
-        LitHubRepository::class.java.classLoader,
-        arrayOf(LitHubRepository::class.java),
-    ) { _, method, _ ->
-        throw UnsupportedOperationException("Unexpected call to LitHubRepository.${method.name}")
-    } as LitHubRepository
 
 private fun unimplementedAuthRepository(): AuthRepository =
     Proxy.newProxyInstance(
