@@ -197,36 +197,22 @@ class ComposerAutocompleteController(
         owner: String,
         repo: String,
         query: String,
-    ): List<ComposerSuggestion> =
-        coroutineScope {
-            val issuesDeferred =
-                async {
-                    repository
-                        .searchRepoIssuesPaged(
-                            owner = owner,
-                            repo = repo,
-                            isPullRequest = false,
-                            query = query,
-                            page = 1,
-                        ).getOrNull()
-                        ?.items
-                        .orEmpty()
-                }
-            val prsDeferred =
-                async {
-                    repository
-                        .searchRepoIssuesPaged(
-                            owner = owner,
-                            repo = repo,
-                            isPullRequest = true,
-                            query = query,
-                            page = 1,
-                        ).getOrNull()
-                        ?.items
-                        .orEmpty()
-                }
-            (issuesDeferred.await() + prsDeferred.await()).map { it.toReferenceSuggestion() }
-        }
+    ): List<ComposerSuggestion> {
+        val items =
+            repository
+                .searchRepoIssuesPaged(
+                    owner = owner,
+                    repo = repo,
+                    isPullRequest = null,
+                    query = query,
+                    page = 1,
+                    perPage = MAX_SUGGESTIONS,
+                ).getOrNull()
+                ?.items
+                .orEmpty()
+        val (pullRequests, issues) = items.partition { it.isPullRequest }
+        return (issues + pullRequests).map { it.toReferenceSuggestion() }
+    }
 
     private fun isCurrentReferenceRequest(
         owner: String,
