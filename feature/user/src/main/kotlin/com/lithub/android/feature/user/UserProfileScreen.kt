@@ -213,6 +213,16 @@ fun UserProfileScreen(
 
     val profile = uiState.profile
     val activeLogin = profile?.login?.takeIf { it.isNotBlank() } ?: username.trim()
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
+    val externalUrlOpener = LocalExternalUrlOpener.current
+    val profileUrl =
+        remember(activeLogin, webBaseUrl) {
+            if (activeLogin.isNotBlank()) {
+                GitHubUrlBuilder.userUrl(activeLogin, webBaseUrl)
+            } else {
+                ""
+            }
+        }
     val displayTitle =
         remember(profile?.name, profile?.login, activeLogin) {
             val rawName = profile?.name?.trim().orEmpty()
@@ -308,8 +318,6 @@ fun UserProfileScreen(
                                     }
                                 }
                                 if (!isSocialSubview && activeLogin.isNotBlank()) {
-                                    val webBaseUrl = LocalGitHubWebBaseUrl.current
-                                    val profileUrl = GitHubUrlBuilder.userUrl(activeLogin, webBaseUrl)
                                     val shareProfileTitle =
                                         stringResource(
                                             DesignSystemR.string.designsystem_share_chooser_title,
@@ -344,7 +352,6 @@ fun UserProfileScreen(
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }
-                                    val externalUrlOpener = LocalExternalUrlOpener.current
                                     Box {
                                         IconButton(onClick = { overflowExpanded = true }) {
                                             Icon(
@@ -480,6 +487,16 @@ fun UserProfileScreen(
                                         error = uiState.profileError!!,
                                         title = stringResource(R.string.user_load_profile_error),
                                         onRetry = viewModel::retryProfile,
+                                        secondaryActionLabel =
+                                            if (profileUrl.isNotBlank()) {
+                                                stringResource(DesignSystemR.string.designsystem_action_open_in_browser)
+                                            } else {
+                                                null
+                                            },
+                                        onSecondaryAction =
+                                            profileUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                                { externalUrlOpener?.invoke(url) ?: onOpenUrl(url) }
+                                            },
                                     )
                                 }
                             }

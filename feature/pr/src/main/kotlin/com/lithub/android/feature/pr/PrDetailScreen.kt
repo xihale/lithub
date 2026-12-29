@@ -187,6 +187,7 @@ fun PrDetailScreen(
             entityPathSegment = "pull",
             webBaseUrl = webBaseUrl,
         )
+    val prUrl = urls.fallbackPageWebUrl
     val composerExtras =
         DetailComposerExtras(
             savedReplies = savedReplies,
@@ -224,7 +225,6 @@ fun PrDetailScreen(
                         val canMerge = pr?.viewerCanMerge == true && uiState.effectivePrState == PrState.OPEN
                         val canClose = pr?.viewerCanClose == true && uiState.effectivePrState != PrState.MERGED
                         val isLocked = pr?.locked == true
-                        val prUrl = urls.fallbackPageWebUrl
                         val prShareTitle =
                             stringResource(
                                 DesignSystemR.string.designsystem_share_chooser_title,
@@ -249,18 +249,25 @@ fun PrDetailScreen(
                                 val ref = "$effectiveRepo#$effectiveNumber"
                                 chrome.copyToClipboard("Pull request reference", ref, "Copied $ref")
                             },
-                            onShare = {
-                                shareTextUrl(
-                                    context = context,
-                                    url = prUrl,
-                                    title = prShareTitle,
-                                    subject = "$effectiveRepo#$effectiveNumber",
-                                )
-                            },
-                            onCopyUrl = { chrome.copyUrl("Pull request URL", prUrl) },
-                            onOpenInBrowser = {
-                                externalUrlOpener?.invoke(prUrl) ?: onOpenUrl(prUrl)
-                            },
+                            onShare =
+                                prUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                    {
+                                        shareTextUrl(
+                                            context = context,
+                                            url = url,
+                                            title = prShareTitle,
+                                            subject = "$effectiveRepo#$effectiveNumber",
+                                        )
+                                    }
+                                },
+                            onCopyUrl =
+                                prUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                    { chrome.copyUrl("Pull request URL", url) }
+                                },
+                            onOpenInBrowser =
+                                prUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                    { externalUrlOpener?.invoke(url) ?: onOpenUrl(url) }
+                                },
                             showSubscriptionToggle = uiState.canToggleSubscription,
                             isSubscribed = uiState.isSubscribed,
                             isUpdatingSubscription = uiState.isUpdatingSubscription,
@@ -488,6 +495,16 @@ fun PrDetailScreen(
                                 error = uiState.errorMessage ?: GitHubError.Unknown,
                                 title = stringResource(R.string.pr_unavailable_title),
                                 onRetry = viewModel::refresh,
+                                secondaryActionLabel =
+                                    if (prUrl.isNotBlank()) {
+                                        stringResource(DesignSystemR.string.designsystem_action_open_in_browser)
+                                    } else {
+                                        null
+                                    },
+                                onSecondaryAction =
+                                    prUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                        { externalUrlOpener?.invoke(url) ?: onOpenUrl(url) }
+                                    },
                             )
                         }
                     }

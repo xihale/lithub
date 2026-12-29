@@ -108,6 +108,7 @@ import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CheckStatus
@@ -214,6 +215,14 @@ internal fun RepoActionsScreen(
     val selectedRun = state.selectedRun
     val selectedJob = state.selectedJob
     val webBaseUrl = LocalGitHubWebBaseUrl.current
+    val externalUrlOpener = LocalExternalUrlOpener.current
+    val actionsWebUrl =
+        remember(repoFullName, webBaseUrl) {
+            GitHubUrlBuilder.actionsUrlOrNull(repoFullName, webBaseUrl).orEmpty()
+        }
+    val openActionsExternalUrl: (String) -> Unit = { url ->
+        externalUrlOpener?.invoke(url) ?: onOpenUrl(url)
+    }
     val activeRunId = selectedRun?.id?.toLongOrNull() ?: directRunId
     val runFallbackUrl =
         resolveWorkflowRunExternalUrl(
@@ -517,32 +526,26 @@ internal fun RepoActionsScreen(
                         when {
                             state.isLoadingLogs && state.jobLogs == null -> LitHubListSkeleton(itemCount = 8)
                             state.logsError != null && state.jobLogs == null -> {
-                                Column(
+                                Box(
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()
                                             .padding(16.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     LitHubErrorState(
                                         error = state.logsError,
                                         onRetry = onRetryJobLogs,
+                                        secondaryActionLabel =
+                                            if (browserUrl.isNotBlank()) {
+                                                stringResource(DesignSystemR.string.designsystem_action_open_in_browser)
+                                            } else {
+                                                null
+                                            },
+                                        onSecondaryAction =
+                                            browserUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                                { openActionsExternalUrl(url) }
+                                            },
                                     )
-                                    if (browserUrl.isNotBlank()) {
-                                        TextButton(onClick = { onOpenUrl(browserUrl) }) {
-                                            Icon(
-                                                imageVector = LitHubIcons.OpenInNew,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = stringResource(R.string.repo_open_in_browser),
-                                                style = MaterialTheme.typography.labelLarge,
-                                            )
-                                        }
-                                    }
                                 }
                             }
                             state.jobLogs.isNullOrBlank() ->
@@ -655,6 +658,18 @@ internal fun RepoActionsScreen(
                                         LitHubErrorState(
                                             error = state.workflowsError,
                                             onRetry = onRetryWorkflows,
+                                            secondaryActionLabel =
+                                                if (actionsWebUrl.isNotBlank()) {
+                                                    stringResource(
+                                                        DesignSystemR.string.designsystem_action_open_in_browser,
+                                                    )
+                                                } else {
+                                                    null
+                                                },
+                                            onSecondaryAction =
+                                                actionsWebUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                                    { openActionsExternalUrl(url) }
+                                                },
                                         )
                                     }
                                 state.workflows.isEmpty() ->
@@ -745,6 +760,18 @@ internal fun RepoActionsScreen(
                                         LitHubErrorState(
                                             error = state.errorMessage ?: GitHubError.Unknown,
                                             onRetry = onRetry,
+                                            secondaryActionLabel =
+                                                if (actionsWebUrl.isNotBlank()) {
+                                                    stringResource(
+                                                        DesignSystemR.string.designsystem_action_open_in_browser,
+                                                    )
+                                                } else {
+                                                    null
+                                                },
+                                            onSecondaryAction =
+                                                actionsWebUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                                    { openActionsExternalUrl(url) }
+                                                },
                                         )
                                     }
                                 LitHubLoadableSectionState.EMPTY ->

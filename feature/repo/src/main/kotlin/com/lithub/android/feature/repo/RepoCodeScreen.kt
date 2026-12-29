@@ -1692,6 +1692,22 @@ private fun CodeFileViewer(
         }
 
         if (blameState.isEnabled) {
+            val externalUrlOpener = LocalExternalUrlOpener.current
+            val blameRef = blameState.activeRef.ifBlank { branch }
+            val blameWebUrl =
+                remember(owner, repoName, blameRef, codeFile.path, webBaseUrl) {
+                    if (owner.isNotBlank() && repoName.isNotBlank() && codeFile.path.isNotBlank()) {
+                        GitHubUrlBuilder.blameUrl(
+                            owner = owner,
+                            repo = repoName,
+                            ref = blameRef,
+                            path = codeFile.path.trimStart('/'),
+                            webBaseUrl = webBaseUrl,
+                        )
+                    } else {
+                        ""
+                    }
+                }
             val blameListState = rememberLazyListState()
             if (scrollChromeState != null) {
                 SyncZenChromeAtTop(listState = blameListState, chromeState = scrollChromeState)
@@ -1712,6 +1728,10 @@ private fun CodeFileViewer(
                 onOpenCommit = onOpenCommit,
                 onOpenPriorBlame = onOpenPriorBlame,
                 onRetry = onRetryBlame,
+                onOpenInBrowser =
+                    blameWebUrl.takeIf { it.isNotBlank() }?.let { url ->
+                        { externalUrlOpener?.invoke(url) ?: onOpenUrl(url) }
+                    },
                 contentPadding = PaddingValues(top = 0.dp, bottom = 24.dp + navBarBottom),
                 listState = blameListState,
                 scrollToLineIndex = scrollToLine,

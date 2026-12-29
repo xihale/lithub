@@ -83,6 +83,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.GitHubError
@@ -190,9 +191,7 @@ internal fun RepoCompareScreen(
                             RepoCompareTopBarActions(
                                 owner = owner,
                                 repoName = repoName,
-                                baseRef = state.baseRef,
-                                headRef = state.headRef,
-                                showWrapLinesToggle = state.selectedTab == 1 && state.comparison?.isIdentical == false,
+                                state = state,
                                 wrapLines = wrapLines,
                                 onToggleWrapLines = { wrapLinesOverride = !wrapLines },
                                 clipboardFeedbackHost = feedbackHost,
@@ -206,6 +205,8 @@ internal fun RepoCompareScreen(
         },
     ) {
         RepoCompareScaffoldContent(
+            owner = owner,
+            repoName = repoName,
             defaultBranch = defaultBranch,
             state = state,
             wrapLines = wrapLines,
@@ -218,6 +219,7 @@ internal fun RepoCompareScreen(
             onSelectCommit = onSelectCommit,
             onCreatePullRequest = onCreatePullRequest,
             onRetry = onRetry,
+            onOpenInBrowser = onOpenInBrowser,
             onUserClick = onUserClick,
         )
     }
@@ -240,31 +242,29 @@ internal fun RepoCompareScreen(
 private fun RepoCompareTopBarActions(
     owner: String,
     repoName: String,
-    baseRef: String,
-    headRef: String,
-    showWrapLinesToggle: Boolean,
+    state: RepoCompareSheetState,
     wrapLines: Boolean,
     onToggleWrapLines: () -> Unit,
     clipboardFeedbackHost: ClipboardFeedbackHost,
     onOpenInBrowser: (String) -> Unit,
 ) {
-    if (showWrapLinesToggle) {
+    if (state.selectedTab == 1 && state.comparison?.isIdentical == false) {
         LitHubLineWrapToggleButton(
             wrapped = wrapLines,
             onToggle = onToggleWrapLines,
         )
     }
     if (owner.isNotBlank() && repoName.isNotBlank()) {
-        val cleanBase = baseRef.trim()
-        val cleanHead = headRef.trim()
-        val normalizedBase = GitHubUrlBuilder.normalizeWebBaseUrl(LocalGitHubWebBaseUrl.current)
+        val cleanBase = state.baseRef.trim()
+        val cleanHead = state.headRef.trim()
         val compareUrl =
-            when {
-                cleanBase.isNotEmpty() && cleanHead.isNotEmpty() ->
-                    "$normalizedBase/$owner/$repoName/compare/$cleanBase...$cleanHead"
-                cleanHead.isNotEmpty() -> "$normalizedBase/$owner/$repoName/compare/$cleanHead"
-                else -> "$normalizedBase/$owner/$repoName/compare"
-            }
+            GitHubUrlBuilder.compareUrl(
+                owner = owner,
+                repo = repoName,
+                baseRef = cleanBase,
+                headRef = cleanHead,
+                webBaseUrl = LocalGitHubWebBaseUrl.current,
+            )
         val compareSubject =
             if (cleanBase.isNotEmpty() && cleanHead.isNotEmpty()) {
                 "$owner/$repoName ($cleanBase...$cleanHead)"
@@ -283,6 +283,8 @@ private fun RepoCompareTopBarActions(
 
 @Composable
 private fun RepoCompareScaffoldContent(
+    owner: String,
+    repoName: String,
     defaultBranch: String,
     state: RepoCompareSheetState,
     wrapLines: Boolean,
@@ -295,6 +297,7 @@ private fun RepoCompareScaffoldContent(
     onSelectCommit: (String) -> Unit,
     onCreatePullRequest: (base: String, head: String) -> Unit,
     onRetry: () -> Unit,
+    onOpenInBrowser: (String) -> Unit,
     onUserClick: (String) -> Unit,
 ) {
     val branchNames = remember(state.branches) { state.branches.mapTo(HashSet(state.branches.size)) { it.name } }
@@ -315,10 +318,27 @@ private fun RepoCompareScaffoldContent(
         when {
             state.isLoading && comparison == null ->
                 Box(modifier = Modifier.fillMaxSize().padding(top = 8.dp)) { LitHubListSkeleton(itemCount = 6) }
-            state.errorMessage != null && comparison == null ->
+            state.errorMessage != null && comparison == null -> {
+                val webBaseUrl = LocalGitHubWebBaseUrl.current
+                val externalUrlOpener = LocalExternalUrlOpener.current
+                val compareUrl =
+                    owner.takeIf { it.isNotBlank() && repoName.isNotBlank() }?.let {
+                        GitHubUrlBuilder.compareUrl(owner, repoName, state.baseRef, state.headRef, webBaseUrl)
+                    }
+                val openInBrowserLabel =
+                    stringResource(DesignSystemR.string.designsystem_action_open_in_browser)
                 Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-                    LitHubErrorState(error = state.errorMessage, onRetry = onRetry)
+                    LitHubErrorState(
+                        error = state.errorMessage,
+                        onRetry = onRetry,
+                        secondaryActionLabel = compareUrl?.let { openInBrowserLabel },
+                        onSecondaryAction =
+                            compareUrl?.let { url ->
+                                { externalUrlOpener?.invoke(url) ?: onOpenInBrowser(url) }
+                            },
+                    )
                 }
+            }
             comparison != null ->
                 RepoCompareLoadedContent(
                     state = state,

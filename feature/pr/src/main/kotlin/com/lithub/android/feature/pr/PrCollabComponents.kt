@@ -234,7 +234,7 @@ internal fun ThreadDetailTopBar(
     onCopyRef: () -> Unit = {},
     onShare: (() -> Unit)? = null,
     onCopyUrl: (() -> Unit)? = null,
-    onOpenInBrowser: () -> Unit = {},
+    onOpenInBrowser: (() -> Unit)? = null,
     onToggleTracked: () -> Unit = {},
     onToggleSubscription: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -283,9 +283,15 @@ internal fun ThreadDetailTopBar(
                     isPullRequestEntity = isPullRequestEntity,
                     onToggleSubscription = onToggleSubscription,
                     onToggleTracked = onToggleTracked,
+                )
+            }
+            val hasOverflowActions = onShare != null || onCopyUrl != null || onOpenInBrowser != null
+            if (hasEntity || hasOverflowActions) {
+                ThreadDetailOverflowMenu(
                     onShare = onShare,
                     onCopyUrl = onCopyUrl,
                     onOpenInBrowser = onOpenInBrowser,
+                    showEntityMenuContent = hasEntity,
                     menuContent = menuContent,
                 )
             }
@@ -303,10 +309,6 @@ private fun ThreadDetailTopBarEntityActions(
     isPullRequestEntity: Boolean,
     onToggleSubscription: () -> Unit,
     onToggleTracked: () -> Unit,
-    onShare: (() -> Unit)?,
-    onCopyUrl: (() -> Unit)?,
-    onOpenInBrowser: () -> Unit,
-    menuContent: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
 ) {
     if (showSubscriptionToggle) {
         ThreadSubscriptionIconButton(
@@ -319,12 +321,6 @@ private fun ThreadDetailTopBarEntityActions(
         isTracked = isTracked,
         isPullRequestEntity = isPullRequestEntity,
         onClick = onToggleTracked,
-    )
-    ThreadDetailOverflowMenu(
-        onShare = onShare,
-        onCopyUrl = onCopyUrl,
-        onOpenInBrowser = onOpenInBrowser,
-        menuContent = menuContent,
     )
 }
 
@@ -459,7 +455,8 @@ private fun ThreadDetailTrackButton(
 private fun ThreadDetailOverflowMenu(
     onShare: (() -> Unit)?,
     onCopyUrl: (() -> Unit)?,
-    onOpenInBrowser: () -> Unit,
+    onOpenInBrowser: (() -> Unit)?,
+    showEntityMenuContent: Boolean,
     menuContent: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -502,15 +499,19 @@ private fun ThreadDetailOverflowMenu(
                     },
                 )
             }
-            LitHubDropdownMenuItem(
-                text = stringResource(R.string.pr_open_in_browser),
-                leadingIcon = LitHubIcons.OpenInNew,
-                onClick = {
-                    menuExpanded = false
-                    onOpenInBrowser()
-                },
-            )
-            menuContent { menuExpanded = false }
+            if (onOpenInBrowser != null) {
+                LitHubDropdownMenuItem(
+                    text = stringResource(R.string.pr_open_in_browser),
+                    leadingIcon = LitHubIcons.OpenInNew,
+                    onClick = {
+                        menuExpanded = false
+                        onOpenInBrowser()
+                    },
+                )
+            }
+            if (showEntityMenuContent) {
+                menuContent { menuExpanded = false }
+            }
         }
     }
 }
