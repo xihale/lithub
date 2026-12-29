@@ -68,6 +68,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.BlameRange
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 private const val BLAME_SKELETON_ITEM_COUNT = 8
 private const val BLAME_SELECTED_ALPHA_DARK = 0.14f
@@ -85,6 +86,7 @@ internal fun CodeBlameSurface(
     onRetry: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    onOpenInBrowser: (() -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
 ) {
     val visibleGroups =
@@ -105,7 +107,17 @@ internal fun CodeBlameSurface(
 
         blameState.error != null -> {
             Box(modifier = modifier.fillMaxSize().padding(16.dp)) {
-                LitHubErrorState(error = blameState.error, onRetry = onRetry)
+                LitHubErrorState(
+                    error = blameState.error,
+                    onRetry = onRetry,
+                    secondaryActionLabel =
+                        if (onOpenInBrowser != null) {
+                            stringResource(DesignSystemR.string.designsystem_action_open_in_browser)
+                        } else {
+                            null
+                        },
+                    onSecondaryAction = onOpenInBrowser,
+                )
             }
         }
 

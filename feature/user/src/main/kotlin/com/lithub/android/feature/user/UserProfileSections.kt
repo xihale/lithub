@@ -2538,15 +2538,11 @@ internal fun GistDetailScreen(
         val gistPageWebUrl =
             remember(gist.htmlUrl, gist.ownerLogin, gist.id, webBaseUrl) {
                 gist.htmlUrl.trim().takeIf { it.isNotEmpty() }
-                    ?: gist.id.trim().takeIf { it.isNotEmpty() }?.let { id ->
-                        val owner = gist.ownerLogin.trim()
-                        val gistBase = GitHubUrlBuilder.gistBaseUrl(webBaseUrl)
-                        if (owner.isNotEmpty()) {
-                            "$gistBase/$owner/$id"
-                        } else {
-                            "$gistBase/$id"
-                        }
-                    }
+                    ?: GitHubUrlBuilder.gistUrl(
+                        gistId = gist.id,
+                        ownerLogin = gist.ownerLogin,
+                        webBaseUrl = webBaseUrl,
+                    )
             }
         val gistSectionState =
             resolveLoadableSectionState(
@@ -2583,6 +2579,16 @@ internal fun GistDetailScreen(
                         LitHubErrorState(
                             message = (errorMessage ?: GitHubError.Unknown).asString(),
                             onRetry = onRetry,
+                            secondaryActionLabel =
+                                if (gistPageWebUrl != null) {
+                                    stringResource(DesignSystemR.string.designsystem_action_open_in_browser)
+                                } else {
+                                    null
+                                },
+                            onSecondaryAction =
+                                gistPageWebUrl?.let { url ->
+                                    { externalUrlOpener?.invoke(url) ?: onOpenUrl(url) }
+                                },
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                         )
                     }

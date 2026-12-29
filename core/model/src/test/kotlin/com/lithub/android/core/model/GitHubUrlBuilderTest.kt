@@ -390,4 +390,125 @@ class GitHubUrlBuilderTest {
             summary.githubUrl("https://git.corp.example/"),
         )
     }
+
+    @Test
+    fun `commitUrl encodes segments, falls back to commits on blank sha, and honors GHES`() {
+        assertEquals(
+            "https://github.com/xihale/lithub/commit/abc1234",
+            GitHubUrlBuilder.commitUrl("xihale", "lithub", "abc1234"),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme%20org/my%20repo%231/commit/dead%20beef",
+            GitHubUrlBuilder.commitUrl(
+                owner = "acme org",
+                repo = "my repo#1",
+                sha = "dead beef",
+                webBaseUrl = "https://git.corp.example:8443/",
+            ),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/commits",
+            GitHubUrlBuilder.commitUrl("xihale", "lithub", "   "),
+        )
+    }
+
+    @Test
+    fun `compareUrl encodes refs, handles blank refs, and honors GHES`() {
+        assertEquals(
+            "https://github.com/xihale/lithub/compare/main...feature/nav%20%231",
+            GitHubUrlBuilder.compareUrl(
+                owner = "xihale",
+                repo = "lithub",
+                baseRef = "main",
+                headRef = "feature/nav #1",
+            ),
+        )
+        assertEquals(
+            "https://github.com/xihale/lithub/compare/feature/nav%20%231",
+            GitHubUrlBuilder.compareUrl(
+                owner = "xihale",
+                repo = "lithub",
+                baseRef = "",
+                headRef = "feature/nav #1",
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/compare",
+            GitHubUrlBuilder.compareUrl(
+                owner = "acme",
+                repo = "service",
+                webBaseUrl = "https://git.corp.example:8443/",
+            ),
+        )
+    }
+
+    @Test
+    fun `blameUrl encodes ref and path segments, preserves line anchors, and honors GHES`() {
+        assertEquals(
+            "https://github.com/xihale/lithub/blame/feature/nav%20%231/docs/design%20spec%20%232.md#L10-L20",
+            GitHubUrlBuilder.blameUrl(
+                owner = "xihale",
+                repo = "lithub",
+                ref = "feature/nav #1",
+                path = "docs/design spec #2.md",
+                startLine = 10,
+                endLine = 20,
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/blame/HEAD/src/App.kt#L5",
+            GitHubUrlBuilder.blameUrl(
+                owner = "acme",
+                repo = "service",
+                ref = "",
+                path = "src/App.kt",
+                startLine = 5,
+                endLine = 5,
+                webBaseUrl = "https://git.corp.example:8443/",
+            ),
+        )
+    }
+
+    @Test
+    fun `actionsUrl encodes segments, honors GHES, and rejects malformed repoFullName`() {
+        assertEquals(
+            "https://github.com/xihale/lithub/actions",
+            GitHubUrlBuilder.actionsUrl("xihale", "lithub"),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme%20org/my%20repo%231/actions",
+            GitHubUrlBuilder.actionsUrl(
+                owner = "acme org",
+                repo = "my repo#1",
+                webBaseUrl = "https://git.corp.example:8443/",
+            ),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/acme/service/actions",
+            GitHubUrlBuilder.actionsUrlOrNull("acme/service", webBaseUrl = "https://git.corp.example:8443/"),
+        )
+        assertEquals(null, GitHubUrlBuilder.actionsUrlOrNull("invalid-repo-name"))
+        assertEquals(null, GitHubUrlBuilder.actionsUrlOrNull("acme/"))
+    }
+
+    @Test
+    fun `gistUrl encodes owner and id, handles optional owner, honors GHES, and rejects blank id`() {
+        assertEquals(
+            "https://gist.github.com/octocat/abc123",
+            GitHubUrlBuilder.gistUrl(gistId = "abc123", ownerLogin = "octocat"),
+        )
+        assertEquals(
+            "https://gist.github.com/abc123",
+            GitHubUrlBuilder.gistUrl(gistId = "abc123", ownerLogin = "  "),
+        )
+        assertEquals(
+            "https://git.corp.example:8443/gist/octo%20cat/gist%20%231",
+            GitHubUrlBuilder.gistUrl(
+                gistId = "gist #1",
+                ownerLogin = "octo cat",
+                webBaseUrl = "https://git.corp.example:8443/",
+            ),
+        )
+        assertEquals(null, GitHubUrlBuilder.gistUrl(gistId = "   ", ownerLogin = "octocat"))
+    }
 }

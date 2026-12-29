@@ -154,6 +154,7 @@ fun IssueDetailScreen(
             DesignSystemR.string.designsystem_share_chooser_title,
             "$repoFullName#$issueNumber",
         )
+    val issueUrl = urls.fallbackPageWebUrl
     val chrome =
         rememberDetailScreenChromeState(
             repoFullName = repoFullName,
@@ -190,7 +191,6 @@ fun IssueDetailScreen(
                         val extendedTopBar = LitHubTheme.extendedColors
                         val viewerCanEdit = uiState.issue?.viewerCanEdit == true
                         val isLocked = uiState.issue?.locked == true
-                        val issueUrl = urls.fallbackPageWebUrl
                         ThreadDetailTopBar(
                             repoFullName = repoFullName,
                             number = issueNumber,
@@ -205,18 +205,25 @@ fun IssueDetailScreen(
                                 val ref = "$repoFullName#$issueNumber"
                                 chrome.copyToClipboard("Issue reference", ref, "Copied $ref")
                             },
-                            onShare = {
-                                shareTextUrl(
-                                    context = context,
-                                    url = issueUrl,
-                                    title = shareTitle,
-                                    subject = "$repoFullName#$issueNumber",
-                                )
-                            },
-                            onCopyUrl = { chrome.copyUrl("Issue URL", issueUrl) },
-                            onOpenInBrowser = {
-                                externalUrlOpener?.invoke(issueUrl) ?: onOpenUrl(issueUrl)
-                            },
+                            onShare =
+                                issueUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                    {
+                                        shareTextUrl(
+                                            context = context,
+                                            url = url,
+                                            title = shareTitle,
+                                            subject = "$repoFullName#$issueNumber",
+                                        )
+                                    }
+                                },
+                            onCopyUrl =
+                                issueUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                    { chrome.copyUrl("Issue URL", url) }
+                                },
+                            onOpenInBrowser =
+                                issueUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                    { externalUrlOpener?.invoke(url) ?: onOpenUrl(url) }
+                                },
                             showSubscriptionToggle = uiState.canToggleSubscription,
                             isSubscribed = uiState.isSubscribed,
                             isUpdatingSubscription = uiState.isUpdatingSubscription,
@@ -418,6 +425,16 @@ fun IssueDetailScreen(
                                 error = uiState.errorMessage ?: com.lithub.android.core.model.GitHubError.Unknown,
                                 title = stringResource(R.string.pr_unable_load_issue, issueNumber),
                                 onRetry = viewModel::refresh,
+                                secondaryActionLabel =
+                                    if (issueUrl.isNotBlank()) {
+                                        stringResource(DesignSystemR.string.designsystem_action_open_in_browser)
+                                    } else {
+                                        null
+                                    },
+                                onSecondaryAction =
+                                    issueUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                        { externalUrlOpener?.invoke(url) ?: onOpenUrl(url) }
+                                    },
                             )
                         }
                     }

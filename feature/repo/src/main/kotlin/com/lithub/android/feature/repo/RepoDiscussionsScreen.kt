@@ -1236,6 +1236,20 @@ fun RepoDiscussionsSheet(
                                 viewModel.onComposerTriggerChanged(trigger?.kind, trigger?.query.orEmpty())
                             }
                         }
+                    val activeDetailCommentId =
+                        targetCommentId.takeIf { uiState.activeDiscussionNumber == initialDiscussionNumber }
+                    val detailExternalUrl =
+                        if (owner.isNotBlank() && repo.isNotBlank() && (uiState.activeDiscussionNumber ?: 0) > 0) {
+                            GitHubUrlBuilder.discussionsUrl(
+                                owner = owner,
+                                repo = repo,
+                                discussionNumber = uiState.activeDiscussionNumber,
+                                commentId = activeDetailCommentId,
+                                webBaseUrl = webBaseUrl,
+                            )
+                        } else {
+                            ""
+                        }
                     DiscussionDetailBody(
                         owner = owner,
                         repo = repo,
@@ -1246,8 +1260,11 @@ fun RepoDiscussionsSheet(
                         onSubmitComment = viewModel::submitComment,
                         onUserClick = onUserClick,
                         onLinkClick = onLinkClick,
-                        targetCommentId =
-                            targetCommentId.takeIf { uiState.activeDiscussionNumber == initialDiscussionNumber },
+                        onOpenInBrowser =
+                            detailExternalUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                { openExternalUrl(url) }
+                            },
+                        targetCommentId = activeDetailCommentId,
                         onHasUnsavedDraftChange = { hasUnsavedCommentDraft = it },
                         savedReplies = savedReplies,
                         onOpenSavedRepliesSettings = onOpenSavedReplies,
@@ -2029,6 +2046,7 @@ internal fun DiscussionDetailBody(
     onUserClick: (String) -> Unit,
     onLinkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenInBrowser: (() -> Unit)? = null,
     targetCommentId: Long? = null,
     onHasUnsavedDraftChange: (Boolean) -> Unit = {},
     savedReplies: List<SavedReply> = emptyList(),
@@ -2052,23 +2070,22 @@ internal fun DiscussionDetailBody(
     when {
         uiState.isLoadingDetail && detail == null -> {
             Box(modifier = modifier) {
-                LitHubListSkeleton(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                )
+                LitHubListSkeleton(modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
         }
 
         uiState.detailError != null && detail == null -> {
-            Box(modifier = modifier) {
-                LitHubErrorState(
-                    title = stringResource(R.string.repo_discussions_detail_load_error_title),
-                    error = uiState.detailError,
-                    onRetry = onRetry,
-                )
-            }
+            DiscussionDetailErrorState(
+                owner = owner,
+                repo = repo,
+                discussionNumber = uiState.activeDiscussionNumber,
+                targetCommentId = targetCommentId,
+                error = uiState.detailError,
+                onRetry = onRetry,
+                onOpenInBrowser = onOpenInBrowser,
+                onLinkClick = onLinkClick,
+                modifier = modifier,
+            )
         }
 
         detail != null -> {
@@ -2094,6 +2111,52 @@ internal fun DiscussionDetailBody(
                 modifier = modifier,
             )
         }
+    }
+}
+
+@Composable
+private fun DiscussionDetailErrorState(
+    owner: String,
+    repo: String,
+    discussionNumber: Int?,
+    targetCommentId: Long?,
+    error: GitHubError,
+    onRetry: () -> Unit,
+    onOpenInBrowser: (() -> Unit)?,
+    onLinkClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val webBaseUrl = LocalGitHubWebBaseUrl.current
+    val externalUrlOpener = LocalExternalUrlOpener.current
+    val resolvedOpenInBrowser: (() -> Unit)? =
+        onOpenInBrowser
+            ?: if (owner.isNotBlank() && repo.isNotBlank() && (discussionNumber ?: 0) > 0) {
+                GitHubUrlBuilder
+                    .discussionsUrl(
+                        owner = owner,
+                        repo = repo,
+                        discussionNumber = discussionNumber,
+                        commentId = targetCommentId,
+                        webBaseUrl = webBaseUrl,
+                    ).let { discussionUrl ->
+                        { externalUrlOpener?.invoke(discussionUrl) ?: onLinkClick(discussionUrl) }
+                    }
+            } else {
+                null
+            }
+    Box(modifier = modifier) {
+        LitHubErrorState(
+            title = stringResource(R.string.repo_discussions_detail_load_error_title),
+            error = error,
+            onRetry = onRetry,
+            secondaryActionLabel =
+                if (resolvedOpenInBrowser != null) {
+                    stringResource(DesignSystemR.string.designsystem_action_open_in_browser)
+                } else {
+                    null
+                },
+            onSecondaryAction = resolvedOpenInBrowser,
+        )
     }
 }
 

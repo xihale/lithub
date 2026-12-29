@@ -99,6 +99,7 @@ import com.lithub.android.core.designsystem.theme.LitHubNumericTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
+import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.scrollToItemRespectingMotion
 import com.lithub.android.core.designsystem.theme.tabularNumbers
@@ -339,8 +340,12 @@ internal fun RepoCommitsScreen(
                                 val webBaseUrl = LocalGitHubWebBaseUrl.current
                                 val commitUrl =
                                     if (resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()) {
-                                        val base = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
-                                        "$base/$resolvedOwner/$resolvedRepo/commit/$selectedSha"
+                                        GitHubUrlBuilder.commitUrl(
+                                            owner = resolvedOwner,
+                                            repo = resolvedRepo,
+                                            sha = selectedSha,
+                                            webBaseUrl = webBaseUrl,
+                                        )
                                     } else {
                                         ""
                                     }
@@ -539,8 +544,12 @@ internal fun RepoCommitsScreen(
                 val pageWebUrl =
                     remember(resolvedOwner, resolvedRepo, selectedSha, canComment, webBaseUrl) {
                         if (canComment) {
-                            val base = GitHubUrlBuilder.normalizeWebBaseUrl(webBaseUrl)
-                            "$base/$resolvedOwner/$resolvedRepo/commit/$selectedSha"
+                            GitHubUrlBuilder.commitUrl(
+                                owner = resolvedOwner,
+                                repo = resolvedRepo,
+                                sha = selectedSha,
+                                webBaseUrl = webBaseUrl,
+                            )
                         } else {
                             null
                         }
@@ -553,6 +562,7 @@ internal fun RepoCommitsScreen(
                     onRetry = onRetryCommitDetail,
                     onUserClick = onUserClick,
                     onOpenUrl = onOpenUrl,
+                    onOpenInBrowser = onOpenCommitInBrowser,
                     comments = powerState.commitComments,
                     isLoadingComments = powerState.isLoadingCommitComments,
                     commentsError = powerState.commitCommentsError,
@@ -874,6 +884,7 @@ private fun CommitDetailDiffView(
     onRetry: () -> Unit,
     onUserClick: (String) -> Unit,
     onOpenUrl: ((String) -> Unit)? = null,
+    onOpenInBrowser: ((String) -> Unit)? = null,
     comments: ImmutableList<CommitCommentItem>,
     isLoadingComments: Boolean,
     commentsError: GitHubError?,
@@ -887,7 +898,6 @@ private fun CommitDetailDiffView(
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
-    val extended = LitHubTheme.extendedColors
     val uriHandler = LocalUriHandler.current
     val highlightedCommentId =
         rememberCommitCommentAnchorHighlight(
@@ -901,9 +911,13 @@ private fun CommitDetailDiffView(
     when {
         isLoading -> LitHubListSkeleton(itemCount = 6)
         errorMessage != null ->
-            Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                LitHubErrorState(error = errorMessage, onRetry = onRetry)
-            }
+            CommitDetailErrorState(
+                errorMessage = errorMessage,
+                pageWebUrl = pageWebUrl,
+                onRetry = onRetry,
+                onOpenInBrowser = onOpenInBrowser,
+                onOpenUrl = onOpenUrl,
+            )
         detail == null ->
             Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                 LitHubEmptyState(
@@ -912,41 +926,94 @@ private fun CommitDetailDiffView(
                     icon = LitHubIcons.Commit,
                 )
             }
-        else -> {
-            LazyColumn(
-                state = listState,
+        else ->
+            CommitDetailLoadedContent(
+                detail = detail,
+                wrapLines = wrapLines,
+                listState = listState,
+                bottomPadding = bottomPadding,
+                onUserClick = onUserClick,
+                commentSection =
+                    CommitDetailCommentSection(
+                        comments = comments,
+                        isLoading = isLoadingComments,
+                        error = commentsError,
+                        onRetry = onRetryComments,
+                        onFocusComposer = onFocusComposer,
+                        baseWebUrl = baseWebUrl,
+                        pageWebUrl = pageWebUrl,
+                        onUserClick = onUserClick,
+                        onLinkClick =
+                            onOpenUrl ?: { url ->
+                                runCatching { uriHandler.openUri(url) }.getOrElse {}
+                            },
+                        highlightedCommentId = highlightedCommentId,
+                    ),
                 modifier = modifier,
-                contentPadding = PaddingValues(bottom = bottomPadding),
-            ) {
-                item(key = "commit_header") {
-                    CommitDetailHeaderCard(detail = detail, onUserClick = onUserClick)
-                }
-                commitDetailDiffItems(
-                    detail = detail,
-                    wrapLines = wrapLines,
-                    codeWellColor = extended.codeWell,
-                    isDark = extended.isDark,
-                )
-                commitDetailCommentItems(
-                    section =
-                        CommitDetailCommentSection(
-                            comments = comments,
-                            isLoading = isLoadingComments,
-                            error = commentsError,
-                            onRetry = onRetryComments,
-                            onFocusComposer = onFocusComposer,
-                            baseWebUrl = baseWebUrl,
-                            pageWebUrl = pageWebUrl,
-                            onUserClick = onUserClick,
-                            onLinkClick =
-                                onOpenUrl ?: { url ->
-                                    runCatching { uriHandler.openUri(url) }.getOrElse {}
-                                },
-                            highlightedCommentId = highlightedCommentId,
-                        ),
-                )
-            }
+            )
+    }
+}
+
+@Composable
+private fun CommitDetailErrorState(
+    errorMessage: GitHubError,
+    pageWebUrl: String?,
+    onRetry: () -> Unit,
+    onOpenInBrowser: ((String) -> Unit)?,
+    onOpenUrl: ((String) -> Unit)?,
+) {
+    val uriHandler = LocalUriHandler.current
+    val externalUrlOpener = LocalExternalUrlOpener.current
+    val fallbackCommitUrl = pageWebUrl?.trim()?.takeIf { it.isNotEmpty() }
+    Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+        LitHubErrorState(
+            error = errorMessage,
+            onRetry = onRetry,
+            secondaryActionLabel =
+                if (fallbackCommitUrl != null) {
+                    stringResource(DesignSystemR.string.designsystem_action_open_in_browser)
+                } else {
+                    null
+                },
+            onSecondaryAction =
+                fallbackCommitUrl?.let { url ->
+                    {
+                        externalUrlOpener?.invoke(url)
+                            ?: onOpenInBrowser?.invoke(url)
+                            ?: onOpenUrl?.invoke(url)
+                            ?: runCatching { uriHandler.openUri(url) }.getOrElse {}
+                    }
+                },
+        )
+    }
+}
+
+@Composable
+private fun CommitDetailLoadedContent(
+    detail: CommitDetail,
+    wrapLines: Boolean,
+    listState: LazyListState,
+    bottomPadding: Dp,
+    onUserClick: (String) -> Unit,
+    commentSection: CommitDetailCommentSection,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        contentPadding = PaddingValues(bottom = bottomPadding),
+    ) {
+        item(key = "commit_header") {
+            CommitDetailHeaderCard(detail = detail, onUserClick = onUserClick)
         }
+        commitDetailDiffItems(
+            detail = detail,
+            wrapLines = wrapLines,
+            codeWellColor = extended.codeWell,
+            isDark = extended.isDark,
+        )
+        commitDetailCommentItems(section = commentSection)
     }
 }
 
