@@ -1271,19 +1271,6 @@ class PrDetailViewModel
             }
         }
 
-        fun onCheckLogsCopied(
-            copied: Boolean = true,
-            truncated: Boolean = false,
-        ) {
-            val resId =
-                when {
-                    !copied -> R.string.pr_logs_copy_failed
-                    truncated -> R.string.pr_logs_copied_truncated
-                    else -> R.string.pr_logs_copied
-                }
-            localState.update { it.copy(snackbar = plainSnackbar(UiText.StringResource(resId))) }
-        }
-
         fun rerunCheckWorkflow(
             runId: Long,
             failedJobsOnly: Boolean,
