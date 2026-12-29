@@ -132,6 +132,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.litHubAnimateItem
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CommitSearchResult
 import com.lithub.android.core.model.GitHubError
@@ -2629,7 +2630,7 @@ private fun ExploreDiscoveryFeed(
                 modifier =
                     Modifier
                         .padding(bottom = 10.dp)
-                        .animateItem(),
+                        .then(litHubAnimateItem()),
                 trailing = {
                     LitHubTouchTarget(
                         onClick = onOpenAllTopics,
@@ -2666,7 +2667,7 @@ private fun ExploreDiscoveryFeed(
                     Modifier
                         .fillMaxWidth()
                         .padding(bottom = 10.dp)
-                        .animateItem(),
+                        .then(litHubAnimateItem()),
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2711,7 +2712,7 @@ private fun ExploreDiscoveryFeed(
                 modifier =
                     Modifier
                         .padding(top = 6.dp, bottom = 10.dp)
-                        .animateItem(),
+                        .then(litHubAnimateItem()),
                 trailing =
                     if (selectedTopic != null) {
                         {
@@ -2758,7 +2759,7 @@ private fun ExploreDiscoveryFeed(
                     Modifier
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
-                        .animateItem(),
+                        .then(litHubAnimateItem()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -2795,7 +2796,7 @@ private fun ExploreDiscoveryFeed(
                     message = trendingErrorText.orEmpty(),
                     retryLabel = stringResource(R.string.search_action_retry),
                     onRetry = onRetryTrending,
-                    modifier = Modifier.animateItem(),
+                    modifier = litHubAnimateItem(),
                 )
             }
         }
@@ -2805,7 +2806,7 @@ private fun ExploreDiscoveryFeed(
                 item(key = "trending-skeleton", contentType = "skeleton") {
                     LitHubListSkeleton(
                         itemCount = 5,
-                        modifier = Modifier.animateItem(),
+                        modifier = litHubAnimateItem(),
                     )
                 }
             }
@@ -2818,7 +2819,7 @@ private fun ExploreDiscoveryFeed(
                         modifier =
                             Modifier
                                 .padding(horizontal = 16.dp)
-                                .animateItem(),
+                                .then(litHubAnimateItem()),
                     )
                 }
             }
@@ -2854,7 +2855,7 @@ private fun ExploreDiscoveryFeed(
                         modifier =
                             Modifier
                                 .padding(horizontal = 16.dp)
-                                .animateItem(),
+                                .then(litHubAnimateItem()),
                     )
                 }
             }
@@ -2870,7 +2871,7 @@ private fun ExploreDiscoveryFeed(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .animateItem(),
+                                .then(litHubAnimateItem()),
                     ) {
                         RepoResultCard(
                             repo = repo,
@@ -3003,7 +3004,7 @@ internal fun ActiveSearchResultsPane(
                                             modifier =
                                                 Modifier
                                                     .fillMaxWidth()
-                                                    .animateItem(),
+                                                    .then(litHubAnimateItem()),
                                         ) {
                                             RepoResultCard(
                                                 repo = repo,
@@ -3081,7 +3082,7 @@ internal fun ActiveSearchResultsPane(
                                             modifier =
                                                 Modifier
                                                     .fillMaxWidth()
-                                                    .animateItem(),
+                                                    .then(litHubAnimateItem()),
                                         ) {
                                             UserResultCard(
                                                 user = user,
@@ -3128,7 +3129,7 @@ internal fun ActiveSearchResultsPane(
                                             modifier =
                                                 Modifier
                                                     .fillMaxWidth()
-                                                    .animateItem(),
+                                                    .then(litHubAnimateItem()),
                                         ) {
                                             IssueResultCard(
                                                 issue = issue,
@@ -3175,7 +3176,7 @@ internal fun ActiveSearchResultsPane(
                                             modifier =
                                                 Modifier
                                                     .fillMaxWidth()
-                                                    .animateItem(),
+                                                    .then(litHubAnimateItem()),
                                         ) {
                                             PrResultCard(
                                                 pr = pr,
@@ -3222,7 +3223,7 @@ internal fun ActiveSearchResultsPane(
                                             modifier =
                                                 Modifier
                                                     .fillMaxWidth()
-                                                    .animateItem(),
+                                                    .then(litHubAnimateItem()),
                                         ) {
                                             CodeMatchResultCard(
                                                 match = match,
@@ -3269,7 +3270,7 @@ internal fun ActiveSearchResultsPane(
                                             modifier =
                                                 Modifier
                                                     .fillMaxWidth()
-                                                    .animateItem(),
+                                                    .then(litHubAnimateItem()),
                                         ) {
                                             CommitResultCard(
                                                 commit = commit,

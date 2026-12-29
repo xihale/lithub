@@ -765,7 +765,7 @@
     <ID>LongMethod:ShellChromeRecompositionTest.kt$ShellChromeRecompositionTest$@Test fun unreadCountUpdates_triggerZeroRootShellAdaptiveBodyAndNonInboxTabRecompositions_inCompactLayout()</ID>
     <ID>LongMethod:SignInScreen.kt$@Composable fun SignInScreen( isAddingAccount: Boolean = false, onCancelAddAccount: () -&gt; Unit = {}, modifier: Modifier = Modifier, viewModel: SignInViewModel = hiltViewModel(), )</ID>
     <ID>LongMethod:SignInScreen.kt$@Composable private fun ClientIdDialog( initialClientId: String, onDismiss: () -&gt; Unit, onUsePersonalAccessToken: () -&gt; Unit, onSaveAndContinue: (String) -&gt; Unit, )</ID>
-    <ID>LongMethod:SignInScreen.kt$@OptIn(ExperimentalMaterial3ExpressiveApi::class) @Composable private fun DeviceApprovalCard( state: AuthState.AwaitingDeviceApproval, onCopyCode: () -&gt; Unit, onOpenGitHub: () -&gt; Unit, onCancel: () -&gt; Unit, )</ID>
+    <ID>LongMethod:SignInScreen.kt$@Composable private fun DeviceApprovalCard( state: AuthState.AwaitingDeviceApproval, onCopyCode: () -&gt; Unit, onOpenGitHub: () -&gt; Unit, onCancel: () -&gt; Unit, )</ID>
     <ID>LongMethod:StringResourceParityTest.kt$StringResourceParityTest$@Test fun allUiModules_haveExactEnAndZhKeyParity_andValidSpecifiers()</ID>
     <ID>LongMethod:TaskCheckboxToggleViewModelTest.kt$TaskCheckboxToggleViewModelTest$@Test fun issueDetail_toggleCommentTaskCheckbox_gatesPermissionsDeduplicatesAndRollsBack()</ID>
     <ID>LongMethod:TaskCheckboxToggleViewModelTest.kt$TaskCheckboxToggleViewModelTest$@Test fun prDetail_toggleCommentTaskCheckbox_updatesOptimisticallyAndGatesPermissions()</ID>
