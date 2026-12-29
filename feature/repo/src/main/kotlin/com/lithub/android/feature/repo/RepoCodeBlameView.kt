@@ -145,13 +145,14 @@ internal fun CodeBlameSurface(
 
 private data class BlameLayoutMetrics(
     val gutterWidthDp: Dp,
-    val longestLineWidthPx: Int,
+    val maxHorizontalScrollPx: Float,
 )
 
 @Composable
 private fun rememberBlameLayoutMetrics(
     highlightedLines: List<AnnotatedString>,
     wrapLines: Boolean,
+    viewportWidthPx: Int,
 ): BlameLayoutMetrics {
     val codeTextStyle = LitHubTheme.codeTextStyle
     val density = LocalDensity.current
@@ -178,7 +179,17 @@ private fun rememberBlameLayoutMetrics(
                     .size.width
             }
         }
-    return BlameLayoutMetrics(gutterWidthDp = gutterWidthDp, longestLineWidthPx = longestLineWidthPx)
+    val gutterAndBarPx = with(density) { (gutterWidthDp + 24.dp).roundToPx() }
+    val maxHorizontalScrollPx =
+        remember(longestLineWidthPx, viewportWidthPx, gutterAndBarPx, wrapLines) {
+            if (wrapLines || viewportWidthPx <= 0) {
+                0f
+            } else {
+                val availableCodeWidth = (viewportWidthPx - gutterAndBarPx).coerceAtLeast(0)
+                (longestLineWidthPx - availableCodeWidth).coerceAtLeast(0).toFloat()
+            }
+        }
+    return BlameLayoutMetrics(gutterWidthDp = gutterWidthDp, maxHorizontalScrollPx = maxHorizontalScrollPx)
 }
 
 private data class BlameListRenderConfig(
@@ -243,26 +254,14 @@ private fun CodeBlameGroupsList(
 ) {
     val extended = LitHubTheme.extendedColors
     val colorScheme = MaterialTheme.colorScheme
-    val density = LocalDensity.current
-    val metrics = rememberBlameLayoutMetrics(highlightedLines, wrapLines)
-
     var viewportWidthPx by remember { mutableIntStateOf(0) }
+    val metrics = rememberBlameLayoutMetrics(highlightedLines, wrapLines, viewportWidthPx)
     val scrollXState = remember(fileKey, wrapLines) { mutableFloatStateOf(0f) }
     val freePanController = rememberFreePan2DController()
-    val gutterAndBarPx = with(density) { (metrics.gutterWidthDp + 24.dp).roundToPx() }
-    val maxHorizontalScrollPx =
-        remember(metrics.longestLineWidthPx, viewportWidthPx, gutterAndBarPx, wrapLines) {
-            if (wrapLines || viewportWidthPx <= 0) {
-                0f
-            } else {
-                val availableCodeWidth = (viewportWidthPx - gutterAndBarPx).coerceAtLeast(0)
-                (metrics.longestLineWidthPx - availableCodeWidth).coerceAtLeast(0).toFloat()
-            }
-        }
     val horizontalAdapter =
         rememberFloatStateHorizontalScrollAdapter(
             scrollXState = scrollXState,
-            maxScrollX = { maxHorizontalScrollPx },
+            maxScrollX = { metrics.maxHorizontalScrollPx },
         )
 
     BlameScrollEffects(
@@ -270,7 +269,7 @@ private fun CodeBlameGroupsList(
         scrollToLineIndex = scrollToLineIndex,
         scrollToLineRequestId = scrollToLineRequestId,
         visibleGroups = visibleGroups,
-        maxHorizontalScrollPx = maxHorizontalScrollPx,
+        maxHorizontalScrollPx = metrics.maxHorizontalScrollPx,
         scrollXState = scrollXState,
         listState = listState,
         freePanController = freePanController,
