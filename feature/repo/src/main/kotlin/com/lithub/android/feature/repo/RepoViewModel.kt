@@ -413,7 +413,6 @@ data class RepoReleasesSheetState(
     val isRefreshing: Boolean = false,
     val errorMessage: GitHubError? = null,
     val highlightedTag: String? = null,
-    val pendingReleaseId: Long? = null,
     val selectLatestPending: Boolean = false,
     val autoSelectedLatestReleaseId: String? = null,
     val page: Int = 1,
@@ -6148,7 +6147,6 @@ class RepoViewModel internal constructor(
         _releasesState.update {
             current.copy(
                 highlightedTag = latestExisting?.tagName ?: effectiveTag,
-                pendingReleaseId = if (matchedExisting != null) null else releaseId,
                 selectLatestPending = shouldDeferSelectLatest,
                 autoSelectedLatestReleaseId = latestExisting?.id ?: current.autoSelectedLatestReleaseId,
                 selectedRelease = matchedExisting ?: latestExisting ?: current.selectedRelease,
@@ -6186,7 +6184,6 @@ class RepoViewModel internal constructor(
                             releases = updatedList,
                             selectedRelease = release,
                             highlightedTag = release.tagName,
-                            pendingReleaseId = null,
                             isLoading = false,
                             errorMessage = null,
                         )
@@ -6199,7 +6196,6 @@ class RepoViewModel internal constructor(
                     if (repoKey.value != key) return@onFailure
                     _releasesState.update { sheet ->
                         sheet.copy(
-                            pendingReleaseId = null,
                             isLoading = false,
                         )
                     }
@@ -6212,7 +6208,6 @@ class RepoViewModel internal constructor(
         _releasesState.update {
             it.copy(
                 highlightedTag = null,
-                pendingReleaseId = null,
                 selectLatestPending = false,
                 autoSelectedLatestReleaseId = null,
                 selectedRelease = null,
