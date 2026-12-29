@@ -254,13 +254,14 @@ private class PullRequestsTestHarness {
             override suspend fun searchRepoIssuesPaged(
                 owner: String,
                 repo: String,
-                isPullRequest: Boolean,
+                isPullRequest: Boolean?,
                 state: String?,
                 query: String,
                 label: String?,
                 author: String?,
                 sort: String?,
                 page: Int,
+                perPage: Int,
             ): Result<PagedResult<IssueSummary>> =
                 Result.success(
                     PagedResult(

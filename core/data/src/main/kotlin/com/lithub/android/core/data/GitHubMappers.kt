@@ -1956,7 +1956,7 @@ internal fun normalizeGitHubCommitUrl(url: String): String {
 internal fun buildRepoIssuesSearchQuery(
     owner: String,
     repo: String,
-    isPullRequest: Boolean,
+    isPullRequest: Boolean? = null,
     state: String? = null,
     query: String = "",
     label: String? = null,
@@ -1964,7 +1964,9 @@ internal fun buildRepoIssuesSearchQuery(
 ): String {
     val parts = mutableListOf<String>()
     parts.add("repo:${owner.trim()}/${repo.trim()}")
-    parts.add(if (isPullRequest) "is:pr" else "is:issue")
+    if (isPullRequest != null) {
+        parts.add(if (isPullRequest) "is:pr" else "is:issue")
+    }
     val normalizedState = state?.trim()?.lowercase()
     if (normalizedState == "open" || normalizedState == "closed") {
         parts.add("is:$normalizedState")

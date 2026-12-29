@@ -5772,17 +5772,19 @@ class DefaultLitHubRepository private constructor(
     override suspend fun searchRepoIssuesPaged(
         owner: String,
         repo: String,
-        isPullRequest: Boolean,
+        isPullRequest: Boolean?,
         state: String?,
         query: String,
         label: String?,
         author: String?,
         sort: String?,
         page: Int,
-    ): Result<PagedResult<IssueSummary>> =
-        fetchPagedBody(
+        perPage: Int,
+    ): Result<PagedResult<IssueSummary>> {
+        val safePerPage = perPage.coerceIn(1, 100)
+        return fetchPagedBody(
             page = page,
-            perPage = 30,
+            perPage = safePerPage,
             failureMessage = "Repo issue/PR search failed for %s/%s",
             owner,
             repo,
@@ -5801,13 +5803,14 @@ class DefaultLitHubRepository private constructor(
                     query = builtQuery,
                     sort = sort?.trim()?.takeIf { it.isNotEmpty() },
                     order = null,
-                    perPage = 30,
+                    perPage = safePerPage,
                     page = safePage,
                 )
             },
             extractItems = { it.items },
             mapItems = { dtos -> dtos.map { it.toIssueSummary() } },
         )
+    }
 
     // --- Phase 3: Discussions (B1) ---
 
