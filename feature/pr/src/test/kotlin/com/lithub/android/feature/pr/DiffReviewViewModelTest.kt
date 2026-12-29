@@ -1,6 +1,5 @@
 package com.lithub.android.feature.pr
 
-import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.PullRequestDiffReviewMetadata
 import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.CommitSummary
@@ -33,7 +32,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.lang.reflect.Proxy
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
@@ -1174,7 +1172,7 @@ class DiffReviewViewModelTest {
             val failedState = vm.uiState.value
             assertTrue(failedState.loadState is LoadState.Content)
             assertEquals(GitHubError.Timeout, failedState.metadataErrors.reviewThreadsError)
-            assertNull(failedState.metadataErrors.pendingReviewError)
+            assertEquals(GitHubError.Timeout, failedState.metadataErrors.pendingReviewError)
             assertNull(failedState.metadataErrors.commitsError)
             assertFalse(failedState.targetReviewCommentNotFound)
             assertFalse(failedState.hasFocusedTargetReviewComment)
@@ -1182,8 +1180,8 @@ class DiffReviewViewModelTest {
 
             val filesBefore = repo.filesPagedCalls
             val commitsBefore = repo.commitsCalls
-            val pendingBefore = repo.separatePendingReviewCalls
-            val threadsBefore = repo.separateThreadsCalls
+            val combinedBefore = repo.combinedDiffMetadataCalls
+            val forceRefreshBefore = repo.forceRefreshDiffMetadataCalls
 
             repo.threadsResult = Result.success(listOf(targetThread))
             vm.retryFailedMetadata()
@@ -1191,8 +1189,10 @@ class DiffReviewViewModelTest {
             val recoveredState = vm.uiState.value
             assertEquals(filesBefore, repo.filesPagedCalls)
             assertEquals(commitsBefore, repo.commitsCalls)
-            assertEquals(pendingBefore, repo.separatePendingReviewCalls)
-            assertEquals(threadsBefore + 1, repo.separateThreadsCalls)
+            assertEquals(combinedBefore + 1, repo.combinedDiffMetadataCalls)
+            assertEquals(forceRefreshBefore + 1, repo.forceRefreshDiffMetadataCalls)
+            assertEquals(0, repo.separateThreadsCalls)
+            assertEquals(0, repo.separatePendingReviewCalls)
             assertFalse(recoveredState.metadataErrors.hasAny)
             assertFalse(recoveredState.targetReviewCommentNotFound)
             assertEquals("thread-target", recoveredState.resolvedTargetThreadId)
@@ -1226,21 +1226,23 @@ class DiffReviewViewModelTest {
         try {
             vm.bind("octocat/hello-world", 42)
             assertEquals(GitHubError.NoInternet, vm.uiState.value.metadataErrors.pendingReviewError)
-            assertNull(vm.uiState.value.metadataErrors.reviewThreadsError)
+            assertEquals(GitHubError.NoInternet, vm.uiState.value.metadataErrors.reviewThreadsError)
             assertNull(vm.uiState.value.metadataErrors.commitsError)
 
             val filesBefore = repo.filesPagedCalls
             val commitsBefore = repo.commitsCalls
-            val threadsBefore = repo.separateThreadsCalls
-            val pendingBefore = repo.separatePendingReviewCalls
+            val combinedBefore = repo.combinedDiffMetadataCalls
+            val forceRefreshBefore = repo.forceRefreshDiffMetadataCalls
 
             repo.pendingReviewResult = Result.success(recoveredPending)
             vm.retryFailedMetadata()
 
             assertEquals(filesBefore, repo.filesPagedCalls)
             assertEquals(commitsBefore, repo.commitsCalls)
-            assertEquals(threadsBefore, repo.separateThreadsCalls)
-            assertEquals(pendingBefore + 1, repo.separatePendingReviewCalls)
+            assertEquals(combinedBefore + 1, repo.combinedDiffMetadataCalls)
+            assertEquals(forceRefreshBefore + 1, repo.forceRefreshDiffMetadataCalls)
+            assertEquals(0, repo.separateThreadsCalls)
+            assertEquals(0, repo.separatePendingReviewCalls)
             assertFalse(vm.uiState.value.metadataErrors.hasAny)
             assertEquals(
                 "PRR_recovered",
@@ -1361,7 +1363,7 @@ class DiffReviewViewModelTest {
         private val files: List<DiffFile>,
         private val threads: List<PullRequestReviewThread>,
         observedFilesInitiallyEmpty: Boolean = false,
-    ) : LitHubRepository by unimplementedRepo {
+    ) : PrTestRepositoryBase() {
         private val filesFlow = MutableStateFlow(if (observedFilesInitiallyEmpty) emptyList() else files)
         private val pendingReviewFlow = MutableStateFlow<PendingPullRequestReview?>(null)
 
@@ -1378,11 +1380,9 @@ class DiffReviewViewModelTest {
         var threadsResult: Result<List<PullRequestReviewThread>>? = null
         var pendingReviewResult: Result<PendingPullRequestReview?>? = null
         var combinedDiffMetadataResult: Result<PullRequestDiffReviewMetadata>? = null
-        private var useCombinedDiffMetadata: Boolean = false
         private var forceRefreshActive: Boolean = false
 
         fun enableCombinedDiffMetadata(pending: PendingPullRequestReview?) {
-            useCombinedDiffMetadata = true
             pendingReviewFlow.value = pending
         }
 
@@ -1401,18 +1401,20 @@ class DiffReviewViewModelTest {
             repo: String,
             number: Int,
         ): Result<PullRequestDiffReviewMetadata> {
-            if (!useCombinedDiffMetadata) {
-                throw UnsupportedOperationException("Delegate to individual fake methods")
-            }
             combinedDiffMetadataCalls++
             if (forceRefreshActive) forceRefreshDiffMetadataCalls++
-            return combinedDiffMetadataResult
-                ?: Result.success(
-                    PullRequestDiffReviewMetadata(
-                        reviewThreads = threads,
-                        pendingReview = pendingReviewFlow.value,
-                    ),
-                )
+            combinedDiffMetadataResult?.let { return it }
+            val resolvedThreads =
+                (threadsResult ?: Result.success(threads)).getOrElse { return Result.failure(it) }
+            val resolvedPending =
+                (pendingReviewResult ?: Result.success(pendingReviewFlow.value))
+                    .getOrElse { return Result.failure(it) }
+            return Result.success(
+                PullRequestDiffReviewMetadata(
+                    reviewThreads = resolvedThreads,
+                    pendingReview = resolvedPending,
+                ),
+            )
         }
 
         var pagedResult: Result<PagedResult<DiffFile>> =
@@ -1614,13 +1616,5 @@ class DiffReviewViewModelTest {
         private const val BENCHMARK_GESTURE_COUNT = 200
         private const val BENCHMARK_WARMUP_ITERATIONS = 3
         private const val BENCHMARK_MEASURED_ITERATIONS = 9
-
-        private val unimplementedRepo: LitHubRepository =
-            Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                error("Unexpected call to LitHubRepository.${method.name}")
-            } as LitHubRepository
     }
 }

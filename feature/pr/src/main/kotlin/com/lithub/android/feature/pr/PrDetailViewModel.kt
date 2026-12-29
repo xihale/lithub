@@ -1435,11 +1435,11 @@ class PrDetailViewModel
                 scope.launch {
                     val extrasResult =
                         if (isRefresh) {
-                            repository.withForceRefreshCompat {
-                                repository.getPullRequestDetailExtrasCompat(owner, repo, prNumber)
+                            repository.withForceRefresh {
+                                repository.getPullRequestDetailExtras(owner, repo, prNumber)
                             }
                         } else {
-                            repository.getPullRequestDetailExtrasCompat(owner, repo, prNumber)
+                            repository.getPullRequestDetailExtras(owner, repo, prNumber)
                         }
                     extrasResult.onSuccess { extras ->
                         if (prKey.value != expectedKey) return@onSuccess

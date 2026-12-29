@@ -1,7 +1,6 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
-import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.countMarkdownTaskCheckboxes
 import com.lithub.android.core.designsystem.component.toggleMarkdownTaskCheckbox
 import com.lithub.android.core.model.AuthState
@@ -480,7 +479,7 @@ class TaskCheckboxToggleViewModelTest {
         private val updateIssueDeferred: CompletableDeferred<Result<IssueDetail>>? = null,
         private val updatePrDeferred: CompletableDeferred<Result<PullRequestDetail>>? = null,
         private val updateCommentDeferred: CompletableDeferred<Result<TimelineComment>>? = null,
-    ) : LitHubRepository by unimplementedRepo {
+    ) : PrTestRepositoryBase() {
         val updateIssueCalls = mutableListOf<String?>()
         val updatePrCalls = mutableListOf<String?>()
         val updateCommentCalls = mutableListOf<Pair<Long, String>>()
@@ -589,14 +588,6 @@ class TaskCheckboxToggleViewModelTest {
     }
 
     companion object {
-        private val unimplementedRepo: LitHubRepository =
-            Proxy.newProxyInstance(
-                LitHubRepository::class.java.classLoader,
-                arrayOf(LitHubRepository::class.java),
-            ) { _, method, _ ->
-                error("Unexpected call to LitHubRepository.${method.name}")
-            } as LitHubRepository
-
         private val unimplementedAuthRepo: AuthRepository =
             Proxy.newProxyInstance(
                 AuthRepository::class.java.classLoader,

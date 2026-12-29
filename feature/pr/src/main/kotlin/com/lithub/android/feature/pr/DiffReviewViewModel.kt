@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.data.PullRequestDiffReviewMetadata
 import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.GitHubError
@@ -800,7 +801,7 @@ class DiffReviewViewModel
                 scope.launch {
                     val commitsResult =
                         if (isRetry) {
-                            repository.withForceRefreshCompat {
+                            repository.withForceRefresh {
                                 repository.getPullRequestCommits(repoFullName, prNumber)
                             }
                         } else {
@@ -904,15 +905,15 @@ class DiffReviewViewModel
                     scope.launch {
                         val outcome =
                             if (isRetry) {
-                                repository.withForceRefreshCompat {
-                                    repository.getPullRequestDiffReviewMetadataOutcomeCompat(
+                                repository.withForceRefresh {
+                                    repository.getPullRequestDiffReviewMetadata(
                                         parts[0],
                                         parts[1],
                                         prNumber,
                                     )
                                 }
                             } else {
-                                repository.getPullRequestDiffReviewMetadataOutcomeCompat(parts[0], parts[1], prNumber)
+                                repository.getPullRequestDiffReviewMetadata(parts[0], parts[1], prNumber)
                             }
                         applyDiffReviewMetadataOutcome(expectedKey, outcome)
                     }
@@ -924,40 +925,41 @@ class DiffReviewViewModel
 
         private fun applyDiffReviewMetadataOutcome(
             expectedKey: DiffKey,
-            outcome: DiffReviewMetadataLoadOutcome,
+            outcome: Result<PullRequestDiffReviewMetadata>,
         ) {
-            val threadsFailure = outcome.reviewThreadsResult.exceptionOrNull()
-            if (threadsFailure is CancellationException) throw threadsFailure
-            val pendingFailure = outcome.pendingReviewResult.exceptionOrNull()
-            if (pendingFailure is CancellationException) throw pendingFailure
+            val failure = outcome.exceptionOrNull()
+            if (failure is CancellationException) throw failure
             if (diffKey.value != expectedKey) return
 
-            val loadedThreads = outcome.reviewThreadsResult.getOrNull()
-            val pendingSucceeded = outcome.pendingReviewResult.isSuccess
-            val loadedPending = outcome.pendingReviewResult.getOrNull()
-            if (pendingSucceeded) {
-                reviewCoordinator.prefillSummaryDraftIfBlank(loadedPending?.body)
-            }
-            val threadsError = threadsFailure?.let(GitHubErrorFormatter::classify)
-            val pendingError = pendingFailure?.let(GitHubErrorFormatter::classify)
-
-            localState.update { state ->
-                state.copy(
-                    reviewThreads = loadedThreads ?: state.reviewThreads,
-                    reviewThreadsLoaded = loadedThreads != null,
-                    pendingReview = if (pendingSucceeded) loadedPending else state.pendingReview,
-                    metadataErrors =
-                        state.metadataErrors.copy(
-                            reviewThreadsError = threadsError,
-                            pendingReviewError = pendingError,
-                        ),
-                )
-            }
-            if (loadedThreads != null || pendingSucceeded) {
+            val metadata = outcome.getOrNull()
+            if (metadata != null) {
+                reviewCoordinator.prefillSummaryDraftIfBlank(metadata.pendingReview?.body)
+                localState.update { state ->
+                    state.copy(
+                        reviewThreads = metadata.reviewThreads,
+                        reviewThreadsLoaded = true,
+                        pendingReview = metadata.pendingReview,
+                        metadataErrors =
+                            state.metadataErrors.copy(
+                                reviewThreadsError = null,
+                                pendingReviewError = null,
+                            ),
+                    )
+                }
                 rememberDiffSnapshot(expectedKey)
-            }
-            if (loadedThreads != null) {
                 resolveTargetReviewComment()
+            } else {
+                val classifiedError = failure?.let(GitHubErrorFormatter::classify)
+                localState.update { state ->
+                    state.copy(
+                        reviewThreadsLoaded = false,
+                        metadataErrors =
+                            state.metadataErrors.copy(
+                                reviewThreadsError = classifiedError,
+                                pendingReviewError = classifiedError,
+                            ),
+                    )
+                }
             }
         }
 
@@ -977,7 +979,7 @@ class DiffReviewViewModel
                 scope.launch {
                     val result =
                         if (isRetry) {
-                            repository.withForceRefreshCompat {
+                            repository.withForceRefresh {
                                 repository.getPendingPullRequestReview(parts[0], parts[1], prNumber)
                             }
                         } else {
@@ -1851,7 +1853,7 @@ class DiffReviewViewModel
                     }.onFailure { error ->
                         if (addToReview && activePending != null) {
                             val refreshed =
-                                repository.withForceRefreshCompat {
+                                repository.withForceRefresh {
                                     repository.getPendingPullRequestReview(owner, repo, key.prNumber)
                                 }
                             if (refreshed.isSuccess && refreshed.getOrNull() == null) {
@@ -2121,7 +2123,7 @@ class DiffReviewViewModel
                 scope.launch {
                     val result =
                         if (isRetry) {
-                            repository.withForceRefreshCompat {
+                            repository.withForceRefresh {
                                 repository.getPullRequestReviewThreads(parts[0], parts[1], expectedKey.prNumber)
                             }
                         } else {

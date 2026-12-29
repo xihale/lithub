@@ -1,7 +1,6 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
-import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
@@ -48,7 +47,7 @@ class PrDetailEditPullRequestTest {
         private val prsByNumber: MutableMap<Int, PullRequestDetail>,
         var updatePullRequestDeferred: CompletableDeferred<Result<PullRequestDetail>>? = null,
         var updatePullRequestResult: Result<PullRequestDetail>? = null,
-    ) : LitHubRepository by unimplementedRepo() {
+    ) : PrTestRepositoryBase() {
         val updateCalls = mutableListOf<UpdatePullRequestCall>()
         var timelineFetchCount = 0
 
@@ -74,8 +73,6 @@ class PrDetailEditPullRequestTest {
             repo: String,
             number: Int,
         ): Result<PendingPullRequestReview?> = Result.success(null)
-
-        override suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
 
         override suspend fun getIssueTimelinePaged(
             owner: String,
@@ -488,14 +485,6 @@ class PrDetailEditPullRequestTest {
         }
     }
 }
-
-private fun unimplementedRepo(): LitHubRepository =
-    Proxy.newProxyInstance(
-        LitHubRepository::class.java.classLoader,
-        arrayOf(LitHubRepository::class.java),
-    ) { _, method, _ ->
-        throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
-    } as LitHubRepository
 
 private fun unimplementedAuth(): AuthRepository =
     Proxy.newProxyInstance(

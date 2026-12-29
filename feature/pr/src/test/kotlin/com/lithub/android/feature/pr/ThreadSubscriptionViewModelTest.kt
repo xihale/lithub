@@ -1,7 +1,6 @@
 package com.lithub.android.feature.pr
 
 import com.lithub.android.core.data.AuthRepository
-import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.data.PullRequestDetailExtras
 import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthSession
@@ -38,7 +37,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
-import java.lang.reflect.Proxy
 
 class ThreadSubscriptionViewModelTest {
     @Test
@@ -280,7 +278,7 @@ class ThreadSubscriptionViewModelTest {
     private class FakeCombinedPrDetailRepo(
         private val subscription: ThreadSubscriptionStatus,
         private val pendingReview: PendingPullRequestReview?,
-    ) : LitHubRepository by FakeSubscriptionRepo.unimplementedRepo {
+    ) : PrTestRepositoryBase() {
         var combinedExtrasCalls: Int = 0
         var forceRefreshExtrasCalls: Int = 0
         var separateSubscriptionCalls: Int = 0
@@ -449,7 +447,7 @@ class ThreadSubscriptionViewModelTest {
         private val updateHandler:
             suspend (String, ThreadSubscriptionState) -> Result<ThreadSubscriptionState> =
             { _, state -> Result.success(state) },
-    ) : LitHubRepository by unimplementedRepo {
+    ) : PrTestRepositoryBase() {
         var getSubscriptionCalls: Int = 0
         var toggleTrackedCalls: Int = 0
         val updateCalls = mutableListOf<Pair<String, ThreadSubscriptionState>>()
@@ -566,15 +564,5 @@ class ThreadSubscriptionViewModelTest {
             checks = PrCheckSummary(passed = 0, total = 0, status = CheckStatus.PASSING),
             nodeId = "PR_kwDO$number",
         )
-
-        companion object {
-            internal val unimplementedRepo: LitHubRepository =
-                Proxy.newProxyInstance(
-                    LitHubRepository::class.java.classLoader,
-                    arrayOf(LitHubRepository::class.java),
-                ) { _, method, _ ->
-                    throw UnsupportedOperationException("Unexpected repository call: ${method.name}")
-                } as LitHubRepository
-        }
     }
 }
