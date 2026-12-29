@@ -141,187 +141,358 @@ internal fun <T> RepoWorkItemListScaffold(
     composerContent: @Composable () -> Unit,
     itemContent: @Composable (T) -> Unit,
 ) {
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    var isFilterExpanded by remember { mutableStateOf(initialFiltersExpanded) }
-    val autoExpandedRef = remember { BooleanArray(1) { initialFiltersExpanded } }
-
-    LaunchedEffect(initialFiltersExpanded) {
-        if (initialFiltersExpanded && !autoExpandedRef[0]) {
-            isFilterExpanded = true
-            autoExpandedRef[0] = true
-        }
-    }
+    val filterExpansion = rememberFilterExpansionState(initialFiltersExpanded)
 
     Box(modifier = modifier.fillMaxSize()) {
-        RepoSubpageScaffold(
+        RepoWorkItemSubpageChrome(
             title = title,
             subtitle = subtitle,
-            onBack = onDismiss,
+            onDismiss = onDismiss,
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
             showTopBarDivider = showTopBarDivider,
-            transientBackEnabled = isFilterExpanded && !isComposerOpen,
-            onTransientBack = {
-                isFilterExpanded = false
-                autoExpandedRef[0] = true
-            },
-            actions = {
-                RepoWorkItemFilterToggleButton(
+            filterExpansion = filterExpansion,
+            isComposerOpen = isComposerOpen,
+            searchQueryFlow = searchQueryFlow,
+            hasActiveFilters = hasActiveFilters,
+            tintFilterIconWhenExpanded = tintFilterIconWhenExpanded,
+            primaryAction = primaryAction,
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                RepoWorkItemFilterHeader(
+                    filterState = filterState,
+                    isFilterExpanded = filterExpansion.isExpanded,
                     searchQueryFlow = searchQueryFlow,
-                    hasNonSearchFilters = hasActiveFilters,
-                    isFilterExpanded = isFilterExpanded,
-                    tintFilterIconWhenExpanded = tintFilterIconWhenExpanded,
-                    onToggle = {
-                        isFilterExpanded = !isFilterExpanded
-                        autoExpandedRef[0] = true
-                    },
+                    searchPlaceholder = searchPlaceholder,
+                    labelFilter = labelFilter,
+                    authorFilter = authorFilter,
+                    sortOption = sortOption,
+                    availableLabels = availableLabels,
+                    isLoadingLabels = isLoadingLabels,
+                    hasActiveFilters = hasActiveFilters,
+                    onSelectFilter = onSelectFilter,
+                    onSearchQueryChange = onSearchQueryChange,
+                    onSearchSubmit = onSearchSubmit,
+                    onLabelFilterChange = onLabelFilterChange,
+                    onAuthorFilterChange = onAuthorFilterChange,
+                    onSortOptionChange = onSortOptionChange,
+                    onClearFilters = onClearFilters,
                 )
-                primaryAction()
-            },
-        ) { _ ->
-            Column(
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                val openLabel = stringResource(R.string.repo_state_open)
-                val closedLabel = stringResource(R.string.repo_state_closed)
-                val filterOptions =
-                    remember(openLabel, closedLabel) {
-                        listOf(openLabel, closedLabel)
-                    }
-                LitHubSegmentedControl(
-                    options = filterOptions,
-                    selectedIndex = if (filterState.equals("closed", ignoreCase = true)) 1 else 0,
-                    onSelect = { idx -> onSelectFilter(if (idx == 0) "open" else "closed") },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                RepoWorkItemListBody(
+                    items = items,
+                    isLoading = isLoading,
+                    errorMessage = errorMessage,
+                    hasMore = hasMore,
+                    isLoadingMore = isLoadingMore,
+                    loadMoreError = loadMoreError,
+                    centerErrorState = centerErrorState,
+                    loadingMoreKey = loadingMoreKey,
+                    headerContent = headerContent,
+                    onRetry = onRetry,
+                    onLoadMore = onLoadMore,
+                    itemKey = itemKey,
+                    itemContentType = itemContentType,
+                    emptyContent = emptyContent,
+                    itemContent = itemContent,
                 )
-                AnimatedVisibility(
-                    visible = isFilterExpanded,
-                    enter = LitHubMotion.expandEnter(),
-                    exit = LitHubMotion.collapseExit(),
-                ) {
-                    RepoListFilterBar(
-                        searchQueryFlow = searchQueryFlow,
-                        searchPlaceholder = searchPlaceholder,
-                        labelFilter = labelFilter,
-                        authorFilter = authorFilter,
-                        sortOption = sortOption,
-                        availableLabels = availableLabels,
-                        isLoadingLabels = isLoadingLabels,
-                        hasActiveFilters = hasActiveFilters,
-                        onSearchQueryChange = onSearchQueryChange,
-                        onSearchSubmit = onSearchSubmit,
-                        onLabelFilterChange = onLabelFilterChange,
-                        onAuthorFilterChange = onAuthorFilterChange,
-                        onSortOptionChange = onSortOptionChange,
-                        onClearFilters = onClearFilters,
-                    )
-                }
-
-                val errorText = errorMessage?.asString()
-                val sectionState =
-                    resolveLoadableSectionState(
-                        isLoading = isLoading,
-                        isEmpty = items.isEmpty(),
-                        errorMessage = errorText,
-                    )
-
-                if (sectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
-                    LitHubInlineStatusPill(
-                        message = errorText.orEmpty(),
-                        onRetry = onRetry,
-                        retryLabel = stringResource(R.string.repo_action_retry),
-                    )
-                }
-
-                when (sectionState) {
-                    LitHubLoadableSectionState.LOADING -> LitHubListSkeleton(itemCount = 7)
-                    LitHubLoadableSectionState.ERROR_EMPTY ->
-                        Box(
-                            modifier =
-                                if (centerErrorState) {
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f)
-                                        .padding(horizontal = 24.dp)
-                                } else {
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp)
-                                },
-                            contentAlignment = if (centerErrorState) Alignment.Center else Alignment.TopStart,
-                        ) {
-                            LitHubErrorState(
-                                error = errorMessage ?: GitHubError.Unknown,
-                                onRetry = onRetry,
-                            )
-                        }
-                    LitHubLoadableSectionState.EMPTY -> emptyContent()
-                    LitHubLoadableSectionState.CONTENT,
-                    LitHubLoadableSectionState.CONTENT_WITH_ERROR,
-                    -> {
-                        val listState = rememberLazyListState()
-                        val paginationState =
-                            LitHubPaginationState(
-                                hasMore = hasMore,
-                                isLoading = isLoading,
-                                isLoadingMore = isLoadingMore,
-                                loadMoreError = loadMoreError,
-                            )
-                        LitHubPaginationEffect(
-                            listState = listState,
-                            itemCount = items.size,
-                            state = paginationState,
-                            onLoadMore = onLoadMore,
-                        )
-                        LazyColumn(
-                            state = listState,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                            contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
-                        ) {
-                            if (headerContent != null) {
-                                item(
-                                    key = "work_items_header",
-                                    contentType = "work_items_header",
-                                ) {
-                                    headerContent()
-                                }
-                            }
-                            itemsIndexed(
-                                items = items,
-                                key = { _, item -> itemKey(item) },
-                                contentType = { _, item -> itemContentType(item) },
-                            ) { index, item ->
-                                itemContent(item)
-                                if (index < items.lastIndex) {
-                                    LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
-                                }
-                            }
-                            litHubPaginationFooter(
-                                state = paginationState,
-                                onRetry = onLoadMore,
-                                key = loadingMoreKey,
-                            )
-                        }
-                    }
-                }
             }
         }
-
-        if (isComposerOpen) {
-            composerContent()
-        }
+        if (isComposerOpen) composerContent()
     }
 }
+
+@Composable
+private fun RepoWorkItemSubpageChrome(
+    title: String,
+    subtitle: String,
+    onDismiss: () -> Unit,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    showTopBarDivider: Boolean,
+    filterExpansion: FilterExpansionState,
+    isComposerOpen: Boolean,
+    searchQueryFlow: StateFlow<String>,
+    hasActiveFilters: Boolean,
+    tintFilterIconWhenExpanded: Boolean,
+    primaryAction: @Composable RowScope.() -> Unit,
+    content: @Composable () -> Unit,
+) {
+    RepoSubpageScaffold(
+        title = title,
+        subtitle = subtitle,
+        onBack = onDismiss,
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        showTopBarDivider = showTopBarDivider,
+        transientBackEnabled = filterExpansion.isExpanded && !isComposerOpen,
+        onTransientBack = filterExpansion::collapse,
+        actions = {
+            RepoWorkItemFilterToggleButton(
+                searchQueryFlow = searchQueryFlow,
+                hasNonSearchFilters = hasActiveFilters,
+                isFilterExpanded = filterExpansion.isExpanded,
+                tintFilterIconWhenExpanded = tintFilterIconWhenExpanded,
+                onToggle = filterExpansion::toggle,
+            )
+            primaryAction()
+        },
+    ) { _ ->
+        content()
+    }
+}
+
+private class FilterExpansionState(
+    initialExpanded: Boolean,
+) {
+    var isExpanded by mutableStateOf(initialExpanded)
+        private set
+    private var autoExpanded = initialExpanded
+
+    fun autoExpandIfNeeded(shouldExpand: Boolean) {
+        if (shouldExpand && !autoExpanded) {
+            isExpanded = true
+            autoExpanded = true
+        }
+    }
+
+    fun toggle() {
+        isExpanded = !isExpanded
+        autoExpanded = true
+    }
+
+    fun collapse() {
+        isExpanded = false
+        autoExpanded = true
+    }
+}
+
+@Composable
+private fun rememberFilterExpansionState(initialFiltersExpanded: Boolean): FilterExpansionState {
+    val state = remember { FilterExpansionState(initialFiltersExpanded) }
+    LaunchedEffect(initialFiltersExpanded) {
+        state.autoExpandIfNeeded(initialFiltersExpanded)
+    }
+    return state
+}
+
+@Composable
+private fun RepoWorkItemFilterHeader(
+    filterState: String,
+    isFilterExpanded: Boolean,
+    searchQueryFlow: StateFlow<String>,
+    searchPlaceholder: String,
+    labelFilter: String?,
+    authorFilter: String?,
+    sortOption: RepoIssueSort,
+    availableLabels: ImmutableList<RepoLabel>,
+    isLoadingLabels: Boolean,
+    hasActiveFilters: Boolean,
+    onSelectFilter: (String) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onSearchSubmit: () -> Unit,
+    onLabelFilterChange: (String?) -> Unit,
+    onAuthorFilterChange: (String?) -> Unit,
+    onSortOptionChange: (RepoIssueSort) -> Unit,
+    onClearFilters: () -> Unit,
+) {
+    val openLabel = stringResource(R.string.repo_state_open)
+    val closedLabel = stringResource(R.string.repo_state_closed)
+    val filterOptions =
+        remember(openLabel, closedLabel) {
+            listOf(openLabel, closedLabel)
+        }
+    LitHubSegmentedControl(
+        options = filterOptions,
+        selectedIndex = if (filterState.equals("closed", ignoreCase = true)) 1 else 0,
+        onSelect = { idx -> onSelectFilter(if (idx == 0) "open" else "closed") },
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+    AnimatedVisibility(
+        visible = isFilterExpanded,
+        enter = LitHubMotion.expandEnter(),
+        exit = LitHubMotion.collapseExit(),
+    ) {
+        RepoListFilterBar(
+            searchQueryFlow = searchQueryFlow,
+            searchPlaceholder = searchPlaceholder,
+            labelFilter = labelFilter,
+            authorFilter = authorFilter,
+            sortOption = sortOption,
+            availableLabels = availableLabels,
+            isLoadingLabels = isLoadingLabels,
+            hasActiveFilters = hasActiveFilters,
+            onSearchQueryChange = onSearchQueryChange,
+            onSearchSubmit = onSearchSubmit,
+            onLabelFilterChange = onLabelFilterChange,
+            onAuthorFilterChange = onAuthorFilterChange,
+            onSortOptionChange = onSortOptionChange,
+            onClearFilters = onClearFilters,
+        )
+    }
+}
+
+@Composable
+private fun <T> ColumnScope.RepoWorkItemListBody(
+    items: ImmutableList<T>,
+    isLoading: Boolean,
+    errorMessage: GitHubError?,
+    hasMore: Boolean,
+    isLoadingMore: Boolean,
+    loadMoreError: GitHubError?,
+    centerErrorState: Boolean,
+    loadingMoreKey: Any,
+    headerContent: (@Composable () -> Unit)?,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+    itemKey: (T) -> Any,
+    itemContentType: (T) -> Any?,
+    emptyContent: @Composable ColumnScope.() -> Unit,
+    itemContent: @Composable (T) -> Unit,
+) {
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val errorText = errorMessage?.asString()
+    val sectionState =
+        resolveLoadableSectionState(
+            isLoading = isLoading,
+            isEmpty = items.isEmpty(),
+            errorMessage = errorText,
+        )
+
+    if (sectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
+        LitHubInlineStatusPill(
+            message = errorText.orEmpty(),
+            onRetry = onRetry,
+            retryLabel = stringResource(R.string.repo_action_retry),
+        )
+    }
+
+    when (sectionState) {
+        LitHubLoadableSectionState.LOADING -> LitHubListSkeleton(itemCount = 7)
+        LitHubLoadableSectionState.ERROR_EMPTY ->
+            RepoWorkItemListErrorBox(
+                centerErrorState = centerErrorState,
+                errorMessage = errorMessage,
+                onRetry = onRetry,
+            )
+        LitHubLoadableSectionState.EMPTY -> emptyContent()
+        LitHubLoadableSectionState.CONTENT,
+        LitHubLoadableSectionState.CONTENT_WITH_ERROR,
+        ->
+            RepoWorkItemPagedList(
+                items = items,
+                isLoading = isLoading,
+                hasMore = hasMore,
+                isLoadingMore = isLoadingMore,
+                loadMoreError = loadMoreError,
+                navBarBottom = navBarBottom,
+                loadingMoreKey = loadingMoreKey,
+                headerContent = headerContent,
+                onLoadMore = onLoadMore,
+                itemKey = itemKey,
+                itemContentType = itemContentType,
+                itemContent = itemContent,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
+    }
+}
+
+@Composable
+private fun ColumnScope.RepoWorkItemListErrorBox(
+    centerErrorState: Boolean,
+    errorMessage: GitHubError?,
+    onRetry: () -> Unit,
+) {
+    val boxModifier =
+        if (centerErrorState) {
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = 24.dp)
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        }
+    Box(
+        modifier = boxModifier,
+        contentAlignment = if (centerErrorState) Alignment.Center else Alignment.TopStart,
+    ) {
+        LitHubErrorState(
+            error = errorMessage ?: GitHubError.Unknown,
+            onRetry = onRetry,
+        )
+    }
+}
+
+@Composable
+private fun <T> RepoWorkItemPagedList(
+    items: ImmutableList<T>,
+    isLoading: Boolean,
+    hasMore: Boolean,
+    isLoadingMore: Boolean,
+    loadMoreError: GitHubError?,
+    navBarBottom: androidx.compose.ui.unit.Dp,
+    loadingMoreKey: Any,
+    headerContent: (@Composable () -> Unit)?,
+    onLoadMore: () -> Unit,
+    itemKey: (T) -> Any,
+    itemContentType: (T) -> Any?,
+    itemContent: @Composable (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    val paginationState =
+        LitHubPaginationState(
+            hasMore = hasMore,
+            isLoading = isLoading,
+            isLoadingMore = isLoadingMore,
+            loadMoreError = loadMoreError,
+        )
+    LitHubPaginationEffect(
+        listState = listState,
+        itemCount = items.size,
+        state = paginationState,
+        onLoadMore = onLoadMore,
+    )
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
+    ) {
+        if (headerContent != null) {
+            item(
+                key = "work_items_header",
+                contentType = "work_items_header",
+            ) {
+                headerContent()
+            }
+        }
+        itemsIndexed(
+            items = items,
+            key = { _, item -> itemKey(item) },
+            contentType = { _, item -> itemContentType(item) },
+        ) { index, item ->
+            itemContent(item)
+            if (index < items.lastIndex) {
+                LitHubHairlineDivider(startIndent = 16.dp, endIndent = 16.dp)
+            }
+        }
+        litHubPaginationFooter(
+            state = paginationState,
+            onRetry = onLoadMore,
+            key = loadingMoreKey,
+        )
+    }
+}
+
+private fun initialHasSearchQuery(searchQueryFlow: StateFlow<String>): Boolean = searchQueryFlow.value.isNotBlank()
 
 @Composable
 internal fun rememberHasSearchQuery(searchQueryFlow: StateFlow<String>): Boolean {
     val hasSearchQuery by
         remember(searchQueryFlow) {
             searchQueryFlow.map { it.isNotBlank() }.distinctUntilChanged()
-        }.collectAsStateWithLifecycle(initialValue = searchQueryFlow.value.isNotBlank())
+        }.collectAsStateWithLifecycle(initialValue = initialHasSearchQuery(searchQueryFlow))
     return hasSearchQuery
 }
 
