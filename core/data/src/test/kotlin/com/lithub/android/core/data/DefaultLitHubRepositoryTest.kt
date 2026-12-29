@@ -4589,36 +4589,6 @@ class DefaultLitHubRepositoryTest {
         runBlocking {
             val graphQlCalls = AtomicInteger(0)
             val restCalls = AtomicInteger(0)
-            val configYaml =
-                """
-                blank_issues_enabled: false
-                contact_links:
-                  - name: Discussions
-                    url: https://github.com/xihale/lithub/discussions
-                    about: Ask questions
-                """.trimIndent()
-            val bugYaml =
-                """
-                name: Bug Report
-                description: Report a bug
-                labels: ["bug"]
-                body:
-                  - type: input
-                    id: version
-                    attributes:
-                      label: Version
-                    validations:
-                      required: true
-                """.trimIndent()
-            val featureMd =
-                """
-                ---
-                name: Feature Request
-                about: Suggest an idea
-                ---
-                Describe the feature.
-                """.trimIndent()
-
             val api =
                 fakeApi { methodName, args ->
                     when (methodName) {
@@ -4632,51 +4602,7 @@ class DefaultLitHubRepositoryTest {
                                     ?.jsonPrimitive
                                     ?.content,
                             )
-                            graphQlRepositoryResponse {
-                                putJsonObject("dir") {
-                                    putJsonArray("entries") {
-                                        add(
-                                            graphQlTreeBlobEntry(
-                                                "feature.md",
-                                                ".github/ISSUE_TEMPLATE/feature.md",
-                                                featureMd,
-                                            ),
-                                        )
-                                        add(
-                                            graphQlTreeBlobEntry(
-                                                "config.yml",
-                                                ".github/ISSUE_TEMPLATE/config.yml",
-                                                configYaml,
-                                            ),
-                                        )
-                                        add(
-                                            graphQlTreeBlobEntry(
-                                                "bug.yml",
-                                                ".github/ISSUE_TEMPLATE/bug.yml",
-                                                bugYaml,
-                                            ),
-                                        )
-                                        add(
-                                            graphQlTreeBlobEntry(
-                                                "README.txt",
-                                                ".github/ISSUE_TEMPLATE/README.txt",
-                                                "ignore me",
-                                            ),
-                                        )
-                                        add(
-                                            buildJsonObject {
-                                                put("name", "nested")
-                                                put("path", ".github/ISSUE_TEMPLATE/nested")
-                                                put("type", "tree")
-                                                put("object", JsonNull)
-                                            },
-                                        )
-                                    }
-                                }
-                                put("fallback0", JsonNull)
-                                put("fallback1", JsonNull)
-                                put("fallback2", JsonNull)
-                            }
+                            sampleIssueTemplateDirectoryResponse()
                         }
                         "getRepoDirectoryContents", "getRepoFileContent" -> {
                             restCalls.incrementAndGet()
@@ -4686,14 +4612,7 @@ class DefaultLitHubRepositoryTest {
                     }
                 }
 
-            val repository =
-                DefaultLitHubRepository(
-                    repoDao = InMemoryRepoDao(),
-                    notificationDao = InMemoryNotificationDao(),
-                    preferences = FakeUserPreferencesStore(token = "ghp_signed_in"),
-                    apiService = api,
-                )
-
+            val repository = createTemplateTestRepository(api)
             val first = repository.getIssueTemplates("xihale", "lithub").getOrThrow()
             assertFalse(first.config.blankIssuesEnabled)
             assertEquals(1, first.config.contactLinks.size)
@@ -4718,23 +4637,12 @@ class DefaultLitHubRepositoryTest {
             val graphQlCalls = AtomicInteger(0)
             val restCalls = AtomicInteger(0)
             var returnFallback = false
-
             val api =
                 fakeApi { methodName, _ ->
                     when (methodName) {
                         "executeGraphQl" -> {
                             graphQlCalls.incrementAndGet()
-                            graphQlRepositoryResponse {
-                                put("dir", JsonNull)
-                                put("fallback0", JsonNull)
-                                if (returnFallback) {
-                                    putJsonObject("fallback1") { put("text", "Root issue template") }
-                                    putJsonObject("fallback2") { put("text", "Docs issue template") }
-                                } else {
-                                    put("fallback1", JsonNull)
-                                    put("fallback2", JsonNull)
-                                }
-                            }
+                            sampleIssueFallbackGraphQlResponse(returnFallback)
                         }
                         "getRepoDirectoryContents", "getRepoFileContent" -> {
                             restCalls.incrementAndGet()
@@ -4744,13 +4652,7 @@ class DefaultLitHubRepositoryTest {
                     }
                 }
 
-            val repository =
-                DefaultLitHubRepository(
-                    repoDao = InMemoryRepoDao(),
-                    notificationDao = InMemoryNotificationDao(),
-                    preferences = FakeUserPreferencesStore(token = "ghp_signed_in"),
-                    apiService = api,
-                )
+            val repository = createTemplateTestRepository(api)
 
             // Confirmed miss cached in 1 GraphQL call, 0 REST calls
             assertTrue(
@@ -4762,7 +4664,6 @@ class DefaultLitHubRepositoryTest {
             )
             assertEquals(1, graphQlCalls.get())
             assertEquals(0, restCalls.get())
-
             assertTrue(
                 repository
                     .getIssueTemplates("xihale", "lithub")
@@ -4792,7 +4693,6 @@ class DefaultLitHubRepositoryTest {
             val graphQlCalls = AtomicInteger(0)
             val restCalls = AtomicInteger(0)
             val observedDirExprs = mutableListOf<String?>()
-
             val api =
                 fakeApi { methodName, args ->
                     when (methodName) {
@@ -4805,40 +4705,7 @@ class DefaultLitHubRepositoryTest {
                                     ?.jsonPrimitive
                                     ?.content
                             observedDirExprs += dirExpr
-                            when (dirExpr) {
-                                "release/2.0:.github/PULL_REQUEST_TEMPLATE" ->
-                                    graphQlRepositoryResponse {
-                                        putJsonObject("dir") {
-                                            putJsonArray("entries") {
-                                                add(
-                                                    graphQlTreeBlobEntry(
-                                                        "bugfix.md",
-                                                        ".github/PULL_REQUEST_TEMPLATE/bugfix.md",
-                                                        "\n## Bugfix Checklist\r\n- [ ] Added test",
-                                                    ),
-                                                )
-                                            }
-                                        }
-                                        repeat(6) { put("fallback$it", JsonNull) }
-                                    }
-
-                                "main:.github/PULL_REQUEST_TEMPLATE" ->
-                                    graphQlRepositoryResponse {
-                                        put("dir", JsonNull)
-                                        put("fallback0", JsonNull)
-                                        put("fallback1", JsonNull)
-                                        put("fallback2", JsonNull)
-                                        putJsonObject("fallback3") { put("text", "Root PR template") }
-                                        putJsonObject("fallback4") { put("text", "Docs PR template") }
-                                        put("fallback5", JsonNull)
-                                    }
-
-                                else ->
-                                    graphQlRepositoryResponse {
-                                        put("dir", JsonNull)
-                                        repeat(6) { put("fallback$it", JsonNull) }
-                                    }
-                            }
+                            samplePullRequestTemplateResponse(dirExpr)
                         }
                         "getRepoDirectoryContents", "getRepoFileContent" -> {
                             restCalls.incrementAndGet()
@@ -4848,13 +4715,7 @@ class DefaultLitHubRepositoryTest {
                     }
                 }
 
-            val repository =
-                DefaultLitHubRepository(
-                    repoDao = InMemoryRepoDao(),
-                    notificationDao = InMemoryNotificationDao(),
-                    preferences = FakeUserPreferencesStore(token = "ghp_signed_in"),
-                    apiService = api,
-                )
+            val repository = createTemplateTestRepository(api)
 
             val dirTemplates = repository.getPullRequestTemplates("xihale", "lithub", ref = "release/2.0").getOrThrow()
             assertEquals(1, dirTemplates.size)
@@ -4892,67 +4753,10 @@ class DefaultLitHubRepositoryTest {
             val graphQlCalls = AtomicInteger(0)
             val restCalls = AtomicInteger(0)
             var graphQlMode = "io_error"
-
-            val api =
-                fakeApi { methodName, args ->
-                    when (methodName) {
-                        "executeGraphQl" -> {
-                            graphQlCalls.incrementAndGet()
-                            when (graphQlMode) {
-                                "io_error" -> throw IOException("GraphQL offline")
-                                "missing_data" ->
-                                    Json.decodeFromString<JsonObject>(
-                                        """{"errors":[{"message":"Bad credentials"}]}""",
-                                    )
-                                "partial_error" ->
-                                    buildJsonObject {
-                                        putJsonObject("data") {
-                                            putJsonObject("repository") {
-                                                put("dir", JsonNull)
-                                                repeat(6) { put("fallback$it", JsonNull) }
-                                            }
-                                        }
-                                        putJsonArray("errors") {
-                                            add(buildJsonObject { put("message", "Partial backend timeout") })
-                                        }
-                                    }
-                                else ->
-                                    graphQlRepositoryResponse {
-                                        put("dir", JsonNull)
-                                        putJsonObject("fallback0") { put("text", "Recovered via GraphQL") }
-                                        put("fallback1", JsonNull)
-                                        put("fallback2", JsonNull)
-                                        put("fallback3", JsonNull)
-                                        put("fallback4", JsonNull)
-                                        put("fallback5", JsonNull)
-                                    }
-                            }
-                        }
-                        "getRepoDirectoryContents" -> {
-                            restCalls.incrementAndGet()
-                            throw httpError(404)
-                        }
-                        "getRepoFileContent" -> {
-                            restCalls.incrementAndGet()
-                            val path = args?.get(2) as String
-                            when (path) {
-                                ".github/ISSUE_TEMPLATE.md" -> encodedContentDto(path, "REST issue fallback")
-                                ".github/pull_request_template.md" -> encodedContentDto(path, "REST PR fallback")
-                                else -> throw httpError(404)
-                            }
-                        }
-                        else -> error("Unexpected API call: $methodName")
-                    }
-                }
+            val api = createTemplateFallbackApi(graphQlCalls, restCalls) { graphQlMode }
 
             // 1. Signed out skips GraphQL completely
-            val signedOutRepo =
-                DefaultLitHubRepository(
-                    repoDao = InMemoryRepoDao(),
-                    notificationDao = InMemoryNotificationDao(),
-                    preferences = FakeUserPreferencesStore(token = null),
-                    apiService = api,
-                )
+            val signedOutRepo = createTemplateTestRepository(api, token = null)
             val signedOutIssues = signedOutRepo.getIssueTemplates("xihale", "lithub").getOrThrow()
             assertEquals(1, signedOutIssues.templates.size)
             assertEquals(0, graphQlCalls.get())
@@ -4960,13 +4764,7 @@ class DefaultLitHubRepositoryTest {
 
             // 2. Signed in + GraphQL IOException falls back to REST
             restCalls.set(0)
-            val signedInRepo =
-                DefaultLitHubRepository(
-                    repoDao = InMemoryRepoDao(),
-                    notificationDao = InMemoryNotificationDao(),
-                    preferences = FakeUserPreferencesStore(token = "ghp_signed_in"),
-                    apiService = api,
-                )
+            val signedInRepo = createTemplateTestRepository(api)
             val afterIoError = signedInRepo.getIssueTemplates("xihale", "lithub", ref = "io-ref").getOrThrow()
             assertEquals(1, afterIoError.templates.size)
             assertEquals(1, graphQlCalls.get())
@@ -4985,13 +4783,8 @@ class DefaultLitHubRepositoryTest {
             // 4. Partial GraphQL errors do not cache empty results and recover on retry
             graphQlMode = "partial_error"
             restCalls.set(0)
-            assertTrue(
-                signedInRepo
-                    .getIssueTemplates("xihale", "lithub", ref = "partial-ref")
-                    .getOrThrow()
-                    .templates
-                    .isEmpty(),
-            )
+            val partial = signedInRepo.getIssueTemplates("xihale", "lithub", ref = "partial-ref").getOrThrow()
+            assertTrue(partial.templates.isEmpty())
             assertEquals(3, graphQlCalls.get())
             assertEquals(0, restCalls.get())
 
@@ -5009,46 +4802,9 @@ class DefaultLitHubRepositoryTest {
             val restHttp404s = AtomicInteger(0)
             val restRoundTrips = AtomicInteger(0)
             val graphQlRequests = AtomicInteger(0)
-
-            val api =
-                fakeApi { methodName, _ ->
-                    when (methodName) {
-                        "executeGraphQl" -> {
-                            graphQlRequests.incrementAndGet()
-                            graphQlRepositoryResponse {
-                                put("dir", JsonNull)
-                                repeat(6) { put("fallback$it", JsonNull) }
-                            }
-                        }
-                        "getRepoDirectoryContents" -> {
-                            restRequests.incrementAndGet()
-                            restRoundTrips.incrementAndGet()
-                            restHttp404s.incrementAndGet()
-                            throw httpError(404)
-                        }
-                        "getRepoFileContent" -> {
-                            restRequests.incrementAndGet()
-                            restHttp404s.incrementAndGet()
-                            throw httpError(404)
-                        }
-                        else -> error("Unexpected API call: $methodName")
-                    }
-                }
-
-            val restRepo =
-                DefaultLitHubRepository(
-                    repoDao = InMemoryRepoDao(),
-                    notificationDao = InMemoryNotificationDao(),
-                    preferences = FakeUserPreferencesStore(token = null),
-                    apiService = api,
-                )
-            val graphQlRepo =
-                DefaultLitHubRepository(
-                    repoDao = InMemoryRepoDao(),
-                    notificationDao = InMemoryNotificationDao(),
-                    preferences = FakeUserPreferencesStore(token = "ghp_signed_in"),
-                    apiService = api,
-                )
+            val api = createTemplateMissBenchmarkApi(restRequests, restHttp404s, restRoundTrips, graphQlRequests)
+            val restRepo = createTemplateTestRepository(api, token = null)
+            val graphQlRepo = createTemplateTestRepository(api)
 
             // Before (REST baseline): issue miss = 4 requests (1 dir + 3 fallbacks), 2 RTTs, 4 HTTP 404s
             assertTrue(
@@ -5058,12 +4814,9 @@ class DefaultLitHubRepositoryTest {
                     .templates
                     .isEmpty(),
             )
-            val restIssueRequests = restRequests.getAndSet(0)
-            val restIssue404s = restHttp404s.getAndSet(0)
-            val restIssueRtts = restRoundTrips.getAndSet(0) + 1 // +1 parallel fallback RTT
-            assertEquals(4, restIssueRequests)
-            assertEquals(4, restIssue404s)
-            assertEquals(2, restIssueRtts)
+            assertEquals(4, restRequests.getAndSet(0))
+            assertEquals(4, restHttp404s.getAndSet(0))
+            assertEquals(2, restRoundTrips.getAndSet(0) + 1)
 
             // After (GraphQL path): issue miss = 1 request, 1 RTT, 0 HTTP 404s
             assertTrue(
@@ -5073,26 +4826,212 @@ class DefaultLitHubRepositoryTest {
                     .templates
                     .isEmpty(),
             )
-            val graphQlIssueRequests = graphQlRequests.getAndSet(0)
-            assertEquals(1, graphQlIssueRequests)
+            assertEquals(1, graphQlRequests.getAndSet(0))
             assertEquals(0, restRequests.get())
             assertEquals(0, restHttp404s.get())
 
             // Before (REST baseline): PR miss = 7 requests (1 dir + 6 fallbacks), 2 RTTs, 7 HTTP 404s
             assertTrue(restRepo.getPullRequestTemplates("xihale", "lithub", ref = "main").getOrThrow().isEmpty())
-            val restPrRequests = restRequests.getAndSet(0)
-            val restPr404s = restHttp404s.getAndSet(0)
-            val restPrRtts = restRoundTrips.getAndSet(0) + 1 // +1 parallel fallback RTT
-            assertEquals(7, restPrRequests)
-            assertEquals(7, restPr404s)
-            assertEquals(2, restPrRtts)
+            assertEquals(7, restRequests.getAndSet(0))
+            assertEquals(7, restHttp404s.getAndSet(0))
+            assertEquals(2, restRoundTrips.getAndSet(0) + 1)
 
             // After (GraphQL path): PR miss = 1 request, 1 RTT, 0 HTTP 404s
             assertTrue(graphQlRepo.getPullRequestTemplates("xihale", "lithub", ref = "main").getOrThrow().isEmpty())
-            val graphQlPrRequests = graphQlRequests.getAndSet(0)
-            assertEquals(1, graphQlPrRequests)
+            assertEquals(1, graphQlRequests.getAndSet(0))
             assertEquals(0, restRequests.get())
             assertEquals(0, restHttp404s.get())
+        }
+
+    private fun createTemplateTestRepository(
+        api: GitHubApiService,
+        token: String? = "ghp_signed_in",
+    ): DefaultLitHubRepository =
+        DefaultLitHubRepository(
+            repoDao = InMemoryRepoDao(),
+            notificationDao = InMemoryNotificationDao(),
+            preferences = FakeUserPreferencesStore(token = token),
+            apiService = api,
+        )
+
+    private fun sampleIssueTemplateDirectoryResponse(): JsonObject {
+        val configYaml =
+            """
+            blank_issues_enabled: false
+            contact_links:
+              - name: Discussions
+                url: https://github.com/xihale/lithub/discussions
+                about: Ask questions
+            """.trimIndent()
+        val bugYaml =
+            """
+            name: Bug Report
+            description: Report a bug
+            labels: ["bug"]
+            body:
+              - type: input
+                id: version
+                attributes:
+                  label: Version
+                validations:
+                  required: true
+            """.trimIndent()
+        val featureMd =
+            """
+            ---
+            name: Feature Request
+            about: Suggest an idea
+            ---
+            Describe the feature.
+            """.trimIndent()
+        return graphQlRepositoryResponse {
+            putJsonObject("dir") {
+                putJsonArray("entries") {
+                    add(graphQlTreeBlobEntry("feature.md", ".github/ISSUE_TEMPLATE/feature.md", featureMd))
+                    add(graphQlTreeBlobEntry("config.yml", ".github/ISSUE_TEMPLATE/config.yml", configYaml))
+                    add(graphQlTreeBlobEntry("bug.yml", ".github/ISSUE_TEMPLATE/bug.yml", bugYaml))
+                    add(graphQlTreeBlobEntry("README.txt", ".github/ISSUE_TEMPLATE/README.txt", "ignore me"))
+                    add(
+                        buildJsonObject {
+                            put("name", "nested")
+                            put("path", ".github/ISSUE_TEMPLATE/nested")
+                            put("type", "tree")
+                            put("object", JsonNull)
+                        },
+                    )
+                }
+            }
+            put("fallback0", JsonNull)
+            put("fallback1", JsonNull)
+            put("fallback2", JsonNull)
+        }
+    }
+
+    private fun sampleIssueFallbackGraphQlResponse(returnFallback: Boolean): JsonObject =
+        graphQlRepositoryResponse {
+            put("dir", JsonNull)
+            put("fallback0", JsonNull)
+            if (returnFallback) {
+                putJsonObject("fallback1") { put("text", "Root issue template") }
+                putJsonObject("fallback2") { put("text", "Docs issue template") }
+            } else {
+                put("fallback1", JsonNull)
+                put("fallback2", JsonNull)
+            }
+        }
+
+    private fun samplePullRequestTemplateResponse(dirExpr: String?): JsonObject =
+        when (dirExpr) {
+            "release/2.0:.github/PULL_REQUEST_TEMPLATE" ->
+                graphQlRepositoryResponse {
+                    putJsonObject("dir") {
+                        putJsonArray("entries") {
+                            add(
+                                graphQlTreeBlobEntry(
+                                    "bugfix.md",
+                                    ".github/PULL_REQUEST_TEMPLATE/bugfix.md",
+                                    "\n## Bugfix Checklist\r\n- [ ] Added test",
+                                ),
+                            )
+                        }
+                    }
+                    repeat(6) { put("fallback$it", JsonNull) }
+                }
+            "main:.github/PULL_REQUEST_TEMPLATE" ->
+                graphQlRepositoryResponse {
+                    put("dir", JsonNull)
+                    put("fallback0", JsonNull)
+                    put("fallback1", JsonNull)
+                    put("fallback2", JsonNull)
+                    putJsonObject("fallback3") { put("text", "Root PR template") }
+                    putJsonObject("fallback4") { put("text", "Docs PR template") }
+                    put("fallback5", JsonNull)
+                }
+            else ->
+                graphQlRepositoryResponse {
+                    put("dir", JsonNull)
+                    repeat(6) { put("fallback$it", JsonNull) }
+                }
+        }
+
+    private fun createTemplateFallbackApi(
+        graphQlCalls: AtomicInteger,
+        restCalls: AtomicInteger,
+        graphQlMode: () -> String,
+    ): GitHubApiService =
+        fakeApi { methodName, args ->
+            when (methodName) {
+                "executeGraphQl" -> {
+                    graphQlCalls.incrementAndGet()
+                    when (graphQlMode()) {
+                        "io_error" -> throw IOException("GraphQL offline")
+                        "missing_data" ->
+                            Json.decodeFromString<JsonObject>("""{"errors":[{"message":"Bad credentials"}]}""")
+                        "partial_error" ->
+                            buildJsonObject {
+                                putJsonObject("data") {
+                                    putJsonObject("repository") {
+                                        put("dir", JsonNull)
+                                        repeat(6) { put("fallback$it", JsonNull) }
+                                    }
+                                }
+                                putJsonArray("errors") {
+                                    add(buildJsonObject { put("message", "Partial backend timeout") })
+                                }
+                            }
+                        else ->
+                            graphQlRepositoryResponse {
+                                put("dir", JsonNull)
+                                putJsonObject("fallback0") { put("text", "Recovered via GraphQL") }
+                                (1..5).forEach { put("fallback$it", JsonNull) }
+                            }
+                    }
+                }
+                "getRepoDirectoryContents" -> {
+                    restCalls.incrementAndGet()
+                    throw httpError(404)
+                }
+                "getRepoFileContent" -> {
+                    restCalls.incrementAndGet()
+                    val path = args?.get(2) as String
+                    when (path) {
+                        ".github/ISSUE_TEMPLATE.md" -> encodedContentDto(path, "REST issue fallback")
+                        ".github/pull_request_template.md" -> encodedContentDto(path, "REST PR fallback")
+                        else -> throw httpError(404)
+                    }
+                }
+                else -> error("Unexpected API call: $methodName")
+            }
+        }
+
+    private fun createTemplateMissBenchmarkApi(
+        restRequests: AtomicInteger,
+        restHttp404s: AtomicInteger,
+        restRoundTrips: AtomicInteger,
+        graphQlRequests: AtomicInteger,
+    ): GitHubApiService =
+        fakeApi { methodName, _ ->
+            when (methodName) {
+                "executeGraphQl" -> {
+                    graphQlRequests.incrementAndGet()
+                    graphQlRepositoryResponse {
+                        put("dir", JsonNull)
+                        repeat(6) { put("fallback$it", JsonNull) }
+                    }
+                }
+                "getRepoDirectoryContents" -> {
+                    restRequests.incrementAndGet()
+                    restRoundTrips.incrementAndGet()
+                    restHttp404s.incrementAndGet()
+                    throw httpError(404)
+                }
+                "getRepoFileContent" -> {
+                    restRequests.incrementAndGet()
+                    restHttp404s.incrementAndGet()
+                    throw httpError(404)
+                }
+                else -> error("Unexpected API call: $methodName")
+            }
         }
 
     private fun graphQlRepositoryResponse(

@@ -9482,10 +9482,9 @@ private data class GraphQlTemplateTreeEntry(
 private fun extractTemplateTreeBlobEntries(
     repository: JsonObject,
     directoryPath: String,
-): List<GraphQlTemplateTreeEntry> {
-    val dirObj = repository["dir"] as? JsonObject ?: return emptyList()
-    val entries = dirObj["entries"] as? JsonArray ?: return emptyList()
-    return entries
+): List<GraphQlTemplateTreeEntry> =
+    ((repository["dir"] as? JsonObject)?.get("entries") as? JsonArray)
+        .orEmpty()
         .mapNotNull { element ->
             val entryObj = element as? JsonObject ?: return@mapNotNull null
             val type = entryObj["type"]?.jsonPrimitive?.contentOrNull
@@ -9499,7 +9498,6 @@ private fun extractTemplateTreeBlobEntries(
                     ?: "$directoryPath/$name"
             GraphQlTemplateTreeEntry(name = name, path = path, text = text)
         }.sortedBy { it.name.lowercase() }
-}
 
 private fun extractGraphQlBlobText(element: JsonElement?): String? =
     (element as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull
