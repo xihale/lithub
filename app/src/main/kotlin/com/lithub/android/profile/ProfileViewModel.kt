@@ -670,6 +670,14 @@ class ProfileViewModel
             )
         }
 
+        private data class UserStatusMutationRequest(
+            val emoji: String?,
+            val message: String?,
+            val limitedAvailability: Boolean,
+            val expiresAt: String?,
+            val isClearing: Boolean,
+        )
+
         fun saveUserStatus(
             emoji: String?,
             message: String?,
@@ -678,32 +686,34 @@ class ProfileViewModel
             onSuccess: () -> Unit = {},
         ) {
             mutateUserStatus(
-                emoji = emoji,
-                message = message,
-                limitedAvailability = limitedAvailability,
-                expiresAt = expiresAt,
-                isClearing = false,
+                request =
+                    UserStatusMutationRequest(
+                        emoji = emoji,
+                        message = message,
+                        limitedAvailability = limitedAvailability,
+                        expiresAt = expiresAt,
+                        isClearing = false,
+                    ),
                 onSuccess = onSuccess,
             )
         }
 
         fun clearUserStatus(onSuccess: () -> Unit = {}) {
             mutateUserStatus(
-                emoji = "",
-                message = "",
-                limitedAvailability = false,
-                expiresAt = null,
-                isClearing = true,
+                request =
+                    UserStatusMutationRequest(
+                        emoji = "",
+                        message = "",
+                        limitedAvailability = false,
+                        expiresAt = null,
+                        isClearing = true,
+                    ),
                 onSuccess = onSuccess,
             )
         }
 
         private fun mutateUserStatus(
-            emoji: String?,
-            message: String?,
-            limitedAvailability: Boolean,
-            expiresAt: String?,
-            isClearing: Boolean,
+            request: UserStatusMutationRequest,
             onSuccess: () -> Unit,
         ) {
             val current = mutationState.value
@@ -711,17 +721,17 @@ class ProfileViewModel
             scope.launch {
                 mutationState.update {
                     it.copy(
-                        isSavingStatus = !isClearing,
-                        isClearingStatus = isClearing,
+                        isSavingStatus = !request.isClearing,
+                        isClearingStatus = request.isClearing,
                         statusMutationError = null,
                     )
                 }
                 repository
                     .changeUserStatus(
-                        emoji = emoji,
-                        message = message,
-                        limitedAvailability = limitedAvailability,
-                        expiresAt = expiresAt,
+                        emoji = request.emoji,
+                        message = request.message,
+                        limitedAvailability = request.limitedAvailability,
+                        expiresAt = request.expiresAt,
                     ).fold(
                         onSuccess = { updatedStatus ->
                             mutationState.update {
@@ -733,7 +743,7 @@ class ProfileViewModel
                             }
                             applyUpdatedStatus(updatedStatus)
                             val feedback =
-                                if (isClearing || updatedStatus == null) {
+                                if (request.isClearing || updatedStatus == null) {
                                     resolveString(R.string.profile_status_cleared, "Status cleared")
                                 } else {
                                     resolveString(R.string.profile_status_updated, "Status updated")

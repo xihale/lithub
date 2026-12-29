@@ -81,78 +81,89 @@ class RepoSettingsViewModelTest {
         }
 
     @Test
-    fun updateSetting_tracksSavingFieldInFlightAndInvokesOnCompleteAfterFinish() =
+    fun updateSetting_tracksSavingFieldInFlightAndInvokesOnCompleteOnSuccess() =
         runBlocking {
-            val initialSettings =
-                RepoSettings(
-                    owner = "xihale",
-                    name = "lithub",
-                    description = "Initial",
-                    defaultBranch = "main",
-                    isPrivate = false,
-                    isArchived = false,
-                )
-            val branches =
-                listOf(
-                    RepoBranchItem(name = "main", sha = "abc123"),
-                    RepoBranchItem(name = "develop", sha = "def456"),
-                )
-            val firstGate = CompletableDeferred<Result<RepoSettings>>()
-            val secondGate = CompletableDeferred<Result<RepoSettings>>()
-            var callIndex = 0
-            val repo =
-                FakeRepoSettingsRepository(
-                    settingsProvider = { Result.success(initialSettings) },
-                    branchesProvider = { Result.success(branches) },
-                    updateSettingsProvider = { _ ->
-                        callIndex++
-                        if (callIndex == 1) firstGate.await() else secondGate.await()
-                    },
-                )
-            val vm = RepoSettingsViewModel(repository = repo)
+            val initialSettings = sampleRepoSettings()
+            val gate = CompletableDeferred<Result<RepoSettings>>()
+            val vm = createBoundSettingsViewModel(initialSettings) { gate.await() }
 
-            vm.bind("xihale", "lithub")
-            awaitState(vm) { !it.isLoading && it.settings != null }
-
-            var firstCompleted = false
-            var firstSuccess = false
+            var completed = false
+            var succeeded = false
             vm.updateSetting(
                 fieldKey = RepoSettingsViewModel.FIELD_DEFAULT_BRANCH,
                 request = UpdateRepoSettingsRequest(defaultBranch = "develop"),
                 successMessage = "Switched",
             ) { success, _, _, _ ->
-                firstCompleted = true
-                firstSuccess = success
+                completed = true
+                succeeded = success
             }
             awaitState(vm) { it.savingField == RepoSettingsViewModel.FIELD_DEFAULT_BRANCH }
-            assertFalse(firstCompleted)
+            assertFalse(completed)
 
-            firstGate.complete(Result.success(initialSettings.copy(defaultBranch = "develop")))
-            awaitState(vm) { it.savingField == null && firstCompleted }
-            assertTrue(firstSuccess)
+            gate.complete(Result.success(initialSettings.copy(defaultBranch = "develop")))
+            awaitState(vm) { it.savingField == null && completed }
+            assertTrue(succeeded)
             assertEquals(
                 "develop",
                 vm.uiState.value.settings
                     ?.defaultBranch,
             )
+        }
 
-            var secondCompleted = false
-            var secondSuccess = true
+    @Test
+    fun updateSetting_tracksSavingFieldInFlightAndInvokesOnCompleteOnFailure() =
+        runBlocking {
+            val gate = CompletableDeferred<Result<RepoSettings>>()
+            val vm = createBoundSettingsViewModel(sampleRepoSettings()) { gate.await() }
+
+            var completed = false
+            var succeeded = true
             vm.updateSetting(
                 fieldKey = RepoSettingsViewModel.FIELD_ARCHIVE,
                 request = UpdateRepoSettingsRequest(isArchived = true),
                 successMessage = "Archived",
             ) { success, _, _, _ ->
-                secondCompleted = true
-                secondSuccess = success
+                completed = true
+                succeeded = success
             }
             awaitState(vm) { it.savingField == RepoSettingsViewModel.FIELD_ARCHIVE }
-            assertFalse(secondCompleted)
+            assertFalse(completed)
 
-            secondGate.complete(Result.failure(IOException("Forbidden")))
-            awaitState(vm) { it.savingField == null && secondCompleted }
-            assertFalse(secondSuccess)
+            gate.complete(Result.failure(IOException("Forbidden")))
+            awaitState(vm) { it.savingField == null && completed }
+            assertFalse(succeeded)
         }
+
+    private fun sampleRepoSettings() =
+        RepoSettings(
+            owner = "xihale",
+            name = "lithub",
+            description = "Initial",
+            defaultBranch = "main",
+            isPrivate = false,
+            isArchived = false,
+        )
+
+    private suspend fun createBoundSettingsViewModel(
+        initialSettings: RepoSettings,
+        updateSettingsProvider: suspend (UpdateRepoSettingsRequest) -> Result<RepoSettings>,
+    ): RepoSettingsViewModel {
+        val branches =
+            listOf(
+                RepoBranchItem(name = "main", sha = "abc123"),
+                RepoBranchItem(name = "develop", sha = "def456"),
+            )
+        val repo =
+            FakeRepoSettingsRepository(
+                settingsProvider = { Result.success(initialSettings) },
+                branchesProvider = { Result.success(branches) },
+                updateSettingsProvider = updateSettingsProvider,
+            )
+        val vm = RepoSettingsViewModel(repository = repo)
+        vm.bind("xihale", "lithub")
+        awaitState(vm) { !it.isLoading && it.settings != null }
+        return vm
+    }
 
     private suspend fun awaitState(
         vm: RepoSettingsViewModel,

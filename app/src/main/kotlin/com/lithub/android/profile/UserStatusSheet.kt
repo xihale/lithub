@@ -127,39 +127,28 @@ fun UserStatusSheet(
     }
     var expirationPresetName by rememberSaveable { mutableStateOf(StatusExpirationPreset.NEVER.name) }
     var showClearConfirmDialog by rememberSaveable { mutableStateOf(false) }
-    var wasClearingInDialog by remember { mutableStateOf(false) }
     val selectedExpiration =
         StatusExpirationPreset.entries.firstOrNull { it.name == expirationPresetName } ?: StatusExpirationPreset.NEVER
     val titleResId =
         if (activeStatus != null) R.string.profile_status_sheet_edit_title else R.string.profile_status_sheet_title
     val isMutating = isSaving || isClearing
-
-    LaunchedEffect(showClearConfirmDialog, isClearing) {
-        when {
-            !showClearConfirmDialog -> wasClearingInDialog = false
-            isClearing -> wasClearingInDialog = true
-            wasClearingInDialog -> {
-                showClearConfirmDialog = false
-                wasClearingInDialog = false
-            }
-        }
-    }
+    val canSave = !isClearing && (selectedEmoji.isNotBlank() || message.isNotBlank() || isBusy)
 
     LitHubModalBottomSheet(
         onDismissRequest = { if (!isMutating) onDismiss() },
         sheetState = sheetState,
-        dismissEnabled = !isSaving && !isClearing,
+        dismissEnabled = !isMutating,
         contentWindowInsets = { WindowInsets.navigationBars.union(WindowInsets.ime) },
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             ProfileSheetHeader(
                 title = stringResource(titleResId),
                 isSaving = isSaving,
-                saveEnabled = !isClearing && (selectedEmoji.isNotBlank() || message.isNotBlank() || isBusy),
+                saveEnabled = canSave,
                 onSaveClick = {
                     onSave(
-                        selectedEmoji.takeIf { it.isNotBlank() },
-                        message.trim().takeIf { it.isNotBlank() },
+                        selectedEmoji.ifBlank { null },
+                        message.trim().ifBlank { null },
                         isBusy,
                         selectedExpiration.computeExpiresAtIso(),
                     )
@@ -183,21 +172,37 @@ fun UserStatusSheet(
         }
     }
 
-    if (showClearConfirmDialog) {
-        LitHubDestructiveConfirmDialog(
-            title = stringResource(R.string.profile_status_clear_confirm_title),
-            message = stringResource(R.string.profile_status_clear_confirm_message),
-            confirmLabel = stringResource(R.string.profile_status_action_clear),
-            dismissLabel = stringResource(R.string.common_cancel),
-            isLoading = isClearing,
-            onConfirm = onClear,
-            onDismiss = {
-                if (!isClearing) {
-                    showClearConfirmDialog = false
-                }
-            },
-        )
+    UserStatusClearConfirmDialog(showClearConfirmDialog, isClearing, onClear) { showClearConfirmDialog = false }
+}
+
+@Composable
+private fun UserStatusClearConfirmDialog(
+    showDialog: Boolean,
+    isClearing: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var wasClearingInDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(showDialog, isClearing) {
+        when {
+            !showDialog -> wasClearingInDialog = false
+            isClearing -> wasClearingInDialog = true
+            wasClearingInDialog -> {
+                wasClearingInDialog = false
+                onDismiss()
+            }
+        }
     }
+    if (!showDialog) return
+    LitHubDestructiveConfirmDialog(
+        title = stringResource(R.string.profile_status_clear_confirm_title),
+        message = stringResource(R.string.profile_status_clear_confirm_message),
+        confirmLabel = stringResource(R.string.profile_status_action_clear),
+        dismissLabel = stringResource(R.string.common_cancel),
+        isLoading = isClearing,
+        onConfirm = onConfirm,
+        onDismiss = { if (!isClearing) onDismiss() },
+    )
 }
 
 @Suppress("LongParameterList")
