@@ -413,18 +413,6 @@ internal fun CodeBrowserScreen(
                                     remember(selectedFile.path, browserState.entries) {
                                         browserState.entries.firstOrNull { it.path == selectedFile.path }?.sha
                                     }
-                                if (zenMode.isImmersiveReadingActive) {
-                                    IconButton(
-                                        onClick = { isExplicitImmersive = true },
-                                    ) {
-                                        Icon(
-                                            imageVector = LitHubIcons.Zen,
-                                            contentDescription =
-                                                stringResource(R.string.repo_code_immersive_reading_cd),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
                                 if (canTogglePreviewSource) {
                                     IconButton(
                                         onClick = { showSource = !showSource },
@@ -457,52 +445,6 @@ internal fun CodeBrowserScreen(
                                         onToggle = { wrapLinesOverride = !wrapLines },
                                     )
                                 }
-                                if (isBlameEligible) {
-                                    BlameToggleButton(
-                                        active = powerState.blame.isEnabled,
-                                        onToggle = {
-                                            powerViewModel.toggleBlame(
-                                                owner = owner,
-                                                repo = repoName,
-                                                path = selectedFile.path,
-                                                ref = branch,
-                                            )
-                                        },
-                                    )
-                                }
-                                if (canEditCode && !isBinaryImage) {
-                                    IconButton(
-                                        onClick = {
-                                            powerViewModel.openEditFileSheet(
-                                                path = selectedFile.path,
-                                                content = selectedFile.lines.joinToString("\n"),
-                                                knownSha = knownSha,
-                                            )
-                                        },
-                                    ) {
-                                        Icon(
-                                            imageVector = LitHubIcons.Edit,
-                                            contentDescription = stringResource(R.string.repo_code_edit_edit_file),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                                IconButton(
-                                    onClick = {
-                                        powerViewModel.openFileHistory(
-                                            owner = owner,
-                                            repo = repoName,
-                                            path = selectedFile.path,
-                                            ref = branch,
-                                        )
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = LitHubIcons.History,
-                                        contentDescription = stringResource(R.string.repo_code_file_history),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
                                 LitHubDetailExternalActions(
                                     url = currentExternalUrl,
                                     copyLabel = "File URL",
@@ -511,6 +453,86 @@ internal fun CodeBrowserScreen(
                                     onOpenInBrowser = openExternalBrowser,
                                     showShareButton = false,
                                     leadingMenuItems = { dismiss ->
+                                        if (isBlameEligible) {
+                                            val blameEnabled = powerState.blame.isEnabled
+                                            LitHubDropdownMenuItem(
+                                                text =
+                                                    stringResource(
+                                                        if (blameEnabled) {
+                                                            R.string.repo_code_blame_disable_cd
+                                                        } else {
+                                                            R.string.repo_code_blame_enable_cd
+                                                        },
+                                                    ),
+                                                leadingIcon = LitHubIcons.Commit,
+                                                leadingIconTint =
+                                                    if (blameEnabled) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        null
+                                                    },
+                                                trailingIcon =
+                                                    if (blameEnabled) {
+                                                        {
+                                                            Icon(
+                                                                imageVector = LitHubIcons.Check,
+                                                                contentDescription = null,
+                                                                tint = MaterialTheme.colorScheme.primary,
+                                                                modifier = Modifier.size(16.dp),
+                                                            )
+                                                        }
+                                                    } else {
+                                                        null
+                                                    },
+                                                selected = blameEnabled,
+                                                onClick = {
+                                                    dismiss()
+                                                    powerViewModel.toggleBlame(
+                                                        owner = owner,
+                                                        repo = repoName,
+                                                        path = selectedFile.path,
+                                                        ref = branch,
+                                                    )
+                                                },
+                                            )
+                                        }
+                                        if (canEditCode && !isBinaryImage) {
+                                            LitHubDropdownMenuItem(
+                                                text = stringResource(R.string.repo_code_edit_edit_file),
+                                                leadingIcon = LitHubIcons.Edit,
+                                                onClick = {
+                                                    dismiss()
+                                                    powerViewModel.openEditFileSheet(
+                                                        path = selectedFile.path,
+                                                        content = selectedFile.lines.joinToString("\n"),
+                                                        knownSha = knownSha,
+                                                    )
+                                                },
+                                            )
+                                        }
+                                        LitHubDropdownMenuItem(
+                                            text = stringResource(R.string.repo_code_file_history),
+                                            leadingIcon = LitHubIcons.History,
+                                            onClick = {
+                                                dismiss()
+                                                powerViewModel.openFileHistory(
+                                                    owner = owner,
+                                                    repo = repoName,
+                                                    path = selectedFile.path,
+                                                    ref = branch,
+                                                )
+                                            },
+                                        )
+                                        if (zenMode.isImmersiveReadingActive) {
+                                            LitHubDropdownMenuItem(
+                                                text = stringResource(R.string.repo_code_immersive_reading_cd),
+                                                leadingIcon = LitHubIcons.Zen,
+                                                onClick = {
+                                                    dismiss()
+                                                    isExplicitImmersive = true
+                                                },
+                                            )
+                                        }
                                         LitHubDropdownMenuItem(
                                             text = stringResource(R.string.repo_code_jump_to_file_or_search),
                                             leadingIcon = LitHubIcons.Search,
