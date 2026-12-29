@@ -1403,18 +1403,18 @@ class DiffReviewViewModelTest {
         ): Result<PullRequestDiffReviewMetadata> {
             combinedDiffMetadataCalls++
             if (forceRefreshActive) forceRefreshDiffMetadataCalls++
-            combinedDiffMetadataResult?.let { return it }
-            val resolvedThreads =
-                (threadsResult ?: Result.success(threads)).getOrElse { return Result.failure(it) }
-            val resolvedPending =
-                (pendingReviewResult ?: Result.success(pendingReviewFlow.value))
-                    .getOrElse { return Result.failure(it) }
-            return Result.success(
-                PullRequestDiffReviewMetadata(
-                    reviewThreads = resolvedThreads,
-                    pendingReview = resolvedPending,
-                ),
-            )
+            return combinedDiffMetadataResult
+                ?: (threadsResult ?: Result.success(threads)).fold(
+                    onSuccess = { resolvedThreads ->
+                        (pendingReviewResult ?: pendingReviewFlow.value).map { resolvedPending ->
+                            PullRequestDiffReviewMetadata(
+                                reviewThreads = resolvedThreads,
+                                pendingReview = resolvedPending,
+                            )
+                        }
+                    },
+                    onFailure = { Result.failure(it) },
+                )
         }
 
         var pagedResult: Result<PagedResult<DiffFile>> =

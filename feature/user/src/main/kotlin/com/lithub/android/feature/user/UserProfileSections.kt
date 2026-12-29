@@ -912,12 +912,12 @@ private fun <T> RowScope.ProfileUnderlineTabCell(
     val textColor by animateColorAsState(
         targetValue = if (isSelected) onSurface else onSurfaceVariant,
         animationSpec = LitHubMotion.colorSpec(),
-        label = "${animationLabelPrefix}Text_${item.key}",
+        label = "${animationLabelPrefix}text_${item.key}",
     )
     val indicatorAlpha by animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
         animationSpec = LitHubMotion.effectsSpec(fast = true),
-        label = "${animationLabelPrefix}Indicator_${item.key}",
+        label = "${animationLabelPrefix}indicator_${item.key}",
     )
 
     Box(
