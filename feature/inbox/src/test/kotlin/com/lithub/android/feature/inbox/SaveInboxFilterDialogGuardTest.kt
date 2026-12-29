@@ -1,0 +1,82 @@
+package com.lithub.android.feature.inbox
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import com.lithub.android.core.designsystem.theme.LitHubTheme
+import kotlinx.collections.immutable.persistentListOf
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class SaveInboxFilterDialogGuardTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun saveInboxFilterDialog_cleanCancelDismissesImmediately() {
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                SaveInboxFilterDialog(
+                    draft = InboxFilterEditorDraft(initialName = "Mentions", baseFilter = InboxFilter.ALL),
+                    availableRepos = persistentListOf("xihale/lithub"),
+                    onDismiss = { dismissCount++ },
+                    onSave = { _, _, _, _, _, _ -> },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, dismissCount)
+        composeRule.onNodeWithText("Discard unsaved changes?").assertDoesNotExist()
+    }
+
+    @Test
+    fun saveInboxFilterDialog_dirtyCancelShowsPrompt_keepEditingAndConfirmDiscard() {
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                SaveInboxFilterDialog(
+                    draft = InboxFilterEditorDraft(initialName = "", baseFilter = InboxFilter.ALL),
+                    availableRepos = persistentListOf("xihale/lithub"),
+                    onDismiss = { dismissCount++ },
+                    onSave = { _, _, _, _, _, _ -> },
+                )
+            }
+        }
+
+        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("CI alerts")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, dismissCount)
+        composeRule.onNodeWithText("Discard unsaved changes?").assertIsDisplayed()
+
+        // Keep editing preserves typed filter name
+        composeRule.onNodeWithText("Keep editing").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, dismissCount)
+        composeRule.onNodeWithText("CI alerts").assertIsDisplayed()
+
+        // Confirm discard invokes onDismiss
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Discard").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+    }
+}

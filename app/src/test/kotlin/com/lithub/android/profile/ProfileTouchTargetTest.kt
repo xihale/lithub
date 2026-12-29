@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -179,5 +181,57 @@ class ProfileTouchTargetTest {
 
         assertEquals(1, statusClicks)
         assertEquals(1, editClicks)
+    }
+
+    @Test
+    fun userStatusExpirationPicker_usesFilterChipTouchBoundsAndPreservesSelectionAndDisabledState() {
+        var selected = StatusExpirationPreset.NEVER
+        val clicks = mutableListOf<StatusExpirationPreset>()
+
+        composeRule.setContent {
+            LitHubTheme {
+                UserStatusExpirationPicker(
+                    selectedExpiration = selected,
+                    enabled = true,
+                    onExpirationSelect = {
+                        selected = it
+                        clicks += it
+                    },
+                )
+            }
+        }
+
+        val neverChip = composeRule.onNodeWithText("Never").assertIsDisplayed().assertIsSelected()
+        val oneHourChip = composeRule.onNodeWithText("In 1 hour").assertIsDisplayed()
+        val bounds = oneHourChip.fetchSemanticsNode().touchBoundsInRoot
+        with(composeRule.density) {
+            assertTrue(bounds.width.toDp() >= 48.dp)
+            assertTrue(bounds.height.toDp() >= 48.dp)
+        }
+        oneHourChip.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(StatusExpirationPreset.ONE_HOUR), clicks)
+        assertTrue(neverChip.fetchSemanticsNode().touchBoundsInRoot.height > 0f)
+    }
+
+    @Test
+    fun userStatusExpirationPicker_disabled_blocksSelectionClicks() {
+        var clicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                UserStatusExpirationPicker(
+                    selectedExpiration = StatusExpirationPreset.NEVER,
+                    enabled = false,
+                    onExpirationSelect = { clicks++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("In 1 hour").assertIsNotEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(0, clicks)
     }
 }

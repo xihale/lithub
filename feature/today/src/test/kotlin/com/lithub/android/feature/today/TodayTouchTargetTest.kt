@@ -1,14 +1,25 @@
 package com.lithub.android.feature.today
 
+import android.view.HapticFeedbackConstants
+import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsToggleable
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -18,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubSectionHeader
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.FollowingEventDisplayItem
+import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.SavedSearch
@@ -31,6 +43,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -312,6 +325,140 @@ class TodayTouchTargetTest {
         unpin.performClick()
         assertEquals(1, moveDownClicks)
         assertEquals(1, unpinClicks)
+    }
+
+    @Test
+    fun createRepoSheetToggles_exposeMergedSwitchRoleTriggerHapticsAndRespectCreatingState() {
+        val recordedHaptics = mutableListOf<Int>()
+        val recordingView =
+            object : FrameLayout(RuntimeEnvironment.getApplication()) {
+                override fun performHapticFeedback(feedbackConstant: Int): Boolean {
+                    recordedHaptics += feedbackConstant
+                    return true
+                }
+            }
+        var isPrivate by mutableStateOf(false)
+        var autoInit by mutableStateOf(true)
+        var isCreating by mutableStateOf(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalView provides recordingView) {
+                LitHubTheme {
+                    Column {
+                        CreateRepoOptionsToggles(
+                            isPrivate = isPrivate,
+                            autoInit = autoInit,
+                            isCreating = isCreating,
+                            onPrivateChange = { isPrivate = it },
+                            onAutoInitChange = { autoInit = it },
+                        )
+                    }
+                }
+            }
+        }
+
+        val privateRow = composeRule.onNodeWithText("Private repository")
+        val readmeRow = composeRule.onNodeWithText("Initialize with README")
+
+        privateRow
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsToggleable()
+            .assertIsOff()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+        readmeRow
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsToggleable()
+            .assertIsOn()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+
+        privateRow.performClick()
+        composeRule.waitForIdle()
+        readmeRow.performClick()
+        composeRule.waitForIdle()
+
+        privateRow.assertIsOn()
+        readmeRow.assertIsOff()
+        assertEquals(
+            listOf(HapticFeedbackConstants.TOGGLE_ON, HapticFeedbackConstants.TOGGLE_OFF),
+            recordedHaptics,
+        )
+
+        isCreating = true
+        composeRule.waitForIdle()
+        privateRow.assertIsNotEnabled().performClick()
+        readmeRow.assertIsNotEnabled().performClick()
+        composeRule.waitForIdle()
+        privateRow.assertIsOn()
+        readmeRow.assertIsOff()
+    }
+
+    @Test
+    fun followingFeedFilterToggles_exposeMergedSwitchRoleAndTriggerHaptics() {
+        val recordedHaptics = mutableListOf<Int>()
+        val recordingView =
+            object : FrameLayout(RuntimeEnvironment.getApplication()) {
+                override fun performHapticFeedback(feedbackConstant: Int): Boolean {
+                    recordedHaptics += feedbackConstant
+                    return true
+                }
+            }
+        var preferences by
+            mutableStateOf(
+                FollowingFeedPreferences(
+                    hideStarForkNoise = false,
+                    collapseRepeatedEvents = true,
+                ),
+            )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalView provides recordingView) {
+                LitHubTheme {
+                    FollowingFeedFilterSheetContent(
+                        preferences = preferences,
+                        onToggleHideStarForkNoise = {
+                            preferences = preferences.copy(hideStarForkNoise = it)
+                        },
+                        onToggleCollapseRepeated = {
+                            preferences = preferences.copy(collapseRepeatedEvents = it)
+                        },
+                        onMuteOrg = {},
+                        onUnmuteOrg = {},
+                        onMuteRepo = {},
+                        onUnmuteRepo = {},
+                        onMuteActor = {},
+                        onUnmuteActor = {},
+                        onClearAllMutes = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        val hideNoiseRow = composeRule.onNodeWithText("Hide star & fork noise")
+        val collapseRow = composeRule.onNodeWithText("Collapse repeated events")
+
+        hideNoiseRow
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsToggleable()
+            .assertIsOff()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+        collapseRow
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsToggleable()
+            .assertIsOn()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+
+        hideNoiseRow.performClick()
+        composeRule.waitForIdle()
+        collapseRow.performClick()
+        composeRule.waitForIdle()
+
+        hideNoiseRow.assertIsOn()
+        collapseRow.assertIsOff()
+        assertEquals(
+            listOf(HapticFeedbackConstants.TOGGLE_ON, HapticFeedbackConstants.TOGGLE_OFF),
+            recordedHaptics,
+        )
     }
 
     private fun setFollowingActivityContent(
