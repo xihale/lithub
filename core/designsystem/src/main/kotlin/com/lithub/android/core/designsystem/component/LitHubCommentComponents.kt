@@ -26,6 +26,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -37,7 +39,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -56,7 +60,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.R
@@ -267,21 +270,37 @@ fun LitHubCommentComposerBar(
     var isPreview by remember { mutableStateOf(false) }
     var isSavedRepliesOpen by remember { mutableStateOf(false) }
     var dismissedTrigger by remember { mutableStateOf<ComposerTriggerToken?>(null) }
-    var textFieldValue by remember {
-        mutableStateOf(TextFieldValue(text = draft, selection = TextRange(draft.length)))
-    }
+    val composerState =
+        rememberTextFieldState(
+            initialText = draft,
+            initialSelection = TextRange(if (cursorToStartRequestId > 0) 0 else draft.length),
+        )
+    val currentDraft by rememberUpdatedState(draft)
+    val currentOnDraftChange by rememberUpdatedState(onDraftChange)
     LaunchedEffect(draft, cursorToStartRequestId) {
-        if (textFieldValue.text != draft) {
-            val targetSelection =
-                if (cursorToStartRequestId > 0) {
-                    TextRange(0)
-                } else {
-                    TextRange(draft.length)
+        val currentStateText = composerState.text.toString()
+        if (currentStateText != draft) {
+            if (cursorToStartRequestId > 0) {
+                composerState.edit {
+                    replace(0, length, draft)
+                    selection = TextRange(0)
                 }
-            textFieldValue = TextFieldValue(text = draft, selection = targetSelection)
-        } else if (cursorToStartRequestId > 0 && textFieldValue.selection.start != 0) {
-            textFieldValue = textFieldValue.copy(selection = TextRange(0))
+            } else {
+                composerState.setTextAndPlaceCursorAtEnd(draft)
+            }
+        } else if (cursorToStartRequestId > 0 && composerState.selection.start != 0) {
+            composerState.edit {
+                selection = TextRange(0)
+            }
         }
+    }
+    LaunchedEffect(composerState) {
+        snapshotFlow { composerState.text.toString() }
+            .collect { updated ->
+                if (updated != currentDraft) {
+                    currentOnDraftChange(updated)
+                }
+            }
     }
     val hasDraft = draft.isNotBlank()
     val effectivePreview = isPreview && hasDraft
@@ -302,8 +321,8 @@ fun LitHubCommentComposerBar(
     }
 
     val detectedTrigger =
-        remember(textFieldValue, effectivePreview, isPosting) {
-            if (!effectivePreview && !isPosting) detectComposerTrigger(textFieldValue) else null
+        remember(composerState, composerState.text, composerState.selection, effectivePreview, isPosting) {
+            if (!effectivePreview && !isPosting) detectComposerTrigger(composerState) else null
         }
     val activeTrigger =
         if (detectedTrigger != null && detectedTrigger != dismissedTrigger) {
@@ -312,7 +331,7 @@ fun LitHubCommentComposerBar(
             null
         }
     LaunchedEffect(detectedTrigger) {
-        if (detectedTrigger == null) {
+        if (dismissedTrigger != null && detectedTrigger != dismissedTrigger) {
             dismissedTrigger = null
         }
     }
@@ -320,11 +339,12 @@ fun LitHubCommentComposerBar(
         onTriggerChanged?.invoke(activeTrigger)
     }
 
-    val applyComposerEdit: (TextFieldValue) -> Unit = { updated ->
+    val applyComposerEdit: (() -> Unit) -> Unit = { edit ->
         isPreview = false
-        textFieldValue = updated
-        if (updated.text != draft) {
-            onDraftChange(updated.text)
+        edit()
+        val updatedText = composerState.text.toString()
+        if (updatedText != currentDraft) {
+            currentOnDraftChange(updatedText)
         }
         runCatching { effectiveFocusRequester.requestFocus() }.fold(onSuccess = {}, onFailure = {})
     }
@@ -371,7 +391,7 @@ fun LitHubCommentComposerBar(
                     isLoading = isLoadingSuggestions,
                     onSelect = { suggestion ->
                         dismissedTrigger = null
-                        applyComposerEdit(applyComposerSuggestion(textFieldValue, trigger, suggestion.insertToken))
+                        applyComposerEdit { applyComposerSuggestion(composerState, trigger, suggestion.insertToken) }
                     },
                     onDismiss = {
                         dismissedTrigger = trigger
@@ -485,19 +505,6 @@ fun LitHubCommentComposerBar(
                             }
                         }
                     } else {
-                        val composerState =
-                            rememberSyncedTextFieldState(
-                                value = textFieldValue,
-                                onValueChange = { next ->
-                                    if (dismissedTrigger != null && detectComposerTrigger(next) != dismissedTrigger) {
-                                        dismissedTrigger = null
-                                    }
-                                    textFieldValue = next
-                                    if (next.text != draft) {
-                                        onDraftChange(next.text)
-                                    }
-                                },
-                            )
                         BasicTextField(
                             state = composerState,
                             enabled = !isPosting,
@@ -591,7 +598,7 @@ fun LitHubCommentComposerBar(
             LitHubHairlineDivider()
             LitHubMarkdownFormattingToolbar(
                 onFormatAction = { action ->
-                    applyComposerEdit(applyMarkdownFormat(textFieldValue, action))
+                    applyComposerEdit { applyMarkdownFormat(composerState, action) }
                 },
                 enabled = !isPosting,
                 showSavedRepliesAction = canShowSavedReplies,
@@ -605,7 +612,7 @@ fun LitHubCommentComposerBar(
             savedReplies = savedReplies,
             onSelect = { reply ->
                 isSavedRepliesOpen = false
-                applyComposerEdit(insertSnippetAtCursor(textFieldValue, reply.body))
+                applyComposerEdit { insertSnippetAtCursor(composerState, reply.body) }
             },
             onDismiss = { isSavedRepliesOpen = false },
             onOpenSettings = onOpenSavedRepliesSettings,

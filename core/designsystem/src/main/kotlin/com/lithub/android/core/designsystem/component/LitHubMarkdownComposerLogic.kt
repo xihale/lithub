@@ -1,8 +1,8 @@
 package com.lithub.android.core.designsystem.component
 
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import com.lithub.android.core.model.ComposerTriggerKind
 
 /**
@@ -35,55 +35,54 @@ data class ComposerTriggerToken(
 private const val LINK_PLACEHOLDER_URL = "url"
 
 /**
- * Applies [action] to [value].
+ * Applies [action] to [state] in place.
  *
  * When a non-empty text range is selected, wraps or prefixes the selected text instead of overwriting it.
  * When the selection is collapsed, inserts syntax markers and places the cursor inside them.
  */
 fun applyMarkdownFormat(
-    value: TextFieldValue,
+    state: TextFieldState,
     action: MarkdownFormatAction,
-): TextFieldValue =
+) {
     when (action) {
-        MarkdownFormatAction.HEADING -> applyLinePrefix(value, "## ")
-        MarkdownFormatAction.BOLD -> applyInlineWrap(value, "**", "**")
-        MarkdownFormatAction.ITALIC -> applyInlineWrap(value, "*", "*")
-        MarkdownFormatAction.STRIKETHROUGH -> applyInlineWrap(value, "~~", "~~")
-        MarkdownFormatAction.INLINE_CODE -> applyInlineWrap(value, "`", "`")
-        MarkdownFormatAction.CODE_BLOCK -> applyCodeBlock(value)
-        MarkdownFormatAction.QUOTE -> applyLinePrefix(value, "> ")
-        MarkdownFormatAction.BULLET_LIST -> applyLinePrefix(value, "- ")
-        MarkdownFormatAction.TASK_LIST -> applyLinePrefix(value, "- [ ] ")
-        MarkdownFormatAction.LINK -> applyLinkFormat(value)
+        MarkdownFormatAction.HEADING -> applyLinePrefix(state, "## ")
+        MarkdownFormatAction.BOLD -> applyInlineWrap(state, "**", "**")
+        MarkdownFormatAction.ITALIC -> applyInlineWrap(state, "*", "*")
+        MarkdownFormatAction.STRIKETHROUGH -> applyInlineWrap(state, "~~", "~~")
+        MarkdownFormatAction.INLINE_CODE -> applyInlineWrap(state, "`", "`")
+        MarkdownFormatAction.CODE_BLOCK -> applyCodeBlock(state)
+        MarkdownFormatAction.QUOTE -> applyLinePrefix(state, "> ")
+        MarkdownFormatAction.BULLET_LIST -> applyLinePrefix(state, "- ")
+        MarkdownFormatAction.TASK_LIST -> applyLinePrefix(state, "- [ ] ")
+        MarkdownFormatAction.LINK -> applyLinkFormat(state)
     }
+}
 
 /**
  * Inserts [snippet] at the current selection (replacing any selected range) and advances the cursor
  * to the end of the inserted snippet.
  */
 fun insertSnippetAtCursor(
-    value: TextFieldValue,
+    state: TextFieldState,
     snippet: String,
-): TextFieldValue {
-    val text = value.text
-    val start = value.selection.min.coerceIn(0, text.length)
-    val end = value.selection.max.coerceIn(start, text.length)
-    val updated = text.substring(0, start) + snippet + text.substring(end)
-    val nextCursor = (start + snippet.length).coerceIn(0, updated.length)
-    return TextFieldValue(
-        text = updated,
-        selection = TextRange(nextCursor),
-    )
+) {
+    state.edit {
+        val start = selection.min.coerceIn(0, length)
+        val end = selection.max.coerceIn(start, length)
+        replace(start, end, snippet)
+        val nextCursor = (start + snippet.length).coerceIn(0, length)
+        selection = TextRange(nextCursor)
+    }
 }
 
 /**
  * Detects an active `@` mention or `#` issue/PR reference trigger token ending at the current
  * collapsed cursor position. Triggers only at index 0 or immediately after whitespace.
  */
-fun detectComposerTrigger(value: TextFieldValue): ComposerTriggerToken? {
-    if (!value.selection.collapsed) return null
-    val text = value.text
-    val cursor = value.selection.start.coerceIn(0, text.length)
+fun detectComposerTrigger(state: TextFieldState): ComposerTriggerToken? {
+    if (!state.selection.collapsed) return null
+    val text = state.text
+    val cursor = state.selection.start.coerceIn(0, text.length)
     if (cursor == 0) return null
 
     var index = cursor - 1
@@ -94,7 +93,7 @@ fun detectComposerTrigger(value: TextFieldValue): ComposerTriggerToken? {
             val precededByBoundary = index == 0 || text[index - 1].isWhitespace()
             if (!precededByBoundary) return null
             val kind = if (ch == '@') ComposerTriggerKind.MENTION else ComposerTriggerKind.REFERENCE
-            val query = text.substring(index + 1, cursor)
+            val query = text.subSequence(index + 1, cursor).toString()
             if (kind == ComposerTriggerKind.MENTION && !isValidMentionQuery(query)) {
                 return null
             }
@@ -111,113 +110,115 @@ fun detectComposerTrigger(value: TextFieldValue): ComposerTriggerToken? {
 }
 
 /**
- * Replaces [token] in [value] with [insertToken] followed by a single trailing space (avoiding
+ * Replaces [token] in [state] with [insertToken] followed by a single trailing space (avoiding
  * duplicate whitespace if a space already follows the token) and advances the cursor.
  */
 fun applyComposerSuggestion(
-    value: TextFieldValue,
+    state: TextFieldState,
     token: ComposerTriggerToken,
     insertToken: String,
-): TextFieldValue {
-    val text = value.text
-    val safeStart = token.startIndex.coerceIn(0, text.length)
-    val safeEnd = token.endIndex.coerceIn(safeStart, text.length)
-    val normalizedToken = insertToken.trimEnd()
-    val hasTrailingWhitespace = safeEnd < text.length && text[safeEnd].isWhitespace()
-    val replacement = if (hasTrailingWhitespace) normalizedToken else "$normalizedToken "
-    val updated = text.substring(0, safeStart) + replacement + text.substring(safeEnd)
-    val nextCursor =
-        if (hasTrailingWhitespace) {
-            (safeStart + normalizedToken.length + 1).coerceIn(0, updated.length)
-        } else {
-            (safeStart + replacement.length).coerceIn(0, updated.length)
-        }
-    return TextFieldValue(
-        text = updated,
-        selection = TextRange(nextCursor),
-    )
-}
-
-private fun applyInlineWrap(
-    value: TextFieldValue,
-    prefix: String,
-    suffix: String,
-): TextFieldValue {
-    val text = value.text
-    val start = value.selection.min.coerceIn(0, text.length)
-    val end = value.selection.max.coerceIn(start, text.length)
-    return if (start == end) {
-        val updated = text.substring(0, start) + prefix + suffix + text.substring(end)
-        val cursor = (start + prefix.length).coerceIn(0, updated.length)
-        TextFieldValue(text = updated, selection = TextRange(cursor))
-    } else {
-        val selected = text.substring(start, end)
-        val wrapped = prefix + selected + suffix
-        val updated = text.substring(0, start) + wrapped + text.substring(end)
-        val cursor = (start + wrapped.length).coerceIn(0, updated.length)
-        TextFieldValue(text = updated, selection = TextRange(cursor))
+) {
+    state.edit {
+        val safeStart = token.startIndex.coerceIn(0, length)
+        val safeEnd = token.endIndex.coerceIn(safeStart, length)
+        val normalizedToken = insertToken.trimEnd()
+        val hasTrailingWhitespace = safeEnd < length && asCharSequence()[safeEnd].isWhitespace()
+        val replacement = if (hasTrailingWhitespace) normalizedToken else "$normalizedToken "
+        replace(safeStart, safeEnd, replacement)
+        val nextCursor =
+            if (hasTrailingWhitespace) {
+                (safeStart + normalizedToken.length + 1).coerceIn(0, length)
+            } else {
+                (safeStart + replacement.length).coerceIn(0, length)
+            }
+        selection = TextRange(nextCursor)
     }
 }
 
-private fun applyCodeBlock(value: TextFieldValue): TextFieldValue {
-    val text = value.text
-    val start = value.selection.min.coerceIn(0, text.length)
-    val end = value.selection.max.coerceIn(start, text.length)
-    val needsLeadingNewline = start > 0 && text[start - 1] != '\n'
-    val leading = if (needsLeadingNewline) "\n" else ""
-    val openFence = "$leading```\n"
-    val closeFence = "\n```"
-    return if (start == end) {
-        val updated = text.substring(0, start) + openFence + closeFence + text.substring(end)
-        val cursor = (start + openFence.length).coerceIn(0, updated.length)
-        TextFieldValue(text = updated, selection = TextRange(cursor))
-    } else {
-        val selected = text.substring(start, end)
-        val wrapped = openFence + selected + closeFence
-        val updated = text.substring(0, start) + wrapped + text.substring(end)
-        val cursor = (start + wrapped.length).coerceIn(0, updated.length)
-        TextFieldValue(text = updated, selection = TextRange(cursor))
+private fun applyInlineWrap(
+    state: TextFieldState,
+    prefix: String,
+    suffix: String,
+) {
+    state.edit {
+        val start = selection.min.coerceIn(0, length)
+        val end = selection.max.coerceIn(start, length)
+        if (start == end) {
+            replace(start, end, prefix + suffix)
+            val cursor = (start + prefix.length).coerceIn(0, length)
+            selection = TextRange(cursor)
+        } else {
+            val selected = asCharSequence().subSequence(start, end).toString()
+            val wrapped = prefix + selected + suffix
+            replace(start, end, wrapped)
+            val cursor = (start + wrapped.length).coerceIn(0, length)
+            selection = TextRange(cursor)
+        }
+    }
+}
+
+private fun applyCodeBlock(state: TextFieldState) {
+    state.edit {
+        val start = selection.min.coerceIn(0, length)
+        val end = selection.max.coerceIn(start, length)
+        val needsLeadingNewline = start > 0 && asCharSequence()[start - 1] != '\n'
+        val leading = if (needsLeadingNewline) "\n" else ""
+        val openFence = "$leading```\n"
+        val closeFence = "\n```"
+        if (start == end) {
+            replace(start, end, openFence + closeFence)
+            val cursor = (start + openFence.length).coerceIn(0, length)
+            selection = TextRange(cursor)
+        } else {
+            val selected = asCharSequence().subSequence(start, end).toString()
+            val wrapped = openFence + selected + closeFence
+            replace(start, end, wrapped)
+            val cursor = (start + wrapped.length).coerceIn(0, length)
+            selection = TextRange(cursor)
+        }
     }
 }
 
 private fun applyLinePrefix(
-    value: TextFieldValue,
+    state: TextFieldState,
     prefix: String,
-): TextFieldValue {
-    val text = value.text
-    val start = value.selection.min.coerceIn(0, text.length)
-    val end = value.selection.max.coerceIn(start, text.length)
-    return if (start == end) {
-        val needsLeadingNewline = start > 0 && text[start - 1] != '\n'
-        val insertion = if (needsLeadingNewline) "\n$prefix" else prefix
-        val updated = text.substring(0, start) + insertion + text.substring(end)
-        val cursor = (start + insertion.length).coerceIn(0, updated.length)
-        TextFieldValue(text = updated, selection = TextRange(cursor))
-    } else {
-        val selected = text.substring(start, end)
-        val prefixed = selected.lines().joinToString("\n") { line -> "$prefix$line" }
-        val updated = text.substring(0, start) + prefixed + text.substring(end)
-        val cursor = (start + prefixed.length).coerceIn(0, updated.length)
-        TextFieldValue(text = updated, selection = TextRange(cursor))
+) {
+    state.edit {
+        val start = selection.min.coerceIn(0, length)
+        val end = selection.max.coerceIn(start, length)
+        if (start == end) {
+            val needsLeadingNewline = start > 0 && asCharSequence()[start - 1] != '\n'
+            val insertion = if (needsLeadingNewline) "\n$prefix" else prefix
+            replace(start, end, insertion)
+            val cursor = (start + insertion.length).coerceIn(0, length)
+            selection = TextRange(cursor)
+        } else {
+            val selected = asCharSequence().subSequence(start, end).toString()
+            val prefixed = selected.lines().joinToString("\n") { line -> "$prefix$line" }
+            replace(start, end, prefixed)
+            val cursor = (start + prefixed.length).coerceIn(0, length)
+            selection = TextRange(cursor)
+        }
     }
 }
 
-private fun applyLinkFormat(value: TextFieldValue): TextFieldValue {
-    val text = value.text
-    val start = value.selection.min.coerceIn(0, text.length)
-    val end = value.selection.max.coerceIn(start, text.length)
-    return if (start == end) {
-        val snippet = "[]($LINK_PLACEHOLDER_URL)"
-        val updated = text.substring(0, start) + snippet + text.substring(end)
-        val cursor = (start + 1).coerceIn(0, updated.length)
-        TextFieldValue(text = updated, selection = TextRange(cursor))
-    } else {
-        val selected = text.substring(start, end)
-        val snippet = "[$selected]($LINK_PLACEHOLDER_URL)"
-        val updated = text.substring(0, start) + snippet + text.substring(end)
-        val urlStart = (start + selected.length + 3).coerceIn(0, updated.length)
-        val urlEnd = (urlStart + LINK_PLACEHOLDER_URL.length).coerceIn(urlStart, updated.length)
-        TextFieldValue(text = updated, selection = TextRange(urlStart, urlEnd))
+private fun applyLinkFormat(state: TextFieldState) {
+    state.edit {
+        val start = selection.min.coerceIn(0, length)
+        val end = selection.max.coerceIn(start, length)
+        if (start == end) {
+            val snippet = "[]($LINK_PLACEHOLDER_URL)"
+            replace(start, end, snippet)
+            val cursor = (start + 1).coerceIn(0, length)
+            selection = TextRange(cursor)
+        } else {
+            val selected = asCharSequence().subSequence(start, end).toString()
+            val snippet = "[$selected]($LINK_PLACEHOLDER_URL)"
+            replace(start, end, snippet)
+            val urlStart = (start + selected.length + 3).coerceIn(0, length)
+            val urlEnd = (urlStart + LINK_PLACEHOLDER_URL.length).coerceIn(urlStart, length)
+            selection = TextRange(urlStart, urlEnd)
+        }
     }
 }
 

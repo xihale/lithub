@@ -66,11 +66,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -700,60 +698,6 @@ fun rememberSyncedTextFieldState(
                     currentOnValueChange(updated)
                 }
             }
-    }
-    return textFieldState
-}
-
-/**
- * Remembers a [TextFieldState] kept in two-way sync with a hoisted [TextFieldValue] [value].
- *
- * External selection-only updates adjust [TextFieldState.selection] without rewriting the text
- * buffer, and selection bounds are clamped to `0..value.text.length`.
- */
-@Composable
-fun rememberSyncedTextFieldState(
-    value: TextFieldValue,
-    onValueChange: (TextFieldValue) -> Unit,
-): TextFieldState {
-    val initialSelection =
-        TextRange(
-            value.selection.start.coerceIn(0, value.text.length),
-            value.selection.end.coerceIn(0, value.text.length),
-        )
-    val textFieldState =
-        rememberTextFieldState(
-            initialText = value.text,
-            initialSelection = initialSelection,
-        )
-    val currentValue by rememberUpdatedState(value)
-    val currentOnValueChange by rememberUpdatedState(onValueChange)
-    LaunchedEffect(value) {
-        val currentText = textFieldState.text.toString()
-        val safeSelection =
-            TextRange(
-                value.selection.start.coerceIn(0, value.text.length),
-                value.selection.end.coerceIn(0, value.text.length),
-            )
-        if (currentText != value.text || textFieldState.selection != safeSelection) {
-            textFieldState.edit {
-                if (currentText != value.text) {
-                    replace(0, length, value.text)
-                }
-                selection = safeSelection
-            }
-        }
-    }
-    LaunchedEffect(textFieldState) {
-        snapshotFlow {
-            TextFieldValue(
-                text = textFieldState.text.toString(),
-                selection = textFieldState.selection,
-            )
-        }.collect { next ->
-            if (next.text != currentValue.text || next.selection != currentValue.selection) {
-                currentOnValueChange(next)
-            }
-        }
     }
     return textFieldState
 }

@@ -24,6 +24,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,7 +54,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -223,9 +225,7 @@ internal fun NewIssueComposerFlow(
     }
 
     var title by rememberSaveable { mutableStateOf(state.composerInitialTitle.orEmpty()) }
-    var bodyValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(state.composerInitialBody.orEmpty()))
-    }
+    val bodyState = rememberTextFieldState(initialText = state.composerInitialBody.orEmpty())
     var formValues by rememberSaveable(stateSaver = IssueFormValuesSaver) { mutableStateOf(IssueFormValues()) }
     var validationErrors by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf<Set<String>>(emptySet()) }
     var validationAttempt by remember { mutableIntStateOf(0) }
@@ -244,7 +244,7 @@ internal fun NewIssueComposerFlow(
 
     val hasNonEmptyDraft =
         title.isNotBlank() ||
-            bodyValue.text.isNotBlank() ||
+            bodyState.text.isNotBlank() ||
             formValues.textValues.values.any { it.isNotBlank() }
 
     LaunchedEffect(canTriageIssues) {
@@ -259,7 +259,7 @@ internal fun NewIssueComposerFlow(
     LaunchedEffect(state.hasLoadedTemplates, hasChooserOptions) {
         if (state.hasLoadedTemplates && hasChooserOptions && !hasAutoOpenedChooser) {
             hasAutoOpenedChooser = true
-            if (mode == IssueComposerMode.Markdown && title.isBlank() && bodyValue.text.isBlank()) {
+            if (mode == IssueComposerMode.Markdown && title.isBlank() && bodyState.text.isBlank()) {
                 modeKey = ISSUE_COMPOSER_MODE_CHOOSER
             }
         }
@@ -273,7 +273,7 @@ internal fun NewIssueComposerFlow(
         when (selection) {
             PendingTemplateSelection.Blank -> {
                 title = ""
-                bodyValue = TextFieldValue("")
+                bodyState.clearText()
                 formValues = IssueFormValues()
                 selectedLabels = emptySet()
                 selectedAssignees = emptySet()
@@ -282,7 +282,7 @@ internal fun NewIssueComposerFlow(
             }
             is PendingTemplateSelection.Markdown -> {
                 title = selection.template.title
-                bodyValue = TextFieldValue(selection.template.body)
+                bodyState.setTextAndPlaceCursorAtEnd(selection.template.body)
                 formValues = IssueFormValues()
                 if (canTriageIssues) {
                     selectedLabels = selection.template.labels.toSet()
@@ -292,7 +292,7 @@ internal fun NewIssueComposerFlow(
             }
             is PendingTemplateSelection.YamlForm -> {
                 title = selection.template.title
-                bodyValue = TextFieldValue("")
+                bodyState.clearText()
                 formValues = IssueTemplateParser.initialFormValues(selection.template.elements)
                 if (canTriageIssues) {
                     selectedLabels = selection.template.labels.toSet()
@@ -302,7 +302,7 @@ internal fun NewIssueComposerFlow(
             }
             is PendingTemplateSelection.RawMalformed -> {
                 title = ""
-                bodyValue = TextFieldValue(selection.template.rawContent)
+                bodyState.setTextAndPlaceCursorAtEnd(selection.template.rawContent)
                 formValues = IssueFormValues()
                 modeKey = ISSUE_COMPOSER_MODE_MARKDOWN
             }
@@ -437,7 +437,7 @@ internal fun NewIssueComposerFlow(
                 )
         } else {
             title.trim() != initialTitle.trim() ||
-                bodyValue.text.trim() != initialBody.trim() ||
+                bodyState.text.toString().trim() != initialBody.trim() ||
                 (
                     canTriageIssues &&
                         (
@@ -474,7 +474,7 @@ internal fun NewIssueComposerFlow(
         } else {
             onSubmit(
                 title.trim(),
-                bodyValue.text,
+                bodyState.text.toString(),
                 if (canTriageIssues) selectedLabels.toList() else emptyList(),
                 if (canTriageIssues) selectedAssignees.toList() else emptyList(),
                 if (canTriageIssues) selectedMilestoneNumber else null,
@@ -681,8 +681,7 @@ internal fun NewIssueComposerFlow(
                 }
             } else {
                 LitHubMarkdownComposer(
-                    value = bodyValue,
-                    onValueChange = { bodyValue = it },
+                    state = bodyState,
                     placeholder = stringResource(R.string.repo_issue_composer_body_placeholder),
                     enabled = !state.isCreatingIssue,
                     minEditorHeight = 220.dp,

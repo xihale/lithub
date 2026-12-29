@@ -1,5 +1,6 @@
 package com.lithub.android.core.designsystem.component
 
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.ComposerSuggestionKind
@@ -33,13 +33,12 @@ class LitHubMarkdownComposerUiTest {
 
     @Test
     fun toolbarBoldAction_wrapsSelectedText() {
-        var value by mutableStateOf(TextFieldValue("hello", TextRange(0, 5)))
+        val state = TextFieldState("hello", TextRange(0, 5))
 
         composeRule.setContent {
             LitHubTheme {
                 LitHubMarkdownComposer(
-                    value = value,
-                    onValueChange = { value = it },
+                    state = state,
                 )
             }
         }
@@ -47,13 +46,13 @@ class LitHubMarkdownComposerUiTest {
         composeRule.onNodeWithContentDescription("Bold").performClick()
         composeRule.waitForIdle()
 
-        assertEquals("**hello**", value.text)
-        assertEquals(TextRange(9), value.selection)
+        assertEquals("**hello**", state.text.toString())
+        assertEquals(TextRange(9), state.selection)
     }
 
     @Test
     fun savedRepliesPicker_insertsSelectedReplyAtCursor() {
-        var value by mutableStateOf(TextFieldValue("Hi ", TextRange(3)))
+        val state = TextFieldState("Hi ", TextRange(3))
         val replies =
             listOf(
                 SavedReply(id = 1L, title = "Thanks", body = "Thanks for the PR!"),
@@ -63,8 +62,7 @@ class LitHubMarkdownComposerUiTest {
         composeRule.setContent {
             LitHubTheme {
                 LitHubMarkdownComposer(
-                    value = value,
-                    onValueChange = { value = it },
+                    state = state,
                     savedReplies = replies,
                 )
             }
@@ -75,20 +73,19 @@ class LitHubMarkdownComposerUiTest {
         composeRule.onNodeWithText("Thanks").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
-        assertEquals("Hi Thanks for the PR!", value.text)
-        assertEquals(TextRange(value.text.length), value.selection)
+        assertEquals("Hi Thanks for the PR!", state.text.toString())
+        assertEquals(TextRange(state.text.length), state.selection)
     }
 
     @Test
     fun savedRepliesEmptyState_invokesOpenSettingsCallback() {
         var openedSettings = false
-        var value by mutableStateOf(TextFieldValue(""))
+        val state = TextFieldState("")
 
         composeRule.setContent {
             LitHubTheme {
                 LitHubMarkdownComposer(
-                    value = value,
-                    onValueChange = { value = it },
+                    state = state,
                     savedReplies = emptyList(),
                     onOpenSavedRepliesSettings = { openedSettings = true },
                 )
@@ -105,13 +102,12 @@ class LitHubMarkdownComposerUiTest {
 
     @Test
     fun writePreviewToggle_switchesToRenderedMarkdownPreview() {
-        var value by mutableStateOf(TextFieldValue("## Heading", TextRange(10)))
+        val state = TextFieldState("## Heading", TextRange(10))
 
         composeRule.setContent {
             LitHubTheme {
                 LitHubMarkdownComposer(
-                    value = value,
-                    onValueChange = { value = it },
+                    state = state,
                 )
             }
         }
@@ -124,7 +120,7 @@ class LitHubMarkdownComposerUiTest {
 
     @Test
     fun autocompletePopup_replacesTriggerTokenOnSelection() {
-        var value by mutableStateOf(TextFieldValue("cc @ali", TextRange(7)))
+        val state = TextFieldState("cc @ali", TextRange(7))
         val suggestions =
             listOf(
                 ComposerSuggestion(
@@ -138,8 +134,7 @@ class LitHubMarkdownComposerUiTest {
         composeRule.setContent {
             LitHubTheme {
                 LitHubMarkdownComposer(
-                    value = value,
-                    onValueChange = { value = it },
+                    state = state,
                     suggestions = suggestions,
                 )
             }
@@ -148,8 +143,8 @@ class LitHubMarkdownComposerUiTest {
         composeRule.onNodeWithText("@alice").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
-        assertEquals("cc @alice ", value.text)
-        assertEquals(TextRange(10), value.selection)
+        assertEquals("cc @alice ", state.text.toString())
+        assertEquals(TextRange(10), state.selection)
     }
 
     @Test

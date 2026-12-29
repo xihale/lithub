@@ -31,6 +31,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -66,9 +69,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -1731,7 +1732,7 @@ private fun CreatePullRequestSheetContent(
         mutableStateOf(!initialHeadBranch.isNullOrBlank())
     }
     var title by rememberSaveable { mutableStateOf("") }
-    var bodyValue by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    val bodyState = rememberTextFieldState()
     var isDraft by rememberSaveable { mutableStateOf(false) }
     var selectedTemplatePath by rememberSaveable { mutableStateOf<String?>(null) }
     var lastAutoPrefilledBody by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1754,9 +1755,10 @@ private fun CreatePullRequestSheetContent(
     LaunchedEffect(prTemplates) {
         if (prTemplates.size == 1) {
             val single = prTemplates.first()
-            val canAutoFill = bodyValue.text.isBlank() || bodyValue.text == lastAutoPrefilledBody
+            val bodyText = bodyState.text.toString()
+            val canAutoFill = bodyText.isBlank() || bodyText == lastAutoPrefilledBody
             if (canAutoFill && selectedTemplatePath != single.path) {
-                bodyValue = TextFieldValue(single.body)
+                bodyState.setTextAndPlaceCursorAtEnd(single.body)
                 lastAutoPrefilledBody = single.body
                 selectedTemplatePath = single.path
             }
@@ -1773,13 +1775,14 @@ private fun CreatePullRequestSheetContent(
     }
 
     val applyPrTemplate: (PullRequestTemplate) -> Unit = { template ->
-        bodyValue = TextFieldValue(template.body)
+        bodyState.setTextAndPlaceCursorAtEnd(template.body)
         lastAutoPrefilledBody = template.body
         selectedTemplatePath = template.path
     }
 
     val requestPrTemplate: (PullRequestTemplate) -> Unit = { template ->
-        val isUserEdited = bodyValue.text.isNotBlank() && bodyValue.text != lastAutoPrefilledBody
+        val bodyText = bodyState.text.toString()
+        val isUserEdited = bodyText.isNotBlank() && bodyText != lastAutoPrefilledBody
         if (isUserEdited) {
             pendingTemplateToApply = template
         } else {
@@ -1803,7 +1806,8 @@ private fun CreatePullRequestSheetContent(
     }
 
     val sameBranchError = headBranch.isNotBlank() && baseBranch.isNotBlank() && headBranch == baseBranch
-    val isBodyEdited = bodyValue.text.isNotBlank() && bodyValue.text != lastAutoPrefilledBody
+    val bodyText = bodyState.text.toString()
+    val isBodyEdited = bodyText.isNotBlank() && bodyText != lastAutoPrefilledBody
     val hasUnsavedChanges = title.isNotBlank() || isBodyEdited || isDraft
     val canSubmit =
         title.isNotBlank() &&
@@ -2005,8 +2009,7 @@ private fun CreatePullRequestSheetContent(
                 }
 
                 LitHubMarkdownComposer(
-                    value = bodyValue,
-                    onValueChange = { bodyValue = it },
+                    state = bodyState,
                     placeholder = stringResource(R.string.repo_pr_composer_body_placeholder),
                     enabled = !isSubmitting,
                     minEditorHeight = 96.dp,
@@ -2061,7 +2064,7 @@ private fun CreatePullRequestSheetContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Button(
-                        onClick = { onSubmit(title, bodyValue.text, headBranch, baseBranch, isDraft) },
+                        onClick = { onSubmit(title, bodyState.text.toString(), headBranch, baseBranch, isDraft) },
                         enabled = canSubmit,
                         shape = LitHubControlShape,
                     ) {
@@ -3357,16 +3360,17 @@ internal fun ReleaseComposerSheet(
 
     var tagName by rememberSaveable(releaseKey) { mutableStateOf(initialTagName) }
     var releaseName by rememberSaveable(releaseKey) { mutableStateOf(initialReleaseName) }
-    var releaseBody by rememberSaveable(releaseKey, stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(initialReleaseBody))
-    }
+    val releaseBodyState =
+        rememberSaveable(releaseKey, saver = TextFieldState.Saver) {
+            TextFieldState(initialText = initialReleaseBody)
+        }
     var isDraft by rememberSaveable(releaseKey) { mutableStateOf(initialIsDraft) }
     var isPrerelease by rememberSaveable(releaseKey) { mutableStateOf(initialIsPrerelease) }
     val isEditing = editingRelease != null
     val hasUnsavedChanges =
         tagName != initialTagName ||
             releaseName != initialReleaseName ||
-            releaseBody.text != initialReleaseBody ||
+            releaseBodyState.text.toString() != initialReleaseBody ||
             isDraft != initialIsDraft ||
             isPrerelease != initialIsPrerelease
 
@@ -3414,14 +3418,13 @@ internal fun ReleaseComposerSheet(
                 isGeneratingNotes = isGeneratingNotes,
                 onGenerateClick = {
                     onGenerateNotes(tagName.trim()) { generated ->
-                        releaseBody = appendGeneratedReleaseNotes(releaseBody, generated)
+                        appendGeneratedReleaseNotes(releaseBodyState, generated)
                     }
                 },
             )
 
             LitHubMarkdownComposer(
-                value = releaseBody,
-                onValueChange = { releaseBody = it },
+                state = releaseBodyState,
                 placeholder = stringResource(R.string.repo_releases_notes_placeholder),
                 enabled = !isSaving,
                 minEditorHeight = 160.dp,
@@ -3481,7 +3484,7 @@ internal fun ReleaseComposerSheet(
                         onSave(
                             tagName.trim(),
                             releaseName.trim(),
-                            releaseBody.text.trim(),
+                            releaseBodyState.text.toString().trim(),
                             isDraft,
                             isPrerelease,
                         )
@@ -3515,19 +3518,17 @@ internal fun ReleaseComposerSheet(
 }
 
 private fun appendGeneratedReleaseNotes(
-    current: TextFieldValue,
+    state: TextFieldState,
     generated: String,
-): TextFieldValue {
+) {
+    val currentText = state.text.toString()
     val updatedText =
-        if (current.text.isBlank()) {
+        if (currentText.isBlank()) {
             generated
         } else {
-            "${current.text.trimEnd()}\n\n$generated"
+            "${currentText.trimEnd()}\n\n$generated"
         }
-    return TextFieldValue(
-        text = updatedText,
-        selection = TextRange(updatedText.length),
-    )
+    state.setTextAndPlaceCursorAtEnd(updatedText)
 }
 
 @Composable
