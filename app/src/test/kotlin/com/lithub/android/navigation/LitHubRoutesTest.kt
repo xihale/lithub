@@ -311,6 +311,11 @@ class LitHubRoutesTest {
             LitHubRoute.CodeBrowser(owner = "xihale", repo = "lithub", ref = "main"),
             LitHubRoute.CodeBrowser(owner = "xihale", repo = "lithub", ref = "main", path = "core/model"),
             LitHubRoute.RepoPullRequests(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoPullRequests(
+                owner = "xihale",
+                repo = "lithub",
+                initialQuery = """is:merged label:"release blocker" author:octocat""",
+            ),
             LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub"),
             LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", head = "feature/auth"),
             LitHubRoute.RepoCompare(owner = "xihale", repo = "lithub", base = "v1.0.0", head = "feature/auth"),
@@ -370,6 +375,11 @@ class LitHubRoutesTest {
                 initialBody = "Proposal body",
             ),
             LitHubRoute.RepoIssues(owner = "xihale", repo = "lithub"),
+            LitHubRoute.RepoIssues(
+                owner = "xihale",
+                repo = "lithub",
+                initialQuery = """is:closed label:bug sort:comments-desc crash""",
+            ),
             LitHubRoute.RepoIssues(owner = "xihale", repo = "lithub", openComposer = true),
             LitHubRoute.RepoIssues(owner = "xihale", repo = "lithub", openComposer = true, preferChooser = true),
             LitHubRoute.RepoIssues(

@@ -181,9 +181,12 @@ sealed interface RepoInitialDestination {
         val initialTitle: String? = null,
         val initialBody: String? = null,
         val initialLabels: List<String> = emptyList(),
+        val initialQuery: String? = null,
     ) : RepoInitialDestination
 
-    data object PullRequests : RepoInitialDestination
+    data class PullRequests(
+        val initialQuery: String? = null,
+    ) : RepoInitialDestination
 
     data class Commits(
         val branch: String? = null,

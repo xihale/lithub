@@ -1090,8 +1090,7 @@ internal fun shareableGitHubUrlFor(
         }
         is LitHubRoute.RepoActions -> shareableRepoActionsUrl(key, webBaseUrl)
         is LitHubRoute.RepoIssues -> shareableRepoIssuesUrl(key, webBaseUrl)
-        is LitHubRoute.RepoPullRequests ->
-            "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/pulls"
+        is LitHubRoute.RepoPullRequests -> shareableRepoPullRequestsUrl(key, webBaseUrl)
         is LitHubRoute.RepoCompare -> {
             val repoUrl = GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)
             when {
@@ -1194,7 +1193,14 @@ private fun shareableRepoIssuesUrl(
 ): String {
     val baseIssuesUrl = "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/issues"
     return when {
-        !key.openComposer -> baseIssuesUrl
+        !key.openComposer -> {
+            val query = key.initialQuery?.takeIf { it.isNotBlank() }
+            if (query != null) {
+                "$baseIssuesUrl?q=${GitHubUrlBuilder.encodeSegment(query)}"
+            } else {
+                baseIssuesUrl
+            }
+        }
         key.preferChooser -> "$baseIssuesUrl/new/choose"
         else -> {
             val params =
@@ -1220,6 +1226,19 @@ private fun shareableRepoIssuesUrl(
                 "$baseIssuesUrl/new?${params.joinToString("&")}"
             }
         }
+    }
+}
+
+private fun shareableRepoPullRequestsUrl(
+    key: LitHubRoute.RepoPullRequests,
+    webBaseUrl: String,
+): String {
+    val basePullsUrl = "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/pulls"
+    val query = key.initialQuery?.takeIf { it.isNotBlank() }
+    return if (query != null) {
+        "$basePullsUrl?q=${GitHubUrlBuilder.encodeSegment(query)}"
+    } else {
+        basePullsUrl
     }
 }
 
@@ -2137,6 +2156,7 @@ private fun LitHubAppShell(
                                                             initialTitle = route.initialTitle,
                                                             initialBody = route.initialBody,
                                                             initialLabels = route.initialLabels,
+                                                            initialQuery = route.initialQuery,
                                                         ),
                                                 )
                                             }
@@ -2146,7 +2166,10 @@ private fun LitHubAppShell(
                                                     owner = route.owner,
                                                     name = route.repo,
                                                     callbacks = repoRouteCallbacks,
-                                                    initialDestination = RepoInitialDestination.PullRequests,
+                                                    initialDestination =
+                                                        RepoInitialDestination.PullRequests(
+                                                            initialQuery = route.initialQuery,
+                                                        ),
                                                 )
                                             }
                                             entry<LitHubRoute.RepoCommits> { route ->

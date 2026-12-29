@@ -1962,13 +1962,35 @@ internal fun buildRepoIssuesSearchQuery(
     label: String? = null,
     author: String? = null,
 ): String {
+    val trimmedOwner = owner.trim()
+    val trimmedRepo = repo.trim()
+    val repoQualifier = "repo:$trimmedOwner/$trimmedRepo"
+    val cleanQuery = query.trim()
+    val queryQualifiers = extractSearchQualifiers(cleanQuery)
     val parts = mutableListOf<String>()
-    parts.add("repo:${owner.trim()}/${repo.trim()}")
+    if (!queryQualifiers.any { it.equals(repoQualifier, ignoreCase = true) }) {
+        parts.add(repoQualifier)
+    }
     if (isPullRequest != null) {
-        parts.add(if (isPullRequest) "is:pr" else "is:issue")
+        val hasTypeQualifier =
+            queryQualifiers.any {
+                it.equals("is:pr", ignoreCase = true) || it.equals("is:issue", ignoreCase = true)
+            }
+        if (!hasTypeQualifier) {
+            parts.add(if (isPullRequest) "is:pr" else "is:issue")
+        }
     }
     val normalizedState = state?.trim()?.lowercase()
-    if (normalizedState == "open" || normalizedState == "closed") {
+    val hasStateQualifier =
+        queryQualifiers.any { token ->
+            val lower = token.lowercase()
+            lower == "is:open" ||
+                lower == "is:closed" ||
+                lower == "is:merged" ||
+                lower == "state:open" ||
+                lower == "state:closed"
+        }
+    if ((normalizedState == "open" || normalizedState == "closed") && !hasStateQualifier) {
         parts.add("is:$normalizedState")
     }
     val cleanLabel = label?.trim().orEmpty()
@@ -1984,11 +2006,36 @@ internal fun buildRepoIssuesSearchQuery(
     if (cleanAuthor.isNotEmpty()) {
         parts.add("author:$cleanAuthor")
     }
-    val cleanQuery = query.trim()
     if (cleanQuery.isNotEmpty()) {
         parts.add(cleanQuery)
     }
     return parts.joinToString(" ")
+}
+
+private fun extractSearchQualifiers(query: String): List<String> {
+    if (query.isEmpty()) return emptyList()
+    val tokens = mutableListOf<String>()
+    val current = StringBuilder()
+    var inQuotes = false
+    for (ch in query) {
+        when {
+            ch == '"' -> {
+                inQuotes = !inQuotes
+                current.append(ch)
+            }
+            ch.isWhitespace() && !inQuotes -> {
+                if (current.isNotEmpty()) {
+                    tokens.add(current.toString())
+                    current.clear()
+                }
+            }
+            else -> current.append(ch)
+        }
+    }
+    if (current.isNotEmpty()) {
+        tokens.add(current.toString())
+    }
+    return tokens.filter { !it.startsWith('"') && !it.startsWith('-') && it.contains(':') }
 }
 
 // --- Phase 3 Mappers ---
