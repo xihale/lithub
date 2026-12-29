@@ -4,6 +4,3 @@
 # Pre-existing files must never exceed their recorded baseline count.
 app/src/main/kotlin/com/lithub/android/profile/settings/SettingsPreviews.kt=13
 app/src/main/kotlin/com/lithub/android/widget/WidgetPreviewCards.kt=3
-feature/search/src/main/kotlin/com/lithub/android/feature/search/SearchScreen.kt=3
-feature/search/src/main/kotlin/com/lithub/android/feature/search/SearchViewModel.kt=32
-feature/today/src/main/kotlin/com/lithub/android/feature/today/TodayScreen.kt=2

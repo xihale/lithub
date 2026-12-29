@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import org.junit.Rule
 import org.junit.Test
@@ -25,7 +26,7 @@ class AppLockOverlaySemanticsTest {
 
     @Test
     fun appLockOverlay_exposesPoliteLiveRegionOnBiometricErrorText() {
-        var errorMessage by mutableStateOf<String?>(null)
+        var errorMessage by mutableStateOf<UiText?>(null)
 
         composeRule.setContent {
             LitHubTheme {
@@ -37,7 +38,7 @@ class AppLockOverlaySemanticsTest {
         }
 
         composeRule.runOnIdle {
-            errorMessage = "Authentication failed. Try again."
+            errorMessage = UiText.DynamicString("Authentication failed. Try again.")
         }
         composeRule.waitForIdle()
 

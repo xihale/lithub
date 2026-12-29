@@ -1,6 +1,7 @@
 package com.lithub.android.feature.search
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.ActivityEvent
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CodeSearchMatch
@@ -607,7 +608,7 @@ class SearchViewModelTest {
                 }
                 assertEquals("wayland", repo.lastTopicsQuery)
                 assertEquals(
-                    "Wayland",
+                    UiText.DynamicString("Wayland"),
                     vm.uiState.value.topicCatalogItems
                         .first()
                         .label,

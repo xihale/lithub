@@ -262,11 +262,18 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
             .sortedBy { it.relativeTo(rootDir).invariantSeparatorsPath }
             .forEach { file ->
                 val text = file.readText()
-                if (!text.contains("androidx.compose")) return@forEach
-                val findings = findHardcodedComposeTexts(text)
-                if (findings.isNotEmpty()) {
+                val combined = linkedMapOf<Int, String>()
+                if (text.contains("androidx.compose")) {
+                    findHardcodedComposeTexts(text).forEach { (line, snippet) ->
+                        combined.putIfAbsent(line, snippet)
+                    }
+                }
+                findHardcodedNonComposeUserStrings(text).forEach { (line, snippet) ->
+                    combined.putIfAbsent(line, snippet)
+                }
+                if (combined.isNotEmpty()) {
                     val relPath = file.relativeTo(rootDir).invariantSeparatorsPath
-                    findingsByFile[relPath] = findings
+                    findingsByFile[relPath] = combined.entries.sortedBy { it.key }.map { it.key to it.value }
                 }
             }
 
@@ -278,7 +285,7 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
                     findings.take(10).joinToString("\n") { (line, snippet) ->
                         "    L$line: $snippet"
                     }
-                violations += "$relPath: found ${findings.size} hardcoded Compose UI string literal(s), " +
+                violations += "$relPath: found ${findings.size} hardcoded user-facing string literal(s), " +
                     "baseline allows $allowed\n$preview"
             }
         }
@@ -286,9 +293,9 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
         if (violations.isNotEmpty()) {
             val details = violations.joinToString("\n\n")
             throw GradleException(
-                "Detected new hardcoded Compose UI strings!\n" +
-                    "Move user-facing strings to strings.xml and load them with stringResource(...) or " +
-                    "pluralStringResource(...).\n\n$details",
+                "Detected new hardcoded user-facing strings!\n" +
+                    "Move user-facing strings to strings.xml and load them with stringResource(...), " +
+                    "pluralStringResource(...), UiText, or context.getString(...).\n\n$details",
             )
         }
 
@@ -601,6 +608,177 @@ abstract class CheckHardcodedComposeStringsTask : DefaultTask() {
                         recordFinding(nextIndex + 1, nextTrimmed)
                     }
                     break
+                }
+            }
+
+            index++
+        }
+        return findings
+    }
+
+    private fun findHardcodedNonComposeUserStrings(source: String): List<Pair<Int, String>> {
+        val statusMessageSingleLineRegex =
+            Regex("""\bstatusMessage(?:\.value)?\s*=\s*"((?:[^"\\]|\\.)*)"""")
+        val statusMessageMultiLineRegex =
+            Regex("""\bstatusMessage(?:\.value)?\s*=\s*$""")
+        val onStatusMessageSingleLineRegex =
+            Regex("""\bonStatusMessage\(\s*"((?:[^"\\]|\\.)*)"\s*[,)]""")
+        val onStatusMessageMultiLineRegex =
+            Regex("""\bonStatusMessage\(\s*$""")
+        val customErrorSingleLineRegex =
+            Regex("""\bGitHubError\.CustomMessage\(\s*(?:message\s*=\s*)?"((?:[^"\\]|\\.)*)"\s*[,)]""")
+        val customErrorMultiLineRegex =
+            Regex("""\bGitHubError\.CustomMessage\(\s*$""")
+        val notificationSetterSingleLineRegex =
+            Regex(
+                """\.(setContentTitle|setContentText|setBigContentTitle|setSummaryText|setShortCriticalText)\(\s*"((?:[^"\\]|\\.)*)"\s*[,)]""",
+            )
+        val notificationSetterMultiLineRegex =
+            Regex(
+                """\.(setContentTitle|setContentText|setBigContentTitle|setSummaryText|setShortCriticalText)\(\s*$""",
+            )
+        val notificationChannelSingleLineRegex =
+            Regex("""\bNotificationChannel\(\s*[^,]+,\s*"((?:[^"\\]|\\.)*)"\s*,""")
+        val notificationChannelMultiLineRegex =
+            Regex("""\bNotificationChannel\(\s*$""")
+        val standaloneLiteralRegex = Regex("""^\s*(?:message\s*=\s*)?"((?:[^"\\]|\\.)*)"\s*[,)]?""")
+        val templateExprRegex = Regex("""\$\{[^}]*}|\$[A-Za-z_][A-Za-z0-9_]*""")
+        val wordRegex = Regex("""[A-Za-z]{2,}""")
+
+        val lines = source.lines()
+        val findings = mutableListOf<Pair<Int, String>>()
+        val recordedLines = hashSetOf<Int>()
+
+        fun isUserFacingLiteral(rawLiteral: String): Boolean {
+            val stripped = templateExprRegex.replace(rawLiteral, " ").trim()
+            return wordRegex.containsMatchIn(stripped)
+        }
+
+        fun recordFinding(
+            lineNumber: Int,
+            snippet: String,
+        ) {
+            if (recordedLines.add(lineNumber)) {
+                findings += lineNumber to snippet
+            }
+        }
+
+        var inBlockComment = false
+        var index = 0
+        while (index < lines.size) {
+            val line = lines[index]
+            val trimmed = line.trim()
+
+            if (inBlockComment) {
+                if (trimmed.contains("*/")) {
+                    inBlockComment = false
+                }
+                index++
+                continue
+            }
+            if (trimmed.startsWith("/*")) {
+                if (!trimmed.contains("*/")) {
+                    inBlockComment = true
+                }
+                index++
+                continue
+            }
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+                index++
+                continue
+            }
+
+            // 1. statusMessage = "..." / statusMessage.value = "..."
+            val statusSingle = statusMessageSingleLineRegex.find(line)
+            if (statusSingle != null && isUserFacingLiteral(statusSingle.groupValues[1])) {
+                recordFinding(index + 1, trimmed)
+            } else if (statusMessageMultiLineRegex.containsMatchIn(line)) {
+                val lookaheadEnd = minOf(lines.lastIndex, index + 2)
+                for (nextIndex in (index + 1)..lookaheadEnd) {
+                    val nextLine = lines[nextIndex]
+                    val nextTrimmed = nextLine.trim()
+                    if (nextTrimmed.startsWith("//")) continue
+                    val literalMatch = standaloneLiteralRegex.find(nextLine)
+                    if (literalMatch != null && isUserFacingLiteral(literalMatch.groupValues[1])) {
+                        recordFinding(nextIndex + 1, nextTrimmed)
+                    }
+                    break
+                }
+            }
+
+            // 2. onStatusMessage("...")
+            val onStatusSingle = onStatusMessageSingleLineRegex.find(line)
+            if (onStatusSingle != null && isUserFacingLiteral(onStatusSingle.groupValues[1])) {
+                recordFinding(index + 1, trimmed)
+            } else if (onStatusMessageMultiLineRegex.containsMatchIn(line)) {
+                val lookaheadEnd = minOf(lines.lastIndex, index + 2)
+                for (nextIndex in (index + 1)..lookaheadEnd) {
+                    val nextLine = lines[nextIndex]
+                    val nextTrimmed = nextLine.trim()
+                    if (nextTrimmed.startsWith("//")) continue
+                    val literalMatch = standaloneLiteralRegex.find(nextLine)
+                    if (literalMatch != null && isUserFacingLiteral(literalMatch.groupValues[1])) {
+                        recordFinding(nextIndex + 1, nextTrimmed)
+                    }
+                    break
+                }
+            }
+
+            // 3. GitHubError.CustomMessage("...")
+            val customErrorSingle = customErrorSingleLineRegex.find(line)
+            if (customErrorSingle != null && isUserFacingLiteral(customErrorSingle.groupValues[1])) {
+                recordFinding(index + 1, trimmed)
+            } else if (customErrorMultiLineRegex.containsMatchIn(line)) {
+                val lookaheadEnd = minOf(lines.lastIndex, index + 2)
+                for (nextIndex in (index + 1)..lookaheadEnd) {
+                    val nextLine = lines[nextIndex]
+                    val nextTrimmed = nextLine.trim()
+                    if (nextTrimmed.startsWith("//")) continue
+                    val literalMatch = standaloneLiteralRegex.find(nextLine)
+                    if (literalMatch != null && isUserFacingLiteral(literalMatch.groupValues[1])) {
+                        recordFinding(nextIndex + 1, nextTrimmed)
+                    }
+                    break
+                }
+            }
+
+            // 4. NotificationCompat.Builder setters with hardcoded literals
+            val notifSetterSingle = notificationSetterSingleLineRegex.find(line)
+            if (notifSetterSingle != null && isUserFacingLiteral(notifSetterSingle.groupValues[2])) {
+                recordFinding(index + 1, trimmed)
+            } else if (notificationSetterMultiLineRegex.containsMatchIn(line)) {
+                val lookaheadEnd = minOf(lines.lastIndex, index + 2)
+                for (nextIndex in (index + 1)..lookaheadEnd) {
+                    val nextLine = lines[nextIndex]
+                    val nextTrimmed = nextLine.trim()
+                    if (nextTrimmed.startsWith("//")) continue
+                    val literalMatch = standaloneLiteralRegex.find(nextLine)
+                    if (literalMatch != null && isUserFacingLiteral(literalMatch.groupValues[1])) {
+                        recordFinding(nextIndex + 1, nextTrimmed)
+                    }
+                    break
+                }
+            }
+
+            // 5. NotificationChannel(id, "Hardcoded Name", importance)
+            val channelSingle = notificationChannelSingleLineRegex.find(line)
+            if (channelSingle != null && isUserFacingLiteral(channelSingle.groupValues[1])) {
+                recordFinding(index + 1, trimmed)
+            } else if (notificationChannelMultiLineRegex.containsMatchIn(line)) {
+                var argCount = 0
+                val lookaheadEnd = minOf(lines.lastIndex, index + 4)
+                for (nextIndex in (index + 1)..lookaheadEnd) {
+                    val nextLine = lines[nextIndex]
+                    val nextTrimmed = nextLine.trim()
+                    if (nextTrimmed.startsWith("//") || nextTrimmed.isEmpty()) continue
+                    argCount++
+                    if (argCount == 2) {
+                        val literalMatch = standaloneLiteralRegex.find(nextLine)
+                        if (literalMatch != null && isUserFacingLiteral(literalMatch.groupValues[1])) {
+                            recordFinding(nextIndex + 1, nextTrimmed)
+                        }
+                        break
+                    }
                 }
             }
 

@@ -1,6 +1,7 @@
 package com.lithub.android.auth
 
 import com.lithub.android.core.data.AuthRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthSession
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubError
@@ -17,7 +18,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -83,8 +83,12 @@ class SignInViewModelTest {
 
             assertFalse(uriDelivered)
             val message = vm.uiState.value.statusMessage
-            assertNotNull("Expected user-facing statusMessage when buildPkceAuthUri returns null", message)
-            assertTrue(message!!.contains("GitHub sign-in", ignoreCase = true))
+            assertEquals(
+                UiText.StringResource(
+                    com.lithub.android.core.designsystem.R.string.designsystem_error_auth_start_failed,
+                ),
+                message,
+            )
             collector.cancel()
         } finally {
             scope.cancel()

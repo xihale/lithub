@@ -83,6 +83,7 @@ import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubGroupedCard
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
@@ -573,7 +574,7 @@ fun SettingsMagneticDurationSliderRow(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 LitHubAnimatedContent(
-                    targetState = previewStop.label,
+                    targetState = previewStop.label.asString(),
                     transitionSpec = { reducedMotion ->
                         if (reducedMotion) {
                             EnterTransition.None togetherWith ExitTransition.None
@@ -688,6 +689,12 @@ fun SettingsMagneticSlider(
     val axisLabelMargin = 10.dp
 
     val displayIndex = if (isDragging) activeSnapIndex else safeSelectedIndex
+    val displayLabel =
+        stops
+            .getOrNull(displayIndex)
+            ?.label
+            ?.asString()
+            .orEmpty()
     val axisStops =
         remember(stops) {
             stops.mapIndexedNotNull { index, stop ->
@@ -701,7 +708,7 @@ fun SettingsMagneticSlider(
                 .fillMaxWidth()
                 .semantics(mergeDescendants = false) {
                     contentDescription = accessibilityLabel
-                    stateDescription = stops.getOrNull(displayIndex)?.label.orEmpty()
+                    stateDescription = displayLabel
                     progressBarRangeInfo =
                         ProgressBarRangeInfo(
                             current = displayIndex.toFloat(),
@@ -864,10 +871,11 @@ fun SettingsMagneticSlider(
                 content = {
                     axisStops.forEach { (stopIndex, stop) ->
                         val isActive = stopIndex == displayIndex
+                        val shortLabelText = stop.shortLabel.asString()
                         val labelColor by animateColorAsState(
                             targetValue = if (isActive) primaryColor else extended.textTertiary,
                             animationSpec = LitHubMotion.colorSpec(),
-                            label = "axisLabelColor_${stop.shortLabel}",
+                            label = "axisLabelColor_$stopIndex",
                         )
                         @Suppress("Sub48dpClickableControl")
                         Box(
@@ -887,7 +895,7 @@ fun SettingsMagneticSlider(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = stop.shortLabel,
+                                text = shortLabelText,
                                 style =
                                     LitHubMetaTextStyle.tabularNumbers().copy(
                                         fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,

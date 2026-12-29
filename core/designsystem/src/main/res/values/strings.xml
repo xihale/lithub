@@ -15,6 +15,18 @@
     <string name="designsystem_error_oauth_org_restricted_generic">This organization restricts OAuth App access. Request org approval or sign in with a classic PAT.</string>
     <string name="designsystem_error_missing_oauth_client_id">GitHub OAuth Client ID is not configured. Enter a Client ID in the sign-in dialog or sign in with a Personal Access Token.</string>
     <string name="designsystem_error_oauth_state_mismatch">Sign-in verification failed. Please try signing in again.</string>
+    <string name="designsystem_error_auth_canceled">GitHub sign-in was canceled. Please try again.</string>
+    <string name="designsystem_error_auth_callback_incomplete">GitHub sign-in callback was incomplete. Please try signing in again.</string>
+    <string name="designsystem_error_auth_failed">GitHub sign-in could not be completed. Please try again.</string>
+    <string name="designsystem_error_auth_start_failed">Unable to start GitHub sign-in. Please try again.</string>
+    <string name="designsystem_error_auth_device_flow_invalid_response">Invalid response from GitHub Device Flow.</string>
+    <string name="designsystem_error_auth_device_code_expired">Device code expired. Please request a new code.</string>
+    <string name="designsystem_error_auth_pkce_session_missing">GitHub sign-in session expired or could not be found. Please try signing in again.</string>
+    <string name="designsystem_error_auth_pkce_session_expired">GitHub sign-in session expired. Please try signing in again.</string>
+    <string name="designsystem_error_auth_no_access_token">GitHub did not return an access token.</string>
+    <string name="designsystem_error_auth_empty_token">Personal access token cannot be empty.</string>
+    <string name="designsystem_error_auth_invalid_token_characters">Personal access token contains invalid characters.</string>
+    <string name="designsystem_error_auth_invalid_enterprise_host">Enter a valid HTTPS GitHub Enterprise host (e.g. github.company.com).</string>
     <string name="designsystem_error_unknown">Something went wrong. Please try again.</string>
 
     <!-- DownloadErrorReason localized messages -->

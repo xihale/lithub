@@ -5,11 +5,13 @@ import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lithub.android.R
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.ProfilePrefsSnapshot
 import com.lithub.android.core.database.StoredAccount
 import com.lithub.android.core.database.UserPreferencesDataStore
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.designsystem.component.copyTextToClipboard
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CacheStorageStats
@@ -59,7 +61,7 @@ data class SettingsRouteUiState(
     val accounts: List<StoredAccount> = emptyList(),
     val activeAccountLogin: String? = null,
     val activeAccountKey: String? = null,
-    val statusMessage: String? = null,
+    val statusMessage: UiText? = null,
 )
 
 private fun defaultSettingsDisplayState(
@@ -150,7 +152,7 @@ private data class SettingsCountsBundle(
 private data class SettingsSyncStatusBundle(
     val isSyncing: Boolean,
     val isReplayingPending: Boolean,
-    val statusMessage: String?,
+    val statusMessage: UiText?,
     val cacheStorageStats: CacheStorageStats,
 )
 
@@ -208,7 +210,7 @@ class SettingsViewModel
             get() = customScope ?: viewModelScope
 
         private val isReplayingPending = MutableStateFlow(false)
-        private val statusMessage = MutableStateFlow<String?>(null)
+        private val statusMessage = MutableStateFlow<UiText?>(null)
         private val cacheStorageStats = MutableStateFlow(CacheStorageStats())
         private var activeDnsJob: Job? = null
         private val defaultDnsPrefs: DnsPreferencesSource? = userPreferences?.let(::DataStoreDnsPreferencesSource)
@@ -459,7 +461,7 @@ class SettingsViewModel
                 repository.clearLocalData()
                 cacheStorageStats.value = repository.getCacheStorageStats()
                 updateWidgets()
-                statusMessage.value = "Local cache cleared"
+                statusMessage.value = UiText.StringResource(R.string.settings_status_cache_cleared)
             }
         }
 
@@ -621,13 +623,17 @@ class SettingsViewModel
                 statusMessage.value =
                     result.fold(
                         onSuccess = { count ->
-                            when {
-                                count <= 0 -> "No pending actions to sync"
-                                count == 1 -> "Synced 1 pending action"
-                                else -> "Synced $count pending actions"
+                            if (count <= 0) {
+                                UiText.StringResource(R.string.settings_status_no_pending_actions)
+                            } else {
+                                UiText.PluralResource(
+                                    R.plurals.settings_status_synced_pending_actions,
+                                    count,
+                                    count,
+                                )
                             }
                         },
-                        onFailure = { "Failed to sync pending actions" },
+                        onFailure = { UiText.StringResource(R.string.settings_status_sync_pending_failed) },
                     )
             }
         }
@@ -646,12 +652,12 @@ class SettingsViewModel
                     result.fold(
                         onSuccess = { synced ->
                             if (synced > 0) {
-                                "Retried and synced failed action"
+                                UiText.StringResource(R.string.settings_status_retried_failed_action)
                             } else {
-                                "Queued failed action for retry"
+                                UiText.StringResource(R.string.settings_status_queued_failed_action)
                             }
                         },
-                        onFailure = { "Failed to retry offline action" },
+                        onFailure = { UiText.StringResource(R.string.settings_status_retry_action_failed) },
                     )
             }
         }
@@ -669,13 +675,17 @@ class SettingsViewModel
                 statusMessage.value =
                     result.fold(
                         onSuccess = { synced ->
-                            when {
-                                synced <= 0 -> "Queued failed actions for retry"
-                                synced == 1 -> "Retried and synced 1 action"
-                                else -> "Retried and synced $synced actions"
+                            if (synced <= 0) {
+                                UiText.StringResource(R.string.settings_status_queued_failed_actions)
+                            } else {
+                                UiText.PluralResource(
+                                    R.plurals.settings_status_retried_actions,
+                                    synced,
+                                    synced,
+                                )
                             }
                         },
-                        onFailure = { "Failed to retry offline actions" },
+                        onFailure = { UiText.StringResource(R.string.settings_status_retry_actions_failed) },
                     )
             }
         }
@@ -685,8 +695,8 @@ class SettingsViewModel
                 val result = repository.discardPendingAction(actionId)
                 statusMessage.value =
                     result.fold(
-                        onSuccess = { "Discarded queued offline action" },
-                        onFailure = { "Could not discard offline action" },
+                        onSuccess = { UiText.StringResource(R.string.settings_status_discarded_action) },
+                        onFailure = { UiText.StringResource(R.string.settings_status_discard_action_failed) },
                     )
             }
         }
@@ -697,13 +707,17 @@ class SettingsViewModel
                 statusMessage.value =
                     result.fold(
                         onSuccess = { count ->
-                            when {
-                                count <= 0 -> "No failed actions to discard"
-                                count == 1 -> "Discarded 1 failed action"
-                                else -> "Discarded $count failed actions"
+                            if (count <= 0) {
+                                UiText.StringResource(R.string.settings_status_no_failed_actions_to_discard)
+                            } else {
+                                UiText.PluralResource(
+                                    R.plurals.settings_status_discarded_failed_actions,
+                                    count,
+                                    count,
+                                )
                             }
                         },
-                        onFailure = { "Could not discard failed actions" },
+                        onFailure = { UiText.StringResource(R.string.settings_status_discard_failed_actions_failed) },
                     )
             }
         }
@@ -772,14 +786,14 @@ class SettingsViewModel
                                 val corePart = snap.coreBestRttMs?.let { "Core ${it}ms" }
                                 val summary = listOfNotNull(fastlyPart, corePart).joinToString(" · ")
                                 if (snap.dnsOnlyMode) {
-                                    "DNS records refreshed"
+                                    UiText.StringResource(R.string.settings_status_dns_records_refreshed)
                                 } else if (summary.isNotEmpty()) {
-                                    "Optimized · $summary"
+                                    UiText.StringResource(R.string.settings_status_dns_optimized_summary, summary)
                                 } else {
-                                    "DNS nodes refreshed"
+                                    UiText.StringResource(R.string.settings_status_dns_nodes_refreshed)
                                 }
                             },
-                            onFailure = { "DNS optimization failed" },
+                            onFailure = { UiText.StringResource(R.string.settings_status_dns_optimization_failed) },
                         )
                 }
         }
@@ -806,7 +820,7 @@ class SettingsViewModel
                             if (error is CancellationException) throw error
                         }
                     if (result.isFailure) {
-                        statusMessage.value = "DNS optimization failed"
+                        statusMessage.value = UiText.StringResource(R.string.settings_status_dns_optimization_failed)
                     }
                 }
         }
@@ -848,9 +862,9 @@ class SettingsViewModel
             val result = copyTextToClipboard(context = context, label = host, text = ipsText)
             statusMessage.value =
                 if (result.copied) {
-                    "Copied $host IPs"
+                    UiText.StringResource(R.string.settings_status_copied_dns_ips, host)
                 } else {
-                    "Failed to copy $host IPs"
+                    UiText.StringResource(R.string.settings_status_copy_dns_ips_failed, host)
                 }
         }
 

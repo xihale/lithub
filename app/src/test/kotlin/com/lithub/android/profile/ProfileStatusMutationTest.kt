@@ -1,5 +1,7 @@
 package com.lithub.android.profile
 
+import com.lithub.android.R
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.UserProfileDetail
@@ -51,7 +53,10 @@ class ProfileStatusMutationTest {
                 assertEquals("💻", updatedStatus?.emoji)
                 assertEquals("Deep focus", updatedStatus?.message)
                 assertTrue(updatedStatus?.indicatesLimitedAvailability == true)
-                assertEquals("Status updated", vm.uiState.value.statusMessage)
+                assertEquals(
+                    UiText.StringResource(R.string.profile_status_updated),
+                    vm.uiState.value.statusMessage,
+                )
 
                 var clearedCallbackCalled = false
                 vm.clearUserStatus { clearedCallbackCalled = true }
@@ -61,7 +66,10 @@ class ProfileStatusMutationTest {
                     vm.uiState.value.profileDetail
                         ?.status,
                 )
-                assertEquals("Status cleared", vm.uiState.value.statusMessage)
+                assertEquals(
+                    UiText.StringResource(R.string.profile_status_cleared),
+                    vm.uiState.value.statusMessage,
+                )
             } finally {
                 collector.cancel()
                 vmScope.cancel()

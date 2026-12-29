@@ -1,6 +1,7 @@
 package com.lithub.android.download
 
 import android.content.Context
+import com.lithub.android.R
 import com.lithub.android.core.data.download.ChecksumMismatchException
 import com.lithub.android.core.data.download.DownloadFileNameSanitizer
 import com.lithub.android.core.data.download.DownloadProgressSnapshot
@@ -155,14 +156,14 @@ class AndroidFileDownloadController
             val rawUrl = url.trim()
             if (rawUrl.isBlank()) {
                 return DownloadEnqueueResult.Failed(
-                    message = "Download URL is unavailable.",
+                    message = context.getString(R.string.download_error_url_unavailable),
                     reason = DownloadErrorReason.INSECURE_URL,
                 )
             }
             val trimmedUrl =
                 validateHttpsDownloadUrl(rawUrl)
                     ?: return DownloadEnqueueResult.Failed(
-                        message = "Only HTTPS download URLs are supported.",
+                        message = context.getString(R.string.download_error_https_only),
                         reason = DownloadErrorReason.INSECURE_URL,
                     )
 

@@ -182,11 +182,11 @@ class LitHubSyncWorkerTest {
     ): Long = LocalDateTime.of(year, month, day, hour, minute).toInstant(ZoneOffset.UTC).toEpochMilli()
 
     @Test
-    fun `reasonLabel provides non-blank label for every NotificationReason`() {
+    fun `reasonLabelRes provides valid string resource for every NotificationReason`() {
         NotificationReason.entries.forEach { reason ->
             assertTrue(
-                "Expected non-blank label for $reason",
-                LitHubSyncWorker.reasonLabel(reason).isNotBlank(),
+                "Expected non-zero string resource for $reason",
+                LitHubSyncWorker.reasonLabelRes(reason) != 0,
             )
         }
     }

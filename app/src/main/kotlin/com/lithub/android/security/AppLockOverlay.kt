@@ -39,6 +39,8 @@ import androidx.fragment.app.FragmentActivity
 import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubBackHandler
 import com.lithub.android.core.designsystem.component.LitHubLiveRegionText
+import com.lithub.android.core.designsystem.component.UiText
+import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 
@@ -55,7 +57,7 @@ fun AppLockOverlay(
     onUnlocked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var errorMessage by remember { mutableStateOf<UiText?>(null) }
 
     val promptUnlock =
         remember(activity, onUnlocked) {
@@ -85,7 +87,7 @@ fun AppLockOverlay(
 
 @Composable
 internal fun AppLockOverlayContent(
-    errorMessage: String?,
+    errorMessage: UiText?,
     onUnlockClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -114,7 +116,7 @@ internal fun AppLockOverlayContent(
 
 @Composable
 private fun AppLockOverlayCard(
-    errorMessage: String?,
+    errorMessage: UiText?,
     onUnlockClick: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -150,7 +152,7 @@ private fun AppLockOverlayCard(
         )
         Spacer(modifier = Modifier.height(8.dp))
         LitHubLiveRegionText(
-            text = errorMessage ?: stringResource(R.string.applock_subtitle),
+            text = errorMessage?.asString() ?: stringResource(R.string.applock_subtitle),
             style = MaterialTheme.typography.bodyMedium,
             color =
                 if (errorMessage != null) {
@@ -196,7 +198,7 @@ internal sealed interface BiometricAuthAction {
     ) : BiometricAuthAction
 
     data class FailClosed(
-        val message: String,
+        val message: UiText,
     ) : BiometricAuthAction
 
     data object BypassNoCredentialsEnrolled : BiometricAuthAction
@@ -220,7 +222,7 @@ internal fun resolveBiometricAuthAction(canAuthenticate: (Int) -> Int): Biometri
                 }
                 else -> {
                     BiometricAuthAction.FailClosed(
-                        "Unable to verify device credentials. Tap Unlock to try again.",
+                        UiText.StringResource(R.string.applock_error_verify_credentials),
                     )
                 }
             }
@@ -237,7 +239,7 @@ internal fun resolveBiometricAuthAction(canAuthenticate: (Int) -> Int): Biometri
                 }
                 else -> {
                     BiometricAuthAction.FailClosed(
-                        "Unable to verify device credentials. Tap Unlock to try again.",
+                        UiText.StringResource(R.string.applock_error_verify_credentials),
                     )
                 }
             }
@@ -246,42 +248,42 @@ internal fun resolveBiometricAuthAction(canAuthenticate: (Int) -> Int): Biometri
         BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> {
             fallbackToDeviceCredentialOrFailClosed(
                 canAuthenticate = canAuthenticate,
-                errorMessage = "Biometric hardware is temporarily unavailable. Tap Unlock to try again.",
+                errorMessage = UiText.StringResource(R.string.applock_error_hw_unavailable),
             )
         }
 
         BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> {
             fallbackToDeviceCredentialOrFailClosed(
                 canAuthenticate = canAuthenticate,
-                errorMessage = "A security update is required before unlocking. Tap Unlock to try again.",
+                errorMessage = UiText.StringResource(R.string.applock_error_security_update_required),
             )
         }
 
         BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED -> {
             fallbackToDeviceCredentialOrFailClosed(
                 canAuthenticate = canAuthenticate,
-                errorMessage = "Biometric authentication is not supported on this device. Tap Unlock to try again.",
+                errorMessage = UiText.StringResource(R.string.applock_error_unsupported),
             )
         }
 
         BiometricManager.BIOMETRIC_STATUS_UNKNOWN -> {
             fallbackToDeviceCredentialOrFailClosed(
                 canAuthenticate = canAuthenticate,
-                errorMessage = "Unable to verify device authentication status. Tap Unlock to try again.",
+                errorMessage = UiText.StringResource(R.string.applock_error_status_unknown),
             )
         }
 
         else -> {
             fallbackToDeviceCredentialOrFailClosed(
                 canAuthenticate = canAuthenticate,
-                errorMessage = "Authentication is temporarily unavailable. Tap Unlock to try again.",
+                errorMessage = UiText.StringResource(R.string.applock_error_unavailable),
             )
         }
     }
 
 private fun fallbackToDeviceCredentialOrFailClosed(
     canAuthenticate: (Int) -> Int,
-    errorMessage: String,
+    errorMessage: UiText,
 ): BiometricAuthAction =
     if (canAuthenticate(DEVICE_CREDENTIAL_AUTHENTICATOR) == BiometricManager.BIOMETRIC_SUCCESS) {
         BiometricAuthAction.Authenticate(DEVICE_CREDENTIAL_AUTHENTICATOR)
@@ -293,7 +295,7 @@ internal fun launchBiometricPrompt(
     canAuthenticate: (Int) -> Int,
     authenticate: (Int) -> Unit,
     onSuccess: () -> Unit,
-    onError: (String) -> Unit,
+    onError: (UiText) -> Unit,
 ) {
     when (val action = resolveBiometricAuthAction(canAuthenticate)) {
         is BiometricAuthAction.Authenticate -> authenticate(action.allowedAuthenticators)
@@ -305,7 +307,7 @@ internal fun launchBiometricPrompt(
 fun launchBiometricPrompt(
     activity: FragmentActivity,
     onSuccess: () -> Unit,
-    onError: (String) -> Unit,
+    onError: (UiText) -> Unit,
 ) {
     val biometricManager = BiometricManager.from(activity)
     launchBiometricPrompt(
@@ -330,19 +332,21 @@ fun launchBiometricPrompt(
                                     BiometricPrompt.ERROR_USER_CANCELED,
                                     BiometricPrompt.ERROR_NEGATIVE_BUTTON,
                                     BiometricPrompt.ERROR_CANCELED,
-                                    -> activity.getString(R.string.applock_error_canceled)
-                                    else ->
-                                        errString.toString().ifBlank {
-                                            activity.getString(
-                                                R.string.applock_error_failed,
-                                            )
+                                    -> UiText.StringResource(R.string.applock_error_canceled)
+                                    else -> {
+                                        val raw = errString.toString()
+                                        if (raw.isNotBlank()) {
+                                            UiText.DynamicString(raw)
+                                        } else {
+                                            UiText.StringResource(R.string.applock_error_failed)
                                         }
+                                    }
                                 }
                             onError(message)
                         }
 
                         override fun onAuthenticationFailed() {
-                            onError(activity.getString(R.string.applock_error_not_recognized))
+                            onError(UiText.StringResource(R.string.applock_error_not_recognized))
                         }
                     },
                 )

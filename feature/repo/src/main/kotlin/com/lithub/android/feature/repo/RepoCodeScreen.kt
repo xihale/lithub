@@ -221,7 +221,10 @@ internal fun CodeBrowserScreen(
         }
 
     LaunchedEffect(powerState.actionMessage, powerState.actionError) {
-        val message = powerState.actionMessage ?: powerState.actionError?.resolve(context) ?: return@LaunchedEffect
+        val message =
+            powerState.actionMessage?.resolve(context)
+                ?: powerState.actionError?.resolve(context)
+                ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         powerViewModel.consumeActionMessage()
     }

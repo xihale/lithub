@@ -347,7 +347,11 @@ fun TodayScreen(
                                 uiState.feedLoadState.githubErrorOrNull?.asString()
                                     ?: feedErrorMessage
                             LitHubInlineStatusPill(
-                                message = "Could not refresh · $localizedFeedErrorMessage",
+                                message =
+                                    stringResource(
+                                        R.string.today_error_refresh_banner,
+                                        localizedFeedErrorMessage,
+                                    ),
                                 onRetry = viewModel::refresh,
                                 modifier =
                                     litHubAnimateItem(fadeInSpec = null),
@@ -368,7 +372,7 @@ fun TodayScreen(
                         LitHubLoadableSectionState.ERROR_EMPTY -> {
                             item(key = "today-error-state", contentType = "error") {
                                 LitHubErrorState(
-                                    title = "Could not load Today",
+                                    title = stringResource(R.string.today_error_load_title),
                                     message =
                                         (uiState.feedLoadState as? LoadState.Error)
                                             ?.let {
@@ -742,8 +746,10 @@ fun TodayScreen(
                                 item(key = "tracked-error", contentType = "error-section") {
                                     LitHubSectionErrorRow(
                                         title =
-                                            "Could not load " +
-                                                "${uiState.trackedFilter.localizedLabel().lowercase()} items",
+                                            stringResource(
+                                                R.string.today_error_load_tracked_items,
+                                                uiState.trackedFilter.localizedLabel().lowercase(),
+                                            ),
                                         message = trackedState.githubErrorOrNull?.asString() ?: trackedState.message,
                                         onRetry = viewModel::retryTrackedItems,
                                         modifier =
@@ -812,7 +818,11 @@ fun TodayScreen(
                                         val staleErr =
                                             trackedState.githubErrorOrNull?.asString() ?: trackedState.errorMessage
                                         LitHubInlineStatusPill(
-                                            message = "Showing cached items · $staleErr",
+                                            message =
+                                                stringResource(
+                                                    R.string.today_stale_cached_items_banner,
+                                                    staleErr,
+                                                ),
                                             onRetry = viewModel::retryTrackedItems,
                                             modifier =
                                                 Modifier
@@ -995,7 +1005,11 @@ fun TodayScreen(
                                 if (followingError != null) {
                                     item(key = "following-activity-stale-status", contentType = "status-pill") {
                                         LitHubInlineStatusPill(
-                                            message = "Showing cached activity · ${followingError.asString()}",
+                                            message =
+                                                stringResource(
+                                                    R.string.today_stale_cached_activity_banner,
+                                                    followingError.asString(),
+                                                ),
                                             onRetry = viewModel::retryFollowingEvents,
                                             retryLabel = stringResource(R.string.today_retry),
                                             modifier =
@@ -1318,7 +1332,11 @@ internal fun FollowingActivitySubpage(
                             item(key = "following-feed-error-banner", contentType = "banner") {
                                 val localizedError = state.error.asString()
                                 LitHubInlineStatusPill(
-                                    message = "Could not refresh · $localizedError",
+                                    message =
+                                        stringResource(
+                                            R.string.today_error_refresh_banner,
+                                            localizedError,
+                                        ),
                                     onRetry = onRefresh,
                                     modifier =
                                         litHubAnimateItem(fadeInSpec = null),

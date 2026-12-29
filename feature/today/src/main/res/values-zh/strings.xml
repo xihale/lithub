@@ -155,4 +155,9 @@
     <plurals name="today_shortcut_count_cd">
         <item quantity="other">%1$d 条结果</item>
     </plurals>
+    <string name="today_error_refresh_banner">无法刷新 · %1$s</string>
+    <string name="today_error_load_title">无法加载今日内容</string>
+    <string name="today_error_load_tracked_items">无法加载%1$s项目</string>
+    <string name="today_stale_cached_items_banner">正在显示缓存内容 · %1$s</string>
+    <string name="today_stale_cached_activity_banner">正在显示缓存动态 · %1$s</string>
 </resources>

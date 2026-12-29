@@ -1,6 +1,7 @@
 package com.lithub.android.security
 
 import androidx.biometric.BiometricManager
+import com.lithub.android.core.designsystem.component.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -13,7 +14,7 @@ class AppLockOverlayTest {
     fun `BIOMETRIC_SUCCESS launches prompt with strong biometric and device credential authenticators`() {
         var authenticatedWith: Int? = null
         var succeeded = false
-        var errorMessage: String? = null
+        var errorMessage: UiText? = null
 
         launchBiometricPrompt(
             canAuthenticate = { BiometricManager.BIOMETRIC_SUCCESS },
@@ -47,7 +48,7 @@ class AppLockOverlayTest {
             )) {
                 var authenticatedWith: Int? = null
                 var succeeded = false
-                var errorMessage: String? = null
+                var errorMessage: UiText? = null
 
                 launchBiometricPrompt(
                     canAuthenticate = { authenticators ->
@@ -69,7 +70,10 @@ class AppLockOverlayTest {
                 )
                 assertFalse("Status $status must fail closed and never call onSuccess()", succeeded)
                 assertNotNull("Status $status must report a retryable error message", errorMessage)
-                assertTrue("Error message for status $status must be non-blank", errorMessage!!.isNotBlank())
+                assertTrue(
+                    "Error message for status $status must be a localized resource",
+                    errorMessage is UiText.StringResource,
+                )
             }
         }
     }
@@ -87,7 +91,7 @@ class AppLockOverlayTest {
         for (status in fallbackStatuses) {
             var authenticatedWith: Int? = null
             var succeeded = false
-            var errorMessage: String? = null
+            var errorMessage: UiText? = null
 
             launchBiometricPrompt(
                 canAuthenticate = { authenticators ->
@@ -120,7 +124,7 @@ class AppLockOverlayTest {
         )) {
             var authenticatedWith: Int? = null
             var succeeded = false
-            var errorMessage: String? = null
+            var errorMessage: UiText? = null
 
             launchBiometricPrompt(
                 canAuthenticate = { authenticators ->
@@ -150,7 +154,7 @@ class AppLockOverlayTest {
             // Device credential available -> authenticate with DEVICE_CREDENTIAL
             var authenticatedWith: Int? = null
             var succeeded = false
-            var errorMessage: String? = null
+            var errorMessage: UiText? = null
 
             launchBiometricPrompt(
                 canAuthenticate = { authenticators ->

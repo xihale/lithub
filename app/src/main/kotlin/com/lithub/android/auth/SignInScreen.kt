@@ -196,7 +196,7 @@ fun SignInScreen(
 
     LaunchedEffect(uiState.statusMessage) {
         val message = uiState.statusMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
+        snackbarHostState.showSnackbar(message.resolve(context))
         viewModel.clearStatusMessage()
     }
 

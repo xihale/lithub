@@ -718,4 +718,8 @@
     <string name="repo_code_blame_empty_title">No blame data available</string>
     <string name="repo_code_blame_empty_subtitle">GitHub did not return blame ranges for this file.</string>
     <string name="repo_code_blame_unknown_author">Unknown</string>
+    <string name="repo_code_action_opened_pr">Opened PR #%1$d (%2$s → %3$s)</string>
+    <string name="repo_code_action_created_file">Created %1$s on %2$s</string>
+    <string name="repo_code_action_committed_file">Committed changes to %1$s on %2$s</string>
+    <string name="repo_code_action_deleted_file">Deleted %1$s from %2$s</string>
 </resources>

@@ -51,6 +51,42 @@ sealed interface GitHubError {
     data object OAuthStateMismatch : GitHubError
 
     @Serializable
+    data object AuthCanceled : GitHubError
+
+    @Serializable
+    data object AuthCallbackIncomplete : GitHubError
+
+    @Serializable
+    data object AuthFailed : GitHubError
+
+    @Serializable
+    data object AuthStartFailed : GitHubError
+
+    @Serializable
+    data object AuthDeviceFlowInvalidResponse : GitHubError
+
+    @Serializable
+    data object AuthDeviceCodeExpired : GitHubError
+
+    @Serializable
+    data object AuthPkceSessionMissing : GitHubError
+
+    @Serializable
+    data object AuthPkceSessionExpired : GitHubError
+
+    @Serializable
+    data object AuthNoAccessToken : GitHubError
+
+    @Serializable
+    data object AuthEmptyToken : GitHubError
+
+    @Serializable
+    data object AuthInvalidTokenCharacters : GitHubError
+
+    @Serializable
+    data object AuthInvalidEnterpriseHost : GitHubError
+
+    @Serializable
     data class CustomMessage(
         val message: String,
     ) : GitHubError
@@ -256,6 +292,21 @@ object GitHubErrorFormatter {
                 "GitHub OAuth Client ID is not configured. Enter a Client ID in the sign-in dialog or sign in with a " +
                     "Personal Access Token."
             GitHubError.OAuthStateMismatch -> "Sign-in verification failed. Please try signing in again."
+            GitHubError.AuthCanceled -> "GitHub sign-in was canceled. Please try again."
+            GitHubError.AuthCallbackIncomplete ->
+                "GitHub sign-in callback was incomplete. Please try signing in again."
+            GitHubError.AuthFailed -> "GitHub sign-in could not be completed. Please try again."
+            GitHubError.AuthStartFailed -> "Unable to start GitHub sign-in. Please try again."
+            GitHubError.AuthDeviceFlowInvalidResponse -> "Invalid response from GitHub Device Flow."
+            GitHubError.AuthDeviceCodeExpired -> "Device code expired. Please request a new code."
+            GitHubError.AuthPkceSessionMissing ->
+                "GitHub sign-in session expired or could not be found. Please try signing in again."
+            GitHubError.AuthPkceSessionExpired -> "GitHub sign-in session expired. Please try signing in again."
+            GitHubError.AuthNoAccessToken -> "GitHub did not return an access token."
+            GitHubError.AuthEmptyToken -> "Personal access token cannot be empty."
+            GitHubError.AuthInvalidTokenCharacters -> "Personal access token contains invalid characters."
+            GitHubError.AuthInvalidEnterpriseHost ->
+                "Enter a valid HTTPS GitHub Enterprise host (e.g. github.company.com)."
             is GitHubError.CustomMessage -> message
             GitHubError.Unknown -> "Something went wrong. Please try again."
         }

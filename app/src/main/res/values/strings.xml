@@ -599,4 +599,111 @@
     <string name="profile_status_cleared">Status cleared</string>
     <string name="profile_updated">Profile updated</string>
     <string name="profile_permission_scope_error">Your token does not have the required \'user\' permission to update your profile or status. Sign in again to grant access.</string>
+
+    <!-- Settings & Offline Queue status messages -->
+    <string name="settings_status_cache_cleared">Local cache cleared</string>
+    <string name="settings_status_no_pending_actions">No pending actions to sync</string>
+    <plurals name="settings_status_synced_pending_actions">
+        <item quantity="one">Synced %1$d pending action</item>
+        <item quantity="other">Synced %1$d pending actions</item>
+    </plurals>
+    <string name="settings_status_sync_pending_failed">Failed to sync pending actions</string>
+    <string name="settings_status_retried_failed_action">Retried and synced failed action</string>
+    <string name="settings_status_queued_failed_action">Queued failed action for retry</string>
+    <string name="settings_status_retry_action_failed">Failed to retry offline action</string>
+    <string name="settings_status_queued_failed_actions">Queued failed actions for retry</string>
+    <plurals name="settings_status_retried_actions">
+        <item quantity="one">Retried and synced %1$d action</item>
+        <item quantity="other">Retried and synced %1$d actions</item>
+    </plurals>
+    <string name="settings_status_retry_actions_failed">Failed to retry offline actions</string>
+    <string name="settings_status_discarded_action">Discarded queued offline action</string>
+    <string name="settings_status_discard_action_failed">Could not discard offline action</string>
+    <string name="settings_status_no_failed_actions_to_discard">No failed actions to discard</string>
+    <plurals name="settings_status_discarded_failed_actions">
+        <item quantity="one">Discarded %1$d failed action</item>
+        <item quantity="other">Discarded %1$d failed actions</item>
+    </plurals>
+    <string name="settings_status_discard_failed_actions_failed">Could not discard failed actions</string>
+    <string name="settings_status_dns_records_refreshed">DNS records refreshed</string>
+    <string name="settings_status_dns_optimized_summary">Optimized · %1$s</string>
+    <string name="settings_status_dns_nodes_refreshed">DNS nodes refreshed</string>
+    <string name="settings_status_dns_optimization_failed">DNS optimization failed</string>
+    <string name="settings_status_copied_dns_ips">Copied %1$s IPs</string>
+    <string name="settings_status_copy_dns_ips_failed">Failed to copy %1$s IPs</string>
+
+    <!-- Saved Replies status messages -->
+    <string name="saved_reply_status_stored">Saved reply stored on this device</string>
+    <string name="saved_reply_status_save_failed">Could not save reply</string>
+    <string name="saved_reply_status_deleted">Saved reply deleted</string>
+    <string name="saved_reply_status_delete_failed">Could not delete reply</string>
+
+    <!-- Magnetic Slider duration labels -->
+    <string name="settings_duration_immediate">Immediate</string>
+    <string name="settings_duration_immediate_short">Imm.</string>
+    <string name="settings_duration_seconds">%1$d sec</string>
+    <string name="settings_duration_seconds_short">%1$ds</string>
+    <string name="settings_duration_minutes">%1$d min</string>
+    <string name="settings_duration_minutes_short">%1$dm</string>
+    <string name="settings_duration_hours">%1$d hr</string>
+    <string name="settings_duration_hours_short">%1$dh</string>
+    <plurals name="settings_duration_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="settings_duration_days_short">%1$dd</string>
+
+    <!-- Profile & Account Coordinator status messages -->
+    <string name="profile_account_synced">Synced</string>
+    <string name="profile_account_sync_failed">Sync failed</string>
+    <string name="profile_account_switched">Switched to @%1$s</string>
+    <string name="profile_account_removed">Removed @%1$s</string>
+    <string name="profile_account_switch_failed">Could not switch to @%1$s. Please try again.</string>
+    <string name="profile_account_remove_failed">Could not remove @%1$s. Please try again.</string>
+
+    <!-- App Lock error messages -->
+    <string name="applock_error_verify_credentials">Unable to verify device credentials. Tap Unlock to try again.</string>
+    <string name="applock_error_hw_unavailable">Biometric hardware is temporarily unavailable. Tap Unlock to try again.</string>
+    <string name="applock_error_security_update_required">A security update is required before unlocking. Tap Unlock to try again.</string>
+    <string name="applock_error_unsupported">Biometric authentication is not supported on this device. Tap Unlock to try again.</string>
+    <string name="applock_error_status_unknown">Unable to verify device authentication status. Tap Unlock to try again.</string>
+    <string name="applock_error_unavailable">Authentication is temporarily unavailable. Tap Unlock to try again.</string>
+
+    <!-- Download validation messages -->
+    <string name="download_error_url_unavailable">Download URL is unavailable.</string>
+    <string name="download_error_https_only">Only HTTPS download URLs are supported.</string>
+
+    <!-- Inbox & Live Update Notifications -->
+    <string name="notification_channel_inbox_name">Inbox Alerts</string>
+    <string name="notification_channel_inbox_description">Mentions, review requests, assignments, and authored thread alerts</string>
+    <plurals name="notification_inbox_summary_title">
+        <item quantity="one">%1$d new GitHub alert</item>
+        <item quantity="other">%1$d new GitHub alerts</item>
+    </plurals>
+    <string name="notification_inbox_more_summary">+%1$d more in Inbox</string>
+    <string name="notification_reason_review_requested">Review requested</string>
+    <string name="notification_reason_mention">Mentioned</string>
+    <string name="notification_reason_team_mention">Team mentioned</string>
+    <string name="notification_reason_assign">Assigned</string>
+    <string name="notification_reason_approval_requested">Approval requested</string>
+    <string name="notification_reason_security_alert">Security alert</string>
+    <string name="notification_reason_comment">Comment</string>
+    <string name="notification_reason_author">Authored</string>
+    <string name="notification_reason_subscribed">Subscribed</string>
+    <string name="notification_reason_ci_activity">CI activity</string>
+    <string name="notification_reason_state_change">State changed</string>
+    <string name="notification_reason_manual">Manual</string>
+    <string name="notification_reason_invitation">Invitation</string>
+    <string name="notification_reason_other">Other</string>
+    <string name="live_update_channel_name">Live Updates</string>
+    <string name="live_update_channel_description">Live progress updates for GitHub sync and Actions workflows</string>
+    <string name="live_update_sync_title_in_progress">Syncing GitHub</string>
+    <string name="live_update_sync_title_success">LitHub synced</string>
+    <string name="live_update_sync_title_failed">LitHub sync failed</string>
+    <string name="live_update_sync_chip_success">Synced</string>
+    <string name="live_update_sync_chip_failed">Failed</string>
+    <string name="live_update_sync_step_fetching">Fetching notifications, PRs, and repos…</string>
+    <string name="live_update_sync_step_refreshing_profile">Refreshing profile activity…</string>
+    <string name="live_update_sync_step_up_to_date">Everything is up to date</string>
+    <string name="live_update_sync_step_error">Sync encountered an error</string>
 </resources>

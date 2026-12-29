@@ -1,7 +1,9 @@
 package com.lithub.android.profile
 
+import com.lithub.android.R
 import com.lithub.android.core.data.AuthRepository
 import com.lithub.android.core.database.StoredAccount
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.ContributionCalendar
@@ -80,11 +82,17 @@ class ProfileViewModelTest {
             val collector = scope.launch { vm.uiState.collect {} }
 
             vm.switchAccount(login = "hubot", host = StoredAccount.DEFAULT_HOST)
-            assertEquals("Could not switch to @hubot. Please try again.", vm.uiState.value.statusMessage)
+            assertEquals(
+                UiText.StringResource(R.string.profile_account_switch_failed, "hubot"),
+                vm.uiState.value.statusMessage,
+            )
 
             vm.clearStatusMessage()
             vm.removeAccount(login = "octocat", host = StoredAccount.DEFAULT_HOST)
-            assertEquals("Could not remove @octocat. Please try again.", vm.uiState.value.statusMessage)
+            assertEquals(
+                UiText.StringResource(R.string.profile_account_remove_failed, "octocat"),
+                vm.uiState.value.statusMessage,
+            )
 
             collector.cancel()
         } finally {
@@ -333,7 +341,10 @@ class ProfileViewModelTest {
                 advanceUntilIdle()
                 val elapsed = currentTime - startTime
                 assertFalse(vm.uiState.value.isSyncing)
-                assertEquals("Synced", vm.uiState.value.statusMessage)
+                assertEquals(
+                    UiText.StringResource(R.string.profile_account_synced),
+                    vm.uiState.value.statusMessage,
+                )
                 assertEquals(listOf("profile", "refreshAll", "widgets"), order)
                 assertTrue(
                     "Expected parallel sync elapsed ($elapsed ms) to be less than sequential sum (550 ms)",
@@ -393,7 +404,10 @@ class ProfileViewModelTest {
                 advanceUntilIdle()
 
                 assertFalse(vm.uiState.value.isSyncing)
-                assertEquals("Synced", vm.uiState.value.statusMessage)
+                assertEquals(
+                    UiText.StringResource(R.string.profile_account_synced),
+                    vm.uiState.value.statusMessage,
+                )
                 assertTrue(
                     "Expected profile fetch to run after refreshAll",
                     order.indexOf("refreshAll") < order.indexOf("profile"),
@@ -439,7 +453,10 @@ class ProfileViewModelTest {
                 advanceUntilIdle()
 
                 assertFalse(vm.uiState.value.isSyncing)
-                assertEquals("Sync failed", vm.uiState.value.statusMessage)
+                assertEquals(
+                    UiText.StringResource(R.string.profile_account_sync_failed),
+                    vm.uiState.value.statusMessage,
+                )
             } finally {
                 collector.cancel()
                 vmScope.cancel()
