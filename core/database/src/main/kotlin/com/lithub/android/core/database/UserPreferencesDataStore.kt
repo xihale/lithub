@@ -2239,15 +2239,6 @@ class UserPreferencesDataStore internal constructor(
 object ContributionCalendarCacheCodec {
     private const val VERSION_PREFIX = "v2"
 
-    fun encode(
-        login: String,
-        calendar: ContributionCalendar,
-    ): String {
-        val cleanLogin = login.trim().replace("|", "")
-        val weeksEncoded = encodeWeeks(calendar)
-        return "$cleanLogin|${calendar.totalContributions}|$weeksEncoded"
-    }
-
     fun encodeEntry(
         accountKey: String,
         calendar: ContributionCalendar,
@@ -2275,32 +2266,6 @@ object ContributionCalendarCacheCodec {
             accountKey = storedKey,
             updatedAtEpochMs = updatedAtMs,
             calendar = ContributionCalendar(totalContributions = total, weeks = weeks),
-        )
-    }
-
-    fun decode(
-        raw: String?,
-        expectedLogin: String,
-    ): ContributionCalendar? {
-        if (raw.isNullOrBlank()) return null
-        val targetLogin = expectedLogin.trim()
-        if (targetLogin.isEmpty()) return null
-        if (raw.startsWith("$VERSION_PREFIX|")) {
-            val parts = raw.split("|", limit = 5)
-            if (parts.size != 5) return null
-            val storedLogin = StoredAccount.parseAccountKey(parts[1]).second
-            if (!storedLogin.equals(targetLogin, ignoreCase = true)) return null
-            val total = parts[3].toIntOrNull() ?: return null
-            return ContributionCalendar(totalContributions = total, weeks = decodeWeeks(parts[4]))
-        }
-        val parts = raw.split("|", limit = 3)
-        if (parts.size != 3) return null
-        val storedLogin = parts[0].trim()
-        if (!storedLogin.equals(targetLogin, ignoreCase = true)) return null
-        val total = parts[1].toIntOrNull() ?: return null
-        return ContributionCalendar(
-            totalContributions = total,
-            weeks = decodeWeeks(parts[2]),
         )
     }
 

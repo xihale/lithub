@@ -301,24 +301,55 @@ class LitHubWidgetLogicTest {
                     ),
             )
 
-        val encoded = ContributionCalendarCacheCodec.encode("octocat", original)
-        val decoded = ContributionCalendarCacheCodec.decode(encoded, "OctoCat")
+        val accountKey = "github.com/octocat"
+        val updatedAtEpochMs = 1_700_000_000_000L
+        val encoded =
+            ContributionCalendarCacheCodec.encodeEntry(
+                accountKey = accountKey,
+                calendar = original,
+                updatedAtEpochMs = updatedAtEpochMs,
+            )
+        val decoded = ContributionCalendarCacheCodec.decodeEntry(encoded, "github.com/OctoCat")
 
         assertNotNull(decoded)
-        assertEquals(original, decoded)
-        assertNull(ContributionCalendarCacheCodec.decode(encoded, "otheruser"))
+        assertEquals(accountKey, decoded!!.accountKey)
+        assertEquals(updatedAtEpochMs, decoded.updatedAtEpochMs)
+        assertEquals(original, decoded.calendar)
+        assertNull(ContributionCalendarCacheCodec.decodeEntry(encoded, "github.com/otheruser"))
     }
 
     @Test
     fun contributionCacheCodec_handlesEmptyAndMalformedInputs() {
+        val accountKey = "github.com/octocat"
+        val updatedAtEpochMs = 1_700_000_000_000L
         val empty = ContributionCalendar(totalContributions = 0, weeks = emptyList())
-        val encoded = ContributionCalendarCacheCodec.encode("octocat", empty)
-        assertEquals(empty, ContributionCalendarCacheCodec.decode(encoded, "octocat"))
+        val encoded =
+            ContributionCalendarCacheCodec.encodeEntry(
+                accountKey = accountKey,
+                calendar = empty,
+                updatedAtEpochMs = updatedAtEpochMs,
+            )
+        val decoded = ContributionCalendarCacheCodec.decodeEntry(encoded, accountKey)
+        assertNotNull(decoded)
+        assertEquals(empty, decoded!!.calendar)
+        assertEquals(updatedAtEpochMs, decoded.updatedAtEpochMs)
 
-        assertNull(ContributionCalendarCacheCodec.decode(null, "octocat"))
-        assertNull(ContributionCalendarCacheCodec.decode("", "octocat"))
-        assertNull(ContributionCalendarCacheCodec.decode("corrupted_no_pipes", "octocat"))
-        assertNull(ContributionCalendarCacheCodec.decode("octocat|notanint|2026-04-14:1:1", "octocat"))
+        assertNull(ContributionCalendarCacheCodec.decodeEntry(null, accountKey))
+        assertNull(ContributionCalendarCacheCodec.decodeEntry("", accountKey))
+        assertNull(ContributionCalendarCacheCodec.decodeEntry("corrupted_no_pipes", accountKey))
+        assertNull(
+            ContributionCalendarCacheCodec.decodeEntry(
+                "v2|$accountKey|notalong|0|2026-04-14:1:1",
+                accountKey,
+            ),
+        )
+        assertNull(
+            ContributionCalendarCacheCodec.decodeEntry(
+                "v2|$accountKey|$updatedAtEpochMs|notanint|2026-04-14:1:1",
+                accountKey,
+            ),
+        )
+        assertNull(ContributionCalendarCacheCodec.decodeEntry("octocat|1|2026-04-14:1:1", accountKey))
     }
 
     @Test
