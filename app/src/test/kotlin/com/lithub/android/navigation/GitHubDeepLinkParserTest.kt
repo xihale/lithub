@@ -128,10 +128,90 @@ class GitHubDeepLinkParserTest {
             LitHubRoute.DiffReview(repoFullName = "google/guava", number = 1234),
             GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/files"),
         )
+        // Short/malformed #diff- fragment falls back to PR diff without anchor fields
         assertEquals(
             LitHubRoute.DiffReview(repoFullName = "google/guava", number = 1234),
             GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/files?w=1#diff-abcd"),
         )
+        val sha256Hash = "a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0"
+        val md5Hash = "0123456789abcdef0123456789abcdef"
+        assertEquals(
+            LitHubRoute.DiffReview(
+                repoFullName = "google/guava",
+                number = 1234,
+                targetFileHash = sha256Hash,
+            ),
+            GitHubDeepLinkParser.parse(
+                "https://github.com/google/guava/pull/1234/files#diff-${sha256Hash.uppercase()}",
+            ),
+        )
+        assertEquals(
+            LitHubRoute.DiffReview(
+                repoFullName = "google/guava",
+                number = 1234,
+                targetFileHash = sha256Hash,
+                targetDiffSide = "RIGHT",
+                targetStartLine = 42,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/files#diff-${sha256Hash}R42"),
+        )
+        assertEquals(
+            LitHubRoute.DiffReview(
+                repoFullName = "google/guava",
+                number = 1234,
+                targetFileHash = sha256Hash,
+                targetDiffSide = "LEFT",
+                targetStartLine = 12,
+                targetEndLine = 24,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/changes#diff-${sha256Hash}L24-L12"),
+        )
+        assertEquals(
+            LitHubRoute.DiffReview(
+                repoFullName = "xihale/puremail",
+                number = 37,
+                baseSha = "dee8fa0f",
+                headSha = "5a8cb5f6",
+                targetFileHash = sha256Hash,
+                targetDiffSide = "RIGHT",
+                targetStartLine = 40,
+                targetEndLine = 48,
+            ),
+            GitHubDeepLinkParser.parse(
+                "https://github.com/xihale/puremail/pull/37/changes/dee8fa0f..5a8cb5f6#diff-${sha256Hash}R40-R48",
+            ),
+        )
+        assertEquals(
+            LitHubRoute.DiffReview(
+                repoFullName = "google/guava",
+                number = 1234,
+                targetFileHash = md5Hash,
+                targetDiffSide = "LEFT",
+                targetStartLine = 10,
+                targetEndLine = 18,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/files#diff-${md5Hash}L10-R18"),
+        )
+        val malformedDiffFragments =
+            listOf(
+                "diff-",
+                "diff-abcd",
+                "diff-${"a".repeat(63)}",
+                "diff-${"a".repeat(65)}",
+                "diff-${"g".repeat(64)}",
+                "diff-${sha256Hash}L0",
+                "diff-${sha256Hash}R0",
+                "diff-${sha256Hash}R48-L40",
+                "diff-${sha256Hash}X12",
+                "diff-${sha256Hash}R99999999999999999999",
+            )
+        for (fragment in malformedDiffFragments) {
+            assertEquals(
+                "Expected malformed diff fragment #$fragment to be ignored",
+                LitHubRoute.DiffReview(repoFullName = "google/guava", number = 1234),
+                GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/files#$fragment"),
+            )
+        }
         assertEquals(
             LitHubRoute.DiffReview(repoFullName = "xihale/puremail", number = 37),
             GitHubDeepLinkParser.parse("https://github.com/xihale/puremail/pull/37/changes"),
@@ -323,6 +403,47 @@ class GitHubDeepLinkParserTest {
             LitHubRoute.CommitDetail(owner = "torvalds", repo = "linux", sha = "deadbeef1234"),
             GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234?w=1#diff-0"),
         )
+        assertEquals(
+            LitHubRoute.CommitDetail(
+                owner = "torvalds",
+                repo = "linux",
+                sha = "deadbeef1234",
+                targetCommentId = 123L,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234#commitcomment-123"),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(
+                owner = "torvalds",
+                repo = "linux",
+                sha = "deadbeef1234",
+                targetCommentId = 456L,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234#COMMITCOMMENT-456"),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "torvalds", repo = "linux", sha = "deadbeef1234", targetCommentId = null),
+            GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234#commitcomment-0"),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "torvalds", repo = "linux", sha = "deadbeef1234", targetCommentId = null),
+            GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234#commitcomment--5"),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "torvalds", repo = "linux", sha = "deadbeef1234", targetCommentId = null),
+            GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234#commitcomment-abc"),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "torvalds", repo = "linux", sha = "deadbeef1234", targetCommentId = null),
+            GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234#commitcomment-"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234.patch"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234.diff"))
+        assertNull(
+            GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/deadbeef1234.patch#commitcomment-123"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/bad..sha"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/torvalds/linux/commit/bad%20sha"))
     }
 
     @Test
@@ -1715,8 +1836,27 @@ class GitHubDeepLinkParserTest {
             LitHubRoute.CommitDetail(owner = "google", repo = "guava", sha = "deadbeef1234"),
             GitHubDeepLinkParser.parse("https://www.github.com/google/guava/pulls/1234/COMMITS/deadbeef1234/"),
         )
+        assertEquals(
+            LitHubRoute.CommitDetail(
+                owner = "google",
+                repo = "guava",
+                sha = fullSha,
+                targetCommentId = 123L,
+            ),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/42/commits/$fullSha#commitcomment-123"),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "google", repo = "guava", sha = fullSha, targetCommentId = null),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/42/commits/$fullSha#commitcomment-0"),
+        )
+        assertEquals(
+            LitHubRoute.CommitDetail(owner = "google", repo = "guava", sha = fullSha, targetCommentId = null),
+            GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/42/commits/$fullSha#commitcomment-abc"),
+        )
         assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/0/commits/$fullSha"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/abc/commits/$fullSha"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/$fullSha.patch"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/$fullSha.diff"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/bad..sha"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/bad%20sha"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/$fullSha/extra"))

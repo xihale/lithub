@@ -291,4 +291,21 @@
     <string name="pr_diff_thread_cannot_resolve_yet">Thread cannot be resolved yet — refresh to sync review threads</string>
     <string name="pr_diff_conversation_resolved">Conversation resolved</string>
     <string name="pr_diff_conversation_unresolved">Conversation unresolved</string>
+    <string name="pr_pin_issue">Pin issue</string>
+    <string name="pr_unpin_issue">Unpin issue</string>
+    <string name="pr_issue_pinned">Pinned #%1$d</string>
+    <string name="pr_issue_unpinned">Unpinned #%1$d</string>
+    <string name="pr_transfer_issue">Transfer issue</string>
+    <string name="pr_transfer_issue_helper">Move #%1$d to another repository owned by %2$s. The old URL will redirect.</string>
+    <string name="pr_transfer_search_placeholder">Search repositories…</string>
+    <string name="pr_transfer_create_missing_labels">Create missing labels</string>
+    <string name="pr_transfer_cancel">Cancel</string>
+    <string name="pr_transfer_confirm">Transfer issue</string>
+    <string name="pr_transfer_close_cd">Close</string>
+    <string name="pr_transfer_selected_cd">Selected</string>
+    <string name="pr_transfer_empty_title">No transferable repositories</string>
+    <string name="pr_transfer_empty_subtitle">No other repositories owned by %1$s can receive this issue.</string>
+    <string name="pr_transfer_empty_search_title">No matching repositories</string>
+    <string name="pr_transfer_empty_search_subtitle">Try a different repository name or description.</string>
+    <string name="pr_transfer_retry">Retry</string>
 </resources>
