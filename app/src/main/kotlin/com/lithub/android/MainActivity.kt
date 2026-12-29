@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -225,18 +226,22 @@ import com.lithub.android.widget.LitHubWidgetUpdater
 import com.lithub.android.worker.LitHubSyncScheduler
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -1225,30 +1230,22 @@ private fun LitHubAppShell(
     val haptics = rememberLitHubHaptics()
     val hapticFeedbackEnabled = LitHubTheme.hapticFeedbackEnabled
     val zenMode = LitHubTheme.zenMode
-    val unreadCountFlow =
-        remember(repository) {
+    val shellSnackbarHostState = remember { SnackbarHostState() }
+    val shellCoroutineScope = rememberCoroutineScope()
+    val unreadNotificationCountFlow =
+        remember(repository, shellCoroutineScope) {
             repository
                 .get()
                 .observeUnreadNotificationCount()
+                .toShellUnreadCountStateFlow(shellCoroutineScope)
         }
-    val unreadNotificationCount by unreadCountFlow.collectAsStateWithLifecycle(initialValue = 0)
-    val pendingActionsFlow =
-        remember(repository) {
+    val shellOfflineCountsFlow =
+        remember(repository, shellCoroutineScope) {
             repository
                 .get()
                 .observePendingActions()
+                .toShellOfflineCountsStateFlow(shellCoroutineScope)
         }
-    val pendingOfflineActions by pendingActionsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
-    val shellPendingOfflineCount =
-        remember(pendingOfflineActions) {
-            pendingOfflineActions.count { it.status == OfflinePendingAction.STATUS_PENDING }
-        }
-    val shellFailedOfflineCount =
-        remember(pendingOfflineActions) {
-            pendingOfflineActions.count { it.status == OfflinePendingAction.STATUS_FAILED }
-        }
-    val shellSnackbarHostState = remember { SnackbarHostState() }
-    val shellCoroutineScope = rememberCoroutineScope()
     var hasAppliedInitialStartTab by rememberSaveable { mutableStateOf(hasLoadedPrefs) }
     var selectedTabName by rememberSaveable {
         mutableStateOf(
@@ -1778,142 +1775,57 @@ private fun LitHubAppShell(
                     },
         ) {
             val reducedMotion = LitHubTheme.reducedMotion
-            val showShellOfflineBanner =
-                shouldShowShellOfflineSyncBanner(
-                    ShellOfflineSyncBannerContext(
-                        pendingCount = shellPendingOfflineCount,
-                        failedCount = shellFailedOfflineCount,
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                snackbarHost = {
+                    ShellSnackbarHost(
+                        hostState = shellSnackbarHostState,
+                        isPostFirstFrame = isPostFirstFrame,
+                        showBottomBar = showBottomBar,
+                        offlineCountsFlow = shellOfflineCountsFlow,
                         selectedTab = selectedTab,
                         isShowingDetail = isShowingDetail,
                         isExpandedWidth = isExpandedWidth,
                         topDetailRoute = topDetailRoute,
                         activeSettingsCategory = activeSettingsCategory,
                         isDetailFullWidth = isDetailFullWidth,
-                    ),
-                )
-            Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                snackbarHost = {
-                    if (isPostFirstFrame) {
-                        LitHubSnackbarHost(
-                            hostState = shellSnackbarHostState,
-                            windowInsets =
-                                if (showBottomBar || showShellOfflineBanner) {
-                                    WindowInsets(0, 0, 0, 0)
-                                } else {
-                                    WindowInsets.navigationBars
-                                },
-                        )
-                    }
+                    )
                 },
                 bottomBar = {
                     val bottomBarReducedMotion = LitHubTheme.reducedMotion
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        LitHubOfflineSyncBanner(
-                            pendingCount = if (showShellOfflineBanner) shellPendingOfflineCount else 0,
-                            failedCount = if (showShellOfflineBanner) shellFailedOfflineCount else 0,
+                        ShellOfflineSyncBannerHost(
+                            offlineCountsFlow = shellOfflineCountsFlow,
+                            showBottomBar = showBottomBar,
+                            selectedTab = selectedTab,
+                            isShowingDetail = isShowingDetail,
+                            isExpandedWidth = isExpandedWidth,
+                            topDetailRoute = topDetailRoute,
+                            activeSettingsCategory = activeSettingsCategory,
+                            isDetailFullWidth = isDetailFullWidth,
                             onOpenSyncSettings = onOpenSyncSettings,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .then(
-                                        if (showShellOfflineBanner && !showBottomBar) {
-                                            Modifier.navigationBarsPadding()
-                                        } else {
-                                            Modifier
-                                        },
-                                    ),
                         )
                         AnimatedVisibility(
                             visible = showBottomBar,
                             enter = LitHubMotion.bottomBarEnter(reducedMotion = bottomBarReducedMotion),
                             exit = LitHubMotion.bottomBarExit(reducedMotion = bottomBarReducedMotion),
                         ) {
-                            Surface(
-                                color = extended.cardSurface,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .navigationBarsPadding(),
-                                ) {
-                                    Row(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .height(56.dp)
-                                                .selectableGroup(),
-                                        verticalAlignment = Alignment.CenterVertically,
+                            ShellCompactBottomBar(
+                                selectedTab = selectedTab,
+                                unreadNotificationCountFlow = unreadNotificationCountFlow,
+                                hideSocialMetrics = zenMode.isHideSocialMetricsActive,
+                                reducedMotion = reducedMotion,
+                                navLabelStyle = navLabelStyle,
+                                onTabClick = { tab ->
+                                    if (selectedTab != tab &&
+                                        onSelectPrimaryTab(tab) &&
+                                        hapticFeedbackEnabled
                                     ) {
-                                        TopLevelTab.entries.forEach { tab ->
-                                            val selected = selectedTab == tab
-                                            val interactionSource = remember { MutableInteractionSource() }
-                                            val itemColor by animateColorAsState(
-                                                targetValue =
-                                                    if (selected) {
-                                                        MaterialTheme.colorScheme.primary
-                                                    } else {
-                                                        extended.textTertiary
-                                                    },
-                                                animationSpec =
-                                                    if (reducedMotion) snap() else LitHubMotion.ColorSpec,
-                                                label = "bottom-nav-item-color",
-                                            )
-                                            val tabContentDescription =
-                                                navTabContentDescription(
-                                                    tab = tab,
-                                                    unreadCount = unreadNotificationCount,
-                                                    hideSocialMetrics = zenMode.isHideSocialMetricsActive,
-                                                )
-                                            Column(
-                                                modifier =
-                                                    Modifier
-                                                        .weight(1f)
-                                                        .fillMaxHeight()
-                                                        .lithubPressScale(interactionSource, pressedScale = 0.94f)
-                                                        .semantics(mergeDescendants = true) {
-                                                            contentDescription = tabContentDescription
-                                                        }.selectable(
-                                                            selected = selected,
-                                                            onClick = {
-                                                                if (!selected &&
-                                                                    onSelectPrimaryTab(tab) &&
-                                                                    hapticFeedbackEnabled
-                                                                ) {
-                                                                    haptics.segmentTick()
-                                                                }
-                                                            },
-                                                            interactionSource = interactionSource,
-                                                            indication = null,
-                                                            role = Role.Tab,
-                                                        ),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.Center,
-                                            ) {
-                                                NavTabIconWithBadge(
-                                                    tab = tab,
-                                                    tint = itemColor,
-                                                    unreadCount = unreadNotificationCount,
-                                                    hideSocialMetrics = zenMode.isHideSocialMetricsActive,
-                                                    cutoutColor = extended.cardSurface,
-                                                )
-                                                Spacer(modifier = Modifier.height(3.dp))
-                                                Text(
-                                                    text =
-                                                        androidx.compose.ui.res
-                                                            .stringResource(tab.labelRes),
-                                                    style = navLabelStyle,
-                                                    color = itemColor,
-                                                    maxLines = 1,
-                                                )
-                                            }
-                                        }
+                                        haptics.segmentTick()
                                     }
-                                }
-                            }
+                                },
+                            )
                         }
                     }
                 },
@@ -2475,7 +2387,7 @@ private fun LitHubAppShell(
                     isDetailFullWidth = isDetailFullWidth,
                     isNavReady = isNavReady,
                     selectedTab = selectedTab,
-                    unreadNotificationCount = unreadNotificationCount,
+                    unreadNotificationCountFlow = unreadNotificationCountFlow,
                     hideSocialMetrics = zenMode.isHideSocialMetricsActive,
                     navLabelStyle = navLabelStyle,
                     topSafeInsets = topSafeInsets,
@@ -2624,6 +2536,45 @@ internal fun AdaptiveShellBody(
     onToggleDetailFullWidth: (() -> Unit)? = null,
     startCutoutInsets: WindowInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Start),
 ) {
+    val unreadNotificationCountFlow = remember { MutableStateFlow(unreadNotificationCount) }
+    unreadNotificationCountFlow.value = unreadNotificationCount
+    AdaptiveShellBody(
+        shellWidthClass = shellWidthClass,
+        isShowingDetail = isShowingDetail,
+        isNavReady = isNavReady,
+        selectedTab = selectedTab,
+        unreadNotificationCountFlow = unreadNotificationCountFlow,
+        hideSocialMetrics = hideSocialMetrics,
+        navLabelStyle = navLabelStyle,
+        topSafeInsets = topSafeInsets,
+        bottomBarPadding = bottomBarPadding,
+        onRailTabClick = onRailTabClick,
+        tabsPaneContent = tabsPaneContent,
+        detailNavDisplay = detailNavDisplay,
+        isDetailFullWidth = isDetailFullWidth,
+        onToggleDetailFullWidth = onToggleDetailFullWidth,
+        startCutoutInsets = startCutoutInsets,
+    )
+}
+
+@Composable
+internal fun AdaptiveShellBody(
+    shellWidthClass: ShellWidthClass,
+    isShowingDetail: Boolean,
+    isNavReady: Boolean,
+    selectedTab: TopLevelTab,
+    unreadNotificationCountFlow: StateFlow<Int>,
+    hideSocialMetrics: Boolean,
+    navLabelStyle: androidx.compose.ui.text.TextStyle,
+    topSafeInsets: WindowInsets,
+    bottomBarPadding: Dp,
+    onRailTabClick: (TopLevelTab) -> Unit,
+    tabsPaneContent: @Composable (Modifier) -> Unit,
+    detailNavDisplay: @Composable (Modifier) -> Unit,
+    isDetailFullWidth: Boolean = false,
+    onToggleDetailFullWidth: (() -> Unit)? = null,
+    startCutoutInsets: WindowInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Start),
+) {
     if (shellWidthClass == ShellWidthClass.COMPACT) {
         CompactAdaptiveShellBody(
             isShowingDetail = isShowingDetail,
@@ -2644,7 +2595,7 @@ internal fun AdaptiveShellBody(
     ) {
         AdaptiveShellNavigationRail(
             selectedTab = selectedTab,
-            unreadNotificationCount = unreadNotificationCount,
+            unreadNotificationCountFlow = unreadNotificationCountFlow,
             hideSocialMetrics = hideSocialMetrics,
             navLabelStyle = navLabelStyle,
             topSafeInsets = topSafeInsets,
@@ -2708,7 +2659,7 @@ private fun CompactAdaptiveShellBody(
 @Composable
 private fun AdaptiveShellNavigationRail(
     selectedTab: TopLevelTab,
-    unreadNotificationCount: Int,
+    unreadNotificationCountFlow: StateFlow<Int>,
     hideSocialMetrics: Boolean,
     navLabelStyle: androidx.compose.ui.text.TextStyle,
     topSafeInsets: WindowInsets,
@@ -2734,18 +2685,11 @@ private fun AdaptiveShellNavigationRail(
                 selected = selectedTab == tab,
                 onClick = { onRailTabClick(tab) },
                 icon = {
-                    NavTabIconWithBadge(
+                    AdaptiveShellRailTabIcon(
                         tab = tab,
-                        tint = null,
-                        unreadCount = unreadNotificationCount,
+                        unreadNotificationCountFlow = unreadNotificationCountFlow,
                         hideSocialMetrics = hideSocialMetrics,
                         cutoutColor = extended.cardSurface,
-                        accessibilityLabel =
-                            navTabContentDescription(
-                                tab = tab,
-                                unreadCount = unreadNotificationCount,
-                                hideSocialMetrics = hideSocialMetrics,
-                            ),
                     )
                 },
                 label = {
@@ -2945,6 +2889,260 @@ private fun ExpandedAdaptiveShellPanes(
             if (spec.showDivider) dividerPlaceable.placeRelative(spec.tabsPlacedWidth, 0)
             if (spec.showDetail) detailPlaceable.placeRelative(spec.tabsPlacedWidth + spec.dividerWidth, 0)
         }
+    }
+}
+
+@Composable
+private fun AdaptiveShellRailTabIcon(
+    tab: TopLevelTab,
+    unreadNotificationCountFlow: StateFlow<Int>,
+    hideSocialMetrics: Boolean,
+    cutoutColor: Color,
+) {
+    val unreadCount =
+        if (tab == TopLevelTab.INBOX) {
+            unreadNotificationCountFlow.collectAsStateWithLifecycle().value
+        } else {
+            0
+        }
+    NavTabIconWithBadge(
+        tab = tab,
+        tint = null,
+        unreadCount = unreadCount,
+        hideSocialMetrics = hideSocialMetrics,
+        cutoutColor = cutoutColor,
+        accessibilityLabel =
+            navTabContentDescription(
+                tab = tab,
+                unreadCount = unreadCount,
+                hideSocialMetrics = hideSocialMetrics,
+            ),
+    )
+}
+
+private const val SHELL_FLOW_STOP_TIMEOUT_MS = 5_000L
+
+@Immutable
+internal data class ShellOfflineCounts(
+    val pendingCount: Int = 0,
+    val failedCount: Int = 0,
+)
+
+internal fun Flow<List<OfflinePendingAction>>.toShellOfflineCountsStateFlow(
+    scope: CoroutineScope,
+): StateFlow<ShellOfflineCounts> =
+    map { actions ->
+        ShellOfflineCounts(
+            pendingCount = actions.count { it.status == OfflinePendingAction.STATUS_PENDING },
+            failedCount = actions.count { it.status == OfflinePendingAction.STATUS_FAILED },
+        )
+    }.distinctUntilChanged()
+        .stateIn(
+            scope = scope,
+            started = SharingStarted.WhileSubscribed(SHELL_FLOW_STOP_TIMEOUT_MS),
+            initialValue = ShellOfflineCounts(),
+        )
+
+internal fun Flow<Int>.toShellUnreadCountStateFlow(scope: CoroutineScope): StateFlow<Int> =
+    distinctUntilChanged()
+        .stateIn(
+            scope = scope,
+            started = SharingStarted.WhileSubscribed(SHELL_FLOW_STOP_TIMEOUT_MS),
+            initialValue = 0,
+        )
+
+@Composable
+internal fun ShellSnackbarHost(
+    hostState: SnackbarHostState,
+    isPostFirstFrame: Boolean,
+    showBottomBar: Boolean,
+    offlineCountsFlow: StateFlow<ShellOfflineCounts>,
+    selectedTab: TopLevelTab,
+    isShowingDetail: Boolean,
+    isExpandedWidth: Boolean,
+    topDetailRoute: Any?,
+    activeSettingsCategory: SettingsCategory?,
+    isDetailFullWidth: Boolean,
+) {
+    if (!isPostFirstFrame) return
+    val offlineCounts by offlineCountsFlow.collectAsStateWithLifecycle()
+    val showShellOfflineBanner =
+        shouldShowShellOfflineSyncBanner(
+            ShellOfflineSyncBannerContext(
+                pendingCount = offlineCounts.pendingCount,
+                failedCount = offlineCounts.failedCount,
+                selectedTab = selectedTab,
+                isShowingDetail = isShowingDetail,
+                isExpandedWidth = isExpandedWidth,
+                topDetailRoute = topDetailRoute,
+                activeSettingsCategory = activeSettingsCategory,
+                isDetailFullWidth = isDetailFullWidth,
+            ),
+        )
+    LitHubSnackbarHost(
+        hostState = hostState,
+        windowInsets =
+            if (showBottomBar || showShellOfflineBanner) {
+                WindowInsets(0, 0, 0, 0)
+            } else {
+                WindowInsets.navigationBars
+            },
+    )
+}
+
+@Composable
+internal fun ShellOfflineSyncBannerHost(
+    offlineCountsFlow: StateFlow<ShellOfflineCounts>,
+    showBottomBar: Boolean,
+    selectedTab: TopLevelTab,
+    isShowingDetail: Boolean,
+    isExpandedWidth: Boolean,
+    topDetailRoute: Any?,
+    activeSettingsCategory: SettingsCategory?,
+    isDetailFullWidth: Boolean,
+    onOpenSyncSettings: () -> Unit,
+) {
+    val offlineCounts by offlineCountsFlow.collectAsStateWithLifecycle()
+    val showShellOfflineBanner =
+        shouldShowShellOfflineSyncBanner(
+            ShellOfflineSyncBannerContext(
+                pendingCount = offlineCounts.pendingCount,
+                failedCount = offlineCounts.failedCount,
+                selectedTab = selectedTab,
+                isShowingDetail = isShowingDetail,
+                isExpandedWidth = isExpandedWidth,
+                topDetailRoute = topDetailRoute,
+                activeSettingsCategory = activeSettingsCategory,
+                isDetailFullWidth = isDetailFullWidth,
+            ),
+        )
+    LitHubOfflineSyncBanner(
+        pendingCount = if (showShellOfflineBanner) offlineCounts.pendingCount else 0,
+        failedCount = if (showShellOfflineBanner) offlineCounts.failedCount else 0,
+        onOpenSyncSettings = onOpenSyncSettings,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .then(
+                    if (showShellOfflineBanner && !showBottomBar) {
+                        Modifier.navigationBarsPadding()
+                    } else {
+                        Modifier
+                    },
+                ),
+    )
+}
+
+@Composable
+internal fun ShellCompactBottomBar(
+    selectedTab: TopLevelTab,
+    unreadNotificationCountFlow: StateFlow<Int>,
+    hideSocialMetrics: Boolean,
+    reducedMotion: Boolean,
+    navLabelStyle: androidx.compose.ui.text.TextStyle,
+    onTabClick: (TopLevelTab) -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    Surface(
+        color = extended.cardSurface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding(),
+        ) {
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TopLevelTab.entries.forEach { tab ->
+                    CompactBottomBarTabItem(
+                        tab = tab,
+                        selected = selectedTab == tab,
+                        unreadNotificationCountFlow = unreadNotificationCountFlow,
+                        hideSocialMetrics = hideSocialMetrics,
+                        reducedMotion = reducedMotion,
+                        navLabelStyle = navLabelStyle,
+                        onClick = { onTabClick(tab) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RowScope.CompactBottomBarTabItem(
+    tab: TopLevelTab,
+    selected: Boolean,
+    unreadNotificationCountFlow: StateFlow<Int>,
+    hideSocialMetrics: Boolean,
+    reducedMotion: Boolean,
+    navLabelStyle: androidx.compose.ui.text.TextStyle,
+    onClick: () -> Unit,
+) {
+    val extended = LitHubTheme.extendedColors
+    val interactionSource = remember { MutableInteractionSource() }
+    val itemColor by animateColorAsState(
+        targetValue =
+            if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                extended.textTertiary
+            },
+        animationSpec = if (reducedMotion) snap() else LitHubMotion.ColorSpec,
+        label = "bottom-nav-item-color",
+    )
+    val unreadCount =
+        if (tab == TopLevelTab.INBOX) {
+            unreadNotificationCountFlow.collectAsStateWithLifecycle().value
+        } else {
+            0
+        }
+    val tabContentDescription =
+        navTabContentDescription(
+            tab = tab,
+            unreadCount = unreadCount,
+            hideSocialMetrics = hideSocialMetrics,
+        )
+    Column(
+        modifier =
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .lithubPressScale(interactionSource, pressedScale = 0.94f)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = tabContentDescription
+                }.selectable(
+                    selected = selected,
+                    onClick = onClick,
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = Role.Tab,
+                ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        NavTabIconWithBadge(
+            tab = tab,
+            tint = itemColor,
+            unreadCount = unreadCount,
+            hideSocialMetrics = hideSocialMetrics,
+            cutoutColor = extended.cardSurface,
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = stringResource(tab.labelRes),
+            style = navLabelStyle,
+            color = itemColor,
+            maxLines = 1,
+        )
     }
 }
 
