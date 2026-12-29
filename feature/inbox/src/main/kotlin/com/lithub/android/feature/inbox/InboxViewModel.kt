@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
@@ -182,7 +183,6 @@ private data class InboxFilterState(
     val filter: InboxFilter = InboxFilter.ALL,
     val selectedRepo: String? = null,
     val selectedReason: NotificationReason? = null,
-    val searchQuery: String = "",
     val activePresetId: Long? = null,
 )
 
@@ -191,7 +191,6 @@ private fun SavedInboxFilter.toInboxFilterState(): InboxFilterState =
         filter = InboxFilter.fromStorageKey(baseFilterKey),
         selectedRepo = repoFullName?.takeIf(String::isNotBlank),
         selectedReason = reason,
-        searchQuery = searchQuery,
         activePresetId = id,
     )
 
@@ -239,6 +238,7 @@ private data class InboxVisibleCorpus(
 private data class InboxFilteredStage(
     val corpus: InboxVisibleCorpus,
     val filters: InboxFilterState,
+    val appliedSearchQuery: String,
     val availableRepos: ImmutableList<String>,
     val newNotifications: ImmutableList<NotificationItem>,
     val earlierNotifications: ImmutableList<NotificationItem>,
@@ -310,6 +310,7 @@ private fun selectBaseFiltered(
 private fun buildFilteredStage(
     corpus: InboxVisibleCorpus,
     filters: InboxFilterState,
+    appliedSearchQuery: String,
 ): InboxFilteredStage {
     val baseFiltered = selectBaseFiltered(corpus = corpus, filter = filters.filter)
 
@@ -321,7 +322,7 @@ private fun buildFilteredStage(
             corpus.baseAvailableRepos
         }
 
-    val searchTokens = parseInboxSearchTokens(filters.searchQuery)
+    val searchTokens = parseInboxSearchTokens(appliedSearchQuery)
     val filtered =
         if (activeRepo == null && filters.selectedReason == null && searchTokens.isEmpty()) {
             baseFiltered
@@ -340,6 +341,7 @@ private fun buildFilteredStage(
     return InboxFilteredStage(
         corpus = corpus,
         filters = filters,
+        appliedSearchQuery = appliedSearchQuery,
         availableRepos = availableRepos,
         newNotifications = newItems.toImmutableList(),
         earlierNotifications = earlierItems.toImmutableList(),
@@ -408,7 +410,7 @@ private fun assembleInboxUiState(
         selectedFilter = filters.filter,
         selectedRepo = filters.selectedRepo,
         selectedReason = filters.selectedReason,
-        searchQuery = filters.searchQuery,
+        searchQuery = filtered.appliedSearchQuery,
         savedFilters = aux.savedFilters,
         activePresetId = filters.activePresetId?.takeIf { id -> aux.savedFilters.any { it.id == id } },
         availableRepos = filtered.availableRepos,
@@ -450,6 +452,7 @@ class InboxViewModel
         computeDispatcher: CoroutineDispatcher,
         private val undoTimeoutMs: Long = DEFAULT_UNDO_TIMEOUT_MS,
         private val minExtensionWindowMs: Long = MIN_EXTENSION_WINDOW_MS,
+        private val searchDebounceMs: Long = DEFAULT_SEARCH_DEBOUNCE_MS,
         private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
     ) : ViewModel() {
         @Inject
@@ -463,6 +466,9 @@ class InboxViewModel
             get() = customScope ?: viewModelScope
 
         private val filterState = MutableStateFlow(InboxFilterState())
+        private val _searchQuery = MutableStateFlow("")
+        val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+        private val appliedSearchQuery = MutableStateFlow("")
         private val pendingState = MutableStateFlow(InboxPendingState())
         private val selectionState = MutableStateFlow(InboxSelectionState())
         private val statusState = MutableStateFlow(InboxStatusState())
@@ -473,6 +479,7 @@ class InboxViewModel
         private var pendingSnackbarRetryAction: (() -> Unit)? = null
         private var pendingCommitJob: Job? = null
         private var loadMoreJob: Job? = null
+        private var searchDebounceJob: Job? = null
         private var pendingDeadlineMs: Long = 0L
         private var isScreenActive: Boolean = true
 
@@ -507,13 +514,16 @@ class InboxViewModel
                             is InboxFilterSelection.BuiltIn -> {
                                 val resolved = InboxFilter.fromStorageKey(persistedSelection.filterKey)
                                 filterState.value = InboxFilterState(filter = resolved)
+                                applyImmediateSearchQuery("")
                             }
                             is InboxFilterSelection.Preset -> {
                                 val matched = savedFilters.firstOrNull { it.id == persistedSelection.presetId }
                                 if (matched != null) {
                                     filterState.value = matched.toInboxFilterState()
+                                    applyImmediateSearchQuery(matched.searchQuery)
                                 } else {
                                     filterState.value = InboxFilterState()
+                                    applyImmediateSearchQuery("")
                                     persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
                                 }
                             }
@@ -524,12 +534,18 @@ class InboxViewModel
                         if (matched == null) {
                             if (current.activePresetId != pendingCreatedPresetId) {
                                 filterState.value = InboxFilterState()
+                                applyImmediateSearchQuery("")
                                 persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
                             }
                         } else {
                             val synced = matched.toInboxFilterState()
                             if (synced != current) {
                                 filterState.value = synced
+                            }
+                            if (_searchQuery.value != matched.searchQuery ||
+                                appliedSearchQuery.value != matched.searchQuery
+                            ) {
+                                applyImmediateSearchQuery(matched.searchQuery)
                             }
                         }
                     }
@@ -563,9 +579,10 @@ class InboxViewModel
             combine(
                 visibleCorpusFlow,
                 filterState,
-            ) { corpus, filters ->
+                appliedSearchQuery,
+            ) { corpus, filters, query ->
                 stage2ComputeCount++
-                buildFilteredStage(corpus = corpus, filters = filters)
+                buildFilteredStage(corpus = corpus, filters = filters, appliedSearchQuery = query)
             }.flowOn(computeDispatcher)
 
         private val auxUiFlow: Flow<InboxAuxUiState> =
@@ -680,22 +697,46 @@ class InboxViewModel
                 }
         }
 
+        private fun applyImmediateSearchQuery(query: String) {
+            searchDebounceJob?.cancel()
+            searchDebounceJob = null
+            _searchQuery.value = query
+            appliedSearchQuery.value = if (query.isBlank()) "" else query
+        }
+
+        private fun scheduleDebouncedSearchQuery(query: String) {
+            searchDebounceJob?.cancel()
+            searchDebounceJob = null
+            _searchQuery.value = query
+            if (query.isBlank() || searchDebounceMs <= 0L) {
+                appliedSearchQuery.value = if (query.isBlank()) "" else query
+            } else {
+                searchDebounceJob =
+                    scope.launch {
+                        delay(searchDebounceMs)
+                        appliedSearchQuery.value = query
+                    }
+            }
+        }
+
         fun updateSearchQuery(query: String) {
             hasUserModifiedFilter = true
             val wasPreset = filterState.value.activePresetId != null
-            filterState.update { it.copy(searchQuery = query, activePresetId = null) }
             if (wasPreset) {
+                filterState.update { it.copy(activePresetId = null) }
                 persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
             }
+            scheduleDebouncedSearchQuery(query)
         }
 
         fun clearSearchQuery() {
             hasUserModifiedFilter = true
             val wasPreset = filterState.value.activePresetId != null
-            filterState.update { it.copy(searchQuery = "", activePresetId = null) }
             if (wasPreset) {
+                filterState.update { it.copy(activePresetId = null) }
                 persistSelection(InboxFilterSelection.BuiltIn(filterState.value.filter.name))
             }
+            applyImmediateSearchQuery("")
         }
 
         fun selectFilter(filter: InboxFilter) {
@@ -706,6 +747,7 @@ class InboxViewModel
             }
             if (current.activePresetId != null) {
                 filterState.value = InboxFilterState(filter = filter)
+                applyImmediateSearchQuery("")
             } else {
                 filterState.update { it.copy(filter = filter, activePresetId = null) }
             }
@@ -715,10 +757,11 @@ class InboxViewModel
         fun selectSavedFilter(preset: SavedInboxFilter) {
             hasUserModifiedFilter = true
             val next = preset.toInboxFilterState()
-            if (filterState.value != next) {
+            if (filterState.value != next || _searchQuery.value != preset.searchQuery) {
                 commitPendingBatch()
             }
             filterState.value = next
+            applyImmediateSearchQuery(preset.searchQuery)
             persistSelection(InboxFilterSelection.Preset(preset.id))
         }
 
@@ -748,6 +791,7 @@ class InboxViewModel
         fun clearAllFilters() {
             hasUserModifiedFilter = true
             filterState.value = InboxFilterState()
+            applyImmediateSearchQuery("")
             persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
         }
 
@@ -793,6 +837,7 @@ class InboxViewModel
                         if (id <= 0L) {
                             pendingCreatedPresetId = saved.id
                             filterState.value = saved.toInboxFilterState()
+                            applyImmediateSearchQuery(saved.searchQuery)
                             persistSelection(InboxFilterSelection.Preset(saved.id))
                             emitTransientSnackbar(
                                 UiText.StringResource(R.string.inbox_filter_saved_feedback, saved.name),
@@ -800,6 +845,7 @@ class InboxViewModel
                         } else {
                             if (filterState.value.activePresetId == saved.id) {
                                 filterState.value = saved.toInboxFilterState()
+                                applyImmediateSearchQuery(saved.searchQuery)
                             }
                             emitTransientSnackbar(
                                 UiText.StringResource(R.string.inbox_filter_updated_feedback, saved.name),
@@ -845,6 +891,7 @@ class InboxViewModel
                     .onSuccess {
                         if (wasActive) {
                             filterState.value = InboxFilterState()
+                            applyImmediateSearchQuery("")
                             persistSelection(InboxFilterSelection.BuiltIn(InboxFilter.ALL.name))
                         }
                         emitTransientSnackbar(UiText.StringResource(R.string.inbox_filter_deleted_feedback))
@@ -885,7 +932,7 @@ class InboxViewModel
                             },
                         )
                     }
-                    current.searchQuery
+                    _searchQuery.value
                         .trim()
                         .takeIf(String::isNotEmpty)
                         ?.let(::add)
@@ -1410,6 +1457,8 @@ class InboxViewModel
             pendingCommitJob = null
             loadMoreJob?.cancel()
             loadMoreJob = null
+            searchDebounceJob?.cancel()
+            searchDebounceJob = null
             if (pendingState.value.hiddenIds.isNotEmpty() || pendingState.value.pendingBatch != null) {
                 pendingState.value = InboxPendingState()
             }
@@ -1419,6 +1468,7 @@ class InboxViewModel
         companion object {
             internal const val DEFAULT_UNDO_TIMEOUT_MS = 4_000L
             internal const val MIN_EXTENSION_WINDOW_MS = 1_500L
+            internal const val DEFAULT_SEARCH_DEBOUNCE_MS = 150L
             internal const val DEFAULT_PAGE_SIZE = 50
         }
     }

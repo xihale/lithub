@@ -1,5 +1,6 @@
 package com.lithub.android.feature.inbox
 
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.NotificationReason
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -123,14 +125,14 @@ class InboxFilterChipsTest {
 
     @Test
     fun inboxSearchBar_clearsQueryWith48dpButton() {
-        var query by mutableStateOf("deploy")
+        val queryFlow = MutableStateFlow("deploy")
 
         composeRule.setContent {
             LitHubTheme {
                 InboxSearchBar(
-                    query = query,
-                    onQueryChange = { query = it },
-                    onClear = { query = "" },
+                    queryFlow = queryFlow,
+                    onQueryChange = { queryFlow.value = it },
+                    onClear = { queryFlow.value = "" },
                 )
             }
         }
@@ -143,7 +145,39 @@ class InboxFilterChipsTest {
             .performClick()
         composeRule.waitForIdle()
 
-        assertEquals("", query)
+        assertEquals("", queryFlow.value)
+    }
+
+    @Test
+    fun inboxSearchBar_updatesQueryInLeafScope_withoutRecomposingParent() {
+        val queryFlow = MutableStateFlow("")
+        var parentRecompositionCount = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                SideEffect {
+                    parentRecompositionCount++
+                }
+                InboxSearchBar(
+                    queryFlow = queryFlow,
+                    onQueryChange = { queryFlow.value = it },
+                    onClear = { queryFlow.value = "" },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialParentRecompositions = parentRecompositionCount
+
+        queryFlow.value = "r"
+        composeRule.waitForIdle()
+        queryFlow.value = "re"
+        composeRule.waitForIdle()
+        queryFlow.value = "review"
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("review").assertIsDisplayed()
+        assertEquals(initialParentRecompositions, parentRecompositionCount)
     }
 
     @Test
