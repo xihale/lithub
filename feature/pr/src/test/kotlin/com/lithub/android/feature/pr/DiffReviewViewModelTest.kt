@@ -898,6 +898,141 @@ class DiffReviewViewModelTest {
         }
     }
 
+    private fun hashPath(
+        path: String,
+        algorithm: String,
+    ): String {
+        val digest =
+            java.security.MessageDigest
+                .getInstance(algorithm)
+                .digest(path.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    @Test
+    fun targetDiffAnchor_matchesSha256AndMd5Hashes_andClearsFocusAfterFirstScroll() {
+        val harness = createHarness()
+        try {
+            val vm = harness.viewModel
+            val helperSha256 = hashPath("src/Helper.kt", "SHA-256")
+            vm.bind(
+                repoFullName = "octocat/hello-world",
+                prNumber = 42,
+                targetDiffAnchor =
+                    DiffTargetAnchor(
+                        fileHash = helperSha256.uppercase(),
+                        side = "RIGHT",
+                        startLine = 40,
+                        endLine = 48,
+                    ),
+            )
+            assertEquals(1, vm.uiState.value.selectedFileIndex)
+            assertEquals("src/Helper.kt", vm.uiState.value.resolvedTargetDiffFilePath)
+            assertEquals(helperSha256, vm.uiState.value.targetFileHash)
+            assertEquals("RIGHT", vm.uiState.value.targetDiffSide)
+            assertEquals(40, vm.uiState.value.targetStartLine)
+            assertEquals(48, vm.uiState.value.targetEndLine)
+            assertFalse(vm.uiState.value.hasFocusedTargetDiffAnchor)
+            assertFalse(vm.uiState.value.targetDiffAnchorNotFound)
+
+            vm.markTargetDiffAnchorFocused(helperSha256)
+            assertTrue(vm.uiState.value.hasFocusedTargetDiffAnchor)
+
+            // Manual file switch does not snap back to deep-linked file
+            vm.selectFile(0)
+            assertEquals(0, vm.uiState.value.selectedFileIndex)
+
+            // Legacy 32-char MD5 hash re-binds on same PR and selects matching file
+            val mainMd5 = hashPath("src/Main.kt", "MD5")
+            vm.bind(
+                repoFullName = "octocat/hello-world",
+                prNumber = 42,
+                targetDiffAnchor = DiffTargetAnchor(fileHash = mainMd5),
+            )
+            assertEquals(0, vm.uiState.value.selectedFileIndex)
+            assertEquals("src/Main.kt", vm.uiState.value.resolvedTargetDiffFilePath)
+            // File-only anchor marks focus complete immediately once file is selected
+            assertTrue(vm.uiState.value.hasFocusedTargetDiffAnchor)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun targetDiffAnchor_autoPaginatesToFindLaterPageFile_andFallsBackToIndexZeroWhenAbsent() {
+        val page1File =
+            DiffFile(path = "src/Page1.kt", fileName = "Page1.kt", status = "modified", additions = 1, deletions = 0)
+        val page2File =
+            DiffFile(path = "src/Page2.kt", fileName = "Page2.kt", status = "modified", additions = 1, deletions = 0)
+        val repo =
+            FakeDiffReviewRepository(
+                files = listOf(page1File),
+                threads = emptyList(),
+                observedFilesInitiallyEmpty = true,
+            )
+        val requestedPages = mutableListOf<Int>()
+        repo.pagedResultForPage = { page ->
+            requestedPages += page
+            when (page) {
+                1 -> Result.success(PagedResult(items = listOf(page1File), page = 1, hasNextPage = true))
+                else -> Result.success(PagedResult(items = listOf(page2File), page = page, hasNextPage = false))
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = DiffReviewViewModel(repo, scope, Dispatchers.Unconfined)
+        val collector = scope.launch { vm.uiState.collect {} }
+        try {
+            vm.bind(
+                repoFullName = "octocat/hello-world",
+                prNumber = 42,
+                targetDiffAnchor = DiffTargetAnchor(fileHash = hashPath("src/Page2.kt", "SHA-256")),
+            )
+            assertEquals(listOf(1, 2), requestedPages)
+            assertEquals(1, vm.uiState.value.selectedFileIndex)
+            assertEquals("src/Page2.kt", vm.uiState.value.resolvedTargetDiffFilePath)
+            assertFalse(vm.uiState.value.targetDiffAnchorNotFound)
+        } finally {
+            collector.cancel()
+            scope.cancel()
+        }
+
+        val unboundedRepo =
+            FakeDiffReviewRepository(
+                files = emptyList(),
+                threads = emptyList(),
+                observedFilesInitiallyEmpty = true,
+            )
+        val farPages = mutableListOf<Int>()
+        unboundedRepo.pagedResultForPage = { page ->
+            farPages += page
+            val file =
+                DiffFile(
+                    path = "src/Other$page.kt",
+                    fileName = "Other$page.kt",
+                    status = "modified",
+                    additions = 1,
+                    deletions = 0,
+                )
+            Result.success(PagedResult(items = listOf(file), page = page, hasNextPage = true))
+        }
+        val boundedScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val boundedVm = DiffReviewViewModel(unboundedRepo, boundedScope, Dispatchers.Unconfined)
+        val boundedCollector = boundedScope.launch { boundedVm.uiState.collect {} }
+        try {
+            boundedVm.bind(
+                repoFullName = "octocat/hello-world",
+                prNumber = 42,
+                targetDiffAnchor = DiffTargetAnchor(fileHash = hashPath("src/RemovedAfterForcePush.kt", "MD5")),
+            )
+            assertEquals(1 + MAX_TARGET_COMMENT_AUTO_PAGINATION_PAGES, farPages.size)
+            assertEquals(0, boundedVm.uiState.value.selectedFileIndex)
+            assertTrue(boundedVm.uiState.value.targetDiffAnchorNotFound)
+        } finally {
+            boundedCollector.cancel()
+            boundedScope.cancel()
+        }
+    }
+
     @Test
     fun targetReviewComment_resolvesOutdatedThread_andReportsMissingCommentFallback() {
         val outdatedThread =
@@ -1406,7 +1541,7 @@ class DiffReviewViewModelTest {
             return combinedDiffMetadataResult
                 ?: (threadsResult ?: Result.success(threads)).fold(
                     onSuccess = { resolvedThreads ->
-                        (pendingReviewResult ?: pendingReviewFlow.value).map { resolvedPending ->
+                        (pendingReviewResult ?: Result.success(pendingReviewFlow.value)).map { resolvedPending ->
                             PullRequestDiffReviewMetadata(
                                 reviewThreads = resolvedThreads,
                                 pendingReview = resolvedPending,

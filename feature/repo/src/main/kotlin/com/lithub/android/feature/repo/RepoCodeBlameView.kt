@@ -222,13 +222,10 @@ private fun CodeBlameGroupsList(
         if (horizontalScrollPx > maxHorizontalScrollPx) horizontalScrollPx = maxHorizontalScrollPx
     }
 
-    val horizontalDragModifier =
-        blameHorizontalDragModifier(
-            enabled = !wrapLines && maxHorizontalScrollPx > 0f,
-            onDragDelta = { delta ->
-                horizontalScrollPx = (horizontalScrollPx - delta).coerceIn(0f, maxHorizontalScrollPx)
-            },
-        )
+    val horizontalDragState =
+        rememberDraggableState { delta ->
+            horizontalScrollPx = (horizontalScrollPx - delta).coerceIn(0f, maxHorizontalScrollPx)
+        }
     val renderConfig =
         BlameListRenderConfig(
             highlightedLines = highlightedLines,
@@ -249,7 +246,11 @@ private fun CodeBlameGroupsList(
                 .fillMaxSize()
                 .background(extended.codeWell)
                 .onSizeChanged { viewportWidthPx = it.width }
-                .then(horizontalDragModifier),
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = horizontalDragState,
+                    enabled = !wrapLines && maxHorizontalScrollPx > 0f,
+                ),
     ) {
         visibleGroups.forEachIndexed { groupIndex, group ->
             val ageColor = blameAgeAccentColor(group.range.age, extended, colorScheme)
@@ -257,17 +258,6 @@ private fun CodeBlameGroupsList(
         }
     }
 }
-
-@Composable
-private fun blameHorizontalDragModifier(
-    enabled: Boolean,
-    onDragDelta: (Float) -> Unit,
-): Modifier =
-    if (enabled) {
-        Modifier.draggable(orientation = Orientation.Horizontal, state = rememberDraggableState(onDragDelta))
-    } else {
-        Modifier
-    }
 
 private fun LazyListScope.blameGroupItems(
     groupIndex: Int,

@@ -72,6 +72,8 @@ import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKey
 import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
+import com.lithub.android.core.model.TransferableRepo
+import com.lithub.android.core.model.TransferredIssue
 import com.lithub.android.core.model.UpdateRepoSettingsRequest
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
@@ -534,12 +536,45 @@ interface LitHubRepository {
         includePullRequests: Boolean = false,
     ): Result<List<IssueSummary>>
 
+    suspend fun getRepoPinnedIssues(
+        owner: String,
+        repo: String,
+    ): Result<List<IssueSummary>> = Result.success(emptyList())
+
     // --- Issues & PR Write Actions ---
     suspend fun getIssueDetail(
         owner: String,
         repo: String,
         number: Int,
     ): Result<IssueDetail>
+
+    suspend fun pinIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+        issueNodeId: String? = null,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("Pin issue not supported"))
+
+    suspend fun unpinIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+        issueNodeId: String? = null,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("Unpin issue not supported"))
+
+    suspend fun getTransferableRepos(
+        owner: String,
+        currentRepo: String,
+    ): Result<List<TransferableRepo>> = Result.success(emptyList())
+
+    suspend fun transferIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+        issueNodeId: String? = null,
+        targetRepositoryId: String,
+        createLabelsIfMissing: Boolean = true,
+    ): Result<TransferredIssue> = Result.failure(UnsupportedOperationException("Transfer issue not supported"))
 
     suspend fun updateIssue(
         owner: String,
@@ -848,6 +883,12 @@ interface LitHubRepository {
         releaseId: Long,
     ): Result<ReleaseItem> = Result.failure(UnsupportedOperationException("Release lookup by ID not supported"))
 
+    suspend fun getRepoReleaseByTag(
+        owner: String,
+        repo: String,
+        tag: String,
+    ): Result<ReleaseItem> = Result.failure(UnsupportedOperationException("Release lookup by tag not supported"))
+
     suspend fun getRepoWorkflowRunsPaged(
         owner: String,
         repo: String,
@@ -860,6 +901,13 @@ interface LitHubRepository {
         actor: String? = null,
     ): Result<PagedResult<WorkflowRunItem>> =
         Result.failure(UnsupportedOperationException("Paged repo workflow runs not supported"))
+
+    suspend fun getWorkflowRunById(
+        owner: String,
+        repo: String,
+        runId: Long,
+    ): Result<WorkflowRunItem> =
+        Result.failure(UnsupportedOperationException("Workflow run lookup by ID not supported"))
 
     suspend fun getPullRequestFilesPaged(
         repoFullName: String,
