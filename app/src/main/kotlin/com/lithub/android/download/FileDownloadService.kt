@@ -1,5 +1,6 @@
 package com.lithub.android.download
 
+import android.app.Notification
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -11,10 +12,10 @@ import androidx.core.content.ContextCompat
 import com.lithub.android.core.model.DownloadStatus
 import com.lithub.android.core.model.DownloadTask
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -27,7 +28,25 @@ class FileDownloadService : Service() {
     @Inject
     lateinit var notificationManager: DownloadNotificationManager
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal var notificationDispatcher: CoroutineDispatcher =
+        Dispatchers.IO.limitedParallelism(1)
+
+    internal var startForegroundDelegate: (Int, Notification, Int) -> Unit = { id, notification, serviceType ->
+        ServiceCompat.startForeground(this, id, notification, serviceType)
+    }
+
+    internal var stopForegroundDelegate: (Int) -> Unit = { flags ->
+        ServiceCompat.stopForeground(this, flags)
+    }
+
+    internal var stopSelfDelegate: () -> Unit = {
+        stopSelf()
+    }
+
+    private val serviceJob = SupervisorJob()
+    private val serviceScope by lazy { CoroutineScope(serviceJob + notificationDispatcher) }
+
+    @Volatile
     private var foregroundNotificationId: Int? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -71,7 +90,7 @@ class FileDownloadService : Service() {
         } else {
             serviceScope.launch {
                 if (!controller.hasActiveJobs()) {
-                    handleAllActiveFinished(removeForegroundNotification = true)
+                    stopForegroundAndSelf(removeForegroundNotification = true)
                 }
             }
         }
@@ -89,17 +108,17 @@ class FileDownloadService : Service() {
 
     override fun onDestroy() {
         controller.unbindServiceCallbacks()
-        serviceScope.cancel()
+        serviceJob.cancel()
         super.onDestroy()
     }
 
-    private fun handleTaskNotificationUpdated(
+    internal fun handleTaskNotificationUpdated(
         task: DownloadTask,
         nextActiveTask: DownloadTask?,
     ) {
         serviceScope.launch {
             if (task.isActive) {
-                if (foregroundNotificationId == null || foregroundNotificationId == task.notificationId) {
+                if (foregroundNotificationId == null) {
                     promoteToForeground(task)
                 } else {
                     notificationManager.notifyTask(task)
@@ -110,18 +129,23 @@ class FileDownloadService : Service() {
                     // Hand off foreground binding to another active download before updating this one
                     promoteToForeground(nextActiveTask)
                     if (task.status == DownloadStatus.CANCELLED) {
+                        notificationManager.clearTaskCache(task.id)
                         notificationManager.cancel(task.notificationId)
                     } else {
                         notificationManager.notifyTask(task)
                     }
                 } else if (wasForegroundTask) {
                     val shouldRemove = task.status == DownloadStatus.CANCELLED
-                    handleAllActiveFinished(removeForegroundNotification = shouldRemove)
+                    if (shouldRemove) {
+                        notificationManager.clearTaskCache(task.id)
+                    }
+                    stopForegroundAndSelf(removeForegroundNotification = shouldRemove)
                     if (!shouldRemove) {
                         notificationManager.notifyTask(task)
                     }
                 } else {
                     if (task.status == DownloadStatus.CANCELLED) {
+                        notificationManager.clearTaskCache(task.id)
                         notificationManager.cancel(task.notificationId)
                     } else {
                         notificationManager.notifyTask(task)
@@ -131,20 +155,24 @@ class FileDownloadService : Service() {
         }
     }
 
-    private fun handleAllActiveFinished(removeForegroundNotification: Boolean) {
+    internal fun handleAllActiveFinished(removeForegroundNotification: Boolean) {
         serviceScope.launch {
-            if (foregroundNotificationId != null) {
-                val flags =
-                    if (removeForegroundNotification) {
-                        ServiceCompat.STOP_FOREGROUND_REMOVE
-                    } else {
-                        ServiceCompat.STOP_FOREGROUND_DETACH
-                    }
-                ServiceCompat.stopForeground(this@FileDownloadService, flags)
-                foregroundNotificationId = null
-            }
-            stopSelf()
+            stopForegroundAndSelf(removeForegroundNotification = removeForegroundNotification)
         }
+    }
+
+    private fun stopForegroundAndSelf(removeForegroundNotification: Boolean) {
+        if (foregroundNotificationId != null) {
+            val flags =
+                if (removeForegroundNotification) {
+                    ServiceCompat.STOP_FOREGROUND_REMOVE
+                } else {
+                    ServiceCompat.STOP_FOREGROUND_DETACH
+                }
+            stopForegroundDelegate(flags)
+            foregroundNotificationId = null
+        }
+        stopSelfDelegate()
     }
 
     private fun promoteToForeground(task: DownloadTask) {
@@ -156,7 +184,7 @@ class FileDownloadService : Service() {
                 0
             }
         runCatching {
-            ServiceCompat.startForeground(this, task.notificationId, notification, serviceType)
+            startForegroundDelegate(task.notificationId, notification, serviceType)
             foregroundNotificationId = task.notificationId
         }.fold(
             onSuccess = {},
