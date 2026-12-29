@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -38,6 +39,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -96,8 +99,11 @@ import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.MarkdownDetailsState
 import com.lithub.android.core.designsystem.component.MarkdownSection
+import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
+import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
+import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
@@ -107,6 +113,7 @@ import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraft
 import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
+import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolveLoadableSectionState
 import com.lithub.android.core.designsystem.component.shareTextUrl
 import com.lithub.android.core.designsystem.icon.LitHubIcons
@@ -1124,57 +1131,90 @@ fun RepoDiscussionsSheet(
             ""
         }
 
+    val zenMode = LitHubTheme.zenMode
+    val scrollChromeState = rememberZenScrollChromeState(enabled = zenMode.isImmersiveReadingActive)
+    val discussionsListState = rememberLazyListState()
+    val detailListState = key(uiState.activeDiscussionNumber) { rememberLazyListState() }
+    val activeListState =
+        if (uiState.activeDiscussionNumber == null) {
+            if (uiState.discussions.isNotEmpty()) discussionsListState else null
+        } else {
+            if (uiState.activeDetail != null) detailListState else null
+        }
+    if (activeListState != null) {
+        SyncZenChromeAtTop(listState = activeListState, chromeState = scrollChromeState)
+    } else {
+        LaunchedEffect(scrollChromeState) {
+            scrollChromeState.canScroll = false
+            scrollChromeState.show()
+        }
+    }
+    LaunchedEffect(zenMode.isImmersiveReadingActive, uiState.activeDiscussionNumber) {
+        scrollChromeState.show()
+    }
+    val hideTopChrome = zenMode.isImmersiveReadingActive && !scrollChromeState.isChromeVisible
+
     Box(modifier = Modifier.fillMaxSize()) {
         RepoSubpageScaffold(
             isRefreshing = uiState.isRefreshing,
             onRefresh = viewModel::pullToRefresh,
+            modifier = Modifier.nestedScroll(scrollChromeState.nestedScrollConnection),
             contentModifier =
                 Modifier
                     .navigationBarsPadding()
-                    .imePadding(),
+                    .imePadding()
+                    .then(
+                        if (hideTopChrome) {
+                            Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())
+                        } else {
+                            Modifier
+                        },
+                    ),
             transientBackEnabled =
                 uiState.activeDiscussionNumber != null &&
                     !isAtDirectDetailExit &&
                     !showCreateDialog,
             onTransientBack = commentDraftGuard::requestExit,
             topBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    DiscussionsSheetHeader(
-                        owner = owner,
-                        repo = repo,
-                        uiState = uiState,
-                        initialCategorySlug = initialCategorySlug,
-                        initialDiscussionNumber = initialDiscussionNumber,
-                        targetCommentId = targetCommentId,
-                        feedbackHost = clipboardFeedbackHost,
-                        onBack = onBack,
-                        onNewDiscussion = {
-                            viewModel.dismissActionBanner()
-                            useInitialComposerPrefill = false
-                            showCreateDialog = true
-                        },
-                        onShareUrl = { url, title, subject ->
-                            shareTextUrl(
-                                context = context,
-                                url = url,
-                                title = title,
-                                subject = subject,
-                            )
-                        },
-                        onCopyUrl = { url ->
-                            copyTextWithFeedback(
-                                context = context,
-                                request = ClipboardCopyRequest(label = copyDiscussionUrlLabel, text = url),
-                                messages =
-                                    ClipboardFeedbackMessages(
-                                        copied = String.format(copiedValueFormat, url),
-                                        failed = copyFailedMessage,
-                                    ),
-                                feedbackHost = clipboardFeedbackHost,
-                            )
-                        },
-                        onOpenExternal = openExternalUrl,
-                    )
+                ZenAutoHideHeader(state = scrollChromeState) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        DiscussionsSheetHeader(
+                            owner = owner,
+                            repo = repo,
+                            uiState = uiState,
+                            initialCategorySlug = initialCategorySlug,
+                            initialDiscussionNumber = initialDiscussionNumber,
+                            targetCommentId = targetCommentId,
+                            feedbackHost = clipboardFeedbackHost,
+                            onBack = onBack,
+                            onNewDiscussion = {
+                                viewModel.dismissActionBanner()
+                                useInitialComposerPrefill = false
+                                showCreateDialog = true
+                            },
+                            onShareUrl = { url, title, subject ->
+                                shareTextUrl(
+                                    context = context,
+                                    url = url,
+                                    title = title,
+                                    subject = subject,
+                                )
+                            },
+                            onCopyUrl = { url ->
+                                copyTextWithFeedback(
+                                    context = context,
+                                    request = ClipboardCopyRequest(label = copyDiscussionUrlLabel, text = url),
+                                    messages =
+                                        ClipboardFeedbackMessages(
+                                            copied = String.format(copiedValueFormat, url),
+                                            failed = copyFailedMessage,
+                                        ),
+                                    feedbackHost = clipboardFeedbackHost,
+                                )
+                            },
+                            onOpenExternal = openExternalUrl,
+                        )
+                    }
                 }
             },
         ) { _ ->
@@ -1216,6 +1256,7 @@ fun RepoDiscussionsSheet(
                             listExternalUrl.takeIf { it.isNotBlank() }?.let { url ->
                                 { openExternalUrl(url) }
                             },
+                        listState = discussionsListState,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -1254,6 +1295,7 @@ fun RepoDiscussionsSheet(
                         composerSuggestions = composerAutocomplete.suggestions,
                         isLoadingComposerSuggestions = composerAutocomplete.isLoading,
                         onComposerTriggerChanged = onDetailComposerTriggerChanged,
+                        listState = detailListState,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -1545,6 +1587,7 @@ internal fun DiscussionsListBody(
     onNewDiscussion: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenInBrowser: (() -> Unit)? = null,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     Column(modifier = modifier) {
         if (uiState.categories.isNotEmpty()) {
@@ -1599,7 +1642,7 @@ internal fun DiscussionsListBody(
 
             LitHubLoadableSectionState.CONTENT,
             LitHubLoadableSectionState.CONTENT_WITH_ERROR,
-            -> DiscussionsLazyList(uiState, onOpenDiscussion, onUserClick, onLoadMore)
+            -> DiscussionsLazyList(uiState, onOpenDiscussion, onUserClick, onLoadMore, listState)
         }
     }
 }
@@ -1683,8 +1726,8 @@ private fun DiscussionsLazyList(
     onOpenDiscussion: (Int) -> Unit,
     onUserClick: (String) -> Unit,
     onLoadMore: () -> Unit,
+    listState: LazyListState = rememberLazyListState(),
 ) {
-    val listState = rememberLazyListState()
     val paginationState =
         LitHubPaginationState(
             hasMore = uiState.hasMore,
@@ -2036,6 +2079,7 @@ internal fun DiscussionDetailBody(
     composerSuggestions: List<ComposerSuggestion> = emptyList(),
     isLoadingComposerSuggestions: Boolean = false,
     onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)? = null,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val detail = uiState.activeDetail
     val isCategoryAnswerable =
@@ -2091,6 +2135,7 @@ internal fun DiscussionDetailBody(
                 composerSuggestions = composerSuggestions,
                 isLoadingComposerSuggestions = isLoadingComposerSuggestions,
                 onComposerTriggerChanged = onComposerTriggerChanged,
+                listState = listState,
                 modifier = modifier,
             )
         }
@@ -2117,6 +2162,7 @@ private fun DiscussionDetailLoadedContent(
     composerSuggestions: List<ComposerSuggestion>,
     isLoadingComposerSuggestions: Boolean,
     onComposerTriggerChanged: ((ComposerTriggerToken?) -> Unit)?,
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
     val commentFocusRequester = remember(uiState.activeDiscussionNumber) { FocusRequester() }
@@ -2143,6 +2189,7 @@ private fun DiscussionDetailLoadedContent(
             onUserClick = onUserClick,
             onLinkClick = onLinkClick,
             targetCommentId = targetCommentId,
+            listState = listState,
             modifier =
                 Modifier
                     .fillMaxWidth()
@@ -2192,8 +2239,8 @@ private fun rememberDiscussionDetailMarkdownContext(
     repo: String,
     activeDiscussionNumber: Int?,
     body: String,
+    listState: LazyListState = rememberLazyListState(),
 ): DiscussionDetailMarkdownContext {
-    val listState = rememberLazyListState()
     val webBaseUrl = LocalGitHubWebBaseUrl.current
     val baseWebUrl =
         remember(owner, repo, webBaseUrl) {
@@ -2240,11 +2287,12 @@ private fun DiscussionDetailList(
     onUserClick: (String) -> Unit,
     onLinkClick: (String) -> Unit,
     targetCommentId: Long?,
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
     val webBaseUrl = LocalGitHubWebBaseUrl.current
     val markdownContext =
-        rememberDiscussionDetailMarkdownContext(owner, repo, uiState.activeDiscussionNumber, detail.body)
+        rememberDiscussionDetailMarkdownContext(owner, repo, uiState.activeDiscussionNumber, detail.body, listState)
     val threadRows = remember(detail.comments) { flattenDiscussionThreadRows(detail.comments) }
     val highlightedCommentId =
         rememberDiscussionCommentAnchorHighlight(

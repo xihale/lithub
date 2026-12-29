@@ -91,7 +91,9 @@ import com.lithub.android.core.designsystem.component.LitHubTouchTarget
 import com.lithub.android.core.designsystem.component.LitHubTouchTargetClusterSpacing
 import com.lithub.android.core.designsystem.component.LocalImagePreviewer
 import com.lithub.android.core.designsystem.component.MediaPreviewRequest
+import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
+import com.lithub.android.core.designsystem.component.ZenScrollChromeState
 import com.lithub.android.core.designsystem.component.ZoomableImageCanvas
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
@@ -226,7 +228,7 @@ internal fun CodeBrowserScreen(
         explicitImmersiveActive ||
             (zenMode.isImmersiveReadingActive && selectedFile != null && !scrollChromeState.isChromeVisible)
 
-    LaunchedEffect(zenMode.isImmersiveReadingActive, selectedFile?.path) {
+    LaunchedEffect(zenMode.isImmersiveReadingActive, selectedFile?.path, showSource, isBlameEligible) {
         if (!zenMode.isImmersiveReadingActive || selectedFile == null) {
             isExplicitImmersive = false
         }
@@ -785,6 +787,7 @@ internal fun CodeBrowserScreen(
                                     path = selectedFile.path,
                                 )
                             },
+                            scrollChromeState = scrollChromeState,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -1213,6 +1216,7 @@ private fun CodeFileViewer(
     onStepBackPriorBlame: () -> Unit = {},
     onReturnToBaseBlame: () -> Unit = {},
     onRetryBlame: () -> Unit = {},
+    scrollChromeState: ZenScrollChromeState? = null,
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors
@@ -1270,6 +1274,12 @@ private fun CodeFileViewer(
 
     val webBaseUrl = LocalGitHubWebBaseUrl.current
     if (isImageFile && (!isSvgFile || !showSource)) {
+        if (scrollChromeState != null) {
+            LaunchedEffect(scrollChromeState, codeFile.path) {
+                scrollChromeState.canScroll = false
+                scrollChromeState.show()
+            }
+        }
         val rawUrl =
             remember(codeFile.rawUrl, owner, repoName, branch, codeFile.path, webBaseUrl) {
                 codeFile.rawUrl?.takeIf { it.isNotBlank() }
@@ -1456,6 +1466,9 @@ private fun CodeFileViewer(
             }
         val detailsState = rememberMarkdownDetailsState(owner, repoName, branch, codeFile.path)
         val markdownListState = rememberLazyListState()
+        if (scrollChromeState != null) {
+            SyncZenChromeAtTop(listState = markdownListState, chromeState = scrollChromeState)
+        }
         val onMarkdownAnchorClick =
             rememberMarkdownAnchorNavigator(
                 listState = markdownListState,
@@ -1487,6 +1500,12 @@ private fun CodeFileViewer(
     }
 
     if (codeFile.lines.isEmpty()) {
+        if (scrollChromeState != null) {
+            LaunchedEffect(scrollChromeState, codeFile.path) {
+                scrollChromeState.canScroll = false
+                scrollChromeState.show()
+            }
+        }
         Box(
             modifier =
                 modifier
@@ -1673,6 +1692,10 @@ private fun CodeFileViewer(
         }
 
         if (blameState.isEnabled) {
+            val blameListState = rememberLazyListState()
+            if (scrollChromeState != null) {
+                SyncZenChromeAtTop(listState = blameListState, chromeState = scrollChromeState)
+            }
             CodeBlameSurface(
                 blameState = blameState,
                 highlightedLines = highlightedLines,
@@ -1690,6 +1713,7 @@ private fun CodeFileViewer(
                 onOpenPriorBlame = onOpenPriorBlame,
                 onRetry = onRetryBlame,
                 contentPadding = PaddingValues(top = 0.dp, bottom = 24.dp + navBarBottom),
+                listState = blameListState,
                 scrollToLineIndex = scrollToLine,
                 scrollToLineRequestId = scrollToLineKey,
                 modifier =
@@ -1698,6 +1722,10 @@ private fun CodeFileViewer(
                         .weight(1f),
             )
         } else {
+            val codeListState = rememberLazyListState()
+            if (scrollChromeState != null) {
+                SyncZenChromeAtTop(listState = codeListState, chromeState = scrollChromeState)
+            }
             LitHubFreePanCodeSurface(
                 lines = highlightedLines,
                 wrapLines = wrapLines,
@@ -1710,6 +1738,7 @@ private fun CodeFileViewer(
                             totalLines = visibleLines.size,
                         )
                 },
+                listState = codeListState,
                 scrollToLineIndex = scrollToLine,
                 scrollToLineRequestId = scrollToLineKey,
                 modifier =
