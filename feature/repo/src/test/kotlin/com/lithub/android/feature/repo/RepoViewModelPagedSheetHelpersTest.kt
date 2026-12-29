@@ -485,6 +485,158 @@ class RepoViewModelPagedSheetHelpersTest {
             }
         }
 
+    @Test
+    fun `issues and pull requests filter setters normalize inputs and clear filters identically`() =
+        runBlocking {
+            val harness = TestHarness()
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
+
+                // Issues filter normalization
+                harness.viewModel.setIssuesLabelFilter("  bug  ")
+                harness.viewModel.setIssuesAuthorFilter("  @octocat  ")
+                harness.viewModel.setIssuesSortOption(RepoIssueSort.COMMENTS)
+                harness.awaitState {
+                    !it.issuesSheet.isLoading &&
+                        it.issuesSheet.labelFilter == "bug" &&
+                        it.issuesSheet.authorFilter == "octocat" &&
+                        it.issuesSheet.sortOption == RepoIssueSort.COMMENTS
+                }
+                assertTrue(harness.viewModel.issuesState.value.hasActiveFilters)
+
+                // Blank/at-only inputs normalize to null
+                harness.viewModel.setIssuesLabelFilter("   ")
+                harness.viewModel.setIssuesAuthorFilter(" @ ")
+                harness.awaitState {
+                    !it.issuesSheet.isLoading &&
+                        it.issuesSheet.labelFilter == null &&
+                        it.issuesSheet.authorFilter == null
+                }
+
+                // Clear resets sort back to UPDATED
+                harness.viewModel.clearIssuesFilters()
+                harness.awaitState { !it.issuesSheet.isLoading && !it.issuesSheet.hasActiveFilters }
+                assertEquals(RepoIssueSort.UPDATED, harness.viewModel.issuesState.value.sortOption)
+
+                // Pull Requests filter normalization
+                harness.viewModel.setPullRequestsLabelFilter("  enhancement  ")
+                harness.viewModel.setPullRequestsAuthorFilter(" @hubot ")
+                harness.viewModel.setPullRequestsSortOption(RepoIssueSort.CREATED)
+                harness.awaitState {
+                    !it.pullRequestsSheet.isLoading &&
+                        it.pullRequestsSheet.labelFilter == "enhancement" &&
+                        it.pullRequestsSheet.authorFilter == "hubot" &&
+                        it.pullRequestsSheet.sortOption == RepoIssueSort.CREATED
+                }
+                assertTrue(harness.viewModel.pullRequestsState.value.hasActiveFilters)
+
+                harness.viewModel.clearPullRequestsFilters()
+                harness.awaitState { !it.pullRequestsSheet.isLoading && !it.pullRequestsSheet.hasActiveFilters }
+                assertNull(harness.viewModel.pullRequestsState.value.labelFilter)
+                assertNull(harness.viewModel.pullRequestsState.value.authorFilter)
+                assertEquals(RepoIssueSort.UPDATED, harness.viewModel.pullRequestsState.value.sortOption)
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `loadMorePullRequests deduplicates items merges commentCounts and discards stale responses`() =
+        runBlocking {
+            val harness = TestHarness()
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
+
+                // Filtered mode: page 1 returns #101 (comments=7), page 2 returns duplicate #101 + new #102 (comments=12)
+                harness.searchIssuesPagedHandler = { _, page ->
+                    if (page == 1) {
+                        Result.success(
+                            PagedResult(
+                                items = listOf(sampleIssue(101, commentsCount = 7)),
+                                page = 1,
+                                hasNextPage = true,
+                            ),
+                        )
+                    } else {
+                        Result.success(
+                            PagedResult(
+                                items =
+                                    listOf(
+                                        sampleIssue(101, commentsCount = 7),
+                                        sampleIssue(102, commentsCount = 12),
+                                    ),
+                                page = 2,
+                                hasNextPage = false,
+                            ),
+                        )
+                    }
+                }
+                harness.viewModel.setPullRequestsLabelFilter("bug")
+                harness.awaitState {
+                    !it.pullRequestsSheet.isLoading &&
+                        it.pullRequestsSheet.pullRequests.map { pr -> pr.number } == listOf(101)
+                }
+
+                harness.viewModel.loadMorePullRequests()
+                harness.awaitState {
+                    !it.pullRequestsSheet.isLoadingMore &&
+                        it.pullRequestsSheet.pullRequests.size == 2
+                }
+                val filteredMerged = harness.viewModel.pullRequestsState.value
+                assertEquals(listOf(101, 102), filteredMerged.pullRequests.map { it.number })
+                assertEquals(mapOf(101 to 7, 102 to 12), filteredMerged.commentCounts)
+                assertFalse(filteredMerged.hasMore)
+
+                // Unfiltered stale-response guard: change searchQuery while page 2 is in flight
+                harness.viewModel.clearPullRequestsFilters()
+                harness.awaitState {
+                    !it.pullRequestsSheet.isLoading &&
+                        !it.pullRequestsSheet.hasActiveFilters &&
+                        it.pullRequestsSheet.pullRequests.map { pr -> pr.number } == listOf(1) &&
+                        it.pullRequestsSheet.hasMore
+                }
+
+                val page2Started = CountDownLatch(1)
+                val releasePage2 = CountDownLatch(1)
+                val page2Returned = CountDownLatch(1)
+                harness.prsPagedHandler = { _, page ->
+                    if (page == 2) {
+                        page2Started.countDown()
+                        releasePage2.await(5, TimeUnit.SECONDS)
+                        page2Returned.countDown()
+                        Result.success(PagedResult(items = listOf(samplePr(999)), page = 2, hasNextPage = false))
+                    } else {
+                        Result.success(PagedResult(items = listOf(samplePr(page)), page = page, hasNextPage = true))
+                    }
+                }
+
+                harness.viewModel.loadMorePullRequests()
+                assertTrue(page2Started.await(5, TimeUnit.SECONDS))
+
+                // Change filter while unfiltered page 2 is still in flight
+                harness.viewModel.setPullRequestsAuthorFilter("octocat")
+                harness.awaitState {
+                    !it.pullRequestsSheet.isLoading &&
+                        it.pullRequestsSheet.authorFilter == "octocat" &&
+                        it.pullRequestsSheet.pullRequests.map { pr -> pr.number } == listOf(101)
+                }
+
+                releasePage2.countDown()
+                assertTrue(page2Returned.await(5, TimeUnit.SECONDS))
+                delay(50)
+
+                val afterStale = harness.viewModel.pullRequestsState.value
+                assertEquals("octocat", afterStale.authorFilter)
+                assertEquals(listOf(101), afterStale.pullRequests.map { it.number })
+                assertFalse(afterStale.isLoadingMore)
+                assertNull(afterStale.loadMoreError)
+            } finally {
+                harness.close()
+            }
+        }
+
     private companion object {
         fun sampleIssue(
             number: Int,
