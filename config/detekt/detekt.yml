@@ -70,9 +70,24 @@ lithub-touch-target:
   Sub48dpClickableControl:
     active: true
 
-# Custom :core:designsystem UI primitive & LitHubTopAppBar inset guardrail (:detekt-rules).
-# Intentional parent-inset exceptions may be suppressed locally with @Suppress("LitHubDesignSystemGuardrail").
+# Custom :core:designsystem UI primitive, contrast, and 0dp corner guardrails (:detekt-rules).
+# Intentional exceptions may be suppressed locally with @Suppress("<RuleId>").
 lithub-design-system:
   active: true
   LitHubDesignSystemGuardrail:
     active: true
+  HardcodedWhiteOnSemanticAccent:
+    active: true
+  NonZeroStructuralCornerRadius:
+    active: true
+
+# Custom DESIGN.md reduced-motion regression guardrail (:detekt-rules).
+# Intentional exceptions may be suppressed locally with @Suppress("LitHubReducedMotionGuardrail").
+lithub-reduced-motion:
+  active: true
+  LitHubReducedMotionGuardrail:
+    active: true
+    excludes:
+      - '**/LitHubMotion.kt'
+      - '**/src/test/**'
+      - '**/src/androidTest/**'

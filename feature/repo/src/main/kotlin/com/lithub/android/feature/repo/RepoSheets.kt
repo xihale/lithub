@@ -119,6 +119,7 @@ import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsSta
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.shareTextUrl
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubCardShape
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
@@ -3288,23 +3289,14 @@ internal fun ReleaseDetailSheet(
                     contentType = { _, _ -> "release_asset" },
                 ) { index, asset ->
                     val isFirst = index == 0
-                    val isLast = index == release.assets.lastIndex
-                    val topRadius = if (isFirst) 10.dp else 0.dp
-                    val bottomRadius = if (isLast) 10.dp else 0.dp
                     Column(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp)
                                 .padding(top = if (isFirst) 12.dp else 0.dp)
-                                .clip(
-                                    RoundedCornerShape(
-                                        topStart = topRadius,
-                                        topEnd = topRadius,
-                                        bottomStart = bottomRadius,
-                                        bottomEnd = bottomRadius,
-                                    ),
-                                ).background(extended.surfaceInset),
+                                .clip(LitHubCardShape)
+                                .background(extended.surfaceInset),
                     ) {
                         ReleaseAssetRow(
                             asset = asset,

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,7 +40,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +54,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -67,11 +72,15 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -92,6 +101,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
@@ -105,6 +115,8 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubCardShape
+import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
 import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
@@ -113,6 +125,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
+import com.lithub.android.core.designsystem.theme.scrollToItemRespectingMotion
 import com.lithub.android.core.model.GitHubEmoji
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.compose.components.markdownComponents
@@ -482,6 +495,7 @@ fun rememberMarkdownAnchorNavigator(
     val currentBlocks by rememberUpdatedState(blocks)
     val currentHeaderItemCount by rememberUpdatedState(headerItemCount)
     val currentDetailsState by rememberUpdatedState(detailsState)
+    val currentReducedMotion by rememberUpdatedState(LitHubTheme.reducedMotion)
     return remember(listState, keyPrefix, coroutineScope) {
         { rawAnchor: String ->
             val target =
@@ -519,7 +533,7 @@ fun rememberMarkdownAnchorNavigator(
                             withFrameNanos { }
                         }
                         runCatching {
-                            listState.animateScrollToItem(targetIndex)
+                            listState.scrollToItemRespectingMotion(targetIndex, currentReducedMotion)
                         }.getOrElse { }
                     }
                     true
@@ -1000,19 +1014,10 @@ private fun MarkdownSectionView(
     }
 }
 
-private val DetailsCardCornerRadius = 6.dp
 private val DetailsCardNestedInset = 12.dp
-private val DetailsCardShape = RoundedCornerShape(DetailsCardCornerRadius)
-private val DetailsHeaderOpenShape =
-    RoundedCornerShape(
-        topStart = DetailsCardCornerRadius,
-        topEnd = DetailsCardCornerRadius,
-    )
-private val DetailsFooterShape =
-    RoundedCornerShape(
-        bottomStart = DetailsCardCornerRadius,
-        bottomEnd = DetailsCardCornerRadius,
-    )
+private val DetailsCardShape = LitHubCardShape
+private val DetailsHeaderOpenShape = LitHubCardShape
+private val DetailsFooterShape = LitHubCardShape
 private val AlertCardShape = RoundedCornerShape(0.dp)
 private val CheckboxShape = RoundedCornerShape(0.dp)
 
@@ -1059,14 +1064,11 @@ private fun Modifier.drawDetailsOpenTopBorder(hairline: Color): Modifier =
     drawWithCache {
         val strokePx = 0.5.dp.toPx()
         val halfStroke = strokePx / 2f
-        val r = DetailsCardCornerRadius.toPx()
         val path =
             Path().apply {
                 moveTo(halfStroke, size.height)
-                lineTo(halfStroke, r)
-                quadraticTo(halfStroke, halfStroke, r, halfStroke)
-                lineTo(size.width - r, halfStroke)
-                quadraticTo(size.width - halfStroke, halfStroke, size.width - halfStroke, r)
+                lineTo(halfStroke, halfStroke)
+                lineTo(size.width - halfStroke, halfStroke)
                 lineTo(size.width - halfStroke, size.height)
             }
         val stroke = Stroke(width = strokePx)
@@ -1083,14 +1085,11 @@ private fun Modifier.drawDetailsOpenBottomBorder(hairline: Color): Modifier =
     drawWithCache {
         val strokePx = 0.5.dp.toPx()
         val halfStroke = strokePx / 2f
-        val r = DetailsCardCornerRadius.toPx()
         val path =
             Path().apply {
                 moveTo(halfStroke, 0f)
-                lineTo(halfStroke, size.height - r)
-                quadraticTo(halfStroke, size.height - halfStroke, r, size.height - halfStroke)
-                lineTo(size.width - r, size.height - halfStroke)
-                quadraticTo(size.width - halfStroke, size.height - halfStroke, size.width - halfStroke, size.height - r)
+                lineTo(halfStroke, size.height - halfStroke)
+                lineTo(size.width - halfStroke, size.height - halfStroke)
                 lineTo(size.width - halfStroke, 0f)
             }
         val stroke = Stroke(width = strokePx)
@@ -1230,7 +1229,7 @@ private fun MarkdownTaskCheckbox(
                 Icon(
                     imageVector = LitHubIcons.Check,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(12.dp),
                 )
             }
@@ -2248,14 +2247,48 @@ private const val TABLE_WIDTH_SAMPLE_ROWS = 6
 private const val TABLE_INITIAL_MAX_ROWS = 50
 private const val MAX_IMAGE_LAYOUT_CACHE_ENTRIES = 256
 private const val MAX_SUMMARY_ANNOTATED_CACHE_ENTRIES = 512
+internal const val MIN_CACHED_IMAGE_ASPECT_RATIO = 0.1f
+internal const val MAX_CACHED_IMAGE_ASPECT_RATIO = 20f
+private val DEFAULT_BLOCK_IMAGE_LOADING_HEIGHT = 180.dp
+private val DEFAULT_TABLE_SCREENSHOT_LOADING_HEIGHT = 120.dp
+private val DEFAULT_BADGE_LOADING_WIDTH = 96.dp
+private val DEFAULT_TABLE_BADGE_LOADING_WIDTH = 72.dp
+private val IMAGE_ERROR_CARD_MIN_TOUCH_SIZE = 48.dp
+private val IMAGE_ERROR_CARD_BLOCK_MIN_HEIGHT = 96.dp
+private val IMAGE_ERROR_ICON_SIZE = 24.dp
+private val IMAGE_ERROR_COMPACT_ICON_SIZE = 20.dp
+private val IMAGE_ERROR_RETRY_ICON_SIZE = 16.dp
+private val IMAGE_ERROR_CARD_PADDING = 16.dp
+private val IMAGE_ERROR_COMPACT_PADDING = 10.dp
+private val IMAGE_ERROR_BORDER_WIDTH = 1.dp
+private val INLINE_ERROR_MAX_ICON_SIZE = 20.dp
+private const val INLINE_ERROR_ICON_SCALE = 0.6f
+private const val IMAGE_ERROR_ICON_ALPHA = 0.72f
+private const val BLOCK_BADGE_MAX_WIDTH_DP = 380f
+private const val TABLE_BADGE_MAX_WIDTH_DP = 200f
 
 @Immutable
-private data class CachedImageLayoutMeta(
+internal data class CachedImageLayoutMeta(
     val isBadge: Boolean = false,
     val badgeHeightDp: Float? = null,
     val isIcon: Boolean = false,
     val smallWidthDp: Float? = null,
+    val aspectRatio: Float? = null,
 )
+
+internal fun clampImageAspectRatio(aspectRatio: Float?): Float? {
+    if (aspectRatio == null || !aspectRatio.isFinite() || aspectRatio <= 0f) return null
+    return aspectRatio.coerceIn(MIN_CACHED_IMAGE_ASPECT_RATIO, MAX_CACHED_IMAGE_ASPECT_RATIO)
+}
+
+internal fun sanitizeImageAspectRatio(
+    width: Float,
+    height: Float,
+): Float? {
+    val hasValidWidth = width.isFinite() && width > 0f
+    val hasValidHeight = height.isFinite() && height > 0f
+    return if (hasValidWidth && hasValidHeight) clampImageAspectRatio(width / height) else null
+}
 
 private val imageLayoutCacheLock = Any()
 private val imageLayoutMetaCache =
@@ -2268,14 +2301,41 @@ private val imageLayoutMetaCache =
             size > MAX_IMAGE_LAYOUT_CACHE_ENTRIES
     }
 
-private fun getCachedImageLayoutMeta(url: String): CachedImageLayoutMeta? =
+internal fun getCachedImageLayoutMeta(url: String): CachedImageLayoutMeta? =
     synchronized(imageLayoutCacheLock) { imageLayoutMetaCache[url] }
 
-private fun putCachedImageLayoutMeta(
+internal fun putCachedImageLayoutMeta(
     url: String,
     meta: CachedImageLayoutMeta,
 ) {
-    synchronized(imageLayoutCacheLock) { imageLayoutMetaCache[url] = meta }
+    val sanitized = meta.copy(aspectRatio = clampImageAspectRatio(meta.aspectRatio))
+    synchronized(imageLayoutCacheLock) {
+        val existing = imageLayoutMetaCache[url]
+        imageLayoutMetaCache[url] =
+            if (existing != null && sanitized.aspectRatio == null && existing.aspectRatio != null) {
+                sanitized.copy(aspectRatio = existing.aspectRatio)
+            } else {
+                sanitized
+            }
+    }
+}
+
+internal fun recordCachedImageAspectRatio(
+    url: String,
+    aspectRatio: Float,
+) {
+    val clamped = clampImageAspectRatio(aspectRatio) ?: return
+    synchronized(imageLayoutCacheLock) {
+        val existing = imageLayoutMetaCache[url]
+        imageLayoutMetaCache[url] =
+            existing?.copy(aspectRatio = clamped) ?: CachedImageLayoutMeta(aspectRatio = clamped)
+    }
+}
+
+internal fun clearImageLayoutMetaCacheForTesting() {
+    synchronized(imageLayoutCacheLock) {
+        imageLayoutMetaCache.clear()
+    }
 }
 
 private data class SummaryAnnotatedCacheKey(
@@ -3065,7 +3125,10 @@ private fun TableCellImage(
     val isSvg = remember(image.url) { isLikelySvgUrl(image.url) }
     val isLargeBadge = remember(image.url) { isLargeShieldsBadgeUrl(image.url) }
     val cachedMeta = remember(image.url) { getCachedImageLayoutMeta(image.url) }
+    var retryKey by remember(image.url) { mutableIntStateOf(0) }
     var loadFailed by remember(image.url) { mutableStateOf(false) }
+    var isLoading by remember(image.url, retryKey) { mutableStateOf(true) }
+    var cachedAspectRatio by remember(image.url) { mutableStateOf(cachedMeta?.aspectRatio) }
     var resolvedKind by remember(image.url, kind) {
         mutableStateOf(
             when {
@@ -3082,12 +3145,6 @@ private fun TableCellImage(
     val safeLinkUrl =
         remember(image.linkUrl) {
             image.linkUrl?.takeIf { isAllowedMarkdownUri(it) }
-        }
-    val fallbackClickModifier =
-        if (safeLinkUrl != null) {
-            Modifier.clickable { uriHandler.openUri(safeLinkUrl) }
-        } else {
-            Modifier
         }
     val imageClickModifier =
         when {
@@ -3108,20 +3165,29 @@ private fun TableCellImage(
         }
 
     if (!isAllowedUrl || loadFailed) {
-        if (image.alt.isNotBlank()) {
-            Text(
-                text = image.alt,
-                style = fallbackStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = fallbackClickModifier,
-            )
-        }
+        MarkdownImageErrorCard(
+            alt = image.alt,
+            compact = true,
+            labelStyle = fallbackStyle,
+            onRetry =
+                if (isAllowedUrl) {
+                    {
+                        loadFailed = false
+                        isLoading = true
+                        retryKey++
+                    }
+                } else {
+                    null
+                },
+            onLinkClick = safeLinkUrl?.let { url -> { uriHandler.openUri(url) } },
+            modifier = Modifier.widthIn(min = IMAGE_ERROR_CARD_MIN_TOUCH_SIZE, max = TABLE_SCREENSHOT_WIDTH),
+        )
         return
     }
 
     val hint = image.sizeHint
     val request =
-        remember(image.url, context, iconPx, kind, isSvg, hint, isDark, svgAdaptationMode) {
+        remember(image.url, retryKey, context, iconPx, kind, isSvg, hint, isDark, svgAdaptationMode) {
             ImageRequest
                 .Builder(context)
                 .data(image.url)
@@ -3142,34 +3208,105 @@ private fun TableCellImage(
     val defaultBadgeHeight =
         detectedBadgeHeightDp
             ?: if (isLargeBadge) TABLE_LARGE_BADGE_HEIGHT else TABLE_BADGE_HEIGHT
+    val aspectForLayout = cachedAspectRatio
+    val hasExactImageBounds =
+        when {
+            hint?.widthDp != null && hint.heightDp != null -> true
+            hint?.heightDp != null -> aspectForLayout != null
+            hint?.widthDp != null -> aspectForLayout != null
+            resolvedKind == TableCellImageKind.SCREENSHOT -> aspectForLayout != null
+            resolvedKind == TableCellImageKind.ICON -> true
+            else -> false
+        }
     val sizeModifier =
         when {
             hint?.widthDp != null && hint.heightDp != null ->
-                Modifier
-                    .size(
-                        width = hint.widthDp.dp.coerceAtMost(TABLE_SCREENSHOT_WIDTH),
-                        height = hint.heightDp.dp.coerceAtMost(TABLE_SCREENSHOT_MAX_HEIGHT),
-                    )
+                Modifier.size(
+                    width = hint.widthDp.dp.coerceAtMost(TABLE_SCREENSHOT_WIDTH),
+                    height = hint.heightDp.dp.coerceAtMost(TABLE_SCREENSHOT_MAX_HEIGHT),
+                )
 
-            hint?.heightDp != null ->
-                Modifier
-                    .height(hint.heightDp.dp.coerceAtMost(TABLE_SCREENSHOT_MAX_HEIGHT))
-                    .widthIn(max = TABLE_SCREENSHOT_WIDTH)
+            hint?.heightDp != null -> {
+                val maxH = hint.heightDp.dp.coerceAtMost(TABLE_SCREENSHOT_MAX_HEIGHT)
+                if (aspectForLayout != null && resolvedKind == TableCellImageKind.SCREENSHOT) {
+                    Modifier
+                        .widthIn(max = TABLE_SCREENSHOT_WIDTH)
+                        .heightIn(max = maxH)
+                        .aspectRatio(aspectForLayout)
+                } else {
+                    Modifier
+                        .height(maxH)
+                        .widthIn(max = TABLE_SCREENSHOT_WIDTH)
+                }
+            }
 
-            hint?.widthDp != null ->
-                Modifier
-                    .widthIn(max = hint.widthDp.dp.coerceAtMost(TABLE_SCREENSHOT_WIDTH))
-                    .heightIn(max = TABLE_SCREENSHOT_MAX_HEIGHT)
+            hint?.widthDp != null -> {
+                val maxW = hint.widthDp.dp.coerceAtMost(TABLE_SCREENSHOT_WIDTH)
+                val base =
+                    Modifier
+                        .widthIn(max = maxW)
+                        .heightIn(max = TABLE_SCREENSHOT_MAX_HEIGHT)
+                if (aspectForLayout != null) base.aspectRatio(aspectForLayout) else base
+            }
 
-            resolvedKind == TableCellImageKind.SCREENSHOT ->
-                Modifier
-                    .widthIn(max = TABLE_SCREENSHOT_WIDTH)
-                    .heightIn(max = TABLE_SCREENSHOT_MAX_HEIGHT)
+            resolvedKind == TableCellImageKind.SCREENSHOT -> {
+                val base =
+                    Modifier
+                        .widthIn(max = TABLE_SCREENSHOT_WIDTH)
+                        .heightIn(max = TABLE_SCREENSHOT_MAX_HEIGHT)
+                if (aspectForLayout != null) base.aspectRatio(aspectForLayout) else base
+            }
 
             resolvedKind == TableCellImageKind.BADGE ->
                 Modifier
                     .height(defaultBadgeHeight)
-                    .widthIn(min = defaultBadgeHeight, max = 200.dp)
+                    .widthIn(min = defaultBadgeHeight, max = TABLE_BADGE_MAX_WIDTH_DP.dp)
+
+            else -> Modifier.size(TABLE_ICON_HEIGHT)
+        }
+    val loadingFallbackModifier =
+        when {
+            hint?.heightDp != null -> {
+                val maxH = hint.heightDp.dp.coerceAtMost(TABLE_SCREENSHOT_MAX_HEIGHT)
+                val fallbackW =
+                    when (resolvedKind) {
+                        TableCellImageKind.SCREENSHOT -> TABLE_SCREENSHOT_WIDTH
+                        TableCellImageKind.BADGE -> DEFAULT_TABLE_BADGE_LOADING_WIDTH
+                        TableCellImageKind.ICON -> maxH
+                    }
+                Modifier.widthIn(max = fallbackW).fillMaxWidth().height(maxH)
+            }
+
+            hint?.widthDp != null -> {
+                val maxW = hint.widthDp.dp.coerceAtMost(TABLE_SCREENSHOT_WIDTH)
+                val fallbackH =
+                    when (resolvedKind) {
+                        TableCellImageKind.SCREENSHOT -> DEFAULT_TABLE_SCREENSHOT_LOADING_HEIGHT
+                        TableCellImageKind.BADGE -> defaultBadgeHeight
+                        TableCellImageKind.ICON -> TABLE_ICON_HEIGHT
+                    }
+                Modifier.width(maxW).height(fallbackH)
+            }
+
+            resolvedKind == TableCellImageKind.SCREENSHOT ->
+                Modifier
+                    .widthIn(max = TABLE_SCREENSHOT_WIDTH)
+                    .fillMaxWidth()
+                    .height(DEFAULT_TABLE_SCREENSHOT_LOADING_HEIGHT)
+
+            resolvedKind == TableCellImageKind.BADGE -> {
+                val badgeW =
+                    aspectForLayout
+                        ?.let {
+                            (defaultBadgeHeight.value * it)
+                                .coerceIn(
+                                    defaultBadgeHeight.value,
+                                    TABLE_BADGE_MAX_WIDTH_DP,
+                                ).dp
+                        }
+                        ?: DEFAULT_TABLE_BADGE_LOADING_WIDTH
+                Modifier.width(badgeW).height(defaultBadgeHeight)
+            }
 
             else -> Modifier.size(TABLE_ICON_HEIGHT)
         }
@@ -3180,63 +3317,98 @@ private fun TableCellImage(
         } else {
             TableBadgeShape
         }
-    AsyncImage(
-        model = request,
-        contentDescription = image.alt.ifBlank { null },
-        contentScale = contentScale,
-        onSuccess = { state ->
-            if (isSvg && hint == null) {
-                val intrinsic = state.painter.intrinsicSize
-                if (intrinsic != Size.Unspecified &&
-                    intrinsic.width.isFinite() &&
-                    intrinsic.height.isFinite() &&
-                    intrinsic.width > 0f &&
-                    intrinsic.height > 0f
-                ) {
-                    val wDp = intrinsic.width / density.density
-                    val hDp = intrinsic.height / density.density
-                    val aspect = wDp / hDp
-                    when {
-                        hDp <= 48f && aspect >= 1.5f && wDp <= 420f -> {
-                            val badgeH = hDp.coerceIn(20f, 32f)
-                            putCachedImageLayoutMeta(
-                                image.url,
-                                CachedImageLayoutMeta(isBadge = true, badgeHeightDp = badgeH),
-                            )
-                            if (resolvedKind != TableCellImageKind.BADGE) {
-                                resolvedKind = TableCellImageKind.BADGE
-                            }
-                            if (detectedBadgeHeightDp?.value != badgeH) {
-                                detectedBadgeHeightDp = badgeH.dp
-                            }
+    key(retryKey) {
+        Box(
+            modifier =
+                Modifier
+                    .clip(clipShape)
+                    .then(imageClickModifier),
+        ) {
+            AsyncImage(
+                model = request,
+                contentDescription = image.alt.ifBlank { null },
+                contentScale = contentScale,
+                onLoading = {
+                    isLoading = true
+                    loadFailed = false
+                },
+                onSuccess = { state ->
+                    isLoading = false
+                    loadFailed = false
+                    val intrinsic = state.painter.intrinsicSize
+                    if (intrinsic != Size.Unspecified &&
+                        intrinsic.width.isFinite() &&
+                        intrinsic.height.isFinite() &&
+                        intrinsic.width > 0f &&
+                        intrinsic.height > 0f
+                    ) {
+                        val aspect = sanitizeImageAspectRatio(intrinsic.width, intrinsic.height)
+                        if (aspect != null && cachedAspectRatio != aspect) {
+                            cachedAspectRatio = aspect
                         }
-                        resolvedKind == TableCellImageKind.SCREENSHOT &&
-                            wDp <= 48f &&
-                            hDp <= 48f -> {
-                            putCachedImageLayoutMeta(
-                                image.url,
-                                CachedImageLayoutMeta(isIcon = true),
-                            )
-                            resolvedKind = TableCellImageKind.ICON
+                        if (isSvg && hint == null) {
+                            val wDp = intrinsic.width / density.density
+                            val hDp = intrinsic.height / density.density
+                            val rawAspect = wDp / hDp
+                            when {
+                                hDp <= 48f && rawAspect >= 1.5f && wDp <= 420f -> {
+                                    val badgeH = hDp.coerceIn(20f, 32f)
+                                    putCachedImageLayoutMeta(
+                                        image.url,
+                                        CachedImageLayoutMeta(
+                                            isBadge = true,
+                                            badgeHeightDp = badgeH,
+                                            aspectRatio = aspect,
+                                        ),
+                                    )
+                                    if (resolvedKind != TableCellImageKind.BADGE) {
+                                        resolvedKind = TableCellImageKind.BADGE
+                                    }
+                                    if (detectedBadgeHeightDp?.value != badgeH) {
+                                        detectedBadgeHeightDp = badgeH.dp
+                                    }
+                                }
+                                resolvedKind == TableCellImageKind.SCREENSHOT &&
+                                    wDp <= 48f &&
+                                    hDp <= 48f -> {
+                                    putCachedImageLayoutMeta(
+                                        image.url,
+                                        CachedImageLayoutMeta(isIcon = true, aspectRatio = aspect),
+                                    )
+                                    resolvedKind = TableCellImageKind.ICON
+                                }
+                                aspect != null -> recordCachedImageAspectRatio(image.url, aspect)
+                            }
+                        } else if (aspect != null) {
+                            recordCachedImageAspectRatio(image.url, aspect)
                         }
                     }
-                }
-            }
-        },
-        onError = { error ->
-            loadFailed = true
-            if (isDebuggable(context)) {
-                Log.w(
-                    "LitHubMarkdown",
-                    "Table cell image failed to load (${error.result.throwable.javaClass.simpleName})",
+                },
+                onError = { error ->
+                    isLoading = false
+                    loadFailed = true
+                    if (isDebuggable(context)) {
+                        Log.w(
+                            "LitHubMarkdown",
+                            "Table cell image failed to load (${error.result.throwable.javaClass.simpleName})",
+                        )
+                    }
+                },
+                modifier = sizeModifier,
+            )
+            if (isLoading) {
+                LitHubShimmerBox(
+                    modifier =
+                        if (hasExactImageBounds) {
+                            Modifier.matchParentSize()
+                        } else {
+                            loadingFallbackModifier
+                        },
+                    shape = clipShape,
                 )
             }
-        },
-        modifier =
-            sizeModifier
-                .clip(clipShape)
-                .then(imageClickModifier),
-    )
+        }
+    }
 }
 
 private val SAFE_GITHUB_USERNAME_REGEX = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
@@ -3279,6 +3451,54 @@ private const val MAX_BADGE_WIDTH_DP = 420f
 private const val MAX_INLINE_ICON_DP = 40f
 private const val MIN_INLINE_ICON_DP = 18f
 private const val MIN_LOGO_WIDTH_DP = 120f
+
+internal fun computeCachedMarkdownImagePlaceholderSize(
+    density: Density,
+    containerSize: Size,
+    cachedAspectRatio: Float,
+    isLikelyBadge: Boolean = false,
+    sizeHint: MarkdownImageSizeHint? = null,
+): Size? {
+    val aspect = clampImageAspectRatio(cachedAspectRatio)
+    val hasContainerWidth =
+        containerSize != Size.Unspecified && containerSize.width.isFinite() && containerSize.width > 0f
+    return if (aspect == null || !hasContainerWidth) {
+        null
+    } else {
+        val containerWDp = containerSize.width / density.density
+        when {
+            sizeHint?.widthDp != null && sizeHint.heightDp != null -> null
+            sizeHint?.heightDp != null -> {
+                var targetHDp = sizeHint.heightDp.toFloat()
+                var targetWDp = targetHDp * aspect
+                if (targetWDp > containerWDp) {
+                    val scale = containerWDp / targetWDp
+                    targetWDp = containerWDp
+                    targetHDp *= scale
+                }
+                Size(targetWDp.coerceAtLeast(1f), targetHDp.coerceAtLeast(1f))
+            }
+            sizeHint?.widthDp != null -> {
+                val targetWDp = minOf(sizeHint.widthDp.toFloat(), containerWDp)
+                Size(targetWDp.coerceAtLeast(1f), (targetWDp / aspect).coerceAtLeast(1f))
+            }
+            isLikelyBadge -> {
+                val badgeHDp = MIN_BADGE_HEIGHT_DP
+                val badgeWDp = minOf(containerWDp, (badgeHDp * aspect).coerceAtLeast(badgeHDp))
+                Size(badgeWDp, badgeHDp)
+            }
+            else -> {
+                var targetWDp = containerWDp
+                var targetHDp = targetWDp / aspect
+                if (targetHDp > MAX_MARKDOWN_IMAGE_HEIGHT_DP) {
+                    targetHDp = MAX_MARKDOWN_IMAGE_HEIGHT_DP
+                    targetWDp = minOf(containerWDp, targetHDp * aspect)
+                }
+                Size(targetWDp.coerceAtLeast(1f), targetHDp.coerceAtLeast(1f))
+            }
+        }
+    }
+}
 
 internal fun computeMarkdownImagePlaceholderSize(
     density: Density,
@@ -3396,7 +3616,7 @@ internal fun computeMarkdownImagePlaceholderSize(
     return Size(targetWDp, targetHDp)
 }
 
-private data class MarkdownBlockImageSpec(
+internal data class MarkdownBlockImageSpec(
     val imageUrl: String,
     val alt: String,
     val linkUrl: String? = null,
@@ -3560,6 +3780,74 @@ private fun MarkdownBlockImages(images: List<MarkdownBlockImageSpec>) {
 }
 
 @Composable
+internal fun MarkdownImageErrorCard(
+    alt: String,
+    compact: Boolean,
+    onRetry: (() -> Unit)?,
+    onLinkClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    labelStyle: TextStyle = MaterialTheme.typography.bodySmall,
+) {
+    val extended = LitHubTheme.extendedColors
+    val label =
+        alt.trim().ifBlank {
+            stringResource(com.lithub.android.core.designsystem.R.string.designsystem_image_load_failed)
+        }
+    val clickModifier =
+        if (onLinkClick != null) {
+            Modifier.clickable(onClick = onLinkClick)
+        } else {
+            Modifier
+        }
+    Box(
+        modifier =
+            modifier
+                .heightIn(min = if (compact) IMAGE_ERROR_CARD_MIN_TOUCH_SIZE else IMAGE_ERROR_CARD_BLOCK_MIN_HEIGHT)
+                .background(color = extended.surfaceInset, shape = LitHubControlShape)
+                .border(width = IMAGE_ERROR_BORDER_WIDTH, color = extended.cardBorder, shape = LitHubControlShape)
+                .then(clickModifier)
+                .padding(if (compact) IMAGE_ERROR_COMPACT_PADDING else IMAGE_ERROR_CARD_PADDING),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+        ) {
+            Icon(
+                imageVector = LitHubIcons.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = IMAGE_ERROR_ICON_ALPHA),
+                modifier = Modifier.size(if (compact) IMAGE_ERROR_COMPACT_ICON_SIZE else IMAGE_ERROR_ICON_SIZE),
+            )
+            Text(
+                text = label,
+                style = labelStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = if (compact) 2 else 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (onRetry != null) {
+                FilledTonalButton(
+                    onClick = onRetry,
+                    shape = LitHubControlShape,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(IMAGE_ERROR_RETRY_ICON_SIZE),
+                    )
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(
+                        text = stringResource(com.lithub.android.core.designsystem.R.string.designsystem_image_retry),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MarkdownBlockImageItem(
     spec: MarkdownBlockImageSpec,
     isBadge: Boolean,
@@ -3571,7 +3859,10 @@ private fun MarkdownBlockImageItem(
     uriHandler: UriHandler,
 ) {
     val cachedMeta = remember(spec.imageUrl) { getCachedImageLayoutMeta(spec.imageUrl) }
+    var retryKey by remember(spec.imageUrl) { mutableIntStateOf(0) }
     var loadFailed by remember(spec.imageUrl) { mutableStateOf(false) }
+    var isLoading by remember(spec.imageUrl, retryKey) { mutableStateOf(true) }
+    var cachedAspectRatio by remember(spec.imageUrl) { mutableStateOf(cachedMeta?.aspectRatio) }
     var smallRasterMaxWidthDp by remember(spec.imageUrl) {
         mutableStateOf(cachedMeta?.smallWidthDp?.dp)
     }
@@ -3580,13 +3871,17 @@ private fun MarkdownBlockImageItem(
     }
     val effectiveIsBadge = isBadge || detectedBadgeHeightDp != null
     val isLargeBadge = remember(spec.imageUrl) { isLargeShieldsBadgeUrl(spec.imageUrl) }
+    val safeLinkUrl =
+        remember(spec.linkUrl) {
+            spec.linkUrl?.takeIf { isAllowedMarkdownUri(it) }
+        }
 
     val clickModifier =
         when {
-            effectiveIsBadge && spec.linkUrl != null -> Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
-            spec.sizeHint?.isCompactIcon == true && spec.linkUrl != null ->
+            effectiveIsBadge && safeLinkUrl != null -> Modifier.clickable { uriHandler.openUri(safeLinkUrl) }
+            spec.sizeHint?.isCompactIcon == true && safeLinkUrl != null ->
                 Modifier.clickable {
-                    uriHandler.openUri(spec.linkUrl)
+                    uriHandler.openUri(safeLinkUrl)
                 }
             imagePreviewer != null ->
                 Modifier.clickable(
@@ -3597,34 +3892,38 @@ private fun MarkdownBlockImageItem(
                         MediaPreviewRequest(
                             imageUrl = spec.imageUrl,
                             title = spec.alt.ifBlank { extractMediaTitleFromUrl(spec.imageUrl) },
-                            sourceUrl = spec.linkUrl,
+                            sourceUrl = safeLinkUrl,
                         ),
                     )
                 }
-            spec.linkUrl != null -> Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
+            safeLinkUrl != null -> Modifier.clickable { uriHandler.openUri(safeLinkUrl) }
             else -> Modifier
         }
 
     if (loadFailed) {
-        if (spec.alt.isNotBlank()) {
-            Text(
-                text = spec.alt,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier =
-                    if (spec.linkUrl != null) {
-                        Modifier.clickable { uriHandler.openUri(spec.linkUrl) }
-                    } else {
-                        Modifier
-                    },
-            )
-        }
+        val isCompactError = effectiveIsBadge || spec.sizeHint?.isCompactIcon == true
+        MarkdownImageErrorCard(
+            alt = spec.alt,
+            compact = isCompactError,
+            onRetry = {
+                loadFailed = false
+                isLoading = true
+                retryKey++
+            },
+            onLinkClick = safeLinkUrl?.let { url -> { uriHandler.openUri(url) } },
+            modifier =
+                if (isCompactError) {
+                    Modifier.widthIn(min = IMAGE_ERROR_CARD_MIN_TOUCH_SIZE)
+                } else {
+                    Modifier.fillMaxWidth()
+                },
+        )
         return
     }
 
     val isSvg = remember(spec.imageUrl) { isLikelySvgUrl(spec.imageUrl) }
     val request =
-        remember(spec.imageUrl, isSvg, context, isDark, svgAdaptationMode) {
+        remember(spec.imageUrl, retryKey, isSvg, context, isDark, svgAdaptationMode) {
             ImageRequest
                 .Builder(context)
                 .data(spec.imageUrl)
@@ -3644,102 +3943,227 @@ private fun MarkdownBlockImageItem(
         detectedBadgeHeightDp
             ?: hint?.heightDp?.dp?.coerceIn(18.dp, 40.dp)
             ?: if (isLargeBadge) TABLE_LARGE_BADGE_HEIGHT else TABLE_BADGE_HEIGHT
-    val sizingModifier =
+    val aspectForLayout = cachedAspectRatio
+    val clipShape =
         when {
             hint?.widthDp != null && hint.heightDp != null ->
-                Modifier
-                    .widthIn(max = hint.widthDp.dp)
-                    .heightIn(max = hint.heightDp.dp)
-                    .clip(if (hint.isCompactBadge || hint.isCompactIcon) TableBadgeShape else BlockImageShape)
-
+                if (hint.isCompactBadge || hint.isCompactIcon) TableBadgeShape else BlockImageShape
             hint?.heightDp != null ->
-                Modifier
-                    .height(hint.heightDp.dp.coerceAtMost(MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp))
-                    .clip(if (hint.heightDp <= 44) TableBadgeShape else BlockImageShape)
+                if (hint.heightDp <= MAX_BADGE_HEIGHT_DP.toInt()) TableBadgeShape else BlockImageShape
+            effectiveIsBadge -> TableBadgeShape
+            else -> BlockImageShape
+        }
+    val hasExactImageBounds =
+        when {
+            hint?.widthDp != null && hint.heightDp != null -> true
+            hint?.heightDp != null -> aspectForLayout != null
+            hint?.widthDp != null -> aspectForLayout != null
+            effectiveIsBadge -> false
+            else -> aspectForLayout != null
+        }
+    val sizingModifier =
+        when {
+            hint?.widthDp != null && hint.heightDp != null -> {
+                val maxH = hint.heightDp.dp.coerceAtMost(MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
+                if (hint.isCompactBadge || hint.isCompactIcon) {
+                    Modifier.size(width = hint.widthDp.dp, height = maxH)
+                } else {
+                    val hintAspect = sanitizeImageAspectRatio(hint.widthDp.toFloat(), hint.heightDp.toFloat())
+                    val base = Modifier.widthIn(max = hint.widthDp.dp).heightIn(max = maxH)
+                    if (hintAspect != null) base.aspectRatio(hintAspect) else base.height(maxH)
+                }
+            }
 
-            hint?.widthDp != null ->
-                Modifier
-                    .widthIn(max = hint.widthDp.dp)
-                    .heightIn(max = MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
-                    .clip(BlockImageShape)
+            hint?.heightDp != null -> {
+                val maxH = hint.heightDp.dp.coerceAtMost(MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
+                if (aspectForLayout != null && hint.heightDp > MAX_BADGE_HEIGHT_DP.toInt()) {
+                    Modifier.heightIn(max = maxH).aspectRatio(aspectForLayout)
+                } else {
+                    Modifier.height(maxH)
+                }
+            }
+
+            hint?.widthDp != null -> {
+                val base =
+                    Modifier
+                        .widthIn(max = hint.widthDp.dp)
+                        .heightIn(max = MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
+                if (aspectForLayout != null) base.aspectRatio(aspectForLayout) else base
+            }
 
             effectiveIsBadge ->
                 Modifier
                     .height(badgeHeightDp)
-                    .widthIn(min = badgeHeightDp, max = 380.dp)
-                    .clip(TableBadgeShape)
+                    .widthIn(min = badgeHeightDp, max = BLOCK_BADGE_MAX_WIDTH_DP.dp)
 
             else -> {
                 val cappedWidth = smallRasterMaxWidthDp
-                val widthModifier =
-                    if (cappedWidth != null) {
-                        Modifier.widthIn(max = cappedWidth)
-                    } else {
-                        Modifier.fillMaxWidth()
-                    }
-                widthModifier
-                    .heightIn(max = MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
-                    .clip(BlockImageShape)
+                if (aspectForLayout != null) {
+                    val widthBase =
+                        if (cappedWidth != null) {
+                            Modifier.widthIn(max = cappedWidth)
+                        } else {
+                            Modifier
+                        }
+                    widthBase
+                        .heightIn(max = MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
+                        .aspectRatio(aspectForLayout)
+                } else {
+                    val widthModifier =
+                        if (cappedWidth != null) {
+                            Modifier.widthIn(max = cappedWidth)
+                        } else {
+                            Modifier.fillMaxWidth()
+                        }
+                    widthModifier.heightIn(max = MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
+                }
+            }
+        }
+    val loadingFallbackModifier =
+        when {
+            hint?.heightDp != null -> {
+                val maxH = hint.heightDp.dp.coerceAtMost(MAX_MARKDOWN_IMAGE_HEIGHT_DP.dp)
+                if (hint.isCompactBadge) {
+                    Modifier.width(DEFAULT_BADGE_LOADING_WIDTH).height(maxH)
+                } else if (hint.isCompactIcon || hint.heightDp <= MAX_BADGE_HEIGHT_DP.toInt()) {
+                    Modifier.size(maxH)
+                } else {
+                    Modifier.fillMaxWidth().height(maxH)
+                }
+            }
+
+            hint?.widthDp != null -> {
+                val maxW = hint.widthDp.dp
+                if (hint.isCompactIcon) {
+                    Modifier.size(maxW)
+                } else {
+                    Modifier
+                        .widthIn(max = maxW)
+                        .fillMaxWidth()
+                        .height(DEFAULT_BLOCK_IMAGE_LOADING_HEIGHT)
+                }
+            }
+
+            effectiveIsBadge -> {
+                val badgeW =
+                    aspectForLayout
+                        ?.let { (badgeHeightDp.value * it).coerceIn(badgeHeightDp.value, BLOCK_BADGE_MAX_WIDTH_DP).dp }
+                        ?: DEFAULT_BADGE_LOADING_WIDTH
+                Modifier.width(badgeW).height(badgeHeightDp)
+            }
+
+            else -> {
+                val cappedWidth = smallRasterMaxWidthDp
+                if (cappedWidth != null) {
+                    Modifier
+                        .widthIn(max = cappedWidth)
+                        .fillMaxWidth()
+                        .height(DEFAULT_BLOCK_IMAGE_LOADING_HEIGHT)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .height(DEFAULT_BLOCK_IMAGE_LOADING_HEIGHT)
+                }
             }
         }
 
-    AsyncImage(
-        model = request,
-        contentDescription = spec.alt.ifBlank { null },
-        contentScale = ContentScale.Fit,
-        onSuccess = { state ->
-            val intrinsic = state.painter.intrinsicSize
-            if (intrinsic != Size.Unspecified &&
-                intrinsic.width.isFinite() &&
-                intrinsic.height.isFinite() &&
-                intrinsic.width > 0f &&
-                intrinsic.height > 0f
-            ) {
-                val wDp = intrinsic.width / density.density
-                val hDp = intrinsic.height / density.density
-                if (isSvg && hint == null && !isBadge) {
-                    val aspect = wDp / hDp
-                    when {
-                        hDp <= 48f && aspect >= 1.5f && wDp <= 420f -> {
-                            val badgeH = hDp.coerceIn(20f, 34f)
+    key(retryKey) {
+        Box(
+            modifier =
+                Modifier
+                    .clip(clipShape)
+                    .then(clickModifier),
+        ) {
+            AsyncImage(
+                model = request,
+                contentDescription = spec.alt.ifBlank { null },
+                contentScale = ContentScale.Fit,
+                onLoading = {
+                    isLoading = true
+                    loadFailed = false
+                },
+                onSuccess = { state ->
+                    isLoading = false
+                    loadFailed = false
+                    val intrinsic = state.painter.intrinsicSize
+                    if (intrinsic != Size.Unspecified &&
+                        intrinsic.width.isFinite() &&
+                        intrinsic.height.isFinite() &&
+                        intrinsic.width > 0f &&
+                        intrinsic.height > 0f
+                    ) {
+                        val aspect = sanitizeImageAspectRatio(intrinsic.width, intrinsic.height)
+                        if (aspect != null && cachedAspectRatio != aspect) {
+                            cachedAspectRatio = aspect
+                        }
+                        val wDp = intrinsic.width / density.density
+                        val hDp = intrinsic.height / density.density
+                        if (isSvg && hint == null && !isBadge) {
+                            val rawAspect = wDp / hDp
+                            when {
+                                hDp <= 48f && rawAspect >= 1.5f && wDp <= 420f -> {
+                                    val badgeH = hDp.coerceIn(20f, 34f)
+                                    putCachedImageLayoutMeta(
+                                        spec.imageUrl,
+                                        CachedImageLayoutMeta(
+                                            isBadge = true,
+                                            badgeHeightDp = badgeH,
+                                            aspectRatio = aspect,
+                                        ),
+                                    )
+                                    if (detectedBadgeHeightDp?.value != badgeH) {
+                                        detectedBadgeHeightDp = badgeH.dp
+                                    }
+                                }
+                                wDp <= 320f && hDp <= 120f -> {
+                                    putCachedImageLayoutMeta(
+                                        spec.imageUrl,
+                                        CachedImageLayoutMeta(smallWidthDp = wDp, aspectRatio = aspect),
+                                    )
+                                    if (smallRasterMaxWidthDp?.value != wDp) {
+                                        smallRasterMaxWidthDp = wDp.dp
+                                    }
+                                }
+                                aspect != null -> recordCachedImageAspectRatio(spec.imageUrl, aspect)
+                            }
+                        } else if (!isBadge &&
+                            !isSvg &&
+                            hint == null &&
+                            intrinsic.width in 1f..320f &&
+                            intrinsic.height in 1f..320f
+                        ) {
+                            val targetW = maxOf(wDp, MIN_LOGO_WIDTH_DP)
                             putCachedImageLayoutMeta(
                                 spec.imageUrl,
-                                CachedImageLayoutMeta(isBadge = true, badgeHeightDp = badgeH),
+                                CachedImageLayoutMeta(smallWidthDp = targetW, aspectRatio = aspect),
                             )
-                            if (detectedBadgeHeightDp?.value != badgeH) {
-                                detectedBadgeHeightDp = badgeH.dp
+                            if (smallRasterMaxWidthDp?.value != targetW) {
+                                smallRasterMaxWidthDp = targetW.dp
                             }
-                        }
-                        wDp <= 320f && hDp <= 120f -> {
-                            putCachedImageLayoutMeta(
-                                spec.imageUrl,
-                                CachedImageLayoutMeta(smallWidthDp = wDp),
-                            )
-                            if (smallRasterMaxWidthDp?.value != wDp) {
-                                smallRasterMaxWidthDp = wDp.dp
-                            }
+                        } else if (aspect != null) {
+                            recordCachedImageAspectRatio(spec.imageUrl, aspect)
                         }
                     }
-                } else if (!isBadge &&
-                    !isSvg &&
-                    hint == null &&
-                    intrinsic.width in 1f..320f &&
-                    intrinsic.height in 1f..320f
-                ) {
-                    val targetW = maxOf(wDp, MIN_LOGO_WIDTH_DP)
-                    putCachedImageLayoutMeta(
-                        spec.imageUrl,
-                        CachedImageLayoutMeta(smallWidthDp = targetW),
-                    )
-                    if (smallRasterMaxWidthDp?.value != targetW) {
-                        smallRasterMaxWidthDp = targetW.dp
-                    }
-                }
+                },
+                onError = {
+                    isLoading = false
+                    loadFailed = true
+                },
+                modifier = sizingModifier,
+            )
+            if (isLoading) {
+                LitHubShimmerBox(
+                    modifier =
+                        if (hasExactImageBounds) {
+                            Modifier.matchParentSize()
+                        } else {
+                            loadingFallbackModifier
+                        },
+                    shape = clipShape,
+                )
             }
-        },
-        onError = { loadFailed = true },
-        modifier = sizingModifier.then(clickModifier),
-    )
+        }
+    }
 }
 
 private val MARKDOWN_RASTER_MAX_SIZE = CoilSize(1024, 1024)
@@ -3754,7 +4178,73 @@ private fun isLikelySvgUrl(url: String): Boolean {
         lower.contains("format=svg")
 }
 
-private object SafeCoil3ImageTransformer : ImageTransformer {
+private class TonalPlaceholderPainter(
+    private val fillColor: Color,
+) : Painter() {
+    override val intrinsicSize: Size = Size.Unspecified
+
+    override fun DrawScope.onDraw() {
+        drawRect(color = fillColor)
+    }
+}
+
+private class InlineImageErrorPainter(
+    private val fillColor: Color,
+    private val borderColor: Color,
+    private val iconPainter: Painter,
+    private val iconTint: Color,
+) : Painter() {
+    override val intrinsicSize: Size = Size.Unspecified
+
+    override fun DrawScope.onDraw() {
+        drawRect(color = fillColor)
+        val strokePx = IMAGE_ERROR_BORDER_WIDTH.toPx()
+        drawRect(
+            color = borderColor,
+            style = Stroke(width = strokePx),
+        )
+        val iconPx =
+            minOf(
+                INLINE_ERROR_MAX_ICON_SIZE.toPx(),
+                minOf(size.width, size.height) * INLINE_ERROR_ICON_SCALE,
+            )
+        if (iconPx > 0f) {
+            val left = (size.width - iconPx) / 2f
+            val top = (size.height - iconPx) / 2f
+            translate(left = left, top = top) {
+                with(iconPainter) {
+                    draw(
+                        size = Size(iconPx, iconPx),
+                        colorFilter = ColorFilter.tint(iconTint),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberInlineImagePainters(): Pair<Painter, Painter> {
+    val extended = LitHubTheme.extendedColors
+    val shimmerBase = extended.shimmerBase
+    val surfaceInset = extended.surfaceInset
+    val cardBorder = extended.cardBorder
+    val errorIconTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = IMAGE_ERROR_ICON_ALPHA)
+    val errorVectorPainter = rememberVectorPainter(LitHubIcons.ErrorOutline)
+    val placeholderPainter = remember(shimmerBase) { TonalPlaceholderPainter(fillColor = shimmerBase) }
+    val errorPainter =
+        remember(surfaceInset, cardBorder, errorVectorPainter, errorIconTint) {
+            InlineImageErrorPainter(
+                fillColor = surfaceInset,
+                borderColor = cardBorder,
+                iconPainter = errorVectorPainter,
+                iconTint = errorIconTint,
+            )
+        }
+    return placeholderPainter to errorPainter
+}
+
+internal object SafeCoil3ImageTransformer : ImageTransformer {
     @Composable
     override fun transform(link: String): ImageData? {
         val (cleanLink, _) = remember(link) { extractImageSizeHint(link) }
@@ -3764,6 +4254,7 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
         val svgAdaptationMode = LocalSvgAdaptationMode.current
         val imagePreviewer = LocalImagePreviewer.current
         val isSvg = remember(cleanLink) { isLikelySvgUrl(cleanLink) }
+        val (placeholderPainter, errorPainter) = rememberInlineImagePainters()
         val request =
             remember(cleanLink, isSvg, context, isDark, svgAdaptationMode) {
                 ImageRequest
@@ -3798,7 +4289,18 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
                 Modifier.fillMaxSize()
             }
         return ImageData(
-            painter = rememberAsyncImagePainter(model = request),
+            painter =
+                rememberAsyncImagePainter(
+                    model = request,
+                    placeholder = placeholderPainter,
+                    error = errorPainter,
+                    onSuccess = { state ->
+                        val intrinsic = state.painter.intrinsicSize
+                        sanitizeImageAspectRatio(intrinsic.width, intrinsic.height)?.let { ratio ->
+                            recordCachedImageAspectRatio(cleanLink, ratio)
+                        }
+                    },
+                ),
             modifier = imageModifier,
             contentScale = ContentScale.Fit,
         )
@@ -3816,15 +4318,34 @@ private object SafeCoil3ImageTransformer : ImageTransformer {
         imageSizeChanged: ((String, Size) -> Unit)?,
     ): PlaceholderConfig {
         val (cleanLink, sizeHint) = extractImageSizeHint(link)
-        return PlaceholderConfig(
-            size =
-                computeMarkdownImagePlaceholderSize(
+        val cachedMeta = getCachedImageLayoutMeta(cleanLink)
+        val isLikelyBadge =
+            isLikelyBadgeUrl(cleanLink) ||
+                sizeHint?.isCompactBadge == true ||
+                cachedMeta?.isBadge == true
+        val hasIntrinsic = sanitizeImageAspectRatio(imageSize.width, imageSize.height) != null
+        val cachedSize =
+            if (!hasIntrinsic && cachedMeta?.aspectRatio != null) {
+                computeCachedMarkdownImagePlaceholderSize(
                     density = density,
                     containerSize = containerSize,
-                    intrinsicImageSize = imageSize,
-                    isLikelyBadge = isLikelyBadgeUrl(cleanLink) || sizeHint?.isCompactBadge == true,
+                    cachedAspectRatio = cachedMeta.aspectRatio,
+                    isLikelyBadge = isLikelyBadge,
                     sizeHint = sizeHint,
-                ),
+                )
+            } else {
+                null
+            }
+        return PlaceholderConfig(
+            size =
+                cachedSize
+                    ?: computeMarkdownImagePlaceholderSize(
+                        density = density,
+                        containerSize = containerSize,
+                        intrinsicImageSize = imageSize,
+                        isLikelyBadge = isLikelyBadge,
+                        sizeHint = sizeHint,
+                    ),
         )
     }
 }
@@ -5868,6 +6389,12 @@ private val ISSUE_AUTOLINK_TOKEN_REGEX =
         """(?<![A-Za-z0-9_./:@-])([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)/([A-Za-z0-9._-]{1,100})#([1-9]\d{0,8})(?![A-Za-z0-9_])|(?<![A-Za-z0-9_/-])([Gg][Hh]-([1-9]\d{0,8}))(?![A-Za-z0-9_])|(?<![A-Za-z0-9_/#&])#([1-9]\d{0,8})(?![A-Za-z0-9_])""",
     )
 
+private const val DEFAULT_DELIMITER_STACK_CAPACITY = 16
+private const val UNSEARCHED_CLOSE_ANGLE = -2
+private const val HTTPS_SCHEME_PREFIX = "https://"
+private const val HTTP_SCHEME_PREFIX = "http://"
+private const val GH_ISSUE_PREFIX = "gh-"
+
 /**
  * Rewrites GitHub issue/PR references (`owner/repo#123`, `GH-123`, and repo-local `#123`) into
  * Markdown links pointing to `<webBaseUrl>/<owner>/<repo>/issues/<number>`, while skipping
@@ -5878,7 +6405,7 @@ internal fun autolinkGitHubIssueReferences(
     repoContext: Pair<String, String>?,
     webBaseUrl: String = com.lithub.android.core.model.GitHubEndpointProvider.DEFAULT_WEB_BASE_URL,
 ): String {
-    if (!input.contains('#') && !input.contains("gh-", ignoreCase = true)) return input
+    if (!hasIssueAutolinkCandidate(input)) return input
     val normalizedBase =
         com.lithub.android.core.model.GitHubUrlBuilder
             .normalizeWebBaseUrl(webBaseUrl)
@@ -5904,12 +6431,30 @@ internal fun autolinkGitHubIssueReferences(
     }
 }
 
+private fun hasIssueAutolinkCandidate(input: String): Boolean {
+    val len = input.length
+    for (i in 0 until len) {
+        val c = input[i]
+        val isCandidate =
+            when {
+                c == '#' -> i + 1 < len && input[i + 1] in '1'..'9'
+                c == 'g' || c == 'G' ->
+                    i + GH_ISSUE_PREFIX.length < len &&
+                        input[i + GH_ISSUE_PREFIX.length] in '1'..'9' &&
+                        input.regionMatches(i, GH_ISSUE_PREFIX, 0, GH_ISSUE_PREFIX.length, ignoreCase = true)
+                else -> false
+            }
+        if (isCandidate) return true
+    }
+    return false
+}
+
 private fun replaceIssueReferencesInSegment(
     segment: String,
     repoContext: Pair<String, String>?,
     normalizedBase: String,
 ): String {
-    if (!segment.contains('#') && !segment.contains("gh-", ignoreCase = true)) return segment
+    if (!hasIssueAutolinkCandidate(segment)) return segment
     return ISSUE_AUTOLINK_TOKEN_REGEX.replace(segment) { match ->
         val crossOwner = match.groupValues[1]
         val crossRepo = match.groupValues[2]
@@ -5941,85 +6486,159 @@ private fun replaceIssueReferencesInSegment(
 private fun findProtectedAutolinkRanges(input: String): List<IntRange> {
     val ranges = mutableListOf<IntRange>()
     val len = input.length
-    var i = 0
-    while (i < len) {
-        val c = input[i]
+    var lineStart = 0
+    while (lineStart < len) {
+        val newline = input.indexOf('\n', lineStart)
+        val lineEnd = if (newline == -1) len else newline
+        scanProtectedAutolinkLine(input, lineStart, lineEnd, ranges)
+        lineStart = lineEnd + 1
+    }
+    return ranges
+}
+
+private fun scanProtectedAutolinkLine(
+    input: String,
+    lineStart: Int,
+    lineEnd: Int,
+    ranges: MutableList<IntRange>,
+) {
+    var matchingClose: IntArray? = null
+    var nextCloseAngle = UNSEARCHED_CLOSE_ANGLE
+    var i = lineStart
+    while (i < lineEnd) {
         // 1. Markdown link or image: [label](url) or ![alt](url) or [![alt](img)](url)
-        if (c == '[' || (c == '!' && i + 1 < len && input[i + 1] == '[')) {
-            val start = i
-            val openBracket = if (c == '!') i + 1 else i
-            var depth = 0
-            var j = openBracket
-            var closedBracket = -1
-            while (j < len && input[j] != '\n') {
-                when (input[j]) {
-                    '\\' -> j++
-                    '[' -> depth++
-                    ']' -> {
-                        depth--
-                        if (depth == 0) {
-                            closedBracket = j
-                            break
-                        }
-                    }
-                }
-                j++
-            }
-            if (closedBracket != -1 && closedBracket + 1 < len && input[closedBracket + 1] == '(') {
-                var parenDepth = 0
-                var k = closedBracket + 1
-                var closedParen = -1
-                while (k < len && input[k] != '\n') {
-                    when (input[k]) {
-                        '\\' -> k++
-                        '(' -> parenDepth++
-                        ')' -> {
-                            parenDepth--
-                            if (parenDepth == 0) {
-                                closedParen = k
-                                break
-                            }
-                        }
-                    }
-                    k++
-                }
-                if (closedParen != -1) {
-                    ranges += start..closedParen
-                    i = closedParen + 1
-                    continue
-                }
+        val openBracket = openBracketIndexAt(input, i, lineEnd)
+        if (openBracket != -1) {
+            val lineIndex = matchingClose ?: indexLineDelimiters(input, lineStart, lineEnd).also { matchingClose = it }
+            val closedParen = findMatchingLinkEnd(input, openBracket, lineStart, lineEnd, lineIndex)
+            if (closedParen != -1) {
+                ranges += i..closedParen
+                i = closedParen + 1
+                continue
             }
         }
 
         // 2. Bare HTTP(S) URLs
-        if ((c == 'h' || c == 'H') &&
-            (
-                input.regionMatches(i, "https://", 0, 8, ignoreCase = true) ||
-                    input.regionMatches(i, "http://", 0, 7, ignoreCase = true)
-            )
-        ) {
-            val start = i
-            var k = i
-            while (k < len && !input[k].isWhitespace() && input[k] != ')' && input[k] != '>' && input[k] != ']') {
-                k++
-            }
-            ranges += start until k
-            i = k
+        val bareUrlEnd = findBareUrlEnd(input, i, lineEnd)
+        if (bareUrlEnd != -1) {
+            ranges += i until bareUrlEnd
+            i = bareUrlEnd
             continue
         }
 
-        // 3. Angle-bracket autolinks or residual HTML tags <...>
-        if (c == '<') {
-            val close = input.indexOf('>', i + 1)
-            val newline = input.indexOf('\n', i + 1)
-            if (close != -1 && (newline == -1 || close < newline)) {
-                ranges += i..close
-                i = close + 1
+        // 3. Angle-bracket autolinks or residual HTML tags <...> bounded to current line
+        if (input[i] == '<' && nextCloseAngle != -1) {
+            if (nextCloseAngle <= i) {
+                nextCloseAngle = findNextCloseAngle(input, i + 1, lineEnd)
+            }
+            if (nextCloseAngle != -1) {
+                ranges += i..nextCloseAngle
+                i = nextCloseAngle + 1
                 continue
             }
         }
 
         i++
     }
-    return ranges
+}
+
+private fun openBracketIndexAt(
+    input: String,
+    index: Int,
+    lineEnd: Int,
+): Int =
+    when {
+        input[index] == '[' -> index
+        input[index] == '!' && index + 1 < lineEnd && input[index + 1] == '[' -> index + 1
+        else -> -1
+    }
+
+private fun indexLineDelimiters(
+    input: String,
+    lineStart: Int,
+    lineEnd: Int,
+): IntArray {
+    val matchingClose = IntArray(lineEnd - lineStart) { -1 }
+    var bracketStack = IntArray(DEFAULT_DELIMITER_STACK_CAPACITY)
+    var bracketTop = 0
+    var parenStack = IntArray(DEFAULT_DELIMITER_STACK_CAPACITY)
+    var parenTop = 0
+
+    var p = lineStart
+    while (p < lineEnd) {
+        when (input[p]) {
+            '\\' -> p++
+            '[' -> {
+                if (bracketTop == bracketStack.size) {
+                    bracketStack = bracketStack.copyOf(bracketStack.size * 2)
+                }
+                bracketStack[bracketTop++] = p
+            }
+            ']' -> {
+                if (bracketTop > 0) {
+                    matchingClose[bracketStack[--bracketTop] - lineStart] = p
+                }
+            }
+            '(' -> {
+                if (parenTop == parenStack.size) {
+                    parenStack = parenStack.copyOf(parenStack.size * 2)
+                }
+                parenStack[parenTop++] = p
+            }
+            ')' -> {
+                if (parenTop > 0) {
+                    matchingClose[parenStack[--parenTop] - lineStart] = p
+                }
+            }
+        }
+        p++
+    }
+    return matchingClose
+}
+
+private fun findMatchingLinkEnd(
+    input: String,
+    openBracket: Int,
+    lineStart: Int,
+    lineEnd: Int,
+    matchingClose: IntArray,
+): Int {
+    val closedBracket = matchingClose[openBracket - lineStart]
+    val openParen = closedBracket + 1
+    val hasParenGroup = closedBracket != -1 && openParen < lineEnd && input[openParen] == '('
+    return if (hasParenGroup) matchingClose[openParen - lineStart] else -1
+}
+
+private fun findBareUrlEnd(
+    input: String,
+    start: Int,
+    lineEnd: Int,
+): Int {
+    val c = input[start]
+    val isHttpScheme =
+        (c == 'h' || c == 'H') &&
+            (
+                input.regionMatches(start, HTTPS_SCHEME_PREFIX, 0, HTTPS_SCHEME_PREFIX.length, ignoreCase = true) ||
+                    input.regionMatches(start, HTTP_SCHEME_PREFIX, 0, HTTP_SCHEME_PREFIX.length, ignoreCase = true)
+            )
+    if (!isHttpScheme) return -1
+    var k = start
+    while (k < lineEnd && !isBareUrlBoundary(input[k])) {
+        k++
+    }
+    return k
+}
+
+private fun isBareUrlBoundary(c: Char): Boolean = c.isWhitespace() || c == ')' || c == '>' || c == ']'
+
+private fun findNextCloseAngle(
+    input: String,
+    fromIndex: Int,
+    lineEnd: Int,
+): Int {
+    var k = fromIndex
+    while (k < lineEnd && input[k] != '>') {
+        k++
+    }
+    return if (k < lineEnd) k else -1
 }

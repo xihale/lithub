@@ -1,2 +1,3 @@
 com.lithub.android.detekt.LitHubTouchTargetRuleSetProvider
 com.lithub.android.detekt.LitHubDesignSystemRuleSetProvider
+com.lithub.android.detekt.LitHubReducedMotionRuleSetProvider

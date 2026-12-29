@@ -965,6 +965,216 @@ class SearchViewModelTest {
             }
         }
 
+    @Test
+    fun resolveIncompleteTrailingQualifier_resolvesQuickOperatorsAndSyntaxBuilders() {
+        val cases =
+            listOf(
+                "@" to ("user" to "@torvalds"),
+                "#" to ("topic" to "#android"),
+                "*." to ("extension" to "*.kt"),
+                "r:" to ("repo" to "r:owner/name"),
+                "u:" to ("user" to "u:torvalds"),
+                "l:" to ("language" to "l:kotlin"),
+                "s:" to ("stars" to "s:>1k"),
+                "by:" to ("author" to "by:octocat"),
+                "repo:" to ("repo" to "repo:owner/name"),
+                "aaa user：" to ("user" to "user:torvalds"),
+            )
+        for ((query, expected) in cases) {
+            val prompt = SearchQueryParser.resolveIncompleteTrailingQualifier(query)
+            assertEquals("Expected canonicalKey for $query", expected.first, prompt?.canonicalKey)
+            assertEquals("Expected fullExample for $query", expected.second, prompt?.fullExample)
+        }
+        assertNull(SearchQueryParser.resolveIncompleteTrailingQualifier(""))
+        assertNull(SearchQueryParser.resolveIncompleteTrailingQualifier("kotlin"))
+        assertNull(SearchQueryParser.resolveIncompleteTrailingQualifier("repo:xihale/lithub"))
+        assertNull(SearchQueryParser.resolveIncompleteTrailingQualifier("foo:"))
+    }
+
+    @Test
+    fun onQueryChange_incompleteQualifierKeepsFocusGateOpenAndSkipsSearchUntilCompleted() =
+        runBlocking {
+            val repo = FakeSearchRepository()
+            val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val vm =
+                    SearchViewModel.createForTest(
+                        repository = repo,
+                        scope = testScope,
+                        searchDebounceMs = 0L,
+                        autoLoadDiscovery = false,
+                    )
+
+                vm.onQueryChange("r:")
+                delay(20)
+                assertTrue(vm.uiState.value.hasQuery)
+                assertFalse(vm.uiState.value.isSearchableQuery)
+                assertEquals(
+                    "r:",
+                    vm.uiState.value.incompleteQualifierPrompt
+                        ?.token,
+                )
+                assertEquals(
+                    "r:owner/name",
+                    vm.uiState.value.incompleteQualifierPrompt
+                        ?.fullExample,
+                )
+                assertNull(repo.lastRepoPagedQuery)
+
+                vm.onQueryChange("r:xihale/lithub")
+                awaitIdle { !vm.uiState.value.isLoading && vm.uiState.value.hasSearched }
+                assertTrue(vm.uiState.value.isSearchableQuery)
+                assertNull(vm.uiState.value.incompleteQualifierPrompt)
+                assertEquals("repo:xihale/lithub", repo.lastRepoPagedQuery)
+            } finally {
+                testScope.cancel()
+            }
+        }
+
+    @Test
+    fun issuePrStateFilter_twoWaySyncsWithInlineQualifiersAndRewritesConflicts() =
+        runBlocking {
+            val repo = FakeSearchRepository()
+            val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val vm =
+                    SearchViewModel.createForTest(
+                        repository = repo,
+                        scope = testScope,
+                        searchDebounceMs = 0L,
+                        autoLoadDiscovery = false,
+                    )
+                vm.selectScope(SearchScope.ISSUES)
+
+                // Typing inline qualifier updates chip state in the same update
+                vm.onQueryChange("crash is:closed")
+                assertEquals(IssuePrStateFilter.CLOSED, vm.uiState.value.issuePrStateFilter)
+                assertNull(vm.uiState.value.issuePrStateInlineOverride)
+                awaitIdle { !vm.uiState.value.isLoading && repo.lastIssueQuery == "crash is:closed" }
+                assertEquals("crash is:closed", repo.lastIssueQuery)
+
+                // Typing state:open updates chip state to OPEN
+                vm.onQueryChange("crash state:open")
+                assertEquals(IssuePrStateFilter.OPEN, vm.uiState.value.issuePrStateFilter)
+                awaitIdle { !vm.uiState.value.isLoading && repo.lastIssueQuery == "crash is:open" }
+
+                // Tapping Closed chip rewrites conflicting inline qualifier and executes updated query
+                vm.selectIssuePrStateFilter(IssuePrStateFilter.CLOSED)
+                assertEquals("crash is:closed", vm.query.value)
+                assertEquals(IssuePrStateFilter.CLOSED, vm.uiState.value.issuePrStateFilter)
+                awaitIdle { !vm.uiState.value.isLoading && repo.lastIssueQuery == "crash is:closed" }
+                assertEquals("crash is:closed", repo.lastIssueQuery)
+
+                // Tapping All chip removes conflicting inline qualifier
+                vm.selectIssuePrStateFilter(IssuePrStateFilter.ALL)
+                assertEquals("crash", vm.query.value)
+                assertEquals(IssuePrStateFilter.ALL, vm.uiState.value.issuePrStateFilter)
+                awaitIdle { !vm.uiState.value.isLoading && repo.lastIssueQuery == "crash" }
+                assertEquals("crash", repo.lastIssueQuery)
+
+                // Manually deleting inline qualifier resets synced chip to ALL
+                vm.onQueryChange("crash is:open")
+                assertEquals(IssuePrStateFilter.OPEN, vm.uiState.value.issuePrStateFilter)
+                vm.onQueryChange("crash")
+                assertEquals(IssuePrStateFilter.ALL, vm.uiState.value.issuePrStateFilter)
+            } finally {
+                testScope.cancel()
+            }
+        }
+
+    @Test
+    fun userTypeFilter_twoWaySyncsWithInlineQualifiersAndRewritesConflicts() =
+        runBlocking {
+            val repo = FakeSearchRepository()
+            val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val vm =
+                    SearchViewModel.createForTest(
+                        repository = repo,
+                        scope = testScope,
+                        searchDebounceMs = 0L,
+                        autoLoadDiscovery = false,
+                    )
+                vm.selectScope(SearchScope.USERS)
+
+                vm.onQueryChange("google type:org")
+                assertTrue(vm.uiState.value.organizationsOnly)
+                assertNull(vm.uiState.value.userTypeInlineOverride)
+                awaitIdle { !vm.uiState.value.isLoading && repo.lastUserQuery == "google type:org" }
+
+                // Toggling off removes type:org from the query
+                vm.toggleOrganizationsOnly()
+                assertEquals("google", vm.query.value)
+                assertFalse(vm.uiState.value.organizationsOnly)
+                awaitIdle { !vm.uiState.value.isLoading && repo.lastUserQuery == "google" }
+
+                // Inline type:user syncs chip off, toggling on rewrites to type:org
+                vm.onQueryChange("torvalds type:user")
+                assertFalse(vm.uiState.value.organizationsOnly)
+                assertNull(vm.uiState.value.userTypeInlineOverride)
+                vm.toggleOrganizationsOnly()
+                assertEquals("torvalds type:org", vm.query.value)
+                assertTrue(vm.uiState.value.organizationsOnly)
+                awaitIdle { !vm.uiState.value.isLoading && repo.lastUserQuery == "torvalds type:org" }
+            } finally {
+                testScope.cancel()
+            }
+        }
+
+    @Test
+    fun unmappableInlineQualifiers_clearChipHighlightsShowOverrideAndReplaceOnChipTap() =
+        runBlocking {
+            val repo = FakeSearchRepository()
+            val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val vm =
+                    SearchViewModel.createForTest(
+                        repository = repo,
+                        scope = testScope,
+                        searchDebounceMs = 0L,
+                        autoLoadDiscovery = false,
+                    )
+
+                // Issue/PR unmappable inline qualifiers: is:merged and -is:open
+                vm.selectScope(SearchScope.ISSUES)
+                vm.selectIssuePrStateFilter(IssuePrStateFilter.OPEN)
+                vm.onQueryChange("compose is:merged")
+                assertEquals(IssuePrStateFilter.ALL, vm.uiState.value.issuePrStateFilter)
+                assertEquals("is:merged", vm.uiState.value.issuePrStateInlineOverride)
+
+                // Tapping All chip clears override and strips is:merged
+                vm.selectIssuePrStateFilter(IssuePrStateFilter.ALL)
+                assertEquals("compose", vm.query.value)
+                assertNull(vm.uiState.value.issuePrStateInlineOverride)
+                awaitIdle { !vm.uiState.value.isLoading && repo.lastIssueQuery == "compose" }
+
+                vm.onQueryChange("compose -is:open")
+                assertEquals("-is:open", vm.uiState.value.issuePrStateInlineOverride)
+                vm.selectIssuePrStateFilter(IssuePrStateFilter.CLOSED)
+                assertEquals("compose is:closed", vm.query.value)
+                assertNull(vm.uiState.value.issuePrStateInlineOverride)
+                assertEquals(IssuePrStateFilter.CLOSED, vm.uiState.value.issuePrStateFilter)
+                awaitIdle { !vm.uiState.value.isLoading && repo.lastIssueQuery == "compose is:closed" }
+
+                // Users unmappable inline qualifier: -type:org
+                vm.selectScope(SearchScope.USERS)
+                vm.toggleOrganizationsOnly()
+                assertTrue(vm.uiState.value.organizationsOnly)
+                vm.onQueryChange("kotlin -type:org")
+                assertFalse(vm.uiState.value.organizationsOnly)
+                assertEquals("-type:org", vm.uiState.value.userTypeInlineOverride)
+
+                // Tapping Organizations only replaces -type:org with type:org
+                vm.toggleOrganizationsOnly()
+                assertEquals("kotlin type:org", vm.query.value)
+                assertTrue(vm.uiState.value.organizationsOnly)
+                assertNull(vm.uiState.value.userTypeInlineOverride)
+                awaitIdle { !vm.uiState.value.isLoading && repo.lastUserQuery == "kotlin type:org" }
+            } finally {
+                testScope.cancel()
+            }
+        }
+
     private suspend fun awaitIdle(predicate: () -> Boolean) {
         repeat(50) {
             if (predicate()) return

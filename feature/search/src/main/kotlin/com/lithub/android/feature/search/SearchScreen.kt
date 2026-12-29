@@ -606,6 +606,7 @@ fun SearchCodeScreen(
                     UserFilterRow(
                         organizationsOnly = uiState.organizationsOnly,
                         onToggleOrganizationsOnly = viewModel::toggleOrganizationsOnly,
+                        inlineOverride = uiState.userTypeInlineOverride,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
@@ -625,6 +626,7 @@ fun SearchCodeScreen(
                         activeSort = uiState.issuePrSort,
                         onSelectStateFilter = viewModel::selectIssuePrStateFilter,
                         onSelectSort = viewModel::selectIssuePrSort,
+                        inlineStateOverride = uiState.issuePrStateInlineOverride,
                     )
                 }
             }
@@ -640,64 +642,78 @@ fun SearchCodeScreen(
                     uiState.isLoading && !uiState.activeScopeIsEmpty()
                 }
 
-            if ((isSearchFocused || isStandaloneSearch) && !uiState.hasQuery) {
-                SearchFocusPane(
-                    savedSearches = uiState.savedSearches,
-                    searchHistory = uiState.searchHistory,
-                    activeScope = uiState.activeScope,
-                    onSelectSavedSearch = { saved ->
-                        dismissKeyboard()
-                        viewModel.applySavedSearch(saved)
-                    },
-                    onEditSavedSearch = { saved ->
-                        dismissKeyboard()
-                        saveSearchDraft =
-                            SaveSearchDraft(
-                                id = saved.id,
-                                initialName = saved.name,
-                                query = saved.query,
-                                scope = saved.scope,
-                                issuePrStateFilter = saved.issuePrStateFilter,
-                                issuePrSort = saved.issuePrSort,
-                                initialPinnedToHome = saved.pinnedToHome,
-                            )
-                    },
-                    onMoveSavedSearchUp = { id -> viewModel.moveSavedSearch(id, direction = -1) },
-                    onMoveSavedSearchDown = { id -> viewModel.moveSavedSearch(id, direction = 1) },
-                    onDeleteSavedSearch = viewModel::deleteSavedSearch,
-                    onSelectHistory = { entry ->
-                        dismissKeyboard()
-                        viewModel.selectHistoryEntry(entry)
-                    },
-                    onSaveHistory = { entry ->
-                        dismissKeyboard()
-                        val resolvedScope =
-                            SearchScope.entries.firstOrNull {
-                                it.name.equals(entry.scope, ignoreCase = true)
-                            } ?: uiState.activeScope
-                        saveSearchDraft =
-                            SaveSearchDraft(
-                                id = 0L,
-                                initialName = SavedSearch.defaultNameForQuery(entry.query),
-                                query = SavedSearch.normalizeQuery(entry.query),
-                                scope = resolvedScope,
-                                issuePrStateFilter = null,
-                                issuePrSort = null,
-                                initialPinnedToHome = false,
-                            )
-                    },
-                    onRemoveHistory = viewModel::deleteSearchHistory,
-                    onClearHistory = viewModel::clearSearchHistory,
-                    onSelectQualifier = { qualifier ->
-                        haptics.segmentTick()
-                        viewModel.onQueryChange(qualifier)
-                    },
+            if ((isSearchFocused || isStandaloneSearch) && !uiState.isSearchableQuery) {
+                Column(
                     modifier =
                         Modifier
                             .weight(1f)
-                            .fillMaxWidth()
-                            .nestedScroll(scrollDismissKeyboardConnection),
-                )
+                            .fillMaxWidth(),
+                ) {
+                    val prompt = uiState.incompleteQualifierPrompt
+                    if (prompt != null) {
+                        IncompleteQualifierPromptBanner(
+                            prompt = prompt,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                    SearchFocusPane(
+                        savedSearches = uiState.savedSearches,
+                        searchHistory = uiState.searchHistory,
+                        activeScope = uiState.activeScope,
+                        onSelectSavedSearch = { saved ->
+                            dismissKeyboard()
+                            viewModel.applySavedSearch(saved)
+                        },
+                        onEditSavedSearch = { saved ->
+                            dismissKeyboard()
+                            saveSearchDraft =
+                                SaveSearchDraft(
+                                    id = saved.id,
+                                    initialName = saved.name,
+                                    query = saved.query,
+                                    scope = saved.scope,
+                                    issuePrStateFilter = saved.issuePrStateFilter,
+                                    issuePrSort = saved.issuePrSort,
+                                    initialPinnedToHome = saved.pinnedToHome,
+                                )
+                        },
+                        onMoveSavedSearchUp = { id -> viewModel.moveSavedSearch(id, direction = -1) },
+                        onMoveSavedSearchDown = { id -> viewModel.moveSavedSearch(id, direction = 1) },
+                        onDeleteSavedSearch = viewModel::deleteSavedSearch,
+                        onSelectHistory = { entry ->
+                            dismissKeyboard()
+                            viewModel.selectHistoryEntry(entry)
+                        },
+                        onSaveHistory = { entry ->
+                            dismissKeyboard()
+                            val resolvedScope =
+                                SearchScope.entries.firstOrNull {
+                                    it.name.equals(entry.scope, ignoreCase = true)
+                                } ?: uiState.activeScope
+                            saveSearchDraft =
+                                SaveSearchDraft(
+                                    id = 0L,
+                                    initialName = SavedSearch.defaultNameForQuery(entry.query),
+                                    query = SavedSearch.normalizeQuery(entry.query),
+                                    scope = resolvedScope,
+                                    issuePrStateFilter = null,
+                                    issuePrSort = null,
+                                    initialPinnedToHome = false,
+                                )
+                        },
+                        onRemoveHistory = viewModel::deleteSearchHistory,
+                        onClearHistory = viewModel::clearSearchHistory,
+                        onSelectQualifier = { qualifier ->
+                            haptics.segmentTick()
+                            viewModel.onQueryChange(qualifier)
+                        },
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .nestedScroll(scrollDismissKeyboardConnection),
+                    )
+                }
             } else {
                 LitHubPullToRefreshBox(
                     isRefreshing = isPullRefreshing,
@@ -1455,38 +1471,160 @@ private fun RepoSortRow(
 }
 
 @Composable
-private fun UserFilterRow(
+internal fun UserFilterRow(
     organizationsOnly: Boolean,
     onToggleOrganizationsOnly: () -> Unit,
     modifier: Modifier = Modifier,
+    inlineOverride: String? = null,
 ) {
     val extended = LitHubTheme.extendedColors
-    Row(
+    val isSelected = inlineOverride == null && organizationsOnly
+    Column(
         modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(
-            text = stringResource(R.string.search_filter_label),
-            style = MaterialTheme.typography.labelMedium,
-            color = extended.textTertiary,
-        )
-        LitHubFilterChip(
-            selected = organizationsOnly,
-            onClick = onToggleOrganizationsOnly,
-            leadingIcon = {
-                Icon(
-                    imageVector = LitHubIcons.Business,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.search_filter_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = extended.textTertiary,
+            )
+            LitHubFilterChip(
+                selected = isSelected,
+                onClick = onToggleOrganizationsOnly,
+                leadingIcon = {
+                    Icon(
+                        imageVector = LitHubIcons.Business,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                    )
+                },
+                label = {
+                    Text(
+                        text = stringResource(R.string.search_orgs_only),
+                        style =
+                            MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                        maxLines = 1,
+                    )
+                },
+            )
+        }
+        if (inlineOverride != null) {
+            InlineFilterOverrideNote(qualifier = inlineOverride)
+        }
+    }
+}
+
+@Composable
+internal fun IssuePrFilterAndSortSection(
+    activeStateFilter: IssuePrStateFilter,
+    activeSort: IssuePrSortOption,
+    onSelectStateFilter: (IssuePrStateFilter) -> Unit,
+    onSelectSort: (IssuePrSortOption) -> Unit,
+    modifier: Modifier = Modifier,
+    inlineStateOverride: String? = null,
+) {
+    val extended = LitHubTheme.extendedColors
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            issuePrStateFilterItems(
+                activeStateFilter = activeStateFilter,
+                inlineStateOverride = inlineStateOverride,
+                onSelectStateFilter = onSelectStateFilter,
+            )
+            item(key = "issue-filter-divider", contentType = "divider") {
+                Box(
+                    modifier =
+                        Modifier
+                            .padding(horizontal = 2.dp)
+                            .width(1.dp)
+                            .height(18.dp)
+                            .background(extended.hairline),
                 )
-            },
+            }
+            item(key = "issue-sort-label", contentType = "sort_label") {
+                Icon(
+                    imageVector = LitHubIcons.Sort,
+                    contentDescription = stringResource(R.string.search_sort_label),
+                    modifier = Modifier.size(16.dp),
+                    tint = extended.textTertiary,
+                )
+            }
+            issuePrSortItems(
+                activeSort = activeSort,
+                onSelectSort = onSelectSort,
+            )
+        }
+        if (inlineStateOverride != null) {
+            InlineFilterOverrideNote(
+                qualifier = inlineStateOverride,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+    }
+}
+
+private fun LazyListScope.issuePrStateFilterItems(
+    activeStateFilter: IssuePrStateFilter,
+    inlineStateOverride: String?,
+    onSelectStateFilter: (IssuePrStateFilter) -> Unit,
+) {
+    items(
+        IssuePrStateFilter.entries,
+        key = { "state:${it.name}" },
+        contentType = { "issue_state_filter" },
+    ) { filter ->
+        val isSelected = inlineStateOverride == null && filter == activeStateFilter
+        LitHubFilterChip(
+            selected = isSelected,
+            onClick = { onSelectStateFilter(filter) },
             label = {
                 Text(
-                    text = stringResource(R.string.search_orgs_only),
+                    text = filter.label,
                     style =
                         MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (organizationsOnly) FontWeight.SemiBold else FontWeight.Medium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                    maxLines = 1,
+                )
+            },
+        )
+    }
+}
+
+private fun LazyListScope.issuePrSortItems(
+    activeSort: IssuePrSortOption,
+    onSelectSort: (IssuePrSortOption) -> Unit,
+) {
+    items(
+        IssuePrSortOption.entries,
+        key = { "sort:${it.name}" },
+        contentType = { "issue_sort" },
+    ) { option ->
+        val isSelected = option == activeSort
+        LitHubFilterChip(
+            selected = isSelected,
+            onClick = { onSelectSort(option) },
+            label = {
+                Text(
+                    text = option.label,
+                    style =
+                        MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         ),
                     maxLines = 1,
                 )
@@ -1496,84 +1634,16 @@ private fun UserFilterRow(
 }
 
 @Composable
-private fun IssuePrFilterAndSortSection(
-    activeStateFilter: IssuePrStateFilter,
-    activeSort: IssuePrSortOption,
-    onSelectStateFilter: (IssuePrStateFilter) -> Unit,
-    onSelectSort: (IssuePrSortOption) -> Unit,
+private fun InlineFilterOverrideNote(
+    qualifier: String,
     modifier: Modifier = Modifier,
 ) {
-    val extended = LitHubTheme.extendedColors
-    LazyRow(
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        items(
-            IssuePrStateFilter.entries,
-            key = { "state:${it.name}" },
-            contentType = { "issue_state_filter" },
-        ) { filter ->
-            val isSelected = filter == activeStateFilter
-            LitHubFilterChip(
-                selected = isSelected,
-                onClick = { onSelectStateFilter(filter) },
-                label = {
-                    Text(
-                        text = filter.label,
-                        style =
-                            MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
-                        maxLines = 1,
-                    )
-                },
-            )
-        }
-
-        item(key = "issue-filter-divider", contentType = "divider") {
-            Box(
-                modifier =
-                    Modifier
-                        .padding(horizontal = 2.dp)
-                        .width(1.dp)
-                        .height(18.dp)
-                        .background(extended.hairline),
-            )
-        }
-
-        item(key = "issue-sort-label", contentType = "sort_label") {
-            Icon(
-                imageVector = LitHubIcons.Sort,
-                contentDescription = stringResource(R.string.search_sort_label),
-                modifier = Modifier.size(16.dp),
-                tint = extended.textTertiary,
-            )
-        }
-
-        items(
-            IssuePrSortOption.entries,
-            key = { "sort:${it.name}" },
-            contentType = { "issue_sort" },
-        ) { option ->
-            val isSelected = option == activeSort
-            LitHubFilterChip(
-                selected = isSelected,
-                onClick = { onSelectSort(option) },
-                label = {
-                    Text(
-                        text = option.label,
-                        style =
-                            MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
-                        maxLines = 1,
-                    )
-                },
-            )
-        }
-    }
+    Text(
+        text = stringResource(R.string.search_inline_filter_override_note, qualifier),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -1973,6 +2043,63 @@ internal fun SearchFocusPane(
             },
             onDismiss = { showClearHistoryDialog = false },
         )
+    }
+}
+
+@Composable
+internal fun IncompleteQualifierPromptBanner(
+    prompt: IncompleteQualifierPrompt,
+    modifier: Modifier = Modifier,
+) {
+    val extended = LitHubTheme.extendedColors
+    val primary = MaterialTheme.colorScheme.primary
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    Surface(
+        shape = RoundedCornerShape(0.dp),
+        color = primaryContainer.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, primary.copy(alpha = 0.28f)),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Surface(shape = RoundedCornerShape(0.dp), color = primaryContainer) {
+                Text(
+                    text = prompt.token,
+                    style =
+                        LitHubMonoMetaTextStyle.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = primary,
+                        ),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.search_incomplete_qualifier_prompt_title, prompt.token),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = prompt.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.search_incomplete_qualifier_example, prompt.fullExample),
+                    style = LitHubMonoMetaTextStyle.copy(fontSize = 11.5.sp, color = extended.textTertiary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
@@ -2817,6 +2944,14 @@ internal fun ActiveSearchResultsPane(
         LitHubLoadableSectionState.CONTENT,
         LitHubLoadableSectionState.CONTENT_WITH_ERROR,
         -> {
+            if (!uiState.hasSearched && !uiState.isLoading && uiState.activeScopeIsEmpty()) {
+                UnsearchedQueryEmptyState(
+                    incompleteQualifierPrompt = uiState.incompleteQualifierPrompt,
+                    onClearQuery = onClearQuery,
+                    modifier = modifier,
+                )
+                return
+            }
             Column(modifier = modifier) {
                 if (sectionState == LitHubLoadableSectionState.CONTENT_WITH_ERROR) {
                     LitHubInlineStatusPill(
@@ -3672,6 +3807,45 @@ internal fun LazyListScope.paginationFooterItem(
         key = "pagination-footer",
         contentType = "pagination-footer",
     )
+}
+
+@Composable
+private fun UnsearchedQueryEmptyState(
+    incompleteQualifierPrompt: IncompleteQualifierPrompt?,
+    onClearQuery: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val title =
+        if (incompleteQualifierPrompt != null) {
+            stringResource(R.string.search_incomplete_qualifier_prompt_title, incompleteQualifierPrompt.token)
+        } else {
+            stringResource(R.string.search_guided_empty_title)
+        }
+    val subtitle =
+        if (incompleteQualifierPrompt != null) {
+            stringResource(
+                R.string.search_incomplete_qualifier_empty_subtitle,
+                incompleteQualifierPrompt.description,
+                incompleteQualifierPrompt.fullExample,
+            )
+        } else {
+            stringResource(R.string.search_guided_empty_subtitle)
+        }
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp),
+    ) {
+        LitHubEmptyState(
+            title = title,
+            subtitle = subtitle,
+            icon = LitHubIcons.Search,
+            actionLabel = stringResource(R.string.search_clear_cd),
+            onAction = onClearQuery,
+        )
+    }
 }
 
 @Composable

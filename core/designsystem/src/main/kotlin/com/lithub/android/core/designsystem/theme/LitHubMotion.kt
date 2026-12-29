@@ -3,6 +3,8 @@ package com.lithub.android.core.designsystem.theme
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -25,6 +27,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
@@ -576,4 +582,102 @@ fun <S> LitHubAnimatedContent(
         contentKey = contentKey,
         content = content,
     )
+}
+
+/**
+ * Theme-aware [AnimatedVisibility] wrapper that defaults to [LitHubMotion.expandEnter] and
+ * [LitHubMotion.collapseExit], honoring [LitHubTheme.reducedMotion] automatically.
+ */
+@Composable
+fun LitHubAnimatedVisibility(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    enter: EnterTransition = LitHubMotion.expandEnter(),
+    exit: ExitTransition = LitHubMotion.collapseExit(),
+    label: String = "LitHubAnimatedVisibility",
+    content: @Composable AnimatedVisibilityScope.() -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = enter,
+        exit = exit,
+        label = label,
+        content = content,
+    )
+}
+
+/**
+ * [ColumnScope] overload of [LitHubAnimatedVisibility] honoring [LitHubTheme.reducedMotion].
+ */
+@Composable
+fun ColumnScope.LitHubAnimatedVisibility(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    enter: EnterTransition = LitHubMotion.expandEnter(),
+    exit: ExitTransition = LitHubMotion.collapseExit(),
+    label: String = "LitHubAnimatedVisibility",
+    content: @Composable AnimatedVisibilityScope.() -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = enter,
+        exit = exit,
+        label = label,
+        content = content,
+    )
+}
+
+/**
+ * [RowScope] overload of [LitHubAnimatedVisibility] honoring [LitHubTheme.reducedMotion].
+ */
+@Composable
+fun RowScope.LitHubAnimatedVisibility(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    enter: EnterTransition = LitHubMotion.expandEnter(),
+    exit: ExitTransition = LitHubMotion.collapseExit(),
+    label: String = "LitHubAnimatedVisibility",
+    content: @Composable AnimatedVisibilityScope.() -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = enter,
+        exit = exit,
+        label = label,
+        content = content,
+    )
+}
+
+/**
+ * Scrolls this [LazyListState] to [index], jumping immediately when [reducedMotion] is enabled
+ * and animating smoothly otherwise.
+ */
+suspend fun LazyListState.scrollToItemRespectingMotion(
+    index: Int,
+    reducedMotion: Boolean,
+    scrollOffset: Int = 0,
+) {
+    if (reducedMotion) {
+        scrollToItem(index = index, scrollOffset = scrollOffset)
+    } else {
+        animateScrollToItem(index = index, scrollOffset = scrollOffset)
+    }
+}
+
+/**
+ * Scrolls this [ScrollState] to [value], jumping immediately when [reducedMotion] is enabled
+ * and animating smoothly otherwise.
+ */
+suspend fun ScrollState.scrollToRespectingMotion(
+    value: Int,
+    reducedMotion: Boolean,
+) {
+    if (reducedMotion) {
+        scrollTo(value)
+    } else {
+        animateScrollTo(value)
+    }
 }

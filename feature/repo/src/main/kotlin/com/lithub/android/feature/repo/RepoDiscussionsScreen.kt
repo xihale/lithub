@@ -1,4 +1,6 @@
 package com.lithub.android.feature.repo
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -42,11 +44,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -107,9 +111,11 @@ import com.lithub.android.core.designsystem.component.shareTextUrl
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
+import com.lithub.android.core.designsystem.theme.LitHubMotion
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
+import com.lithub.android.core.designsystem.theme.scrollToItemRespectingMotion
 import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.ComposerTriggerKind
 import com.lithub.android.core.model.DiscussionCategory
@@ -130,10 +136,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -286,6 +294,121 @@ private fun replaceDiscussionSummary(
 ): ImmutableList<DiscussionSummary> =
     discussions.map { if (it.number == summary.number) summary else it }.toImmutableList()
 
+internal fun resolveDiscussionCategoryBySlugOrName(
+    categories: List<DiscussionCategory>,
+    slugOrName: String?,
+): DiscussionCategory? {
+    val target = slugOrName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return categories.firstOrNull { it.slug.isNotBlank() && it.slug.equals(target, ignoreCase = true) }
+        ?: categories.firstOrNull { it.name.equals(target, ignoreCase = true) }
+}
+
+private data class DiscussionsInitialLoadRequest(
+    val owner: String,
+    val repo: String,
+    val categoryId: String?,
+    val initialCategorySlug: String?,
+)
+
+private data class DiscussionsInitialLoadResult(
+    val categories: ImmutableList<DiscussionCategory>,
+    val effectiveCategoryId: String?,
+    val discussionsResult: Result<com.lithub.android.core.model.CursorPagedResult<DiscussionSummary>>,
+)
+
+private fun applyDiscussionCategoriesAndPageResult(
+    current: RepoDiscussionsUiState,
+    request: DiscussionsInitialLoadRequest,
+    loadResult: DiscussionsInitialLoadResult,
+    cache: MutableMap<String?, DiscussionsCacheEntry>,
+): RepoDiscussionsUiState =
+    loadResult.discussionsResult.fold(
+        onSuccess = { page ->
+            val immutableItems = page.items.distinctBy { it.id }.toImmutableList()
+            cache[loadResult.effectiveCategoryId] =
+                DiscussionsCacheEntry(
+                    items = immutableItems,
+                    nextCursor = page.endCursor,
+                    hasMore = page.hasNextPage,
+                    hasLoadedAdditionalPage = false,
+                    timestampMs = System.currentTimeMillis(),
+                )
+            if (!matchesDiscussionsContext(current, request.owner, request.repo, loadResult.effectiveCategoryId)) {
+                current
+            } else {
+                current.copy(
+                    categories = loadResult.categories,
+                    discussions = immutableItems,
+                    nextCursor = page.endCursor,
+                    hasMore = page.hasNextPage,
+                    isLoadingMore = false,
+                    loadMoreError = null,
+                    hasLoadedAdditionalPage = false,
+                    isLoadingList = false,
+                    isRefreshing = false,
+                    hasLoaded = true,
+                    listError = null,
+                )
+            }
+        },
+        onFailure = { error ->
+            if (current.owner != request.owner || current.repo != request.repo) {
+                current
+            } else {
+                current.copy(
+                    categories = loadResult.categories,
+                    isLoadingList = false,
+                    isRefreshing = false,
+                    isLoadingMore = false,
+                    hasLoaded = true,
+                    listError = formatDiscussionError(error).first,
+                )
+            }
+        },
+    )
+
+private suspend fun fetchCategoriesAndInitialDiscussions(
+    repository: LitHubRepository,
+    request: DiscussionsInitialLoadRequest,
+    fallbackCategories: () -> ImmutableList<DiscussionCategory>,
+    onResolvedInitialCategory: (ImmutableList<DiscussionCategory>, String?) -> Unit,
+): DiscussionsInitialLoadResult =
+    if (request.initialCategorySlug != null && request.categoryId == null) {
+        val resolvedCategories =
+            repository
+                .getRepoDiscussionCategories(request.owner, request.repo)
+                .getOrElse { fallbackCategories() }
+                .toImmutableList()
+        val effectiveCategoryId =
+            resolveDiscussionCategoryBySlugOrName(resolvedCategories, request.initialCategorySlug)?.id
+        onResolvedInitialCategory(resolvedCategories, effectiveCategoryId)
+        val discussionsResult =
+            repository.getRepoDiscussions(
+                owner = request.owner,
+                repo = request.repo,
+                categoryId = effectiveCategoryId,
+            )
+        DiscussionsInitialLoadResult(resolvedCategories, effectiveCategoryId, discussionsResult)
+    } else {
+        coroutineScope {
+            val categoriesDeferred = async { repository.getRepoDiscussionCategories(request.owner, request.repo) }
+            val discussionsDeferred =
+                async {
+                    repository.getRepoDiscussions(
+                        owner = request.owner,
+                        repo = request.repo,
+                        categoryId = request.categoryId,
+                    )
+                }
+            val resolvedCategories =
+                categoriesDeferred
+                    .await()
+                    .getOrElse { fallbackCategories() }
+                    .toImmutableList()
+            DiscussionsInitialLoadResult(resolvedCategories, request.categoryId, discussionsDeferred.await())
+        }
+    }
+
 @HiltViewModel
 class RepoDiscussionsViewModel : ViewModel {
     private val repository: LitHubRepository
@@ -334,11 +457,19 @@ class RepoDiscussionsViewModel : ViewModel {
         owner: String,
         repo: String,
         initialDiscussionNumber: Int? = null,
+        initialCategorySlug: String? = null,
     ) {
         autocompleteController.bindRepo(owner, repo)
         val current = _uiState.value
         val validInitialNumber = initialDiscussionNumber?.takeIf { it > 0 }
+        val normalizedSlug = initialCategorySlug?.trim()?.takeIf { it.isNotEmpty() }
         if (current.owner == owner && current.repo == repo && (current.isLoadingList || current.hasLoaded)) {
+            if (normalizedSlug != null) {
+                val matched = resolveDiscussionCategoryBySlugOrName(current.categories, normalizedSlug)
+                if (matched != null && current.selectedCategoryId != matched.id) {
+                    selectCategory(matched.id)
+                }
+            }
             if (validInitialNumber != null && current.activeDiscussionNumber != validInitialNumber) {
                 openDiscussion(validInitialNumber)
             }
@@ -354,7 +485,12 @@ class RepoDiscussionsViewModel : ViewModel {
                 repo = repo,
                 isLoadingList = true,
             )
-        loadCategoriesAndDiscussions(owner = owner, repo = repo, categoryId = null)
+        loadCategoriesAndDiscussions(
+            owner = owner,
+            repo = repo,
+            categoryId = null,
+            initialCategorySlug = normalizedSlug,
+        )
         if (validInitialNumber != null) {
             openDiscussion(validInitialNumber)
         }
@@ -746,6 +882,7 @@ class RepoDiscussionsViewModel : ViewModel {
         repo: String,
         categoryId: String?,
         isRefresh: Boolean = false,
+        initialCategorySlug: String? = null,
     ) {
         listJob?.cancel()
         loadMoreJob?.cancel()
@@ -758,68 +895,33 @@ class RepoDiscussionsViewModel : ViewModel {
                 listError = null,
             )
         }
+        val request =
+            DiscussionsInitialLoadRequest(
+                owner = owner,
+                repo = repo,
+                categoryId = categoryId,
+                initialCategorySlug = initialCategorySlug,
+            )
         listJob =
             viewModelScope.launch {
-                coroutineScope {
-                    val categoriesDeferred = async { repository.getRepoDiscussionCategories(owner, repo) }
-                    val discussionsDeferred =
-                        async {
-                            repository.getRepoDiscussions(
-                                owner = owner,
-                                repo = repo,
-                                categoryId = categoryId,
-                            )
-                        }
-                    val categoriesResult = categoriesDeferred.await()
-                    val discussionsResult = discussionsDeferred.await()
-
-                    val resolvedCategories =
-                        categoriesResult
-                            .getOrElse { _uiState.value.categories }
-                            .toImmutableList()
-                    discussionsResult.fold(
-                        onSuccess = { page ->
-                            val immutableItems = page.items.distinctBy { it.id }.toImmutableList()
-                            discussionsByCategoryCache[categoryId] =
-                                DiscussionsCacheEntry(
-                                    items = immutableItems,
-                                    nextCursor = page.endCursor,
-                                    hasMore = page.hasNextPage,
-                                    hasLoadedAdditionalPage = false,
-                                    timestampMs = System.currentTimeMillis(),
-                                )
-                            _uiState.update {
-                                if (!matchesDiscussionsContext(it, owner, repo, categoryId)) {
-                                    return@update it
-                                }
-                                it.copy(
-                                    categories = resolvedCategories,
-                                    discussions = immutableItems,
-                                    nextCursor = page.endCursor,
-                                    hasMore = page.hasNextPage,
-                                    isLoadingMore = false,
-                                    loadMoreError = null,
-                                    hasLoadedAdditionalPage = false,
-                                    isLoadingList = false,
-                                    isRefreshing = false,
-                                    hasLoaded = true,
-                                    listError = null,
-                                )
-                            }
-                        },
-                        onFailure = { error ->
+                val loadResult =
+                    fetchCategoriesAndInitialDiscussions(
+                        repository = repository,
+                        request = request,
+                        fallbackCategories = { _uiState.value.categories },
+                        onResolvedInitialCategory = { categories, resolvedCategoryId ->
                             _uiState.update {
                                 if (it.owner != owner || it.repo != repo) return@update it
-                                it.copy(
-                                    categories = resolvedCategories,
-                                    isLoadingList = false,
-                                    isRefreshing = false,
-                                    isLoadingMore = false,
-                                    hasLoaded = true,
-                                    listError = formatDiscussionError(error).first,
-                                )
+                                it.copy(categories = categories, selectedCategoryId = resolvedCategoryId)
                             }
                         },
+                    )
+                _uiState.update {
+                    applyDiscussionCategoriesAndPageResult(
+                        current = it,
+                        request = request,
+                        loadResult = loadResult,
+                        cache = discussionsByCategoryCache,
                     )
                 }
             }
@@ -917,6 +1019,11 @@ fun RepoDiscussionsSheet(
     onOpenSavedReplies: (() -> Unit)? = null,
     onNestedLayerOpenChanged: (Boolean) -> Unit = {},
     initialDiscussionNumber: Int? = null,
+    initialCategorySlug: String? = null,
+    openComposer: Boolean = false,
+    initialTitle: String? = null,
+    initialBody: String? = null,
+    targetCommentId: Long? = null,
     exitOnInitialDiscussionBack: Boolean = false,
 ) {
     val viewModel: RepoDiscussionsViewModel = hiltViewModel()
@@ -925,12 +1032,19 @@ fun RepoDiscussionsSheet(
     val composerAutocomplete by viewModel.composerAutocomplete.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     val externalUrlOpener = LocalExternalUrlOpener.current
-    var showCreateDialog by remember { mutableStateOf(false) }
+    var showCreateDialog by
+        rememberSaveable(owner, repo, openComposer, initialCategorySlug, initialTitle, initialBody) {
+            mutableStateOf(openComposer)
+        }
+    var useInitialComposerPrefill by
+        rememberSaveable(owner, repo, openComposer, initialCategorySlug, initialTitle, initialBody) {
+            mutableStateOf(openComposer)
+        }
     val latestOnNestedLayerOpenChanged by rememberUpdatedState(onNestedLayerOpenChanged)
     val hasNestedLayer = uiState.activeDiscussionNumber != null || showCreateDialog
 
-    LaunchedEffect(owner, repo, initialDiscussionNumber) {
-        viewModel.bind(owner, repo, initialDiscussionNumber)
+    LaunchedEffect(owner, repo, initialDiscussionNumber, initialCategorySlug) {
+        viewModel.bind(owner, repo, initialDiscussionNumber, initialCategorySlug)
     }
 
     LaunchedEffect(hasNestedLayer) {
@@ -1005,6 +1119,7 @@ fun RepoDiscussionsSheet(
                         onBack = onBack,
                         onNewDiscussion = {
                             viewModel.dismissActionBanner()
+                            useInitialComposerPrefill = false
                             showCreateDialog = true
                         },
                         onShareUrl = { url, title, subject ->
@@ -1065,6 +1180,7 @@ fun RepoDiscussionsSheet(
                         onLoadMore = viewModel::loadMoreDiscussions,
                         onNewDiscussion = {
                             viewModel.dismissActionBanner()
+                            useInitialComposerPrefill = false
                             showCreateDialog = true
                         },
                         modifier =
@@ -1097,6 +1213,8 @@ fun RepoDiscussionsSheet(
                         onSubmitComment = viewModel::submitComment,
                         onUserClick = onUserClick,
                         onLinkClick = onLinkClick,
+                        targetCommentId =
+                            targetCommentId.takeIf { uiState.activeDiscussionNumber == initialDiscussionNumber },
                         onHasUnsavedDraftChange = { hasUnsavedCommentDraft = it },
                         savedReplies = savedReplies,
                         onOpenSavedRepliesSettings = onOpenSavedReplies,
@@ -1129,6 +1247,9 @@ fun RepoDiscussionsSheet(
                 repoFullName = "$owner/$repo",
                 categories = uiState.categories,
                 initialCategoryId = uiState.selectedCategoryId,
+                initialCategorySlug = if (useInitialComposerPrefill) initialCategorySlug else null,
+                initialTitle = if (useInitialComposerPrefill) initialTitle else null,
+                initialBody = if (useInitialComposerPrefill) initialBody else null,
                 isSubmitting = uiState.isCreatingDiscussion,
                 errorMessage = uiState.actionBannerError,
                 isScopeError = uiState.actionBannerIsScopeError,
@@ -1136,6 +1257,7 @@ fun RepoDiscussionsSheet(
                     if (!uiState.isCreatingDiscussion) {
                         viewModel.dismissActionBanner()
                         showCreateDialog = false
+                        useInitialComposerPrefill = false
                     }
                 },
                 onCreate = { categoryId, title, body ->
@@ -1143,7 +1265,10 @@ fun RepoDiscussionsSheet(
                         categoryId = categoryId,
                         title = title,
                         body = body,
-                        onSuccess = { showCreateDialog = false },
+                        onSuccess = {
+                            showCreateDialog = false
+                            useInitialComposerPrefill = false
+                        },
                     )
                 },
                 savedReplies = savedReplies,
@@ -1714,6 +1839,65 @@ internal fun flattenDiscussionThreadRows(comments: List<DiscussionComment>): Imm
         }
     }.toImmutableList()
 
+internal fun findTargetDiscussionThreadRowIndex(
+    threadRows: List<DiscussionThreadRow>,
+    targetCommentId: Long?,
+): Int? {
+    val target = targetCommentId?.takeIf { it > 0L } ?: return null
+    val index =
+        threadRows.indexOfFirst { row ->
+            when (row) {
+                is DiscussionThreadRow.Comment -> row.comment.databaseId == target
+                is DiscussionThreadRow.Reply -> row.reply.databaseId == target
+                is DiscussionThreadRow.Divider -> false
+            }
+        }
+    return index.takeIf { it >= 0 }
+}
+
+private const val DISCUSSION_COMMENT_HIGHLIGHT_DURATION_MS = 2_400L
+private const val DISCUSSION_COMMENT_HIGHLIGHT_ANIM_MS = 360
+private const val DISCUSSION_COMMENT_ANCHOR_HIGHLIGHT_ALPHA = 0.35f
+
+@Composable
+private fun rememberDiscussionCommentAnchorHighlight(
+    owner: String,
+    repo: String,
+    activeDiscussionNumber: Int?,
+    threadRows: List<DiscussionThreadRow>,
+    targetCommentId: Long?,
+    listState: LazyListState,
+): Long? {
+    val targetOffsetFromEnd =
+        remember(threadRows, targetCommentId) {
+            findTargetDiscussionThreadRowIndex(threadRows, targetCommentId)?.let { threadRows.size - it }
+        }
+    var hasScrolledToTargetComment by
+        rememberSaveable(owner, repo, activeDiscussionNumber, targetCommentId) {
+            mutableStateOf(false)
+        }
+    var highlightedCommentId by
+        remember(owner, repo, activeDiscussionNumber, targetCommentId) {
+            mutableStateOf<Long?>(null)
+        }
+    val currentReducedMotion by rememberUpdatedState(LitHubTheme.reducedMotion)
+    LaunchedEffect(targetCommentId, targetOffsetFromEnd, hasScrolledToTargetComment) {
+        val target = targetCommentId?.takeIf { it > 0L } ?: return@LaunchedEffect
+        val offsetFromEnd = targetOffsetFromEnd ?: return@LaunchedEffect
+        if (hasScrolledToTargetComment) return@LaunchedEffect
+        val totalItems = snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+        val targetIndex = (totalItems - offsetFromEnd).coerceIn(0, totalItems - 1)
+        hasScrolledToTargetComment = true
+        listState.scrollToItemRespectingMotion(targetIndex, currentReducedMotion)
+        highlightedCommentId = target
+        delay(DISCUSSION_COMMENT_HIGHLIGHT_DURATION_MS)
+        if (highlightedCommentId == target) {
+            highlightedCommentId = null
+        }
+    }
+    return highlightedCommentId
+}
+
 @Composable
 internal fun DiscussionDetailBody(
     owner: String,
@@ -1726,6 +1910,7 @@ internal fun DiscussionDetailBody(
     onUserClick: (String) -> Unit,
     onLinkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    targetCommentId: Long? = null,
     onHasUnsavedDraftChange: (Boolean) -> Unit = {},
     savedReplies: List<SavedReply> = emptyList(),
     onOpenSavedRepliesSettings: (() -> Unit)? = null,
@@ -1780,6 +1965,7 @@ internal fun DiscussionDetailBody(
                 onSubmitComment = onSubmitComment,
                 onUserClick = onUserClick,
                 onLinkClick = onLinkClick,
+                targetCommentId = targetCommentId,
                 onHasUnsavedDraftChange = onHasUnsavedDraftChange,
                 savedReplies = savedReplies,
                 onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
@@ -1805,6 +1991,7 @@ private fun DiscussionDetailLoadedContent(
     onSubmitComment: (String, () -> Unit) -> Unit,
     onUserClick: (String) -> Unit,
     onLinkClick: (String) -> Unit,
+    targetCommentId: Long?,
     onHasUnsavedDraftChange: (Boolean) -> Unit,
     savedReplies: List<SavedReply>,
     onOpenSavedRepliesSettings: (() -> Unit)?,
@@ -1836,6 +2023,7 @@ private fun DiscussionDetailLoadedContent(
             onToggleMarkAsAnswer = onToggleMarkAsAnswer,
             onUserClick = onUserClick,
             onLinkClick = onLinkClick,
+            targetCommentId = targetCommentId,
             modifier =
                 Modifier
                     .fillMaxWidth()
@@ -1932,12 +2120,22 @@ private fun DiscussionDetailList(
     onToggleMarkAsAnswer: (DiscussionComment) -> Unit,
     onUserClick: (String) -> Unit,
     onLinkClick: (String) -> Unit,
+    targetCommentId: Long?,
     modifier: Modifier = Modifier,
 ) {
     val webBaseUrl = LocalGitHubWebBaseUrl.current
     val markdownContext =
         rememberDiscussionDetailMarkdownContext(owner, repo, uiState.activeDiscussionNumber, detail.body)
     val threadRows = remember(detail.comments) { flattenDiscussionThreadRows(detail.comments) }
+    val highlightedCommentId =
+        rememberDiscussionCommentAnchorHighlight(
+            owner = owner,
+            repo = repo,
+            activeDiscussionNumber = uiState.activeDiscussionNumber,
+            threadRows = threadRows,
+            targetCommentId = targetCommentId,
+            listState = markdownContext.listState,
+        )
     val onEmptyCommentClick: () -> Unit = remember(commentFocusRequester) { { commentFocusRequester.requestFocus() } }
 
     LazyColumn(
@@ -1946,32 +2144,18 @@ private fun DiscussionDetailList(
         contentPadding = PaddingValues(bottom = 16.dp),
     ) {
         item(key = "discussion-header") { DiscussionDetailHeader(detail = detail, onUserClick = onUserClick) }
-        if (markdownContext.bodyBlocks.isNotEmpty()) {
-            litHubMarkdownItems(
-                blocks = markdownContext.bodyBlocks,
-                keyPrefix = markdownContext.discussionKeyPrefix,
-                baseWebUrl = markdownContext.baseWebUrl,
-                pageWebUrl = markdownContext.pageWebUrl,
-                webBaseUrl = webBaseUrl,
-                onLinkClick = onLinkClick,
-                onUserClick = onUserClick,
-                onAnchorClick = markdownContext.onAnchorClick,
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                detailsState = markdownContext.bodyDetailsState,
-            )
-        } else if (detail.body.isBlank()) {
-            item(key = "discussion-no-body") { DiscussionNoBodyPlaceholder() }
-        }
+        discussionDetailBodyItems(
+            detail = detail,
+            markdownContext = markdownContext,
+            webBaseUrl = webBaseUrl,
+            onLinkClick = onLinkClick,
+            onUserClick = onUserClick,
+        )
         item(key = "discussion-comments-header") {
-            DiscussionCommentsSectionHeader(
-                count = detail.comments.size,
-                isLoading = uiState.isLoadingDetail,
-            )
+            DiscussionCommentsSectionHeader(count = detail.comments.size, isLoading = uiState.isLoadingDetail)
         }
         if (threadRows.isEmpty()) {
-            item(key = "discussion-no-comments") {
-                DiscussionCommentsEmptyItem(onEmptyCommentClick)
-            }
+            item(key = "discussion-no-comments") { DiscussionCommentsEmptyItem(onEmptyCommentClick) }
         } else {
             items(items = threadRows, key = { it.key }, contentType = { it.contentType }) { row ->
                 DiscussionThreadRowContent(
@@ -1980,6 +2164,7 @@ private fun DiscussionDetailList(
                     row = row,
                     isCategoryAnswerable = isCategoryAnswerable,
                     markingCommentId = uiState.markingCommentId,
+                    highlightedCommentId = highlightedCommentId,
                     pageWebUrl = markdownContext.pageWebUrl,
                     commentFocusRequester = commentFocusRequester,
                     onReplyTo = onReplyTo,
@@ -1989,6 +2174,31 @@ private fun DiscussionDetailList(
                 )
             }
         }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.discussionDetailBodyItems(
+    detail: DiscussionDetail,
+    markdownContext: DiscussionDetailMarkdownContext,
+    webBaseUrl: String,
+    onLinkClick: (String) -> Unit,
+    onUserClick: (String) -> Unit,
+) {
+    if (markdownContext.bodyBlocks.isNotEmpty()) {
+        litHubMarkdownItems(
+            blocks = markdownContext.bodyBlocks,
+            keyPrefix = markdownContext.discussionKeyPrefix,
+            baseWebUrl = markdownContext.baseWebUrl,
+            pageWebUrl = markdownContext.pageWebUrl,
+            webBaseUrl = webBaseUrl,
+            onLinkClick = onLinkClick,
+            onUserClick = onUserClick,
+            onAnchorClick = markdownContext.onAnchorClick,
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            detailsState = markdownContext.bodyDetailsState,
+        )
+    } else if (detail.body.isBlank()) {
+        item(key = "discussion-no-body") { DiscussionNoBodyPlaceholder() }
     }
 }
 
@@ -2009,6 +2219,7 @@ private fun DiscussionThreadRowContent(
     row: DiscussionThreadRow,
     isCategoryAnswerable: Boolean,
     markingCommentId: String?,
+    highlightedCommentId: Long?,
     pageWebUrl: String?,
     commentFocusRequester: FocusRequester,
     onReplyTo: (DiscussionComment?) -> Unit,
@@ -2018,6 +2229,7 @@ private fun DiscussionThreadRowContent(
 ) {
     when (row) {
         is DiscussionThreadRow.Comment -> {
+            val isHighlighted = highlightedCommentId != null && row.comment.databaseId == highlightedCommentId
             val onReply: () -> Unit =
                 remember(row.comment, onReplyTo, commentFocusRequester) {
                     {
@@ -2035,6 +2247,7 @@ private fun DiscussionThreadRowContent(
                 comment = row.comment,
                 canToggleAnswer = isCategoryAnswerable || row.comment.isAnswer,
                 isMarkingAnswer = markingCommentId == row.comment.id,
+                isHighlighted = isHighlighted,
                 pageWebUrl = pageWebUrl,
                 onReply = onReply,
                 onToggleAnswer = onToggleAnswer,
@@ -2044,10 +2257,12 @@ private fun DiscussionThreadRowContent(
         }
 
         is DiscussionThreadRow.Reply -> {
+            val isHighlighted = highlightedCommentId != null && row.reply.databaseId == highlightedCommentId
             DiscussionReplyRowContainer(
                 owner = owner,
                 repo = repo,
                 row = row,
+                isHighlighted = isHighlighted,
                 pageWebUrl = pageWebUrl,
                 onUserClick = onUserClick,
                 onLinkClick = onLinkClick,
@@ -2217,6 +2432,7 @@ internal fun DiscussionCommentItem(
     onToggleAnswer: () -> Unit,
     onUserClick: (String) -> Unit = {},
     onLinkClick: (String) -> Unit,
+    isHighlighted: Boolean = false,
     pageWebUrl: String? = null,
 ) {
     val compositionObserver = LocalDiscussionItemCompositionObserver.current
@@ -2227,17 +2443,27 @@ internal fun DiscussionCommentItem(
     val clickableAuthor = clickableDiscussionAuthorLogin(comment.authorLogin)
     val createdLabel = rememberFormattedRelativeTime(comment.createdAt)
     val bottomPadding = if (comment.replies.isNotEmpty()) 8.dp else 12.dp
-    val containerModifier =
+    val baseContainerColor =
         if (comment.isAnswer) {
-            Modifier
-                .fillMaxWidth()
-                .background(extended.emeraldContainer.copy(alpha = DISCUSSION_ANSWER_HIGHLIGHT_ALPHA))
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomPadding)
+            extended.emeraldContainer.copy(alpha = DISCUSSION_ANSWER_HIGHLIGHT_ALPHA)
         } else {
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomPadding)
+            Color.Transparent
         }
+    val containerColor by animateColorAsState(
+        targetValue =
+            if (isHighlighted) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = DISCUSSION_COMMENT_ANCHOR_HIGHLIGHT_ALPHA)
+            } else {
+                baseContainerColor
+            },
+        animationSpec = LitHubMotion.specOrSnap(tween(durationMillis = DISCUSSION_COMMENT_HIGHLIGHT_ANIM_MS)),
+        label = "discussionCommentHighlight",
+    )
+    val containerModifier =
+        Modifier
+            .fillMaxWidth()
+            .background(containerColor)
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomPadding)
 
     Column(
         modifier = containerModifier,
@@ -2382,6 +2608,7 @@ private fun DiscussionReplyRowContainer(
     owner: String,
     repo: String,
     row: DiscussionThreadRow.Reply,
+    isHighlighted: Boolean = false,
     pageWebUrl: String?,
     onUserClick: (String) -> Unit,
     onLinkClick: (String) -> Unit,
@@ -2395,6 +2622,16 @@ private fun DiscussionReplyRowContainer(
         } else {
             Modifier.fillMaxWidth()
         }
+    val replyInsetColor by animateColorAsState(
+        targetValue =
+            if (isHighlighted) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = DISCUSSION_COMMENT_ANCHOR_HIGHLIGHT_ALPHA)
+            } else {
+                extended.surfaceInset.copy(alpha = DISCUSSION_REPLY_INSET_ALPHA)
+            },
+        animationSpec = LitHubMotion.specOrSnap(tween(durationMillis = DISCUSSION_COMMENT_HIGHLIGHT_ANIM_MS)),
+        label = "discussionReplyHighlight",
+    )
 
     Box(
         modifier =
@@ -2408,7 +2645,7 @@ private fun DiscussionReplyRowContainer(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .background(extended.surfaceInset.copy(alpha = DISCUSSION_REPLY_INSET_ALPHA))
+                    .background(replyInsetColor)
                     .padding(
                         start = 16.dp,
                         end = 16.dp,
@@ -2634,6 +2871,9 @@ internal fun CreateDiscussionComposerContent(
     isScopeError: Boolean,
     onDismiss: () -> Unit,
     onCreate: (categoryId: String, title: String, body: String) -> Unit,
+    initialCategorySlug: String? = null,
+    initialTitle: String? = null,
+    initialBody: String? = null,
     savedReplies: List<SavedReply> = emptyList(),
     onOpenSavedRepliesSettings: (() -> Unit)? = null,
     composerSuggestions: List<ComposerSuggestion> = emptyList(),
@@ -2644,20 +2884,22 @@ internal fun CreateDiscussionComposerContent(
 ) {
     val extended = LitHubTheme.extendedColors
     val initialResolvedCategoryId =
-        remember(categories, initialCategoryId) {
+        remember(categories, initialCategoryId, initialCategorySlug) {
             initialCategoryId?.takeIf { id -> categories.any { it.id == id } }
+                ?: resolveDiscussionCategoryBySlugOrName(categories, initialCategorySlug)?.id
                 ?: categories.firstOrNull()?.id.orEmpty()
         }
-    var selectedCategoryId by rememberSaveable(initialCategoryId) {
+    var userSelectedCategory by rememberSaveable(initialCategoryId, initialCategorySlug) { mutableStateOf(false) }
+    var selectedCategoryId by rememberSaveable(initialCategoryId, initialCategorySlug) {
         mutableStateOf(initialResolvedCategoryId)
     }
-    LaunchedEffect(categories, initialResolvedCategoryId) {
-        if (selectedCategoryId.isBlank() || categories.none { it.id == selectedCategoryId }) {
+    LaunchedEffect(categories, initialResolvedCategoryId, userSelectedCategory) {
+        if (!userSelectedCategory || selectedCategoryId.isBlank() || categories.none { it.id == selectedCategoryId }) {
             selectedCategoryId = initialResolvedCategoryId
         }
     }
-    var title by rememberSaveable { mutableStateOf("") }
-    var body by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable(initialTitle) { mutableStateOf(initialTitle.orEmpty()) }
+    var body by rememberSaveable(initialBody) { mutableStateOf(initialBody.orEmpty()) }
     val hasUnsavedChanges =
         title.isNotBlank() ||
             body.isNotBlank() ||
@@ -2760,6 +3002,7 @@ internal fun CreateDiscussionComposerContent(
                                 selected = selectedCategoryId == category.id,
                                 onClick = {
                                     if (!isSubmitting) {
+                                        userSelectedCategory = true
                                         selectedCategoryId = category.id
                                     }
                                 },

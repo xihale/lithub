@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubCommentComposerBar
 import com.lithub.android.core.designsystem.component.LitHubCommentEmptyCard
@@ -99,14 +100,57 @@ import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitDetail
 import com.lithub.android.core.model.CommitSummary
+import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.DiffFile
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUrlBuilder
+import com.lithub.android.core.model.SavedReply
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
 // --- 5. Commits History & Commit Detail / Unified Diff Sheet ---
+
+@Composable
+private fun CommitCommentComposerBottomBar(
+    draftFlow: StateFlow<String>,
+    isPosting: Boolean,
+    errorMessage: String?,
+    focusRequester: FocusRequester,
+    savedReplies: List<SavedReply>,
+    onOpenSavedRepliesSettings: (() -> Unit)?,
+    suggestions: List<ComposerSuggestion>,
+    isLoadingSuggestions: Boolean,
+    onTriggerChanged: (ComposerTriggerToken?) -> Unit,
+    baseWebUrl: String?,
+    onLinkClick: ((String) -> Unit)?,
+    onUserClick: (String) -> Unit,
+    onDraftChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    val draft by draftFlow.collectAsStateWithLifecycle()
+    LitHubCommentComposerBar(
+        draft = draft,
+        isPosting = isPosting,
+        errorMessage = errorMessage,
+        focusRequester = focusRequester,
+        docked = true,
+        applyBottomInsets = true,
+        maxLines = 15,
+        surfaceColor = LitHubTheme.extendedColors.codeWell,
+        savedReplies = savedReplies,
+        onOpenSavedRepliesSettings = onOpenSavedRepliesSettings,
+        suggestions = suggestions,
+        isLoadingSuggestions = isLoadingSuggestions,
+        onTriggerChanged = onTriggerChanged,
+        baseWebUrl = baseWebUrl,
+        onLinkClick = onLinkClick,
+        onUserClick = onUserClick,
+        onDraftChange = onDraftChange,
+        onSubmit = onSubmit,
+    )
+}
 
 @Composable
 internal fun RepoCommitsScreen(
@@ -139,8 +183,10 @@ internal fun RepoCommitsScreen(
     val savedReplies by repoViewModel.savedReplies.collectAsStateWithLifecycle()
     val composerAutocomplete by repoViewModel.composerAutocomplete.collectAsStateWithLifecycle()
     val powerState by powerViewModel.uiState.collectAsStateWithLifecycle()
+    val hasCommitCommentDraft by powerViewModel.hasCommitCommentDraft.collectAsStateWithLifecycle()
     val resolvedOwner = owner.ifBlank { repoIdentity?.owner.orEmpty() }
     val resolvedRepo = repoName.ifBlank { repoIdentity?.name.orEmpty() }
+    val displayBranch = state.loadedBranch?.ifBlank { null } ?: activeBranch
     val handleBack: () -> Unit = {
         if (selectedSha != null) onCloseCommitDetail() else onDismiss()
     }
@@ -170,7 +216,7 @@ internal fun RepoCommitsScreen(
     val hideTopChrome = zenMode.isImmersiveReadingActive && !scrollChromeState.isChromeVisible
     val hideBottomChrome =
         zenMode.isImmersiveReadingActive &&
-            powerState.commitCommentDraft.isBlank() &&
+            !hasCommitCommentDraft &&
             !scrollChromeState.isChromeVisible &&
             !isAtBottom
     val canComment = selectedSha != null && resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()
@@ -401,7 +447,7 @@ internal fun RepoCommitsScreen(
                                         )
                                     }
                                 }
-                                val canSwitchBranch = onOpenBranchSwitcher != null && activeBranch.isNotBlank()
+                                val canSwitchBranch = onOpenBranchSwitcher != null && displayBranch.isNotBlank()
                                 val switchBranchLabel = stringResource(R.string.repo_switch_branch_or_tag_cd)
                                 Row(
                                     modifier =
@@ -410,7 +456,7 @@ internal fun RepoCommitsScreen(
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(LitHubControlShape)
                                             .then(
-                                                if (onOpenBranchSwitcher != null && activeBranch.isNotBlank()) {
+                                                if (onOpenBranchSwitcher != null && displayBranch.isNotBlank()) {
                                                     Modifier.clickable(
                                                         role = Role.Button,
                                                         onClickLabel = switchBranchLabel,
@@ -435,7 +481,7 @@ internal fun RepoCommitsScreen(
                                         modifier = Modifier.size(13.dp),
                                     )
                                     Text(
-                                        text = activeBranch,
+                                        text = displayBranch,
                                         style = LitHubMonoMetaTextStyle,
                                         color =
                                             if (canSwitchBranch) {
@@ -468,15 +514,11 @@ internal fun RepoCommitsScreen(
                 enter = LitHubMotion.bottomBarEnter(),
                 exit = LitHubMotion.bottomBarExit(),
             ) {
-                LitHubCommentComposerBar(
-                    draft = powerState.commitCommentDraft,
+                CommitCommentComposerBottomBar(
+                    draftFlow = powerViewModel.commitCommentDraft,
                     isPosting = powerState.isPostingCommitComment,
                     errorMessage = powerState.commitCommentError?.asString(),
                     focusRequester = composerFocusRequester,
-                    docked = true,
-                    applyBottomInsets = true,
-                    maxLines = 15,
-                    surfaceColor = LitHubTheme.extendedColors.codeWell,
                     savedReplies = savedReplies,
                     onOpenSavedRepliesSettings = onOpenSavedReplies,
                     suggestions = composerAutocomplete.suggestions,
@@ -551,20 +593,40 @@ internal fun RepoCommitsScreen(
                             .weight(1f),
                 )
             } else {
+                val activePathFilter = state.pathFilter?.takeIf { it.isNotBlank() }
+                if (activePathFilter != null) {
+                    CommitsPathFilterBar(
+                        pathFilter = activePathFilter,
+                        onClear = repoViewModel::clearCommitsPathFilter,
+                    )
+                    LitHubHairlineDivider()
+                }
+                val webBaseUrl = LocalGitHubWebBaseUrl.current
+                val deepLinkFallbackUrl =
+                    remember(resolvedOwner, resolvedRepo, state.rawRefAndPath, webBaseUrl) {
+                        val tail = state.rawRefAndPath?.takeIf { it.isNotBlank() }
+                        if (tail != null && resolvedOwner.isNotBlank() && resolvedRepo.isNotBlank()) {
+                            GitHubUrlBuilder.commitsUrlFromTail(
+                                owner = resolvedOwner,
+                                repo = resolvedRepo,
+                                refAndPath = tail,
+                                webBaseUrl = webBaseUrl,
+                            )
+                        } else {
+                            null
+                        }
+                    }
                 when {
                     state.isLoading && state.commits.isEmpty() -> LitHubListSkeleton(itemCount = 7)
                     state.errorMessage != null && state.commits.isEmpty() ->
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                        ) {
-                            LitHubErrorState(
-                                error = state.errorMessage,
-                                onRetry = onRetryCommits,
-                            )
-                        }
+                        CommitsEmptyErrorState(
+                            error = state.errorMessage,
+                            onRetry = onRetryCommits,
+                            onOpenInBrowser =
+                                deepLinkFallbackUrl?.let { url ->
+                                    { onOpenCommitInBrowser(url) }
+                                },
+                        )
                     state.commits.isEmpty() ->
                         Box(
                             modifier =
@@ -574,7 +636,16 @@ internal fun RepoCommitsScreen(
                         ) {
                             LitHubEmptyState(
                                 title = stringResource(R.string.repo_commits_empty_title),
-                                subtitle = stringResource(R.string.repo_commits_empty_subtitle, activeBranch),
+                                subtitle =
+                                    if (activePathFilter != null) {
+                                        stringResource(
+                                            R.string.repo_commits_empty_path_subtitle,
+                                            activePathFilter,
+                                            displayBranch,
+                                        )
+                                    } else {
+                                        stringResource(R.string.repo_commits_empty_subtitle, displayBranch)
+                                    },
                                 icon = LitHubIcons.Commit,
                             )
                         }

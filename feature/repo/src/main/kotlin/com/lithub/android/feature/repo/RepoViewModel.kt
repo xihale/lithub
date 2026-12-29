@@ -27,6 +27,7 @@ import com.lithub.android.core.model.IssueTemplate
 import com.lithub.android.core.model.IssueTemplateConfig
 import com.lithub.android.core.model.OfflineActionQueuedException
 import com.lithub.android.core.model.OfflinePendingAction
+import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
@@ -320,6 +321,9 @@ data class RepoPullRequestsSheetState(
 @Immutable
 data class RepoCommitsSheetState(
     val loadedBranch: String? = null,
+    val pathFilter: String? = null,
+    val rawRefAndPath: String? = null,
+    val fallbackExternalUrl: String? = null,
     val commits: ImmutableList<CommitSummary> = persistentListOf(),
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -345,7 +349,9 @@ data class RepoCompareSheetState(
     val isRefreshing: Boolean = false,
     val errorMessage: GitHubError? = null,
     val branches: ImmutableList<RepoBranchItem> = persistentListOf(),
+    val branchesError: GitHubError? = null,
     val tags: ImmutableList<RepoBranchItem> = persistentListOf(),
+    val tagsError: GitHubError? = null,
     val isLoadingRefs: Boolean = false,
     val returnSubpage: RepoActiveSubpage? = null,
 )
@@ -1196,6 +1202,10 @@ class RepoViewModel internal constructor(
                                 it.copy(
                                     baseRef = resolvedDefaultBranch,
                                     headRef = updatedHead,
+                                    comparison = null,
+                                    isLoading = true,
+                                    isRefreshing = false,
+                                    errorMessage = null,
                                 )
                             }
                             loadComparison(base = resolvedDefaultBranch, head = updatedHead)
@@ -1342,11 +1352,24 @@ class RepoViewModel internal constructor(
             }
             RepoInitialDestination.PullRequests -> openPullRequestsSheet()
             is RepoInitialDestination.Commits -> {
-                val branch = destination.branch?.trim()?.ifBlank { null }
-                if (branch != null) {
-                    localOverrides.update { it.copy(activeBranch = branch) }
-                }
-                openCommitsSheet(branchOverride = branch)
+                val initialTail =
+                    (destination.refAndPath ?: destination.branch)
+                        ?.trim()
+                        ?.trim('/')
+                        ?.takeIf { it.isNotEmpty() }
+                val cachedMatch =
+                    initialTail?.let { tail ->
+                        matchLongestRefPrefix(
+                            refAndPath = tail,
+                            candidates = cachedBranchesAndTags(),
+                            requireNonEmptyPath = false,
+                        )
+                    }
+                openCommitsSheet(
+                    branchOverride = cachedMatch?.first,
+                    pathFilter = cachedMatch?.second?.ifBlank { null },
+                    rawRefAndPath = initialTail,
+                )
             }
             is RepoInitialDestination.Compare -> {
                 openCompare(
@@ -2238,9 +2261,12 @@ class RepoViewModel internal constructor(
         _branchSheetState.update {
             it.copy(isOpen = false)
         }
+        val currentPathFilter = _commitsState.value.pathFilter
         _commitsState.update {
             it.copy(
                 loadedBranch = null,
+                rawRefAndPath = null,
+                fallbackExternalUrl = null,
                 commits = persistentListOf(),
                 page = 1,
                 hasMore = false,
@@ -2281,7 +2307,7 @@ class RepoViewModel internal constructor(
             }
             RepoActiveSubpage.COMMITS -> {
                 if (_commitsState.value.selectedCommitSha == null) {
-                    loadCommits(trimmed)
+                    loadCommits(branch = trimmed, pathFilter = currentPathFilter)
                 }
             }
             else -> Unit
@@ -4195,21 +4221,115 @@ class RepoViewModel internal constructor(
 
     // --- Commits Sheet & Detail ---
 
-    fun openCommitsSheet(branchOverride: String? = null) {
-        val branch = branchOverride?.trim()?.ifBlank { null } ?: overviewState.value.activeBranch
+    private data class CommitsLoadRequest(
+        val branch: String,
+        val pathFilter: String? = null,
+        val rawRefAndPath: String? = null,
+        val isRefresh: Boolean = false,
+        val allowRefResolution: Boolean = false,
+        val updateActiveBranchOnSuccess: Boolean = false,
+    )
+
+    private sealed interface CommitsNotFoundResolution {
+        data class Retry(
+            val branch: String,
+            val pathFilter: String?,
+            val updateActiveBranch: Boolean,
+        ) : CommitsNotFoundResolution
+
+        data class Fallback(
+            val url: String,
+        ) : CommitsNotFoundResolution
+    }
+
+    fun consumeCommitsFallbackUrl() {
+        _commitsState.update {
+            if (it.fallbackExternalUrl == null) {
+                it
+            } else {
+                it.copy(fallbackExternalUrl = null)
+            }
+        }
+    }
+
+    fun clearCommitsPathFilter() {
+        val current = _commitsState.value
+        if (current.pathFilter == null) return
+        val targetBranch = current.loadedBranch?.ifBlank { null } ?: overviewState.value.activeBranch
+        loadCommitsInternal(
+            CommitsLoadRequest(
+                branch = targetBranch,
+                pathFilter = null,
+                rawRefAndPath = null,
+                isRefresh = false,
+                allowRefResolution = false,
+                updateActiveBranchOnSuccess = false,
+            ),
+        )
+    }
+
+    fun retryCommits() {
+        val current = _commitsState.value
+        val rawTail =
+            current.rawRefAndPath
+                ?.trim()
+                ?.trim('/')
+                ?.ifBlank { null }
+        val targetBranch =
+            if (rawTail != null && current.loadedBranch == null) {
+                rawTail
+            } else {
+                current.loadedBranch ?: overviewState.value.activeBranch
+            }
+        loadCommitsInternal(
+            CommitsLoadRequest(
+                branch = targetBranch,
+                pathFilter = current.pathFilter,
+                rawRefAndPath = rawTail,
+                isRefresh = false,
+                allowRefResolution = rawTail != null,
+                updateActiveBranchOnSuccess = rawTail != null && current.loadedBranch == null,
+            ),
+        )
+    }
+
+    fun openCommitsSheet(
+        branchOverride: String? = null,
+        pathFilter: String? = null,
+        rawRefAndPath: String? = null,
+    ) {
+        val normalizedPath = pathFilter?.trim()?.trim('/')?.ifBlank { null }
+        val normalizedTail = rawRefAndPath?.trim()?.trim('/')?.ifBlank { null }
+        val explicitBranch = branchOverride?.trim()?.ifBlank { null }
+        val branch = explicitBranch ?: normalizedTail ?: overviewState.value.activeBranch
         val current = _commitsState.value
         _commitsState.update {
             current.copy(
                 selectedCommitSha = null,
                 commitDetail = null,
                 detailErrorMessage = null,
+                fallbackExternalUrl = null,
             )
         }
         _activeSubpage.update {
             RepoActiveSubpage.COMMITS
         }
-        if (current.loadedBranch != branch || current.commits.isEmpty()) {
-            loadCommits(branch)
+        val shouldLoad =
+            current.loadedBranch != branch ||
+                current.pathFilter != normalizedPath ||
+                current.rawRefAndPath != normalizedTail ||
+                current.commits.isEmpty()
+        if (shouldLoad) {
+            loadCommitsInternal(
+                CommitsLoadRequest(
+                    branch = branch,
+                    pathFilter = normalizedPath,
+                    rawRefAndPath = normalizedTail,
+                    isRefresh = false,
+                    allowRefResolution = normalizedTail != null,
+                    updateActiveBranchOnSuccess = normalizedTail != null || explicitBranch != null,
+                ),
+            )
         }
     }
 
@@ -4219,6 +4339,7 @@ class RepoViewModel internal constructor(
                 selectedCommitSha = null,
                 commitDetail = null,
                 detailErrorMessage = null,
+                fallbackExternalUrl = null,
                 returnSubpage = null,
             )
         }
@@ -4237,67 +4358,260 @@ class RepoViewModel internal constructor(
         if (selectedSha != null) {
             openCommitDetail(sha = selectedSha, isRefresh = true)
         } else {
-            loadCommits(branch = current.loadedBranch ?: overviewState.value.activeBranch, isRefresh = true)
+            loadCommitsInternal(
+                CommitsLoadRequest(
+                    branch = current.loadedBranch ?: overviewState.value.activeBranch,
+                    pathFilter = current.pathFilter,
+                    rawRefAndPath = current.rawRefAndPath,
+                    isRefresh = true,
+                    allowRefResolution = false,
+                    updateActiveBranchOnSuccess = false,
+                ),
+            )
         }
     }
 
     fun loadCommits(
         branch: String = overviewState.value.activeBranch,
         isRefresh: Boolean = false,
+        pathFilter: String? = null,
     ) {
+        loadCommitsInternal(
+            CommitsLoadRequest(
+                branch = branch,
+                pathFilter = pathFilter,
+                rawRefAndPath = null,
+                isRefresh = isRefresh,
+                allowRefResolution = false,
+                updateActiveBranchOnSuccess = false,
+            ),
+        )
+    }
+
+    private fun loadCommitsInternal(request: CommitsLoadRequest) {
         val key = repoKey.value ?: return
+        val normalizedPath =
+            request.pathFilter
+                ?.trim()
+                ?.trim('/')
+                ?.ifBlank { null }
+        val normalizedTail =
+            request.rawRefAndPath
+                ?.trim()
+                ?.trim('/')
+                ?.ifBlank { null }
         launchLatest("commits") {
             _commitsState.update {
                 it.copy(
-                    isLoading = !isRefresh,
-                    isRefreshing = isRefresh,
+                    pathFilter = normalizedPath,
+                    rawRefAndPath = normalizedTail,
+                    fallbackExternalUrl = null,
+                    isLoading = !request.isRefresh,
+                    isRefreshing = request.isRefresh,
                     isLoadingMore = false,
                     loadMoreError = null,
-                    errorMessage = if (isRefresh) it.errorMessage else null,
+                    errorMessage = if (request.isRefresh) it.errorMessage else null,
                 )
             }
-            repository
-                .getRepoCommitsPaged(
-                    owner = key.owner,
-                    repo = key.name,
-                    branch = branch.ifBlank { null },
-                    page = 1,
-                ).onSuccess { paged ->
-                    if (repoKey.value != key) return@onSuccess
-                    _commitsState.update {
-                        it.copy(
-                            loadedBranch = branch,
-                            commits = paged.items.toImmutableList(),
-                            isLoading = false,
-                            isRefreshing = false,
-                            page = paged.page,
-                            hasMore = paged.hasNextPage,
-                            isLoadingMore = false,
-                            loadMoreError = null,
-                            errorMessage = null,
+            fetchCommitsPage(
+                key = key,
+                branch = request.branch,
+                pathFilter = normalizedPath,
+                page = 1,
+            ).onSuccess { paged ->
+                handleCommitsLoadSuccess(
+                    key = key,
+                    request = request,
+                    normalizedPath = normalizedPath,
+                    normalizedTail = normalizedTail,
+                    paged = paged,
+                )
+            }.onFailure { error ->
+                handleCommitsLoadFailure(
+                    key = key,
+                    request = request,
+                    normalizedPath = normalizedPath,
+                    normalizedTail = normalizedTail,
+                    error = error,
+                )
+            }
+        }
+    }
+
+    private fun handleCommitsLoadSuccess(
+        key: RepoKey,
+        request: CommitsLoadRequest,
+        normalizedPath: String?,
+        normalizedTail: String?,
+        paged: PagedResult<CommitSummary>,
+    ) {
+        if (repoKey.value != key) return
+        if (request.updateActiveBranchOnSuccess && request.branch.isNotBlank()) {
+            localOverrides.update { it.copy(activeBranch = request.branch) }
+        }
+        _commitsState.update {
+            it.copy(
+                loadedBranch = request.branch,
+                pathFilter = normalizedPath,
+                rawRefAndPath = normalizedTail,
+                fallbackExternalUrl = null,
+                commits = paged.items.toImmutableList(),
+                isLoading = false,
+                isRefreshing = false,
+                page = paged.page,
+                hasMore = paged.hasNextPage,
+                isLoadingMore = false,
+                loadMoreError = null,
+                errorMessage = null,
+            )
+        }
+    }
+
+    private suspend fun handleCommitsLoadFailure(
+        key: RepoKey,
+        request: CommitsLoadRequest,
+        normalizedPath: String?,
+        normalizedTail: String?,
+        error: Throwable,
+    ) {
+        if (repoKey.value != key) return
+        var fallbackUrl: String? = null
+        if (normalizedTail != null && GitHubErrorFormatter.isNotFoundError(error)) {
+            when (
+                val resolution =
+                    resolveCommitsNotFound(
+                        key = key,
+                        cleanTail = normalizedTail,
+                        attemptedBranch = request.branch,
+                        attemptedPath = normalizedPath,
+                        allowRefResolution = request.allowRefResolution,
+                    )
+            ) {
+                is CommitsNotFoundResolution.Retry -> {
+                    if (repoKey.value == key) {
+                        loadCommitsInternal(
+                            CommitsLoadRequest(
+                                branch = resolution.branch,
+                                pathFilter = resolution.pathFilter,
+                                rawRefAndPath = normalizedTail,
+                                isRefresh = request.isRefresh,
+                                allowRefResolution = false,
+                                updateActiveBranchOnSuccess = resolution.updateActiveBranch,
+                            ),
                         )
                     }
-                }.onFailure { error ->
-                    if (repoKey.value != key) return@onFailure
-                    _commitsState.update {
-                        val sheet = it
-                        val (hasMore, errorMessage) =
-                            resolvePagedSheetFailure(
-                                isRefresh = isRefresh,
-                                currentHasMore = sheet.hasMore,
-                                error = error,
-                            )
-                        sheet.copy(
-                            isLoading = false,
-                            isRefreshing = false,
-                            hasMore = hasMore,
-                            isLoadingMore = false,
-                            loadMoreError = null,
-                            errorMessage = errorMessage,
+                    return
+                }
+                is CommitsNotFoundResolution.Fallback -> {
+                    fallbackUrl = resolution.url
+                }
+            }
+        }
+        _commitsState.update { sheet ->
+            val (hasMore, errorMessage) =
+                resolvePagedSheetFailure(
+                    isRefresh = request.isRefresh,
+                    currentHasMore = sheet.hasMore,
+                    error = error,
+                )
+            sheet.copy(
+                fallbackExternalUrl = fallbackUrl,
+                isLoading = false,
+                isRefreshing = false,
+                hasMore = hasMore,
+                isLoadingMore = false,
+                loadMoreError = null,
+                errorMessage = errorMessage,
+            )
+        }
+    }
+
+    private suspend fun fetchCommitsPage(
+        key: RepoKey,
+        branch: String,
+        pathFilter: String?,
+        page: Int,
+    ): Result<PagedResult<CommitSummary>> {
+        val cleanBranch = branch.ifBlank { null }
+        val cleanPath = pathFilter?.trim()?.trim('/')?.ifBlank { null }
+        return if (cleanPath != null) {
+            repository.getRepoFileCommitsPaged(
+                owner = key.owner,
+                repo = key.name,
+                path = cleanPath,
+                ref = cleanBranch,
+                page = page,
+            )
+        } else {
+            repository.getRepoCommitsPaged(
+                owner = key.owner,
+                repo = key.name,
+                branch = cleanBranch,
+                page = page,
+            )
+        }
+    }
+
+    private suspend fun resolveCommitsNotFound(
+        key: RepoKey,
+        cleanTail: String,
+        attemptedBranch: String,
+        attemptedPath: String?,
+        allowRefResolution: Boolean,
+    ): CommitsNotFoundResolution {
+        val retryResolution =
+            if (allowRefResolution && '/' in cleanTail) {
+                val candidates = fetchBranchesAndTagsForRefResolution(key)
+                val resolved =
+                    candidates?.let {
+                        matchLongestRefPrefix(
+                            refAndPath = cleanTail,
+                            candidates = it,
+                            requireNonEmptyPath = false,
                         )
+                    }
+                if (resolved != null) {
+                    val resolvedPath = resolved.second.ifBlank { null }
+                    if (resolved.first != attemptedBranch || resolvedPath != attemptedPath) {
+                        CommitsNotFoundResolution.Retry(
+                            branch = resolved.first,
+                            pathFilter = resolvedPath,
+                            updateActiveBranch = true,
+                        )
+                    } else {
+                        null
+                    }
+                } else {
+                    val shaSplit = parseCommitShaPrefix(cleanTail)
+                    if (shaSplit != null && (shaSplit.first != attemptedBranch || shaSplit.second != attemptedPath)) {
+                        CommitsNotFoundResolution.Retry(
+                            branch = shaSplit.first,
+                            pathFilter = shaSplit.second,
+                            updateActiveBranch = false,
+                        )
+                    } else {
+                        null
                     }
                 }
-        }
+            } else {
+                null
+            }
+        return retryResolution
+            ?: CommitsNotFoundResolution.Fallback(
+                GitHubUrlBuilder.commitsUrlFromTail(
+                    owner = key.owner,
+                    repo = key.name,
+                    refAndPath = cleanTail,
+                    webBaseUrl = endpointProvider.webBaseUrl,
+                ),
+            )
+    }
+
+    private fun parseCommitShaPrefix(refAndPath: String): Pair<String, String>? {
+        val slashIndex = refAndPath.indexOf('/')
+        val sha = if (slashIndex > 0) refAndPath.substring(0, slashIndex) else ""
+        val path = if (slashIndex > 0) refAndPath.substring(slashIndex + 1).trim().trim('/') else ""
+        return if (path.isNotEmpty() && COMMIT_SHA_PREFIX_REGEX.matches(sha)) sha to path else null
     }
 
     fun loadMoreCommits() {
@@ -4305,39 +4619,49 @@ class RepoViewModel internal constructor(
         val current = _commitsState.value
         if (!current.hasMore || current.isLoading || current.isLoadingMore) return
         val branch = current.loadedBranch ?: overviewState.value.activeBranch
+        val pathFilter =
+            current.pathFilter
+                ?.trim()
+                ?.trim('/')
+                ?.ifBlank { null }
         val nextPage = current.page + 1
         viewModelScope.launch {
             _commitsState.update {
                 it.copy(isLoadingMore = true, loadMoreError = null)
             }
-            repository
-                .getRepoCommitsPaged(
-                    owner = key.owner,
-                    repo = key.name,
-                    branch = branch.ifBlank { null },
-                    page = nextPage,
-                ).onSuccess { paged ->
-                    if (repoKey.value != key || _commitsState.value.loadedBranch != branch) return@onSuccess
-                    _commitsState.update { sheet ->
-                        val existingShas = sheet.commits.mapTo(HashSet()) { it.sha }
-                        val appended = paged.items.filterNot { it.sha in existingShas }
-                        sheet.copy(
-                            commits = (sheet.commits + appended).toImmutableList(),
-                            page = paged.page,
-                            hasMore = paged.hasNextPage,
-                            isLoadingMore = false,
-                            loadMoreError = null,
-                        )
-                    }
-                }.onFailure { error ->
-                    if (repoKey.value != key || _commitsState.value.loadedBranch != branch) return@onFailure
-                    _commitsState.update {
-                        it.copy(
-                            isLoadingMore = false,
-                            loadMoreError = GitHubErrorFormatter.classify(error),
-                        )
-                    }
+            fetchCommitsPage(
+                key = key,
+                branch = branch,
+                pathFilter = pathFilter,
+                page = nextPage,
+            ).onSuccess { paged ->
+                val latest = _commitsState.value
+                if (repoKey.value != key || latest.loadedBranch != branch || latest.pathFilter != pathFilter) {
+                    return@onSuccess
                 }
+                _commitsState.update { sheet ->
+                    val existingShas = sheet.commits.mapTo(HashSet()) { it.sha }
+                    val appended = paged.items.filterNot { it.sha in existingShas }
+                    sheet.copy(
+                        commits = (sheet.commits + appended).toImmutableList(),
+                        page = paged.page,
+                        hasMore = paged.hasNextPage,
+                        isLoadingMore = false,
+                        loadMoreError = null,
+                    )
+                }
+            }.onFailure { error ->
+                val latest = _commitsState.value
+                if (repoKey.value != key || latest.loadedBranch != branch || latest.pathFilter != pathFilter) {
+                    return@onFailure
+                }
+                _commitsState.update {
+                    it.copy(
+                        isLoadingMore = false,
+                        loadMoreError = GitHubErrorFormatter.classify(error),
+                    )
+                }
+            }
         }
     }
 
@@ -4430,14 +4754,7 @@ class RepoViewModel internal constructor(
         headRef: String? = null,
         returnSubpage: RepoActiveSubpage? = null,
     ) {
-        val defaultBranch =
-            overviewState.value.repo
-                ?.defaultBranch
-                ?.ifBlank { "main" }
-                ?: localOverrides.value.loadedRepo
-                    ?.defaultBranch
-                    ?.ifBlank { "main" }
-                ?: "main"
+        val defaultBranch = resolveCompareDefaultBranch()
         val activeBranch = localOverrides.value.activeBranch?.ifBlank { null } ?: defaultBranch
         val cleanBase = baseRef?.trim()?.ifBlank { null }
         val cleanHead = headRef?.trim()?.ifBlank { null }
@@ -4445,48 +4762,56 @@ class RepoViewModel internal constructor(
 
         val resolvedBase = cleanBase ?: defaultBranch
         val resolvedHead = cleanHead ?: activeBranch
+        val cachedBranches = resolveCachedCompareBranches()
+        val cachedTags = _compareState.value.tags.ifEmpty { _branchSheetState.value.tags }
+        val resolvedReturnSubpage = resolveCompareReturnSubpage(returnSubpage)
 
-        val cachedBranches =
-            _compareState.value.branches.ifEmpty {
-                _branchSheetState.value.branches.ifEmpty {
-                    _pullRequestsState.value.branches
-                }
-            }
-        val cachedTags =
-            _compareState.value.tags.ifEmpty {
-                _branchSheetState.value.tags
-            }
-        val previousSubpage = _activeSubpage.value
-        val resolvedReturnSubpage =
-            returnSubpage ?: if (
-                previousSubpage != RepoActiveSubpage.COMPARE &&
-                previousSubpage != RepoActiveSubpage.NONE
-            ) {
-                previousSubpage
-            } else {
-                _compareState.value.returnSubpage
-            }
-
-        _branchSheetState.update {
-            it.copy(isOpen = false)
-        }
-        _compareState.update {
-            it.copy(
+        _branchSheetState.update { it.copy(isOpen = false) }
+        _compareState.update { current ->
+            val refsChanged = current.baseRef != resolvedBase || current.headRef != resolvedHead
+            current.copy(
                 baseRef = resolvedBase,
                 headRef = resolvedHead,
+                comparison = if (refsChanged) null else current.comparison,
+                isLoading = if (refsChanged) repoKey.value != null else current.isLoading,
+                isRefreshing = if (refsChanged) false else current.isRefreshing,
                 branches = cachedBranches,
                 tags = cachedTags,
                 errorMessage = null,
                 returnSubpage = resolvedReturnSubpage,
             )
         }
-        _activeSubpage.update {
-            RepoActiveSubpage.COMPARE
-        }
-        if (cachedBranches.isEmpty() && cachedTags.isEmpty()) {
+        _activeSubpage.update { RepoActiveSubpage.COMPARE }
+        if (shouldReloadCompareRefs(_compareState.value)) {
             loadCompareRefs()
         }
         loadComparison(base = resolvedBase, head = resolvedHead)
+    }
+
+    private fun resolveCompareDefaultBranch(): String =
+        overviewState.value.repo
+            ?.defaultBranch
+            ?.ifBlank { "main" }
+            ?: localOverrides.value.loadedRepo
+                ?.defaultBranch
+                ?.ifBlank { "main" }
+            ?: "main"
+
+    private fun resolveCachedCompareBranches(): ImmutableList<RepoBranchItem> =
+        _compareState.value.branches.ifEmpty {
+            _branchSheetState.value.branches.ifEmpty {
+                _pullRequestsState.value.branches
+            }
+        }
+
+    private fun resolveCompareReturnSubpage(explicitReturnSubpage: RepoActiveSubpage?): RepoActiveSubpage? {
+        if (explicitReturnSubpage != null) return explicitReturnSubpage
+        val previousSubpage = _activeSubpage.value
+        return if (previousSubpage != RepoActiveSubpage.COMPARE && previousSubpage != RepoActiveSubpage.NONE) {
+            previousSubpage
+        } else {
+            _compareState.value.returnSubpage
+        }
     }
 
     fun setCompareBase(ref: String) {
@@ -4494,10 +4819,14 @@ class RepoViewModel internal constructor(
         if (cleanRef.isEmpty()) return
         val current = _compareState.value
         if (current.baseRef == cleanRef && current.comparison != null) return
+        val refsChanged = current.baseRef != cleanRef
         compareBaseWasImplicit = false
         _compareState.update {
             it.copy(
                 baseRef = cleanRef,
+                comparison = if (refsChanged) null else it.comparison,
+                isLoading = repoKey.value != null,
+                isRefreshing = false,
                 errorMessage = null,
             )
         }
@@ -4509,9 +4838,13 @@ class RepoViewModel internal constructor(
         if (cleanRef.isEmpty()) return
         val current = _compareState.value
         if (current.headRef == cleanRef && current.comparison != null) return
+        val refsChanged = current.headRef != cleanRef
         _compareState.update {
             it.copy(
                 headRef = cleanRef,
+                comparison = if (refsChanged) null else it.comparison,
+                isLoading = repoKey.value != null,
+                isRefreshing = false,
                 errorMessage = null,
             )
         }
@@ -4523,11 +4856,16 @@ class RepoViewModel internal constructor(
         val nextBase = current.headRef
         val nextHead = current.baseRef
         if (nextBase.isBlank() || nextHead.isBlank()) return
+        val refsChanged = nextBase != current.baseRef || nextHead != current.headRef
+        if (!refsChanged && current.comparison != null) return
         compareBaseWasImplicit = false
         _compareState.update {
             it.copy(
                 baseRef = nextBase,
                 headRef = nextHead,
+                comparison = if (refsChanged) null else it.comparison,
+                isLoading = repoKey.value != null,
+                isRefreshing = false,
                 errorMessage = null,
             )
         }
@@ -4544,13 +4882,23 @@ class RepoViewModel internal constructor(
     fun refreshCompare() {
         val current = _compareState.value
         if (current.baseRef.isBlank() || current.headRef.isBlank()) return
+        if (shouldReloadCompareRefs(current)) {
+            loadCompareRefs()
+        }
         loadComparison(base = current.baseRef, head = current.headRef, isRefresh = true)
     }
 
     fun retryCompare() {
         val current = _compareState.value
         if (current.baseRef.isBlank() || current.headRef.isBlank()) return
+        if (shouldReloadCompareRefs(current)) {
+            loadCompareRefs()
+        }
         loadComparison(base = current.baseRef, head = current.headRef, isRefresh = false)
+    }
+
+    fun retryCompareRefs() {
+        loadCompareRefs()
     }
 
     fun dismissCompare() {
@@ -4566,11 +4914,20 @@ class RepoViewModel internal constructor(
         }
     }
 
+    private fun shouldReloadCompareRefs(state: RepoCompareSheetState): Boolean =
+        state.branchesError != null ||
+            state.tagsError != null ||
+            (state.branches.isEmpty() && state.tags.isEmpty())
+
     private fun loadCompareRefs() {
         val key = repoKey.value ?: return
         launchLatest("compareRefs") {
             _compareState.update {
-                it.copy(isLoadingRefs = true)
+                it.copy(
+                    isLoadingRefs = true,
+                    branchesError = null,
+                    tagsError = null,
+                )
             }
             coroutineScope {
                 val branchesDeferred = async { repository.getRepoBranches(key.owner, key.name) }
@@ -4587,7 +4944,9 @@ class RepoViewModel internal constructor(
                             ?: current.tags
                     current.copy(
                         branches = resolvedBranches,
+                        branchesError = branchesResult.exceptionOrNull()?.let(GitHubErrorFormatter::classify),
                         tags = resolvedTags,
+                        tagsError = tagsResult.exceptionOrNull()?.let(GitHubErrorFormatter::classify),
                         isLoadingRefs = false,
                     )
                 }
@@ -6570,5 +6929,6 @@ class RepoViewModel internal constructor(
 
     private companion object {
         const val FORKS_CACHE_TTL_MS = 2 * 60 * 1000L
+        val COMMIT_SHA_PREFIX_REGEX = Regex("^[0-9a-fA-F]{7,40}$")
     }
 }

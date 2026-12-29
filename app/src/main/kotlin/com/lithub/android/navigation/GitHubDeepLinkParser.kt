@@ -161,7 +161,9 @@ object GitHubDeepLinkParser {
 
         if (segments.isEmpty()) return null
 
-        if (host == GIST_HOST) {
+        val configuredHost = extractAllowedWebHostPort(configuredWebBaseUrl)
+        val configuredGistHost = enterpriseGistHost(configuredHost, SUPPORTED_HOSTS)
+        if (host == GIST_HOST || host == configuredGistHost) {
             return parseGistPath(segments)
         }
 
@@ -187,6 +189,11 @@ object GitHubDeepLinkParser {
         // /explore
         if (firstLower == "explore") {
             return if (segments.size == 1) LitHubRoute.Explore else null
+        }
+
+        // GHES path-based Gist URLs: https://<ghes-host>/gist/...
+        if (firstLower == "gist" && isEnterpriseHost(host, configuredHost, SUPPORTED_HOSTS)) {
+            return if (segments.size > 1) parseGistPath(segments.drop(1)) else null
         }
 
         // Exclude reserved GitHub top-level paths
@@ -316,9 +323,14 @@ object GitHubDeepLinkParser {
                 when {
                     segments.size == 3 -> LitHubRoute.RepoCommits(owner = owner, repo = repo)
                     segments.size >= 4 -> {
-                        val branch = segments.drop(3).joinToString("/").takeIf { it.isNotBlank() }
-                        if (branch != null) {
-                            LitHubRoute.RepoCommits(owner = owner, repo = repo, branch = branch)
+                        val refAndPath = segments.drop(3).joinToString("/").takeIf { it.isNotBlank() }
+                        if (refAndPath != null) {
+                            LitHubRoute.RepoCommits(
+                                owner = owner,
+                                repo = repo,
+                                branch = refAndPath,
+                                refAndPath = refAndPath,
+                            )
                         } else {
                             null
                         }
@@ -343,22 +355,14 @@ object GitHubDeepLinkParser {
                 }
             }
 
-            "discussions" -> {
-                if (segments.size == 3) {
-                    LitHubRoute.RepoDiscussions(owner = owner, repo = repo)
-                } else {
-                    val number = segments.getOrNull(3)?.toIntOrNull()
-                    if (number != null && number > 0 && segments.size == 4) {
-                        LitHubRoute.RepoDiscussions(
-                            owner = owner,
-                            repo = repo,
-                            discussionNumber = number,
-                        )
-                    } else {
-                        null
-                    }
-                }
-            }
+            "discussions" ->
+                DeepLinkSubpaths.parseDiscussionsPath(
+                    owner = owner,
+                    repo = repo,
+                    segments = segments,
+                    uri = uri,
+                    parseDiscussionCommentId = DeepLinkAnchors::parseDiscussionCommentId,
+                )
 
             "commit" -> {
                 val sha = segments.getOrNull(3)?.takeIf { it.isNotBlank() }
@@ -502,30 +506,32 @@ object GitHubDeepLinkParser {
     }
 
     private fun parseGistPath(segments: List<String>): LitHubRoute? {
-        val first = segments[0]
+        val first = segments.firstOrNull() ?: return null
         val firstLower = first.lowercase(Locale.ROOT)
-        if (firstLower in RESERVED_GIST_PATHS) return null
-
-        return when (segments.size) {
-            1 ->
-                when {
-                    isValidGistId(first) -> GistDetailRoute(gistId = first, owner = null)
-                    isValidOwner(first) ->
-                        UserProfileRoute(
-                            username = first,
-                            initialTab = UserProfileTab.GISTS.ordinal,
-                        )
-                    else -> null
+        return if (firstLower in RESERVED_GIST_PATHS) {
+            null
+        } else {
+            when (segments.size) {
+                1 ->
+                    when {
+                        isValidGistId(first) -> GistDetailRoute(gistId = first, owner = null)
+                        isValidOwner(first) ->
+                            UserProfileRoute(
+                                username = first,
+                                initialTab = UserProfileTab.GISTS.ordinal,
+                            )
+                        else -> null
+                    }
+                2 -> {
+                    val second = segments[1]
+                    if (isValidOwner(first) && isValidGistId(second)) {
+                        GistDetailRoute(gistId = second, owner = first)
+                    } else {
+                        null
+                    }
                 }
-            2 -> {
-                val second = segments[1]
-                if (isValidOwner(first) && isValidGistId(second)) {
-                    GistDetailRoute(gistId = second, owner = first)
-                } else {
-                    null
-                }
+                else -> null
             }
-            else -> null
         }
     }
 
@@ -676,7 +682,62 @@ private object DeepLinkSubpaths {
     private const val MAX_TOPIC_LENGTH = 50
     private const val ORG_TAB_SEGMENT_COUNT = 3
     private const val GRAPHS_CONTRIBUTORS_SEGMENT_COUNT = 4
+    private const val DISCUSSION_ROOT_SEGMENT_COUNT = 3
+    private const val DISCUSSION_SUBSEGMENT_INDEX = 3
+    private const val DISCUSSION_DETAIL_SEGMENT_COUNT = 4
+    private const val DISCUSSION_CATEGORY_SEGMENT_COUNT = 5
+    private const val DISCUSSION_CATEGORY_SLUG_INDEX = 4
     private val TOPIC_SEGMENT_REGEX = Regex("^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
+
+    fun parseDiscussionsPath(
+        owner: String,
+        repo: String,
+        segments: List<String>,
+        uri: URI,
+        parseDiscussionCommentId: (String?) -> Long?,
+    ): LitHubRoute? =
+        when {
+            segments.size == DISCUSSION_ROOT_SEGMENT_COUNT -> LitHubRoute.RepoDiscussions(owner = owner, repo = repo)
+            segments.size == DISCUSSION_DETAIL_SEGMENT_COUNT &&
+                segments[DISCUSSION_SUBSEGMENT_INDEX].equals("new", ignoreCase = true) -> {
+                val rawQuery = uri.rawQuery
+                LitHubRoute.RepoDiscussions(
+                    owner = owner,
+                    repo = repo,
+                    categorySlug =
+                        extractQueryParams(
+                            rawQuery,
+                            "category",
+                        ).firstOrNull()?.trim()?.takeIf { it.isNotEmpty() },
+                    openComposer = true,
+                    initialTitle = extractQueryParams(rawQuery, "title").firstOrNull()?.takeIf { it.isNotBlank() },
+                    initialBody = extractQueryParams(rawQuery, "body").firstOrNull()?.takeIf { it.isNotBlank() },
+                )
+            }
+            segments.size == DISCUSSION_CATEGORY_SEGMENT_COUNT &&
+                segments[DISCUSSION_SUBSEGMENT_INDEX].equals("categories", ignoreCase = true) -> {
+                val slug = segments[DISCUSSION_CATEGORY_SLUG_INDEX].trim().takeIf { it.isNotEmpty() }
+                slug?.let {
+                    LitHubRoute.RepoDiscussions(
+                        owner = owner,
+                        repo = repo,
+                        categorySlug = it,
+                    )
+                }
+            }
+            segments.size == DISCUSSION_DETAIL_SEGMENT_COUNT -> {
+                val number = segments[DISCUSSION_SUBSEGMENT_INDEX].toIntOrNull()?.takeIf { it > 0 }
+                number?.let {
+                    LitHubRoute.RepoDiscussions(
+                        owner = owner,
+                        repo = repo,
+                        discussionNumber = it,
+                        targetCommentId = parseDiscussionCommentId(uri.fragment),
+                    )
+                }
+            }
+            else -> null
+        }
 
     fun parsePullRequestCommit(
         owner: String,
@@ -800,14 +861,32 @@ private fun extractAllowedWebHostPort(webBaseUrl: String?): AllowedHostPort? =
             AllowedHostPort(host = parsed.host.lowercase(Locale.ROOT), port = normalizedPort)
         }
 
+private const val GIST_SUBDOMAIN_PREFIX = "gist."
+
+private fun enterpriseGistHost(
+    configured: AllowedHostPort?,
+    defaultHosts: Set<String>,
+): String? =
+    configured
+        ?.host
+        ?.takeIf { it !in defaultHosts && !it.startsWith(GIST_SUBDOMAIN_PREFIX) }
+        ?.let { "$GIST_SUBDOMAIN_PREFIX$it" }
+
+private fun isEnterpriseHost(
+    host: String,
+    configured: AllowedHostPort?,
+    defaultHosts: Set<String>,
+): Boolean = configured != null && host == configured.host && host !in defaultHosts
+
 private fun resolveAllowedFallbackPort(
     host: String,
     defaultHosts: Set<String>,
     configuredWebBaseUrl: String?,
 ): Int? {
     val configured = extractAllowedWebHostPort(configuredWebBaseUrl)
+    val configuredGistHost = enterpriseGistHost(configured, defaultHosts)
     return when {
-        configured != null && host == configured.host -> configured.port
+        configured != null && (host == configured.host || host == configuredGistHost) -> configured.port
         host in defaultHosts -> -1
         else -> null
     }
@@ -847,6 +926,13 @@ private object DeepLinkAnchors {
             ?.trim()
             ?.takeIf { it.startsWith("pullrequestreview-", ignoreCase = true) }
             ?.substring("pullrequestreview-".length)
+            ?.let(::parsePositiveAnchorId)
+
+    fun parseDiscussionCommentId(rawFragment: String?): Long? =
+        rawFragment
+            ?.trim()
+            ?.takeIf { it.startsWith("discussioncomment-", ignoreCase = true) }
+            ?.substring("discussioncomment-".length)
             ?.let(::parsePositiveAnchorId)
 
     fun parseCommentAnchor(rawFragment: String?): NotificationCommentAnchor? {

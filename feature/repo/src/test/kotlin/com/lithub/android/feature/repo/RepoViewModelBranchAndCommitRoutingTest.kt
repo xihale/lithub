@@ -35,6 +35,7 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 import kotlin.system.measureTimeMillis
 
+@Suppress("LargeClass")
 class RepoViewModelBranchAndCommitRoutingTest {
     private class TestHarness(
         viewerCanPush: Boolean = true,
@@ -136,12 +137,33 @@ class RepoViewModelBranchAndCommitRoutingTest {
         var readmeHandler: suspend (ref: String?) -> Result<String?> = { ref ->
             Result.success("# README on ${ref ?: "main"}")
         }
+        var fileCommitsHandler: (path: String, ref: String?, page: Int) -> Result<PagedResult<CommitSummary>> =
+            { path, ref, page ->
+                Result.success(
+                    PagedResult(
+                        items =
+                            listOf(
+                                CommitSummary(
+                                    sha = "file${page}234567890",
+                                    shortSha = "file${page}23",
+                                    messageHeadline = "File commit for $path on ${ref.orEmpty()} (p$page)",
+                                    authorName = "Alice",
+                                    authorLogin = "alice",
+                                    authoredAt = "2026-01-01T00:00:00Z",
+                                ),
+                            ),
+                        page = page,
+                        hasNextPage = false,
+                    ),
+                )
+            }
 
         val directoryCalls = mutableListOf<Pair<String, String?>>()
         val fileCalls = mutableListOf<Pair<String, String?>>()
         val readmeCalls = mutableListOf<String?>()
         val overviewIncludeReadmeCalls = mutableListOf<Boolean>()
         val commitsCalls = mutableListOf<String?>()
+        val fileCommitsCalls = mutableListOf<Triple<String, String?, Int>>()
         var branchesCallCount = 0
         var tagsCallCount = 0
 
@@ -185,6 +207,13 @@ class RepoViewModelBranchAndCommitRoutingTest {
                         val branch = args[2] as String?
                         commitsCalls += branch
                         unboxResult(commitsHandler(branch))
+                    }
+                    name.startsWith("getRepoFileCommitsPaged") -> {
+                        val path = args[2] as String
+                        val ref = args[3] as String?
+                        val page = args[4] as Int
+                        fileCommitsCalls += Triple(path, ref, page)
+                        unboxResult(fileCommitsHandler(path, ref, page))
                     }
                     name.startsWith("getCommitDetail") -> {
                         val sha = args[2] as String
@@ -659,9 +688,165 @@ class RepoViewModelBranchAndCommitRoutingTest {
 
                 assertEquals("feature/auth-v2", harness.viewModel.uiState.value.activeBranch)
                 assertEquals("feature/auth-v2", harness.viewModel.uiState.value.commitsSheet.loadedBranch)
+                assertNull(harness.viewModel.uiState.value.commitsSheet.pathFilter)
                 assertEquals(listOf("feature/auth-v2"), harness.commitsCalls)
+                assertTrue(harness.fileCommitsCalls.isEmpty())
             } finally {
                 harness.close()
+            }
+        }
+
+    private fun sampleCommit(
+        sha: String,
+        message: String,
+    ) = CommitSummary(
+        sha = sha,
+        shortSha = sha.take(7),
+        messageHeadline = message,
+        authorName = "Alice",
+        authorLogin = "alice",
+        authoredAt = "2026-01-01T00:00:00Z",
+    )
+
+    @Test
+    fun `initialDestination Commits resolves main ref and README path on 404`() =
+        runBlocking {
+            val harness =
+                TestHarness(
+                    commitsHandler = { branch ->
+                        if (branch == "main/README.md") {
+                            Result.failure(IllegalStateException("HTTP 404 Not Found"))
+                        } else {
+                            Result.success(PagedResult(listOf(sampleCommit("branch1", "All")), 1, false))
+                        }
+                    },
+                    branchesHandler = { Result.success(listOf(RepoBranchItem(name = "main", sha = "1111111"))) },
+                )
+            try {
+                harness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination = RepoInitialDestination.Commits(refAndPath = "main/README.md"),
+                )
+                harness.awaitState {
+                    it.repo != null &&
+                        it.commitsSheet.loadedBranch == "main" &&
+                        it.commitsSheet.pathFilter == "README.md" &&
+                        it.commitsSheet.commits.isNotEmpty()
+                }
+                assertEquals("main", harness.viewModel.uiState.value.activeBranch)
+                assertNull(harness.viewModel.uiState.value.commitsSheet.fallbackExternalUrl)
+                assertEquals(listOf(Triple("README.md", "main", 1)), harness.fileCommitsCalls)
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `path-scoped commits resolve slashed branch, paginate, and clear filter`() =
+        runBlocking {
+            val branches =
+                listOf("main", "feature", "feature/auth").mapIndexed { index, name ->
+                    RepoBranchItem(name = name, sha = "${index + 1}".repeat(7))
+                }
+            val harness =
+                TestHarness(
+                    commitsHandler = { branch ->
+                        if (branch == "feature/auth/src/App.kt") {
+                            Result.failure(IllegalStateException("HTTP 404 Not Found"))
+                        } else {
+                            Result.success(PagedResult(listOf(sampleCommit("fullbranch001", "All")), 1, false))
+                        }
+                    },
+                    branchesHandler = { Result.success(branches) },
+                ).apply {
+                    fileCommitsHandler = { path, ref, page ->
+                        val commit = sampleCommit("sha_p$page", "$path@$ref#$page")
+                        Result.success(PagedResult(listOf(commit), page, page == 1))
+                    }
+                }
+            try {
+                harness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination = RepoInitialDestination.Commits(refAndPath = "feature/auth/src/App.kt"),
+                )
+                harness.awaitState {
+                    it.repo != null &&
+                        it.activeBranch == "feature/auth" &&
+                        it.commitsSheet.loadedBranch == "feature/auth" &&
+                        it.commitsSheet.pathFilter == "src/App.kt" &&
+                        it.commitsSheet.hasMore
+                }
+                harness.viewModel.loadMoreCommits()
+                harness.awaitState { it.commitsSheet.commits.size == 2 && !it.commitsSheet.isLoadingMore }
+                assertEquals(
+                    listOf(Triple("src/App.kt", "feature/auth", 1), Triple("src/App.kt", "feature/auth", 2)),
+                    harness.fileCommitsCalls,
+                )
+                harness.viewModel.clearCommitsPathFilter()
+                harness.awaitState {
+                    it.activeBranch == "feature/auth" &&
+                        it.commitsSheet.pathFilter == null &&
+                        it.commitsSheet.commits
+                            .firstOrNull()
+                            ?.sha == "fullbranch001"
+                }
+                assertEquals("feature/auth", harness.viewModel.uiState.value.activeBranch)
+                assertEquals("feature/auth", harness.viewModel.uiState.value.commitsSheet.loadedBranch)
+            } finally {
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `commits deep link retries commit SHA prefix with path and falls back on unresolvable ref`() =
+        runBlocking {
+            val shaHarness =
+                TestHarness(
+                    commitsHandler = { Result.failure(IllegalStateException("HTTP 404 Not Found")) },
+                    branchesHandler = { Result.success(listOf(RepoBranchItem(name = "main", sha = "1111111"))) },
+                )
+            try {
+                shaHarness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination = RepoInitialDestination.Commits(refAndPath = "deadbeef/src/App.kt"),
+                )
+                shaHarness.awaitState {
+                    it.repo != null &&
+                        it.commitsSheet.loadedBranch == "deadbeef" &&
+                        it.commitsSheet.pathFilter == "src/App.kt"
+                }
+                assertEquals("main", shaHarness.viewModel.uiState.value.activeBranch)
+                assertEquals(listOf(Triple("src/App.kt", "deadbeef", 1)), shaHarness.fileCommitsCalls)
+            } finally {
+                shaHarness.close()
+            }
+
+            val fallbackHarness =
+                TestHarness(
+                    commitsHandler = { Result.failure(IllegalStateException("HTTP 404 Not Found")) },
+                    branchesHandler = { Result.success(listOf(RepoBranchItem(name = "main", sha = "1111111"))) },
+                )
+            try {
+                fallbackHarness.viewModel.loadRepo(
+                    owner = "xihale",
+                    name = "lithub",
+                    initialDestination = RepoInitialDestination.Commits(refAndPath = "deleted/design spec #2.md"),
+                )
+                fallbackHarness.awaitState {
+                    it.repo != null && it.commitsSheet.fallbackExternalUrl != null
+                }
+                assertEquals("main", fallbackHarness.viewModel.uiState.value.activeBranch)
+                assertEquals(
+                    "https://github.com/xihale/lithub/commits/deleted/design%20spec%20%232.md",
+                    fallbackHarness.viewModel.uiState.value.commitsSheet.fallbackExternalUrl,
+                )
+                fallbackHarness.viewModel.consumeCommitsFallbackUrl()
+                fallbackHarness.awaitState { it.commitsSheet.fallbackExternalUrl == null }
+            } finally {
+                fallbackHarness.close()
             }
         }
 

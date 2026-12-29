@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +56,7 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.designsystem.theme.scrollToItemRespectingMotion
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.SecurityAlertItem
 
@@ -377,6 +379,7 @@ internal fun SecurityAlertsList(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    val currentReducedMotion by rememberUpdatedState(LitHubTheme.reducedMotion)
     var scrolledAlertNumber by remember(owner, repo, focusedAlertNumber) {
         mutableStateOf<Int?>(null)
     }
@@ -386,7 +389,7 @@ internal fun SecurityAlertsList(
         val targetIndex = filteredAlerts.indexOfFirst { it.number == targetNumber }
         if (targetIndex >= 0) {
             scrolledAlertNumber = targetNumber
-            listState.animateScrollToItem(targetIndex)
+            listState.scrollToItemRespectingMotion(targetIndex, currentReducedMotion)
         }
     }
     LitHubPaginationEffect(

@@ -1089,14 +1089,7 @@ internal fun shareableGitHubUrlFor(
                 "$repoUrl/commits/${GitHubUrlBuilder.encodePathSegments(key.branch)}"
             }
         }
-        is LitHubRoute.RepoDiscussions -> {
-            val repoUrl = GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)
-            if (key.discussionNumber != null && key.discussionNumber > 0) {
-                "$repoUrl/discussions/${key.discussionNumber}"
-            } else {
-                "$repoUrl/discussions"
-            }
-        }
+        is LitHubRoute.RepoDiscussions -> shareableRepoDiscussionsUrl(key, webBaseUrl)
         is LitHubRoute.RepoReleases -> {
             val repoUrl = GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)
             when {
@@ -1137,6 +1130,41 @@ private fun shareableRepoActionsUrl(
         "$repoUrl/actions/workflows/${GitHubUrlBuilder.encodeSegment(workflowFile)}"
     } else {
         "$repoUrl/actions"
+    }
+}
+
+private fun shareableRepoDiscussionsUrl(
+    key: LitHubRoute.RepoDiscussions,
+    webBaseUrl: String,
+): String {
+    val baseDiscussionsUrl = "${GitHubUrlBuilder.repoUrl(key.owner, key.repo, webBaseUrl = webBaseUrl)}/discussions"
+    val validNumber = key.discussionNumber?.takeIf { it > 0 }
+    val validCommentId = key.targetCommentId?.takeIf { it > 0L }
+    return when {
+        validNumber != null ->
+            if (validCommentId != null) {
+                "$baseDiscussionsUrl/$validNumber#discussioncomment-$validCommentId"
+            } else {
+                "$baseDiscussionsUrl/$validNumber"
+            }
+        key.openComposer -> {
+            val params =
+                buildList {
+                    key.categorySlug?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                        add("category=${GitHubUrlBuilder.encodeSegment(it)}")
+                    }
+                    key.initialTitle?.takeIf { it.isNotBlank() }?.let {
+                        add("title=${GitHubUrlBuilder.encodeSegment(it)}")
+                    }
+                    key.initialBody?.takeIf { it.isNotBlank() }?.let {
+                        add("body=${GitHubUrlBuilder.encodeSegment(it)}")
+                    }
+                }
+            if (params.isEmpty()) "$baseDiscussionsUrl/new" else "$baseDiscussionsUrl/new?${params.joinToString("&")}"
+        }
+        !key.categorySlug.isNullOrBlank() ->
+            "$baseDiscussionsUrl/categories/${GitHubUrlBuilder.encodePathSegments(key.categorySlug)}"
+        else -> baseDiscussionsUrl
     }
 }
 
@@ -2150,6 +2178,7 @@ private fun LitHubAppShell(
                                                     initialDestination =
                                                         RepoInitialDestination.Commits(
                                                             branch = route.branch,
+                                                            refAndPath = route.refAndPath,
                                                         ),
                                                 )
                                             }
@@ -2175,6 +2204,11 @@ private fun LitHubAppShell(
                                                     initialDestination =
                                                         RepoInitialDestination.Discussions(
                                                             discussionNumber = route.discussionNumber,
+                                                            categorySlug = route.categorySlug,
+                                                            openComposer = route.openComposer,
+                                                            initialTitle = route.initialTitle,
+                                                            initialBody = route.initialBody,
+                                                            targetCommentId = route.targetCommentId,
                                                         ),
                                                 )
                                             }
@@ -2995,7 +3029,7 @@ private fun NavTabIconWithBadge(
                                 fontWeight = FontWeight.SemiBold,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                             ),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onError,
                         maxLines = 1,
                     )
                 }

@@ -209,6 +209,7 @@ class UserPreferencesDataStore internal constructor(
         val BACKGROUND_SYNC_ENABLED = booleanPreferencesKey("background_sync_enabled")
         val BACKGROUND_SYNC_INTERVAL_MINUTES = intPreferencesKey("background_sync_interval_minutes")
         val LAST_NOTIFIED_TIMESTAMP_MS = longPreferencesKey("last_notified_timestamp_ms")
+        val LAST_SECURITY_NOTIFIED_TIMESTAMP_MS = longPreferencesKey("last_security_notified_timestamp_ms")
         val WORKING_HOURS_ENABLED = booleanPreferencesKey("working_hours_enabled")
         val WORKING_HOURS_ACTIVE_DAYS = stringSetPreferencesKey("working_hours_active_days")
         val WORKING_HOURS_START_MINUTE = intPreferencesKey("working_hours_start_minute")
@@ -913,6 +914,12 @@ class UserPreferencesDataStore internal constructor(
                 (prefs[Keys.LAST_NOTIFIED_TIMESTAMP_MS] ?: 0L).coerceAtLeast(0L)
             }.distinctUntilChanged()
 
+    override val lastSecurityNotifiedTimestampMs: Flow<Long> =
+        dataStore.data
+            .map { prefs ->
+                (prefs[Keys.LAST_SECURITY_NOTIFIED_TIMESTAMP_MS] ?: 0L).coerceAtLeast(0L)
+            }.distinctUntilChanged()
+
     override val inboxNotificationPromptDismissed: Flow<Boolean> =
         dataStore.data
             .map { prefs ->
@@ -963,6 +970,14 @@ class UserPreferencesDataStore internal constructor(
     override suspend fun setLastNotifiedTimestampMs(timestampMs: Long) {
         dataStore.edit { prefs ->
             prefs[Keys.LAST_NOTIFIED_TIMESTAMP_MS] = timestampMs.coerceAtLeast(0L)
+        }
+    }
+
+    override suspend fun getLastSecurityNotifiedTimestampMs(): Long = lastSecurityNotifiedTimestampMs.first()
+
+    override suspend fun setLastSecurityNotifiedTimestampMs(timestampMs: Long) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAST_SECURITY_NOTIFIED_TIMESTAMP_MS] = timestampMs.coerceAtLeast(0L)
         }
     }
 

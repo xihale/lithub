@@ -204,7 +204,7 @@ fun InboxScreen(
     onOpenWorkflowRun: (owner: String, repo: String, runId: Long) -> Unit = { owner, repo, _ ->
         onOpenActions(owner, repo)
     },
-    onOpenDiscussion: (owner: String, repo: String, number: Int) -> Unit = { owner, repo, _ ->
+    onOpenDiscussion: (owner: String, repo: String, number: Int?) -> Unit = { owner, repo, _ ->
         onOpenRepo(owner, repo)
     },
     onOpenUrl: (url: String) -> Unit = {},

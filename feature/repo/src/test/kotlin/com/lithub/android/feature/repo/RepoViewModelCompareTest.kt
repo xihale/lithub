@@ -30,6 +30,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class RepoViewModelCompareTest {
     private class TestHarness(
@@ -86,6 +92,8 @@ class RepoViewModelCompareTest {
                 RepoBranchItem(name = "v1.0.0", sha = "3333333"),
                 RepoBranchItem(name = "v1.1.0", sha = "4444444"),
             ),
+        val branchesHandler: () -> Result<List<RepoBranchItem>> = { Result.success(branches) },
+        val tagsHandler: () -> Result<List<RepoBranchItem>> = { Result.success(tags) },
     ) {
         val sampleRepo =
             RepoSummary(
@@ -113,7 +121,9 @@ class RepoViewModelCompareTest {
                 ),
             )
         val downloadsFlow = MutableStateFlow<List<DownloadTask>>(emptyList())
-        val compareCalls = mutableListOf<Triple<String, String, String>>()
+        val compareCalls = CopyOnWriteArrayList<Triple<String, String, String>>()
+        val branchesCallCount = AtomicInteger(0)
+        val tagsCallCount = AtomicInteger(0)
 
         private fun unboxResult(result: Result<*>): Any? {
             val valueField = Result::class.java.getDeclaredField("value")
@@ -131,6 +141,11 @@ class RepoViewModelCompareTest {
                     name == "observeRepo" -> repoFlow
                     name == "observeActivePullRequests" -> prsFlow
                     name == "getRepoOverview" -> sampleRepo
+                    name == "withForceRefresh" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val block = args[0] as Function1<Any?, Any?>
+                        block.invoke(args[1])
+                    }
                     name.startsWith("compareRefs") -> {
                         val repoFullName = args[0] as String
                         val base = args[1] as String
@@ -138,8 +153,14 @@ class RepoViewModelCompareTest {
                         compareCalls += Triple(repoFullName, base, head)
                         unboxResult(compareHandler(repoFullName, base, head))
                     }
-                    name.startsWith("getRepoBranches") -> unboxResult(Result.success(branches))
-                    name.startsWith("getRepoTags") -> unboxResult(Result.success(tags))
+                    name.startsWith("getRepoBranches") -> {
+                        branchesCallCount.incrementAndGet()
+                        unboxResult(branchesHandler())
+                    }
+                    name.startsWith("getRepoTags") -> {
+                        tagsCallCount.incrementAndGet()
+                        unboxResult(tagsHandler())
+                    }
                     name.startsWith("getCommitDetail") -> {
                         val sha = args[2] as String
                         unboxResult(
@@ -429,6 +450,369 @@ class RepoViewModelCompareTest {
                         state.compareSheet.comparison != null && state.compareSheet.errorMessage == null
                     }
                 assertEquals("ahead", recovered.compareSheet.comparison?.status)
+            } finally {
+                collector.cancel()
+                harness.close()
+            }
+        }
+
+    private fun sampleComparison(
+        base: String,
+        head: String,
+    ): RepoComparison =
+        RepoComparison(
+            baseRef = base,
+            headRef = head,
+            status = if (base == head) "identical" else "ahead",
+            aheadBy = if (base == head) 0 else 1,
+            totalCommits = if (base == head) 0 else 1,
+        )
+
+    @Test
+    fun `setCompareBase and setCompareHead clear stale comparison on ref change and keep it for same ref`() =
+        runBlocking {
+            val releaseGate = AtomicReference<CountDownLatch?>(null)
+            val enteredGate = AtomicReference<CountDownLatch?>(null)
+            val harness =
+                TestHarness(
+                    compareHandler = { _, base, head ->
+                        enteredGate.get()?.countDown()
+                        releaseGate.get()?.await(2, TimeUnit.SECONDS)
+                        Result.success(sampleComparison(base, head))
+                    },
+                )
+            val collector = harness.startCollecting()
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
+                harness.viewModel.openCompare(baseRef = "main", headRef = "feature/auth")
+                harness.awaitState { it.compareSheet.comparison?.baseRef == "main" && !it.compareSheet.isLoading }
+
+                val callsBeforeSameRef = harness.compareCalls.size
+                harness.viewModel.setCompareBase("main")
+                harness.viewModel.setCompareHead("feature/auth")
+                assertNotNull(harness.viewModel.compareState.value.comparison)
+                assertEquals(callsBeforeSameRef, harness.compareCalls.size)
+
+                val baseEntered = CountDownLatch(1)
+                val baseRelease = CountDownLatch(1)
+                enteredGate.set(baseEntered)
+                releaseGate.set(baseRelease)
+                harness.viewModel.setCompareBase("v1.0.0")
+                assertTrue(baseEntered.await(2, TimeUnit.SECONDS))
+                assertNull(harness.viewModel.compareState.value.comparison)
+                assertTrue(harness.viewModel.compareState.value.isLoading)
+                baseRelease.countDown()
+                harness.awaitState { it.compareSheet.comparison?.baseRef == "v1.0.0" && !it.compareSheet.isLoading }
+
+                val headEntered = CountDownLatch(1)
+                val headRelease = CountDownLatch(1)
+                enteredGate.set(headEntered)
+                releaseGate.set(headRelease)
+                harness.viewModel.setCompareHead("v1.1.0")
+                assertTrue(headEntered.await(2, TimeUnit.SECONDS))
+                assertNull(harness.viewModel.compareState.value.comparison)
+                assertTrue(harness.viewModel.compareState.value.isLoading)
+                headRelease.countDown()
+                val loaded =
+                    harness.awaitState {
+                        it.compareSheet.comparison?.headRef == "v1.1.0" && !it.compareSheet.isLoading
+                    }
+                assertEquals("v1.0.0", loaded.compareSheet.comparison?.baseRef)
+            } finally {
+                releaseGate.get()?.countDown()
+                collector.cancel()
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `swapCompareRefs clears stale comparison and sets loading while in flight`() =
+        runBlocking {
+            val releaseGate = AtomicReference<CountDownLatch?>(null)
+            val enteredGate = AtomicReference<CountDownLatch?>(null)
+            val harness =
+                TestHarness(
+                    compareHandler = { _, base, head ->
+                        enteredGate.get()?.countDown()
+                        releaseGate.get()?.await(2, TimeUnit.SECONDS)
+                        Result.success(sampleComparison(base, head))
+                    },
+                )
+            val collector = harness.startCollecting()
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
+                harness.viewModel.openCompare(baseRef = "v1.0.0", headRef = "v1.1.0")
+                harness.awaitState { it.compareSheet.comparison?.baseRef == "v1.0.0" && !it.compareSheet.isLoading }
+
+                val swapEntered = CountDownLatch(1)
+                val swapRelease = CountDownLatch(1)
+                enteredGate.set(swapEntered)
+                releaseGate.set(swapRelease)
+                harness.viewModel.swapCompareRefs()
+                assertTrue(swapEntered.await(2, TimeUnit.SECONDS))
+                val swapLoading = harness.viewModel.compareState.value
+                assertEquals("v1.1.0", swapLoading.baseRef)
+                assertEquals("v1.0.0", swapLoading.headRef)
+                assertNull(swapLoading.comparison)
+                assertTrue(swapLoading.isLoading)
+                swapRelease.countDown()
+
+                val swapped =
+                    harness.awaitState { state ->
+                        state.compareSheet.comparison?.baseRef == "v1.1.0" &&
+                            state.compareSheet.comparison.headRef == "v1.0.0" &&
+                            !state.compareSheet.isLoading
+                    }
+                assertNotNull(swapped.compareSheet.comparison)
+            } finally {
+                releaseGate.get()?.countDown()
+                collector.cancel()
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `openCompare clears stale comparison on ref change and keeps it for same ref pair`() =
+        runBlocking {
+            val releaseGate = AtomicReference<CountDownLatch?>(null)
+            val enteredGate = AtomicReference<CountDownLatch?>(null)
+            val harness =
+                TestHarness(
+                    compareHandler = { _, base, head ->
+                        enteredGate.get()?.countDown()
+                        releaseGate.get()?.await(2, TimeUnit.SECONDS)
+                        Result.success(sampleComparison(base, head))
+                    },
+                )
+            val collector = harness.startCollecting()
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
+                harness.viewModel.openCompare(baseRef = "main", headRef = "feature/auth")
+                harness.awaitState { it.compareSheet.comparison?.baseRef == "main" && !it.compareSheet.isLoading }
+
+                val sameEntered = CountDownLatch(1)
+                val sameRelease = CountDownLatch(1)
+                enteredGate.set(sameEntered)
+                releaseGate.set(sameRelease)
+                harness.viewModel.openCompare(baseRef = "main", headRef = "feature/auth")
+                assertTrue(sameEntered.await(2, TimeUnit.SECONDS))
+                assertNotNull(harness.viewModel.compareState.value.comparison)
+                sameRelease.countDown()
+                harness.awaitState { !it.compareSheet.isLoading }
+
+                val diffEntered = CountDownLatch(1)
+                val diffRelease = CountDownLatch(1)
+                enteredGate.set(diffEntered)
+                releaseGate.set(diffRelease)
+                harness.viewModel.openCompare(baseRef = "v1.0.0", headRef = "v1.1.0")
+                assertTrue(diffEntered.await(2, TimeUnit.SECONDS))
+                assertNull(harness.viewModel.compareState.value.comparison)
+                assertTrue(harness.viewModel.compareState.value.isLoading)
+                diffRelease.countDown()
+                val loaded =
+                    harness.awaitState {
+                        it.compareSheet.comparison?.baseRef == "v1.0.0" && !it.compareSheet.isLoading
+                    }
+                assertEquals("v1.1.0", loaded.compareSheet.comparison?.headRef)
+            } finally {
+                releaseGate.get()?.countDown()
+                collector.cancel()
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `refreshCompare preserves cached comparison on failure and clears error on recovery`() =
+        runBlocking {
+            val shouldFail = AtomicBoolean(false)
+            val harness =
+                TestHarness(
+                    compareHandler = { _, base, head ->
+                        if (shouldFail.get()) {
+                            Result.failure(IllegalStateException("503 Service Unavailable"))
+                        } else {
+                            Result.success(sampleComparison(base, head))
+                        }
+                    },
+                )
+            val collector = harness.startCollecting()
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
+                harness.viewModel.openCompare(baseRef = "main", headRef = "feature/auth")
+                harness.awaitState { it.compareSheet.comparison != null && !it.compareSheet.isLoading }
+
+                shouldFail.set(true)
+                harness.viewModel.refreshCompare()
+                val failed =
+                    harness.awaitState { it.compareSheet.errorMessage != null && !it.compareSheet.isRefreshing }
+                assertNotNull(failed.compareSheet.comparison)
+                assertEquals("main", failed.compareSheet.comparison?.baseRef)
+                assertEquals("feature/auth", failed.compareSheet.comparison?.headRef)
+                assertFalse(failed.compareSheet.isLoading)
+
+                shouldFail.set(false)
+                harness.viewModel.refreshCompare()
+                val recovered =
+                    harness.awaitState { it.compareSheet.errorMessage == null && !it.compareSheet.isRefreshing }
+                assertNotNull(recovered.compareSheet.comparison)
+                assertNull(recovered.compareSheet.errorMessage)
+            } finally {
+                collector.cancel()
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `branch failure populates branchesError independently of tags and retryCompareRefs recovers`() =
+        runBlocking {
+            val failBranches = AtomicBoolean(true)
+            val releaseGate = AtomicReference<CountDownLatch?>(null)
+            val enteredGate = AtomicReference<CountDownLatch?>(null)
+            val expectedBranches =
+                listOf(
+                    RepoBranchItem(name = "main", sha = "1111111"),
+                    RepoBranchItem(name = "feature/auth", sha = "2222222"),
+                )
+            val harness =
+                TestHarness(
+                    branchesHandler = {
+                        enteredGate.get()?.countDown()
+                        releaseGate.get()?.await(2, TimeUnit.SECONDS)
+                        if (failBranches.get()) {
+                            Result.failure(IllegalStateException("503 Service Unavailable"))
+                        } else {
+                            Result.success(expectedBranches)
+                        }
+                    },
+                )
+            val collector = harness.startCollecting()
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
+                harness.viewModel.openCompare(baseRef = "main", headRef = "feature/auth")
+                val partial =
+                    harness.awaitState { !it.compareSheet.isLoadingRefs && it.compareSheet.branchesError != null }
+                assertNotNull(partial.compareSheet.branchesError)
+                assertNull(partial.compareSheet.tagsError)
+                assertTrue(partial.compareSheet.branches.isEmpty())
+                assertEquals(2, partial.compareSheet.tags.size)
+
+                failBranches.set(false)
+                val retryEntered = CountDownLatch(1)
+                val retryRelease = CountDownLatch(1)
+                enteredGate.set(retryEntered)
+                releaseGate.set(retryRelease)
+                harness.viewModel.retryCompareRefs()
+                assertTrue(retryEntered.await(2, TimeUnit.SECONDS))
+                val retrying = harness.awaitState { it.compareSheet.isLoadingRefs }
+                assertTrue(retrying.compareSheet.isLoadingRefs)
+                assertNull(retrying.compareSheet.branchesError)
+                retryRelease.countDown()
+
+                val recovered =
+                    harness.awaitState { !it.compareSheet.isLoadingRefs && it.compareSheet.branches.isNotEmpty() }
+                assertNull(recovered.compareSheet.branchesError)
+                assertNull(recovered.compareSheet.tagsError)
+                assertEquals(2, recovered.compareSheet.branches.size)
+            } finally {
+                releaseGate.get()?.countDown()
+                collector.cancel()
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `retryCompareRefs failure over cached refs preserves existing items and sets error`() =
+        runBlocking {
+            val failBranches = AtomicBoolean(false)
+            val expectedBranches =
+                listOf(
+                    RepoBranchItem(name = "main", sha = "1111111"),
+                    RepoBranchItem(name = "feature/auth", sha = "2222222"),
+                )
+            val harness =
+                TestHarness(
+                    branchesHandler = {
+                        if (failBranches.get()) {
+                            Result.failure(IllegalStateException("503 Service Unavailable"))
+                        } else {
+                            Result.success(expectedBranches)
+                        }
+                    },
+                )
+            val collector = harness.startCollecting()
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
+                harness.viewModel.openCompare(baseRef = "main", headRef = "feature/auth")
+                harness.awaitState { !it.compareSheet.isLoadingRefs && it.compareSheet.branches.size == 2 }
+
+                failBranches.set(true)
+                harness.viewModel.retryCompareRefs()
+                val failedOverCache =
+                    harness.awaitState { !it.compareSheet.isLoadingRefs && it.compareSheet.branchesError != null }
+                assertNotNull(failedOverCache.compareSheet.branchesError)
+                assertNull(failedOverCache.compareSheet.tagsError)
+                assertEquals(2, failedOverCache.compareSheet.branches.size)
+            } finally {
+                collector.cancel()
+                harness.close()
+            }
+        }
+
+    @Test
+    fun `tag failure populates tagsError independently of branches and screen recovery reloads refs`() =
+        runBlocking {
+            val failTags = AtomicBoolean(true)
+            val expectedTags =
+                listOf(
+                    RepoBranchItem(name = "v1.0.0", sha = "3333333"),
+                    RepoBranchItem(name = "v1.1.0", sha = "4444444"),
+                )
+            val harness =
+                TestHarness(
+                    tagsHandler = {
+                        if (failTags.get()) {
+                            Result.failure(IllegalStateException("503 Service Unavailable"))
+                        } else {
+                            Result.success(expectedTags)
+                        }
+                    },
+                )
+            val collector = harness.startCollecting()
+            try {
+                harness.viewModel.loadRepo("xihale", "lithub")
+                harness.awaitState { it.repo != null }
+                harness.viewModel.openCompare(baseRef = "main", headRef = "feature/auth")
+                val partial =
+                    harness.awaitState { !it.compareSheet.isLoadingRefs && it.compareSheet.tagsError != null }
+                assertNull(partial.compareSheet.branchesError)
+                assertNotNull(partial.compareSheet.tagsError)
+                assertEquals(2, partial.compareSheet.branches.size)
+                assertTrue(partial.compareSheet.tags.isEmpty())
+
+                failTags.set(false)
+                harness.viewModel.refreshCompare()
+                val healedByRefresh =
+                    harness.awaitState {
+                        !it.compareSheet.isLoadingRefs &&
+                            it.compareSheet.tagsError == null &&
+                            it.compareSheet.tags.isNotEmpty()
+                    }
+                assertEquals(2, healedByRefresh.compareSheet.tags.size)
+
+                failTags.set(true)
+                harness.viewModel.retryCompareRefs()
+                harness.awaitState { !it.compareSheet.isLoadingRefs && it.compareSheet.tagsError != null }
+                failTags.set(false)
+                harness.viewModel.retryCompare()
+                val healedByRetry =
+                    harness.awaitState { !it.compareSheet.isLoadingRefs && it.compareSheet.tagsError == null }
+                assertEquals(2, healedByRetry.compareSheet.tags.size)
             } finally {
                 collector.cancel()
                 harness.close()

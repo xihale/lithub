@@ -29,7 +29,7 @@ class RepoCodePowerViewModelTest {
             vm.openEditFileSheet(path = "src/App.kt", content = "val a = 1", knownSha = "abc123")
 
             assertTrue(vm.uiState.value.editSheet.isOpen)
-            assertFalse(vm.uiState.value.editSheet.hasUnsavedChanges)
+            assertFalse(vm.hasUnsavedEditChanges.value)
 
             // Clean dismiss closes immediately without showing dialog
             vm.requestDismissEditSheet()
@@ -39,10 +39,10 @@ class RepoCodePowerViewModelTest {
             // Reopen, edit content, then revert back to original -> clean again
             vm.openEditFileSheet(path = "src/App.kt", content = "val a = 1", knownSha = "abc123")
             vm.updateEditContent("val a = 2")
-            assertTrue(vm.uiState.value.editSheet.hasUnsavedChanges)
+            assertTrue(vm.hasUnsavedEditChanges.value)
 
             vm.updateEditContent("val a = 1")
-            assertFalse(vm.uiState.value.editSheet.hasUnsavedChanges)
+            assertFalse(vm.hasUnsavedEditChanges.value)
 
             vm.requestDismissEditSheet()
             assertFalse(vm.uiState.value.editSheet.isOpen)
@@ -61,7 +61,7 @@ class RepoCodePowerViewModelTest {
 
             // Path change marks dirty
             vm.updateEditPath("src/New.kt")
-            assertTrue(vm.uiState.value.editSheet.hasUnsavedChanges)
+            assertTrue(vm.hasUnsavedEditChanges.value)
 
             // Request dismiss opens dialog instead of closing
             vm.requestDismissEditSheet()
@@ -72,22 +72,22 @@ class RepoCodePowerViewModelTest {
             vm.keepEditingEditSheet()
             assertTrue(vm.uiState.value.editSheet.isOpen)
             assertFalse(vm.uiState.value.editSheet.showDiscardDialog)
-            assertEquals("src/New.kt", vm.uiState.value.editSheet.path)
+            assertEquals("src/New.kt", vm.editPath.value)
 
             // Commit message, PR title, and PR body also mark dirty independently
             vm.openEditFileSheet(path = "README.md", content = "hello", knownSha = "sha1")
             vm.updateEditCommitMessage("Custom commit")
-            assertTrue(vm.uiState.value.editSheet.hasUnsavedChanges)
+            assertTrue(vm.hasUnsavedEditChanges.value)
             vm.updateEditCommitMessage("Update README.md")
-            assertFalse(vm.uiState.value.editSheet.hasUnsavedChanges)
+            assertFalse(vm.hasUnsavedEditChanges.value)
 
             vm.updateEditPrTitle("Custom PR")
-            assertTrue(vm.uiState.value.editSheet.hasUnsavedChanges)
+            assertTrue(vm.hasUnsavedEditChanges.value)
             vm.updateEditPrTitle("Update README.md")
-            assertFalse(vm.uiState.value.editSheet.hasUnsavedChanges)
+            assertFalse(vm.hasUnsavedEditChanges.value)
 
             vm.updateEditPrBody("Details")
-            assertTrue(vm.uiState.value.editSheet.hasUnsavedChanges)
+            assertTrue(vm.hasUnsavedEditChanges.value)
             vm.requestDismissEditSheet()
             assertTrue(vm.uiState.value.editSheet.showDiscardDialog)
 
@@ -95,7 +95,7 @@ class RepoCodePowerViewModelTest {
             vm.dismissEditSheet()
             assertFalse(vm.uiState.value.editSheet.isOpen)
             assertFalse(vm.uiState.value.editSheet.showDiscardDialog)
-            assertFalse(vm.uiState.value.editSheet.hasUnsavedChanges)
+            assertFalse(vm.hasUnsavedEditChanges.value)
         } finally {
             scope.cancel()
         }
@@ -112,7 +112,7 @@ class RepoCodePowerViewModelTest {
 
             vm.openEditFileSheet(path = "src/App.kt", content = "old", knownSha = "sha1")
             vm.updateEditContent("new")
-            assertTrue(vm.uiState.value.editSheet.hasUnsavedChanges)
+            assertTrue(vm.hasUnsavedEditChanges.value)
 
             vm.submitFileEdit(
                 owner = "octocat",
@@ -133,7 +133,7 @@ class RepoCodePowerViewModelTest {
             assertTrue(completed)
             assertFalse(vm.uiState.value.editSheet.isOpen)
             assertFalse(vm.uiState.value.editSheet.isSubmitting)
-            assertFalse(vm.uiState.value.editSheet.hasUnsavedChanges)
+            assertFalse(vm.hasUnsavedEditChanges.value)
             assertFalse(vm.uiState.value.editSheet.showDiscardDialog)
         } finally {
             scope.cancel()

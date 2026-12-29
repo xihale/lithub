@@ -74,6 +74,7 @@ import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalReducedMotion
+import com.lithub.android.core.designsystem.theme.scrollToRespectingMotion
 import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUrlBuilder
@@ -1017,11 +1018,7 @@ private fun YamlIssueFormBody(
 
     LaunchedEffect(validationAttempt) {
         if (validationAttempt > 0) {
-            if (reducedMotion) {
-                scrollState.scrollTo(0)
-            } else {
-                scrollState.animateScrollTo(0)
-            }
+            scrollState.scrollToRespectingMotion(0, reducedMotion)
         }
     }
 

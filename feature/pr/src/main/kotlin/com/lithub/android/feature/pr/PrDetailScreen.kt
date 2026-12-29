@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -103,6 +102,7 @@ import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
 import com.lithub.android.core.designsystem.component.shareTextUrl
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubAnimatedContent
+import com.lithub.android.core.designsystem.theme.LitHubCodeShape
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubInlineCodeTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMenuShape
@@ -1462,7 +1462,7 @@ private fun PrBranchOutOfDateCard(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(10.dp),
+        shape = LitHubCodeShape,
         color = extended.amberContainer.copy(alpha = if (extended.isDark) 0.45f else 0.55f),
         border = BorderStroke(1.dp, extended.amber.copy(alpha = 0.35f)),
     ) {
@@ -2202,7 +2202,7 @@ private fun PrMergeBranchOutOfDateNotice(
     val extended = LitHubTheme.extendedColors
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = LitHubCodeShape,
         color = extended.amberContainer.copy(alpha = if (extended.isDark) 0.45f else 0.55f),
         border = BorderStroke(1.dp, extended.amber.copy(alpha = 0.35f)),
     ) {

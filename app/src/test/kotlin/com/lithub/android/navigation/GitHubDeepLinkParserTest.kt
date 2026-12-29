@@ -245,22 +245,72 @@ class GitHubDeepLinkParserTest {
     }
 
     @Test
-    fun `parses discussion detail and falls back to null for categories and invalid subpaths`() {
+    fun `parses discussion detail, comment anchors, and rejects invalid subpaths`() {
         assertEquals(
             LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp", discussionNumber = 42),
             GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/42/"),
         )
         assertEquals(
-            LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp", discussionNumber = 42),
+            LitHubRoute.RepoDiscussions(
+                owner = "square",
+                repo = "okhttp",
+                discussionNumber = 42,
+                targetCommentId = 1L,
+            ),
             GitHubDeepLinkParser.parse(
                 "https://www.github.com/square/okhttp/discussions/42?sort=top#discussioncomment-1",
             ),
         )
-        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/categories/general"))
-        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/new"))
+        assertEquals(
+            LitHubRoute.RepoDiscussions(
+                owner = "square",
+                repo = "okhttp",
+                discussionNumber = 42,
+                targetCommentId = 987654321L,
+            ),
+            GitHubDeepLinkParser.parse(
+                "https://github.com/square/okhttp/discussions/42#DISCUSSIONCOMMENT-987654321",
+            ),
+        )
+        assertEquals(
+            LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp", discussionNumber = 42),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/42#discussioncomment-0"),
+        )
         assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/0"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/-5"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/42/extra"))
+    }
+
+    @Test
+    fun `parses discussion categories and new discussion composer prefills`() {
+        assertEquals(
+            LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp", categorySlug = "general"),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/categories/general"),
+        )
+        assertEquals(
+            LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp", categorySlug = "q-a"),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/categories/q-a/"),
+        )
+        assertEquals(
+            LitHubRoute.RepoDiscussions(owner = "square", repo = "okhttp", openComposer = true),
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/new"),
+        )
+        val composerUrl =
+            "https://github.com/square/okhttp/discussions/new" +
+                "?category=ideas&title=Support+HTTP%2F3&body=Details+here"
+        assertEquals(
+            LitHubRoute.RepoDiscussions(
+                owner = "square",
+                repo = "okhttp",
+                categorySlug = "ideas",
+                openComposer = true,
+                initialTitle = "Support HTTP/3",
+                initialBody = "Details here",
+            ),
+            GitHubDeepLinkParser.parse(composerUrl),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/categories"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/square/okhttp/discussions/categories/general/extra"))
     }
 
     @Test
@@ -1302,6 +1352,21 @@ class GitHubDeepLinkParserTest {
     }
 
     @Test
+    fun `parses file and folder commit deep links preserving raw refAndPath tail`() {
+        val fileRoute =
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/commits/main/README.md")
+                as LitHubRoute.RepoCommits
+        assertEquals("square", fileRoute.owner)
+        assertEquals("okhttp", fileRoute.repo)
+        assertEquals("main/README.md", fileRoute.refAndPath)
+
+        val folderRoute =
+            GitHubDeepLinkParser.parse("https://github.com/square/okhttp/commits/feature/auth/src/App.kt")
+                as LitHubRoute.RepoCommits
+        assertEquals("feature/auth/src/App.kt", folderRoute.refAndPath)
+    }
+
+    @Test
     fun `parses latest release route`() {
         assertEquals(
             LitHubRoute.RepoReleases(owner = "owner", repo = "repo", selectLatest = true),
@@ -1655,5 +1720,152 @@ class GitHubDeepLinkParserTest {
         assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/bad..sha"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/bad%20sha"))
         assertNull(GitHubDeepLinkParser.parse("https://github.com/google/guava/pull/1234/commits/$fullSha/extra"))
+    }
+
+    @Test
+    fun `parses enterprise path-based gist routes and rejects bare or invalid gist paths`() {
+        val enterpriseBase = "https://git.corp.example/"
+        val hex20 = "6cad326836d38bd3a7ae"
+        val hex32 = "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+
+        assertEquals(
+            GistDetailRoute(gistId = hex20, owner = "octocat"),
+            GitHubDeepLinkParser.parse("https://git.corp.example/gist/octocat/$hex20", enterpriseBase),
+        )
+        assertEquals(
+            GistDetailRoute(gistId = hex32, owner = "octocat"),
+            GitHubDeepLinkParser.parse("https://git.corp.example/GIST/octocat/$hex32/#file-hello-md", enterpriseBase),
+        )
+        assertEquals(
+            GistDetailRoute(gistId = hex20, owner = null),
+            GitHubDeepLinkParser.parse("https://git.corp.example/gist/$hex20", enterpriseBase),
+        )
+        assertEquals(
+            UserProfileRoute(username = "octocat", initialTab = UserProfileTab.GISTS.ordinal),
+            GitHubDeepLinkParser.parse("https://git.corp.example/gist/octocat", enterpriseBase),
+        )
+        assertEquals(
+            UserProfileRoute(username = "octocat", initialTab = UserProfileTab.GISTS.ordinal),
+            GitHubDeepLinkParser.parse("https://git.corp.example:443/gist/octocat/", enterpriseBase),
+        )
+
+        assertNull(GitHubDeepLinkParser.parse("https://git.corp.example/gist", enterpriseBase))
+        assertNull(GitHubDeepLinkParser.parse("https://git.corp.example/gist/", enterpriseBase))
+        assertNull(GitHubDeepLinkParser.parse("https://git.corp.example/gist/discover", enterpriseBase))
+        assertNull(GitHubDeepLinkParser.parse("https://git.corp.example/gist/discover/$hex20", enterpriseBase))
+        assertNull(GitHubDeepLinkParser.parse("https://git.corp.example/gist/octocat/$hex20/revisions", enterpriseBase))
+        assertNull(GitHubDeepLinkParser.parse("https://git.corp.example/gist/octocat/not-a-gist-id", enterpriseBase))
+
+        // Public github.com/gist remains rejected regardless of configuredWebBaseUrl
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/gist"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/gist/sub"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/gist/octocat/$hex20"))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/gist/octocat/$hex20", enterpriseBase))
+        assertNull(GitHubDeepLinkParser.parse("https://github.com/gist/octocat/$hex20", "https://github.com"))
+        assertNull(GitHubDeepLinkParser.parse("https://www.github.com/gist/octocat/$hex20", enterpriseBase))
+    }
+
+    @Test
+    fun `parses enterprise subdomain gist routes and enforces configured host and port`() {
+        val enterpriseBase = "https://git.corp.example/"
+        val customPortBase = "https://git.corp.example:8443/"
+        val hex20 = "6cad326836d38bd3a7ae"
+        val hex32 = "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+
+        assertEquals(
+            GistDetailRoute(gistId = hex20, owner = "octocat"),
+            GitHubDeepLinkParser.parse("https://gist.git.corp.example/octocat/$hex20", enterpriseBase),
+        )
+        assertEquals(
+            GistDetailRoute(gistId = hex32, owner = null),
+            GitHubDeepLinkParser.parse("https://gist.git.corp.example/$hex32/", enterpriseBase),
+        )
+        assertEquals(
+            UserProfileRoute(username = "octocat", initialTab = UserProfileTab.GISTS.ordinal),
+            GitHubDeepLinkParser.parse("https://gist.git.corp.example/octocat", enterpriseBase),
+        )
+        assertEquals(
+            GistDetailRoute(gistId = hex20, owner = "octocat"),
+            GitHubDeepLinkParser.parse("https://gist.git.corp.example:443/octocat/$hex20", enterpriseBase),
+        )
+
+        // Custom HTTPS port support for both path-based and subdomain GHES Gist URLs
+        assertEquals(
+            GistDetailRoute(gistId = hex20, owner = "octocat"),
+            GitHubDeepLinkParser.parse("https://git.corp.example:8443/gist/octocat/$hex20", customPortBase),
+        )
+        assertEquals(
+            GistDetailRoute(gistId = hex20, owner = "octocat"),
+            GitHubDeepLinkParser.parse("https://gist.git.corp.example:8443/octocat/$hex20", customPortBase),
+        )
+        assertEquals(
+            UserProfileRoute(username = "octocat", initialTab = UserProfileTab.GISTS.ordinal),
+            GitHubDeepLinkParser.parse("https://gist.git.corp.example:8443/octocat", customPortBase),
+        )
+
+        // Rejects missing config, cleartext config, mismatched port, cleartext custom port, and reserved/unsupported
+        assertNull(GitHubDeepLinkParser.parse("https://gist.git.corp.example/octocat/$hex20"))
+        assertNull(
+            GitHubDeepLinkParser.parse("https://gist.git.corp.example/octocat/$hex20", "http://git.corp.example/"),
+        )
+        assertNull(GitHubDeepLinkParser.parse("https://gist.git.corp.example/octocat/$hex20", customPortBase))
+        assertNull(GitHubDeepLinkParser.parse("https://gist.git.corp.example:9443/octocat/$hex20", customPortBase))
+        assertNull(GitHubDeepLinkParser.parse("http://gist.git.corp.example:8443/octocat/$hex20", customPortBase))
+        assertNull(GitHubDeepLinkParser.parse("http://git.corp.example:8443/gist/octocat/$hex20", customPortBase))
+        assertNull(GitHubDeepLinkParser.parse("https://gist.git.corp.example/discover", enterpriseBase))
+        assertNull(GitHubDeepLinkParser.parse("https://gist.git.corp.example/octocat/$hex20/revisions", enterpriseBase))
+        assertNull(GitHubDeepLinkParser.parse("https://gist.www.github.com/octocat/$hex20", "https://www.github.com"))
+        assertNull(
+            GitHubDeepLinkParser.parse("https://gist.gist.corp.example/octocat/$hex20", "https://gist.corp.example"),
+        )
+    }
+
+    @Test
+    fun `resolves enterprise gist fallback URLs and rejects invalid gist hosts or ports`() {
+        val enterpriseBase = "https://git.corp.example/"
+        val customPortBase = "https://git.corp.example:8443/"
+        val hex20 = "6cad326836d38bd3a7ae"
+
+        assertEquals(
+            "https://gist.git.corp.example/octocat/$hex20/revisions",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                "https://gist.git.corp.example/octocat/$hex20/revisions",
+                enterpriseBase,
+            ),
+        )
+        assertEquals(
+            "https://gist.git.corp.example/discover",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl("http://gist.git.corp.example/discover", enterpriseBase),
+        )
+        assertEquals(
+            "https://git.corp.example/gist/octocat/$hex20/revisions",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                "https://git.corp.example/gist/octocat/$hex20/revisions",
+                enterpriseBase,
+            ),
+        )
+        assertEquals(
+            "https://gist.git.corp.example:8443/octocat/$hex20/revisions",
+            GitHubDeepLinkParser.resolveAllowedFallbackUrl(
+                "https://gist.git.corp.example:8443/octocat/$hex20/revisions",
+                customPortBase,
+            ),
+        )
+
+        val rejectedCases =
+            listOf(
+                "https://gist.git.corp.example/octocat/$hex20/revisions" to null,
+                "https://gist.git.corp.example/octocat/$hex20/revisions" to customPortBase,
+                "https://gist.git.corp.example:9443/octocat/$hex20/revisions" to customPortBase,
+                "http://gist.git.corp.example:8443/octocat/$hex20/revisions" to customPortBase,
+                "https://gist.www.github.com/discover" to "https://www.github.com",
+                "https://gist.gist.corp.example/discover" to "https://gist.corp.example",
+            )
+        for ((url, base) in rejectedCases) {
+            assertNull(
+                "Expected null for $url with base $base",
+                GitHubDeepLinkParser.resolveAllowedFallbackUrl(url, base),
+            )
+        }
     }
 }
