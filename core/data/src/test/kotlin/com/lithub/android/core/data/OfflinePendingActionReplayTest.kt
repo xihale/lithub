@@ -62,6 +62,8 @@ class OfflinePendingActionReplayTest {
         var getByStatusCalls = 0
         var getByAccountLoginsCalls = 0
         var lastQueriedAccountLogins: List<String> = emptyList()
+        var singleRowInsertCalls = 0
+        var batchInsertCalls = 0
         var singleRowDeleteCalls = 0
         var singleRowUpdateCalls = 0
         var reconcileCalls = 0
@@ -90,9 +92,22 @@ class OfflinePendingActionReplayTest {
         }
 
         override suspend fun insert(entity: OfflinePendingActionEntity): Long {
+            singleRowInsertCalls++
             val id = if (entity.id == 0L) nextId++ else entity.id
             items.value = items.value + entity.copy(id = id)
             return id
+        }
+
+        override suspend fun insertAll(entities: List<OfflinePendingActionEntity>): List<Long> {
+            batchInsertCalls++
+            if (entities.isEmpty()) return emptyList()
+            val inserted =
+                entities.map { entity ->
+                    val id = if (entity.id == 0L) nextId++ else entity.id
+                    entity.copy(id = id)
+                }
+            items.value = items.value + inserted
+            return inserted.map { it.id }
         }
 
         override suspend fun updateStatus(
@@ -1632,5 +1647,65 @@ class OfflinePendingActionReplayTest {
             assertEquals("Cancelled foreground retry must schedule immediate sync fallback", 1, trigger.triggerCount)
             assertEquals(listOf("comment-1", "comment-2"), postedBodies)
             assertTrue(dao.items.value.isEmpty())
+        }
+
+    @Test
+    fun `markNotificationsReadResult batches offline pending action inserts into one insertAll call`() =
+        runBlocking(Dispatchers.Default) {
+            val dao = RecordingOfflinePendingActionDao()
+            val notificationDao = StubNotificationDao()
+            val trigger = RecordingSyncTrigger()
+            val fixedNowMs = 1_700_000_123_000L
+            dao.insert(
+                OfflinePendingActionEntity(
+                    accountLogin = "octocat",
+                    actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
+                    targetKey = "existing-thread",
+                    payloadJson = """{"notificationId":"existing-thread"}""",
+                    status = OfflinePendingAction.STATUS_PENDING,
+                    retryCount = 0,
+                    createdAtMs = 100L,
+                ),
+            )
+            dao.singleRowInsertCalls = 0
+
+            val repo =
+                DefaultLitHubRepository(
+                    repoDao = StubRepoDao(),
+                    notificationDao = notificationDao,
+                    preferences = FakePreferences(activeLogin = "octocat"),
+                    apiService = suspendingApi(onMarkNotificationRead = { throw IOException("offline") }),
+                    offlinePendingActionDao = dao,
+                    offlineSyncTrigger = trigger,
+                    clock = { fixedNowMs },
+                )
+
+            val result =
+                repo.markNotificationsReadResult(
+                    listOf("Thread-1", " thread-1 ", "THREAD-1", "existing-thread", "  ", "thread-2", "thread-3"),
+                )
+
+            assertEquals(0, result.failedCount)
+            assertEquals(1, dao.batchInsertCalls)
+            assertEquals(0, dao.singleRowInsertCalls)
+            assertEquals(1, trigger.triggerCount)
+
+            val inserted = dao.items.value.drop(1)
+            assertEquals(listOf("Thread-1", "thread-2", "thread-3"), inserted.map { it.targetKey })
+            assertEquals(
+                listOf(
+                    """{"notificationId":"Thread-1"}""",
+                    """{"notificationId":"thread-2"}""",
+                    """{"notificationId":"thread-3"}""",
+                ),
+                inserted.map { it.payloadJson },
+            )
+            assertTrue(inserted.all { it.createdAtMs == fixedNowMs })
+
+            // Re-enqueuing only already-pending or blank IDs must skip insertAll and sync trigger.
+            repo.markNotificationsReadResult(listOf("EXISTING-THREAD", "thread-1", "   "))
+            assertEquals(1, dao.batchInsertCalls)
+            assertEquals(0, dao.singleRowInsertCalls)
+            assertEquals(1, trigger.triggerCount)
         }
 }

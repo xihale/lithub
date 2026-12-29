@@ -7659,30 +7659,31 @@ class DefaultLitHubRepository private constructor(
                 .map { normalizeOfflineActionTargetKey(it.targetKey) }
                 .toHashSet()
         val nowMs = clock()
-        var insertedAny = false
-        uniqueIds.forEach { notificationId ->
-            val normalizedTarget = normalizeOfflineActionTargetKey(notificationId)
-            if (normalizedTarget !in existingTargets) {
-                val payloadJson =
-                    buildJsonObject {
-                        put("notificationId", notificationId)
-                    }.toString()
-                dao.insert(
-                    OfflinePendingActionEntity(
-                        accountLogin = accountLogin,
-                        actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
-                        targetKey = notificationId,
-                        payloadJson = payloadJson,
-                        status = OfflinePendingAction.STATUS_PENDING,
-                        retryCount = 0,
-                        createdAtMs = nowMs,
-                    ),
-                )
-                existingTargets += normalizedTarget
-                insertedAny = true
+        val pendingEntities =
+            buildList {
+                uniqueIds.forEach { notificationId ->
+                    val normalizedTarget = normalizeOfflineActionTargetKey(notificationId)
+                    if (existingTargets.add(normalizedTarget)) {
+                        val payloadJson =
+                            buildJsonObject {
+                                put("notificationId", notificationId)
+                            }.toString()
+                        add(
+                            OfflinePendingActionEntity(
+                                accountLogin = accountLogin,
+                                actionType = OfflinePendingAction.ACTION_MARK_NOTIFICATION_READ,
+                                targetKey = notificationId,
+                                payloadJson = payloadJson,
+                                status = OfflinePendingAction.STATUS_PENDING,
+                                retryCount = 0,
+                                createdAtMs = nowMs,
+                            ),
+                        )
+                    }
+                }
             }
-        }
-        if (insertedAny) {
+        if (pendingEntities.isNotEmpty()) {
+            dao.insertAll(pendingEntities)
             offlineSyncTrigger?.triggerImmediateSync()
         }
     }
