@@ -27,8 +27,10 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,7 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lithub.android.R
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSwitchRow
@@ -108,6 +112,7 @@ internal enum class StatusExpirationPreset(
 fun UserStatusSheet(
     currentStatus: UserStatus?,
     isSaving: Boolean,
+    isClearing: Boolean = false,
     errorMessage: String?,
     onSave: (emoji: String?, message: String?, limitedAvailability: Boolean, expiresAt: String?) -> Unit,
     onClear: () -> Unit,
@@ -121,26 +126,29 @@ fun UserStatusSheet(
         mutableStateOf(activeStatus?.indicatesLimitedAvailability ?: false)
     }
     var expirationPresetName by rememberSaveable { mutableStateOf(StatusExpirationPreset.NEVER.name) }
+    var showClearConfirmDialog by rememberSaveable { mutableStateOf(false) }
     val selectedExpiration =
         StatusExpirationPreset.entries.firstOrNull { it.name == expirationPresetName } ?: StatusExpirationPreset.NEVER
     val titleResId =
         if (activeStatus != null) R.string.profile_status_sheet_edit_title else R.string.profile_status_sheet_title
+    val isMutating = isSaving || isClearing
+    val canSave = !isClearing && (selectedEmoji.isNotBlank() || message.isNotBlank() || isBusy)
 
     LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isMutating) onDismiss() },
         sheetState = sheetState,
-        dismissEnabled = !isSaving,
+        dismissEnabled = !isMutating,
         contentWindowInsets = { WindowInsets.navigationBars.union(WindowInsets.ime) },
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             ProfileSheetHeader(
                 title = stringResource(titleResId),
                 isSaving = isSaving,
-                saveEnabled = selectedEmoji.isNotBlank() || message.isNotBlank() || isBusy,
+                saveEnabled = canSave,
                 onSaveClick = {
                     onSave(
-                        selectedEmoji.takeIf { it.isNotBlank() },
-                        message.trim().takeIf { it.isNotBlank() },
+                        selectedEmoji.ifBlank { null },
+                        message.trim().ifBlank { null },
                         isBusy,
                         selectedExpiration.computeExpiresAtIso(),
                     )
@@ -153,16 +161,48 @@ fun UserStatusSheet(
                 isBusy = isBusy,
                 selectedExpiration = selectedExpiration,
                 hasActiveStatus = activeStatus != null,
-                isSaving = isSaving,
+                isMutating = isMutating,
                 errorMessage = errorMessage,
                 onEmojiToggle = { preset -> selectedEmoji = if (selectedEmoji == preset) "" else preset },
                 onMessageChange = { message = it },
                 onBusyChange = { isBusy = it },
                 onExpirationSelect = { expirationPresetName = it.name },
-                onClear = onClear,
+                onClear = { showClearConfirmDialog = true },
             )
         }
     }
+
+    UserStatusClearConfirmDialog(showClearConfirmDialog, isClearing, onClear) { showClearConfirmDialog = false }
+}
+
+@Composable
+private fun UserStatusClearConfirmDialog(
+    showDialog: Boolean,
+    isClearing: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var wasClearingInDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(showDialog, isClearing) {
+        when {
+            !showDialog -> wasClearingInDialog = false
+            isClearing -> wasClearingInDialog = true
+            wasClearingInDialog -> {
+                wasClearingInDialog = false
+                onDismiss()
+            }
+        }
+    }
+    if (!showDialog) return
+    LitHubDestructiveConfirmDialog(
+        title = stringResource(R.string.profile_status_clear_confirm_title),
+        message = stringResource(R.string.profile_status_clear_confirm_message),
+        confirmLabel = stringResource(R.string.profile_status_action_clear),
+        dismissLabel = stringResource(R.string.common_cancel),
+        isLoading = isClearing,
+        onConfirm = onConfirm,
+        onDismiss = { if (!isClearing) onDismiss() },
+    )
 }
 
 @Suppress("LongParameterList")
@@ -173,7 +213,7 @@ private fun UserStatusSheetContent(
     isBusy: Boolean,
     selectedExpiration: StatusExpirationPreset,
     hasActiveStatus: Boolean,
-    isSaving: Boolean,
+    isMutating: Boolean,
     errorMessage: String?,
     onEmojiToggle: (String) -> Unit,
     onMessageChange: (String) -> Unit,
@@ -190,14 +230,17 @@ private fun UserStatusSheetContent(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (!errorMessage.isNullOrBlank()) {
-            ProfileSheetErrorBanner(message = errorMessage)
+            LitHubInlineStatusPill(
+                message = errorMessage,
+                maxLines = 4,
+            )
         }
-        UserStatusEmojiPicker(selectedEmoji = selectedEmoji, enabled = !isSaving, onEmojiToggle = onEmojiToggle)
+        UserStatusEmojiPicker(selectedEmoji = selectedEmoji, enabled = !isMutating, onEmojiToggle = onEmojiToggle)
         ProfileLabeledField(label = stringResource(R.string.profile_status_message_label)) {
             LitHubOutlinedTextField(
                 value = message,
                 onValueChange = onMessageChange,
-                enabled = !isSaving,
+                enabled = !isMutating,
                 singleLine = true,
                 shape = LitHubControlShape,
                 placeholder = { Text(text = stringResource(R.string.profile_status_message_placeholder)) },
@@ -210,17 +253,17 @@ private fun UserStatusSheetContent(
             subtitle = stringResource(R.string.profile_status_busy_subtitle),
             checked = isBusy,
             onCheckedChange = onBusyChange,
-            enabled = !isSaving,
+            enabled = !isMutating,
         )
         UserStatusExpirationPicker(
             selectedExpiration = selectedExpiration,
-            enabled = !isSaving,
+            enabled = !isMutating,
             onExpirationSelect = onExpirationSelect,
         )
         if (hasActiveStatus) {
             OutlinedButton(
                 onClick = onClear,
-                enabled = !isSaving,
+                enabled = !isMutating,
                 shape = LitHubControlShape,
                 modifier = Modifier.fillMaxWidth().litHubMinTouchTarget(),
             ) {

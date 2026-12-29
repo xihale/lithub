@@ -20,16 +20,59 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.icon.LitHubIcons
+import com.lithub.android.core.designsystem.theme.LitHubExtendedColors
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 
+private const val INLINE_STATUS_DARK_CONTAINER_ALPHA = 0.72f
+private const val INLINE_STATUS_LIGHT_CONTAINER_ALPHA = 0.75f
+
 /**
- * Quiet, flat 0dp full-width inline status bar shown above cached content when a
- * background or manual refresh fails. Preserves cached content while offering a
- * 48dp minimum touch target Retry action.
+ * Semantic tone for [LitHubInlineStatusPill].
+ */
+enum class LitHubInlineStatusTone {
+    Error,
+    Warning,
+}
+
+internal data class LitHubInlineStatusColors(
+    val containerColor: Color,
+    val iconTint: Color,
+)
+
+internal fun resolveInlineStatusColors(
+    extended: LitHubExtendedColors,
+    tone: LitHubInlineStatusTone,
+): LitHubInlineStatusColors {
+    val alpha =
+        if (extended.isDark) {
+            INLINE_STATUS_DARK_CONTAINER_ALPHA
+        } else {
+            INLINE_STATUS_LIGHT_CONTAINER_ALPHA
+        }
+    return when (tone) {
+        LitHubInlineStatusTone.Error ->
+            LitHubInlineStatusColors(
+                containerColor = extended.coralContainer.copy(alpha = alpha),
+                iconTint = extended.coral,
+            )
+        LitHubInlineStatusTone.Warning ->
+            LitHubInlineStatusColors(
+                containerColor = extended.amberContainer.copy(alpha = alpha),
+                iconTint = extended.amber,
+            )
+    }
+}
+
+/**
+ * Quiet, flat 0dp full-width inline status bar shown above cached content or inside
+ * modal sheets and forms when a request or validation fails. Announces dynamic messages
+ * politely via [Modifier.litHubLiveRegion] and offers an optional 48dp minimum touch
+ * target Retry action.
  */
 @Composable
 fun LitHubInlineStatusPill(
@@ -37,14 +80,16 @@ fun LitHubInlineStatusPill(
     onRetry: (() -> Unit)? = null,
     retryLabel: String = "Retry",
     modifier: Modifier = Modifier,
+    title: String? = null,
+    tone: LitHubInlineStatusTone = LitHubInlineStatusTone.Error,
+    maxLines: Int = 2,
 ) {
-    val extended = LitHubTheme.extendedColors
-    val containerColor = extended.coralContainer.copy(alpha = if (extended.isDark) 0.72f else 0.75f)
+    val colors = resolveInlineStatusColors(LitHubTheme.extendedColors, tone)
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RectangleShape,
-        color = containerColor,
+        color = colors.containerColor,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
@@ -60,45 +105,85 @@ fun LitHubInlineStatusPill(
                 Icon(
                     imageVector = LitHubIcons.ErrorOutline,
                     contentDescription = null,
-                    tint = extended.coral,
+                    tint = colors.iconTint,
                     modifier = Modifier.size(18.dp),
                 )
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .padding(vertical = 8.dp),
+                LitHubInlineStatusText(
+                    title = title,
+                    message = message,
+                    maxLines = maxLines,
+                    modifier = Modifier.weight(1f),
                 )
                 if (onRetry != null) {
-                    TextButton(
-                        onClick = onRetry,
-                        shape = RectangleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        colors =
-                            ButtonDefaults.textButtonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = MaterialTheme.colorScheme.primary,
-                            ),
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                    ) {
-                        Text(
-                            text = retryLabel,
-                            style =
-                                MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                            maxLines = 1,
-                        )
-                    }
+                    LitHubInlineStatusRetryButton(
+                        retryLabel = retryLabel,
+                        onRetry = onRetry,
+                    )
                 }
             }
             LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
+    }
+}
+
+@Composable
+private fun LitHubInlineStatusText(
+    title: String?,
+    message: String,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .padding(vertical = 8.dp)
+                .semantics(mergeDescendants = true) {}
+                .litHubLiveRegion(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (!title.isNullOrBlank()) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun LitHubInlineStatusRetryButton(
+    retryLabel: String,
+    onRetry: () -> Unit,
+) {
+    TextButton(
+        onClick = onRetry,
+        shape = RectangleShape,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        colors =
+            ButtonDefaults.textButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.primary,
+            ),
+        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+    ) {
+        Text(
+            text = retryLabel,
+            style =
+                MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            maxLines = 1,
+        )
     }
 }
 

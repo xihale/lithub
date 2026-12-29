@@ -86,6 +86,41 @@ internal fun buildVisibleBlameGroups(
     }
 }
 
+internal enum class CodeBackAction {
+    EXIT_IMMERSIVE,
+    STEP_BACK_BLAME,
+    NAVIGATE_UP,
+}
+
+internal fun resolveCodeBackAction(
+    explicitImmersiveActive: Boolean,
+    blameEnabled: Boolean,
+    hasPriorBlameRefs: Boolean,
+): CodeBackAction =
+    when {
+        explicitImmersiveActive -> CodeBackAction.EXIT_IMMERSIVE
+        blameEnabled && hasPriorBlameRefs -> CodeBackAction.STEP_BACK_BLAME
+        else -> CodeBackAction.NAVIGATE_UP
+    }
+
+internal fun resolveBlameListItemIndex(
+    visibleGroups: List<VisibleBlameGroup>,
+    targetLineIndex: Int,
+): Int? {
+    if (targetLineIndex < 0 || visibleGroups.isEmpty()) return null
+    var itemIndex = 0
+    var resolvedIndex: Int? = null
+    for (group in visibleGroups) {
+        itemIndex += 1
+        if (targetLineIndex in group.lineIndices) {
+            resolvedIndex = itemIndex + (targetLineIndex - group.lineIndices.first)
+            break
+        }
+        itemIndex += group.lineIndices.last - group.lineIndices.first + 1
+    }
+    return resolvedIndex
+}
+
 internal fun blameAgeAccentColor(
     age: Int,
     extended: LitHubExtendedColors,
