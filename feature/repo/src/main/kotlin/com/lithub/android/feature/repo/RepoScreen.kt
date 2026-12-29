@@ -1871,20 +1871,11 @@ private fun RepoSubpageHost(
             else -> false
         }
     val isDirectReleases = initialDestination is RepoInitialDestination.Releases
-    val directReleaseId = (initialDestination as? RepoInitialDestination.Releases)?.releaseId
-    val isDirectLatestRelease = (initialDestination as? RepoInitialDestination.Releases)?.selectLatest == true
-    val isDirectLatestSelected =
-        isDirectLatestRelease &&
-            backState.autoSelectedLatestReleaseId != null &&
-            backState.selectedReleaseId == backState.autoSelectedLatestReleaseId
     val isAtReleasesExit =
-        isDirectReleases &&
-            !backState.isReleaseComposerOpen &&
-            (
-                backState.selectedReleaseId == null ||
-                    (directReleaseId != null && backState.selectedReleaseId == directReleaseId.toString()) ||
-                    isDirectLatestSelected
-            )
+        isAtReleasesDirectExit(
+            initialDestination = initialDestination,
+            backState = backState,
+        )
     val isDirectPeople = initialDestination is RepoInitialDestination.People
     val isDirectForks = initialDestination is RepoInitialDestination.Forks
     val isDirectSettings = initialDestination is RepoInitialDestination.Settings
@@ -3336,6 +3327,31 @@ private fun BranchTagSwitcherSheetHost(
     )
 }
 
+internal fun isAtReleasesDirectExit(
+    initialDestination: RepoInitialDestination?,
+    backState: RepoSubpageBackState,
+): Boolean {
+    val releasesDestination = initialDestination as? RepoInitialDestination.Releases
+    val directReleaseId = releasesDestination?.releaseId
+    val directReleaseTag = releasesDestination?.tag?.trim()?.ifBlank { null }
+    val isDirectLatestSelected =
+        releasesDestination?.selectLatest == true &&
+            backState.autoSelectedLatestReleaseId != null &&
+            backState.selectedReleaseId == backState.autoSelectedLatestReleaseId
+    val isDirectTagSelected =
+        directReleaseTag != null &&
+            backState.autoSelectedTagReleaseId != null &&
+            backState.selectedReleaseId == backState.autoSelectedTagReleaseId
+    return releasesDestination != null &&
+        !backState.isReleaseComposerOpen &&
+        (
+            backState.selectedReleaseId == null ||
+                (directReleaseId != null && backState.selectedReleaseId == directReleaseId.toString()) ||
+                isDirectLatestSelected ||
+                isDirectTagSelected
+        )
+}
+
 internal fun shouldDismissRepoSubpageOnBack(
     activeSubpage: RepoActiveSubpage,
     backState: RepoSubpageBackState,
@@ -3376,6 +3392,7 @@ internal fun shouldDismissRepoSubpageOnBack(
                 isReleaseComposerOpen = uiState.releasesSheet.isComposerOpen,
                 selectedReleaseId = uiState.releasesSheet.selectedRelease?.id,
                 autoSelectedLatestReleaseId = uiState.releasesSheet.autoSelectedLatestReleaseId,
+                autoSelectedTagReleaseId = uiState.releasesSheet.autoSelectedTagReleaseId,
             ),
         hasNestedDiscussionsLayer = hasNestedDiscussionsLayer,
     )
