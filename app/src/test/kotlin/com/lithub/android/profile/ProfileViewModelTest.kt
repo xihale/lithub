@@ -8,6 +8,8 @@ import com.lithub.android.core.model.AuthState
 import com.lithub.android.core.model.CheckStatus
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.ContributionDay
+import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubErrorException
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.GitHubUser
 import com.lithub.android.core.model.LoadState
@@ -16,7 +18,9 @@ import com.lithub.android.core.model.PrCheckSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
+import com.lithub.android.core.model.UpdateUserProfileRequest
 import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.UserStatus
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +124,35 @@ class ProfileViewModelTest {
             Result.success(emptyList())
         },
     ) : LitHubRepository by unimplementedRepo {
+        var changeStatusProvider: suspend (String?, String?, Boolean, String?) -> Result<UserStatus?> = {
+            emoji,
+            message,
+            busy,
+            expiresAt,
+            ->
+            val status =
+                UserStatus(
+                    emoji = emoji.orEmpty(),
+                    message = message.orEmpty(),
+                    indicatesLimitedAvailability = busy,
+                    expiresAt = expiresAt.orEmpty(),
+                ).takeUnless { it.isEmpty }
+            Result.success(status)
+        }
+        var updateProfileProvider: suspend (UpdateUserProfileRequest) -> Result<UserProfileDetail> = { req ->
+            Result.success(
+                UserProfileDetail(
+                    login = "octocat",
+                    name = req.name ?: "Octocat",
+                    avatarUrl = "https://example/a.png",
+                    bio = req.bio ?: "",
+                    company = req.company ?: "",
+                    location = req.location ?: "",
+                    blog = req.blog ?: "",
+                    twitterUsername = req.twitterUsername ?: "",
+                ),
+            )
+        }
         val fetchCount = AtomicInteger(0)
         val repoCountFlow = MutableStateFlow(0)
         val activePrCountFlow = MutableStateFlow(0)
@@ -169,6 +202,17 @@ class ProfileViewModelTest {
             username: String,
             isOrganization: Boolean,
         ): Result<List<GitHubEventItem>> = eventsProvider()
+
+        override suspend fun changeUserStatus(
+            emoji: String?,
+            message: String?,
+            limitedAvailability: Boolean,
+            expiresAt: String?,
+        ): Result<UserStatus?> = changeStatusProvider(emoji, message, limitedAvailability, expiresAt)
+
+        override suspend fun updateAuthenticatedUserProfile(
+            request: UpdateUserProfileRequest,
+        ): Result<UserProfileDetail> = updateProfileProvider(request)
 
         private companion object {
             val unimplementedRepo: LitHubRepository =
@@ -587,4 +631,197 @@ class ProfileViewModelTest {
                 vmScope.cancel()
             }
         }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `saveUserStatus and clearUserStatus update profileDetail immediately without refresh`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val vmScope = CoroutineScope(SupervisorJob() + dispatcher)
+            val user = GitHubUser(login = "arivera", name = "Alex Rivera", avatarUrl = "https://example/a.png")
+            val fakeRepo =
+                FakeProfileRepository(
+                    userProfileProvider = {
+                        Result.success(
+                            UserProfileDetail(
+                                login = "arivera",
+                                name = "Alex Rivera",
+                                avatarUrl = "https://example/a.png",
+                            ),
+                        )
+                    },
+                )
+            val vm =
+                createViewModel(
+                    scope = vmScope,
+                    authRepository = FakeAuthRepository(initialState = AuthState.SignedIn(user)),
+                    fakeRepo = fakeRepo,
+                    prefsAdapter = FakePreferencesAdapter(initialUser = user),
+                    computeDispatcher = dispatcher,
+                )
+            val collector = vmScope.launch { vm.uiState.collect {} }
+            try {
+                advanceUntilIdle()
+                assertNull(
+                    vm.uiState.value.profileDetail
+                        ?.status,
+                )
+
+                var savedCallbackCalled = false
+                vm.saveUserStatus(emoji = "💻", message = "Deep focus", limitedAvailability = true) {
+                    savedCallbackCalled = true
+                }
+                advanceUntilIdle()
+                assertTrue(savedCallbackCalled)
+                val updatedStatus =
+                    vm.uiState.value.profileDetail
+                        ?.status
+                assertEquals("💻", updatedStatus?.emoji)
+                assertEquals("Deep focus", updatedStatus?.message)
+                assertTrue(updatedStatus?.indicatesLimitedAvailability == true)
+                assertEquals("Status updated", vm.uiState.value.statusMessage)
+
+                var clearedCallbackCalled = false
+                vm.clearUserStatus { clearedCallbackCalled = true }
+                advanceUntilIdle()
+                assertTrue(clearedCallbackCalled)
+                assertNull(
+                    vm.uiState.value.profileDetail
+                        ?.status,
+                )
+                assertEquals("Status cleared", vm.uiState.value.statusMessage)
+            } finally {
+                collector.cancel()
+                vmScope.cancel()
+            }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `updateProfile validates bio limit and sends only changed fields while preserving status`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val vmScope = CoroutineScope(SupervisorJob() + dispatcher)
+            val capturedRequests = mutableListOf<UpdateUserProfileRequest>()
+            val vm = createEditableProfileViewModel(vmScope, dispatcher, capturedRequests)
+            val collector = vmScope.launch { vm.uiState.collect {} }
+            try {
+                advanceUntilIdle()
+                val baseDraft =
+                    EditProfileDraft(
+                        name = "Alex Rivera",
+                        bio = "Initial bio",
+                        company = "LitHub Labs",
+                        location = "San Francisco",
+                        blog = "https://arivera.dev",
+                        twitterUsername = "arivera",
+                    )
+
+                vm.updateProfile(baseDraft.copy(bio = "x".repeat(161)))
+                advanceUntilIdle()
+                assertTrue(capturedRequests.isEmpty())
+                assertNotNull(vm.uiState.value.profileEditError)
+
+                var updatedCallback = false
+                vm.updateProfile(
+                    baseDraft.copy(bio = "Updated bio", location = "Seattle", twitterUsername = "@arivera_dev"),
+                ) { updatedCallback = true }
+                advanceUntilIdle()
+
+                assertTrue(updatedCallback)
+                assertNull(vm.uiState.value.profileEditError)
+                val req = capturedRequests.single()
+                assertNull(req.name)
+                assertEquals("Updated bio", req.bio)
+                assertNull(req.company)
+                assertEquals("Seattle", req.location)
+                assertNull(req.blog)
+                assertEquals("arivera_dev", req.twitterUsername)
+                assertEquals(
+                    "Updated bio",
+                    vm.uiState.value.profileDetail
+                        ?.bio,
+                )
+                assertEquals(
+                    "Focused",
+                    vm.uiState.value.profileDetail
+                        ?.status
+                        ?.message,
+                )
+            } finally {
+                collector.cancel()
+                vmScope.cancel()
+            }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `updateProfile surfaces clear user-scope permission error on forbidden response`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val vmScope = CoroutineScope(SupervisorJob() + dispatcher)
+            val vm = createEditableProfileViewModel(vmScope, dispatcher, failWithForbidden = true)
+            val collector = vmScope.launch { vm.uiState.collect {} }
+            try {
+                advanceUntilIdle()
+                vm.updateProfile(EditProfileDraft(name = "Alex R.", bio = "Initial bio"))
+                advanceUntilIdle()
+                assertTrue(
+                    vm.uiState.value.profileEditError
+                        ?.contains("user", ignoreCase = true) == true,
+                )
+            } finally {
+                collector.cancel()
+                vmScope.cancel()
+            }
+        }
+
+    private fun createEditableProfileViewModel(
+        vmScope: CoroutineScope,
+        dispatcher: CoroutineDispatcher,
+        capturedRequests: MutableList<UpdateUserProfileRequest> = mutableListOf(),
+        failWithForbidden: Boolean = false,
+    ): ProfileViewModel {
+        val user = GitHubUser(login = "arivera", name = "Alex Rivera", avatarUrl = "https://example/a.png")
+        val initialDetail =
+            UserProfileDetail(
+                login = "arivera",
+                name = "Alex Rivera",
+                avatarUrl = "https://example/a.png",
+                bio = "Initial bio",
+                company = "LitHub Labs",
+                location = "San Francisco",
+                blog = "https://arivera.dev",
+                twitterUsername = "arivera",
+                status = UserStatus(emoji = "💻", message = "Focused", indicatesLimitedAvailability = true),
+            )
+        val fakeRepo =
+            FakeProfileRepository(userProfileProvider = { Result.success(initialDetail) }).apply {
+                updateProfileProvider = { req ->
+                    capturedRequests += req
+                    if (failWithForbidden) {
+                        Result.failure(GitHubErrorException(GitHubError.Forbidden))
+                    } else {
+                        Result.success(
+                            initialDetail.copy(
+                                name = req.name ?: initialDetail.name,
+                                bio = req.bio ?: initialDetail.bio,
+                                company = req.company ?: initialDetail.company,
+                                location = req.location ?: initialDetail.location,
+                                blog = req.blog ?: initialDetail.blog,
+                                twitterUsername = req.twitterUsername ?: initialDetail.twitterUsername,
+                                status = null,
+                            ),
+                        )
+                    }
+                }
+            }
+        return createViewModel(
+            scope = vmScope,
+            authRepository = FakeAuthRepository(initialState = AuthState.SignedIn(user)),
+            fakeRepo = fakeRepo,
+            prefsAdapter = FakePreferencesAdapter(initialUser = user),
+            computeDispatcher = dispatcher,
+        )
+    }
 }

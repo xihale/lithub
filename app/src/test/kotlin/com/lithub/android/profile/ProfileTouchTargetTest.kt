@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.UserStatus
+import com.lithub.android.feature.user.ProfileHeroHeader
 import com.lithub.android.profile.settings.WorkingHoursDayChip
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -125,5 +127,57 @@ class ProfileTouchTargetTest {
 
         composeRule.onNodeWithText("Sat").performClick()
         assertEquals(listOf("Sat"), toggled)
+    }
+
+    @Test
+    fun profileHeroHeader_statusStripAndEditProfile_areAtLeast48dpAndRenderStatus() {
+        var statusClicks = 0
+        var editClicks = 0
+
+        composeRule.setContent {
+            LitHubTheme {
+                ProfileHeroHeader(
+                    login = "arivera",
+                    name = "Alex Rivera",
+                    avatarUrl = "",
+                    bio = "Building calm mobile tools",
+                    company = "LitHub Labs",
+                    location = "San Francisco",
+                    blog = "https://arivera.dev",
+                    createdAt = "2021-01-01T00:00:00Z",
+                    followers = 10,
+                    following = 5,
+                    status =
+                        UserStatus(
+                            emoji = "💻",
+                            message = "Deep focus on v2.4",
+                            indicatesLimitedAvailability = true,
+                        ),
+                    onStatusClick = { statusClicks++ },
+                    onEditProfileClick = { editClicks++ },
+                    onOpenUrl = {},
+                    onOpenFollowers = {},
+                    onOpenFollowing = {},
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithText("Deep focus on v2.4")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule
+            .onNodeWithText("Busy")
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Edit profile")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(1, statusClicks)
+        assertEquals(1, editClicks)
     }
 }

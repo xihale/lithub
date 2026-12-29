@@ -1030,9 +1030,24 @@ data class GitHubDependabotAlertDto(
     @SerialName("html_url") val htmlUrl: String = "",
 )
 
+@Serializable
+data class UpdateAuthenticatedUserRequest(
+    val name: String? = null,
+    val bio: String? = null,
+    val company: String? = null,
+    val location: String? = null,
+    val blog: String? = null,
+    @SerialName("twitter_username") val twitterUsername: String? = null,
+)
+
 interface GitHubApiService {
     @GET("user")
     suspend fun getAuthenticatedUser(): GitHubUserDto
+
+    @PATCH("user")
+    suspend fun updateAuthenticatedUser(
+        @Body request: UpdateAuthenticatedUserRequest,
+    ): GitHubUserDto
 
     @GET
     @Headers("${GitHubAuthInterceptor.HEADER_CREDENTIAL_PROBE}: true")

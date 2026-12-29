@@ -114,8 +114,10 @@ import com.lithub.android.core.model.TrackedItemKey
 import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
 import com.lithub.android.core.model.UpdateRepoSettingsRequest
+import com.lithub.android.core.model.UpdateUserProfileRequest
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
+import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowArtifact
 import com.lithub.android.core.model.WorkflowDispatchParser
@@ -166,6 +168,7 @@ import com.lithub.android.core.network.GraphQlRequestDto
 import com.lithub.android.core.network.HttpCacheController
 import com.lithub.android.core.network.LockIssueRequestDto
 import com.lithub.android.core.network.RepoPermissionsDto
+import com.lithub.android.core.network.UpdateAuthenticatedUserRequest
 import dagger.Lazy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -2863,6 +2866,16 @@ class DefaultLitHubRepository private constructor(
         httpCacheController.evictUrlsMatching { url -> url.lowercase().contains(userPath) }
     }
 
+    private suspend fun invalidateCurrentUserCaches(username: String?) {
+        if (!username.isNullOrBlank()) {
+            invalidateUserCaches(username)
+        }
+        httpCacheController.evictUrlsMatching { url ->
+            val path = url.lowercase().substringBefore('?')
+            path.endsWith("/user") || path.endsWith("/graphql")
+        }
+    }
+
     // --- Users & Social ---
 
     override suspend fun getUserProfile(username: String): Result<UserProfileDetail> {
@@ -2875,53 +2888,162 @@ class DefaultLitHubRepository private constructor(
                 key = cleanUsername.lowercase(),
                 forceRefresh = httpCacheController.isForceRefreshActive,
             ) {
-                val hasToken = !preferences.getAccessToken().isNullOrBlank()
-                val currentLogin = preferences.cachedUserFlow.first()?.login
-                val isRequestedCurrentUser =
-                    hasToken &&
-                        !currentLogin.isNullOrBlank() &&
-                        cleanUsername.equals(currentLogin, ignoreCase = true)
-                coroutineScope {
-                    val userDeferred =
-                        async {
-                            if (isRequestedCurrentUser) {
-                                apiService.getAuthenticatedUser()
-                            } else {
-                                apiService.getUser(cleanUsername)
-                            }
-                        }
-                    val followingDeferred =
-                        async {
-                            if (!hasToken || isRequestedCurrentUser) {
-                                false
-                            } else {
-                                runCatchingCancellable {
-                                    apiService.checkFollowingUser(cleanUsername).code() == 204
-                                }.onFailureCancellable { error ->
-                                    Timber.d(error, "Failed to check follow status for %s", cleanUsername)
-                                }.getOrDefault(false)
-                            }
-                        }
-
-                    val userDto = userDeferred.await()
-                    val isCurrentUser =
-                        !currentLogin.isNullOrBlank() &&
-                            userDto.login.equals(currentLogin, ignoreCase = true)
-                    val isFollowing =
-                        if (isCurrentUser) {
-                            followingDeferred.cancel()
-                            false
-                        } else {
-                            followingDeferred.await()
-                        }
-
-                    userDto.toUserProfileDetail(
-                        isFollowing = isFollowing,
-                        isCurrentUser = isCurrentUser,
-                    )
-                }
+                fetchUserProfileRemote(cleanUsername)
             }.onFailureLogged("Failed to fetch user profile for %s", username)
     }
+
+    private suspend fun fetchUserProfileRemote(cleanUsername: String): UserProfileDetail {
+        val hasToken = !preferences.getAccessToken().isNullOrBlank()
+        val currentLogin = preferences.cachedUserFlow.first()?.login
+        val isRequestedCurrentUser =
+            hasToken &&
+                !currentLogin.isNullOrBlank() &&
+                cleanUsername.equals(currentLogin, ignoreCase = true)
+        return coroutineScope {
+            val userDeferred =
+                async {
+                    if (isRequestedCurrentUser) {
+                        apiService.getAuthenticatedUser()
+                    } else {
+                        apiService.getUser(cleanUsername)
+                    }
+                }
+            val followingDeferred =
+                async {
+                    if (!hasToken || isRequestedCurrentUser) {
+                        false
+                    } else {
+                        runCatchingCancellable {
+                            apiService.checkFollowingUser(cleanUsername).code() == 204
+                        }.onFailureCancellable { error ->
+                            Timber.d(error, "Failed to check follow status for %s", cleanUsername)
+                        }.getOrDefault(false)
+                    }
+                }
+            val statusDeferred =
+                async {
+                    if (hasToken) fetchUserStatusOrNull(cleanUsername) else null
+                }
+
+            val userDto = userDeferred.await()
+            val isCurrentUser =
+                !currentLogin.isNullOrBlank() &&
+                    userDto.login.equals(currentLogin, ignoreCase = true)
+            val isFollowing =
+                if (isCurrentUser) {
+                    followingDeferred.cancel()
+                    false
+                } else {
+                    followingDeferred.await()
+                }
+            val status =
+                if (userDto.type.equals("Organization", ignoreCase = true)) {
+                    statusDeferred.cancel()
+                    null
+                } else {
+                    statusDeferred.await()
+                }
+
+            userDto.toUserProfileDetail(
+                isFollowing = isFollowing,
+                isCurrentUser = isCurrentUser,
+                status = status,
+            )
+        }
+    }
+
+    override suspend fun changeUserStatus(
+        emoji: String?,
+        message: String?,
+        limitedAvailability: Boolean,
+        expiresAt: String?,
+    ): Result<UserStatus?> =
+        runCatchingCancellable {
+            requireSignedIn("update your status")
+            val trimmedEmoji = emoji?.trim().orEmpty()
+            val trimmedMessage = message?.trim().orEmpty()
+            val trimmedExpiresAt = expiresAt?.trim().orEmpty()
+            val isClearing = trimmedEmoji.isEmpty() && trimmedMessage.isEmpty() && !limitedAvailability
+            val input =
+                buildJsonObject {
+                    put("emoji", if (isClearing) "" else trimmedEmoji)
+                    put("message", if (isClearing) "" else trimmedMessage)
+                    put("limitedAvailability", if (isClearing) false else limitedAvailability)
+                    if (!isClearing && trimmedExpiresAt.isNotEmpty()) {
+                        put("expiresAt", trimmedExpiresAt)
+                    }
+                }
+            val variables = buildJsonObject { put("input", input) }
+            val response = executeGraphQlChecked(CHANGE_USER_STATUS_MUTATION, variables)
+            val updatedStatus = response.parseChangeUserStatusResponse()
+            val currentLogin = preferences.cachedUserFlow.first()?.login
+            val cachedProfile =
+                currentLogin
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { memoryCache.userProfiles.getStale(it.lowercase()) }
+            invalidateCurrentUserCaches(currentLogin)
+            if (cachedProfile != null && !currentLogin.isNullOrBlank()) {
+                memoryCache.userProfiles.put(
+                    currentLogin.lowercase(),
+                    cachedProfile.copy(status = updatedStatus),
+                )
+            }
+            updatedStatus
+        }.onFailureLogged("Failed to change user status")
+
+    override suspend fun updateAuthenticatedUserProfile(request: UpdateUserProfileRequest): Result<UserProfileDetail> =
+        runCatchingCancellable {
+            requireSignedIn("update your profile")
+            val bio = request.bio
+            require(bio == null || bio.length <= UserProfileDetail.MAX_BIO_LENGTH) {
+                "Bio must be ${UserProfileDetail.MAX_BIO_LENGTH} characters or fewer"
+            }
+            val currentLogin = preferences.cachedUserFlow.first()?.login
+            val existingStatus =
+                currentLogin
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { memoryCache.userProfiles.getStale(it.lowercase())?.status }
+            val dto =
+                UpdateAuthenticatedUserRequest(
+                    name = request.name,
+                    bio = request.bio,
+                    company = request.company,
+                    location = request.location,
+                    blog = request.blog,
+                    twitterUsername = request.twitterUsername,
+                )
+            val updatedUserDto = apiService.updateAuthenticatedUser(dto)
+            val effectiveLogin = updatedUserDto.login.ifBlank { currentLogin.orEmpty() }
+            val updatedProfile =
+                updatedUserDto.toUserProfileDetail(
+                    isFollowing = false,
+                    isCurrentUser = true,
+                    status = existingStatus,
+                )
+            preferences.setCachedUser(updatedUserDto.toGitHubUser())
+            invalidateCurrentUserCaches(effectiveLogin)
+            if (effectiveLogin.isNotBlank()) {
+                memoryCache.userProfiles.put(effectiveLogin.lowercase(), updatedProfile)
+            }
+            updatedProfile
+        }.onFailureLogged("Failed to update authenticated user profile")
+
+    private suspend fun fetchUserStatusOrNull(username: String): UserStatus? =
+        runCatchingCancellable {
+            val response =
+                apiService.executeGraphQl(
+                    GraphQlRequestDto(
+                        query = USER_STATUS_QUERY,
+                        variables = buildJsonObject { put("login", username) },
+                    ),
+                )
+            if (response.extractGraphQlError() != null) {
+                return@runCatchingCancellable null
+            }
+            response.parseUserStatusQueryResponse()
+        }.onFailureCancellable { error ->
+            Timber.d(error, "Failed to fetch GraphQL user status for %s", username)
+        }.getOrNull()
 
     override suspend fun getUserPublicEvents(
         username: String,
@@ -8590,6 +8712,40 @@ mutation(${'$'}threadId: ID!) {
     thread {
       id
       isResolved
+    }
+  }
+}
+"""
+
+private const val USER_STATUS_QUERY = """
+query(${'$'}login: String!) {
+  user(login: ${'$'}login) {
+    status {
+      emoji
+      emojiHTML
+      message
+      indicatesLimitedAvailability
+      expiresAt
+      organization {
+        login
+      }
+    }
+  }
+}
+"""
+
+private const val CHANGE_USER_STATUS_MUTATION = """
+mutation(${'$'}input: ChangeUserStatusInput!) {
+  changeUserStatus(input: ${'$'}input) {
+    status {
+      emoji
+      emojiHTML
+      message
+      indicatesLimitedAvailability
+      expiresAt
+      organization {
+        login
+      }
     }
   }
 }

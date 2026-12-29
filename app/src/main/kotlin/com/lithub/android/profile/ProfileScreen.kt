@@ -125,6 +125,8 @@ fun ProfileScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var showAccountSwitcher by rememberSaveable { mutableStateOf(false) }
+    var showStatusSheet by rememberSaveable { mutableStateOf(false) }
+    var showEditProfileSheet by rememberSaveable { mutableStateOf(false) }
 
     val onOpenEvent =
         remember(
@@ -389,6 +391,25 @@ fun ProfileScreen(
                                     following = following,
                                     publicRepos = publicRepos,
                                     publicGists = publicGists,
+                                    status = detail?.status,
+                                    onStatusClick =
+                                        if (signedInUser != null) {
+                                            {
+                                                viewModel.clearStatusMutationError()
+                                                showStatusSheet = true
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    onEditProfileClick =
+                                        if (signedInUser != null) {
+                                            {
+                                                viewModel.clearProfileEditError()
+                                                showEditProfileSheet = true
+                                            }
+                                        } else {
+                                            null
+                                        },
                                     onOpenUrl = onOpenUrl,
                                     onOpenRepos = {
                                         onOpenUserProfile(
@@ -577,6 +598,59 @@ fun ProfileScreen(
                 },
                 onAddAccount = onAddAccount,
                 onDismiss = { showAccountSwitcher = false },
+            )
+        }
+
+        if (showStatusSheet) {
+            UserStatusSheet(
+                currentStatus = uiState.profileDetail?.status,
+                isSaving = uiState.isSavingStatus,
+                errorMessage = uiState.statusMutationError,
+                onSave = { emoji, message, limitedAvailability, expiresAt ->
+                    viewModel.saveUserStatus(
+                        emoji = emoji,
+                        message = message,
+                        limitedAvailability = limitedAvailability,
+                        expiresAt = expiresAt,
+                        onSuccess = { showStatusSheet = false },
+                    )
+                },
+                onClear = {
+                    viewModel.clearUserStatus(
+                        onSuccess = { showStatusSheet = false },
+                    )
+                },
+                onDismiss = {
+                    viewModel.clearStatusMutationError()
+                    showStatusSheet = false
+                },
+            )
+        }
+
+        if (showEditProfileSheet) {
+            val detail = uiState.profileDetail
+            EditProfileSheet(
+                initialDraft =
+                    EditProfileDraft(
+                        name = detail?.name?.takeIf { it.isNotBlank() } ?: signedInUser?.name.orEmpty(),
+                        bio = detail?.bio?.takeIf { it.isNotBlank() } ?: signedInUser?.bio.orEmpty(),
+                        company = detail?.company.orEmpty(),
+                        location = detail?.location.orEmpty(),
+                        blog = detail?.blog.orEmpty(),
+                        twitterUsername = detail?.twitterUsername.orEmpty(),
+                    ),
+                isSaving = uiState.isSavingProfile,
+                errorMessage = uiState.profileEditError,
+                onSave = { draft ->
+                    viewModel.updateProfile(
+                        draft = draft,
+                        onSuccess = { showEditProfileSheet = false },
+                    )
+                },
+                onDismiss = {
+                    viewModel.clearProfileEditError()
+                    showEditProfileSheet = false
+                },
             )
         }
 

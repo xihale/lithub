@@ -72,8 +72,10 @@ import com.lithub.android.core.model.TrackedItemKey
 import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
 import com.lithub.android.core.model.UpdateRepoSettingsRequest
+import com.lithub.android.core.model.UpdateUserProfileRequest
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
+import com.lithub.android.core.model.UserStatus
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowArtifact
 import com.lithub.android.core.model.WorkflowJobItem
@@ -428,6 +430,16 @@ interface LitHubRepository {
 
     // --- Users & Social ---
     suspend fun getUserProfile(username: String): Result<UserProfileDetail>
+
+    suspend fun changeUserStatus(
+        emoji: String? = null,
+        message: String? = null,
+        limitedAvailability: Boolean = false,
+        expiresAt: String? = null,
+    ): Result<UserStatus?> = Result.failure(UnsupportedOperationException("Changing user status is not supported"))
+
+    suspend fun updateAuthenticatedUserProfile(request: UpdateUserProfileRequest): Result<UserProfileDetail> =
+        Result.failure(UnsupportedOperationException("Updating user profile is not supported"))
 
     suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> = Result.success(emptyList())
 
