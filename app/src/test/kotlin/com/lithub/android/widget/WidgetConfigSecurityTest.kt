@@ -497,7 +497,9 @@ class WidgetConfigSecurityTest {
                 this.provider = ComponentName(context, providerClass)
             }
         shadowManager.addInstalledProvider(info)
-        return shadowManager.createWidget(providerClass, android.R.layout.simple_list_item_1)
+        val widgetId = nextWidgetId.getAndIncrement()
+        shadowManager.addBoundWidget(widgetId, info)
+        return widgetId
     }
 
     private fun lockApp() {
@@ -570,4 +572,8 @@ class WidgetConfigSecurityTest {
                 else -> throw UnsupportedOperationException("Unexpected call: ${clazz.simpleName}.${method.name}")
             }
         } as T
+
+    companion object {
+        private val nextWidgetId = AtomicInteger(100)
+    }
 }
