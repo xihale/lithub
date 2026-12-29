@@ -89,62 +89,6 @@ class UserGistsAndCommentsPaginationTest {
     }
 
     @Test
-    fun userProfile_loadMoreGistComments_appendsDedupsAndRecovers() {
-        var failNextCommentsPage = false
-        val repo =
-            fakeRepository(
-                onGetGistDetail = { Result.success(sampleGist("g1")) },
-                onGetGistComments = { page ->
-                    if (page > 1 && failNextCommentsPage) {
-                        failNextCommentsPage = false
-                        Result.failure(IOException("comments error"))
-                    } else if (page == 1) {
-                        Result.success(
-                            PagedResult(
-                                items = listOf(sampleComment(1L), sampleComment(2L)),
-                                page = 1,
-                                hasNextPage = true,
-                            ),
-                        )
-                    } else {
-                        Result.success(
-                            PagedResult(
-                                items = listOf(sampleComment(2L), sampleComment(3L)),
-                                page = 2,
-                                hasNextPage = false,
-                            ),
-                        )
-                    }
-                },
-            )
-        val scope = createScope()
-        try {
-            val vm = UserProfileViewModel(repo, scope)
-            vm.openGist(sampleGist("g1"))
-
-            val page1 = vm.uiState.value
-            assertEquals(listOf(1L, 2L), page1.gistComments.map { it.id })
-            assertEquals(1, page1.gistCommentsPage)
-            assertTrue(page1.hasMoreGistComments)
-
-            failNextCommentsPage = true
-            vm.loadMoreGistComments()
-            val failed = vm.uiState.value
-            assertNotNull(failed.gistCommentsLoadMoreError)
-            assertTrue(failed.hasMoreGistComments)
-
-            vm.loadMoreGistComments()
-            val page2 = vm.uiState.value
-            assertNull(page2.gistCommentsLoadMoreError)
-            assertFalse(page2.hasMoreGistComments)
-            assertEquals(2, page2.gistCommentsPage)
-            assertEquals(listOf(1L, 2L, 3L), page2.gistComments.map { it.id })
-        } finally {
-            scope.cancel()
-        }
-    }
-
-    @Test
     fun gistDetailViewModel_loadMoreComments_appendsDedupsAndRecovers() {
         var failNextCommentsPage = false
         val repo =

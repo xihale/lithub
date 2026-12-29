@@ -2,8 +2,6 @@ package com.lithub.android.feature.user
 
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.UiText
-import com.lithub.android.core.model.GistCommentItem
-import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.RepoSummary
@@ -266,55 +264,6 @@ class UserProfileViewModelTest {
     }
 
     @Test
-    fun postGistComment_failureSkipsOnSuccessAndSetsError_retrySuccessInvokesOnSuccessAndAppendsComment() {
-        val gist = GistSummary(id = "gist-42", description = "Snippet", isPublic = true, commentsCount = 0)
-        val createdComment =
-            GistCommentItem(
-                id = 1L,
-                authorLogin = "octocat",
-                body = "Great snippet!",
-            )
-        val repo =
-            FakeUserProfileRepository(
-                profile = sampleUserProfile(login = "octocat", type = "User"),
-                gists = listOf(gist),
-                gistDetail = gist,
-                addGistCommentResult = Result.failure(IOException("Offline")),
-            )
-        val scope = createScope()
-        try {
-            val vm = UserProfileViewModel(repo, scope)
-            vm.load("octocat", initialTab = UserProfileTab.GISTS)
-            vm.openGist(gist)
-
-            var onSuccessCount = 0
-            vm.postGistComment("Great snippet!") { onSuccessCount++ }
-
-            assertEquals(0, onSuccessCount)
-            assertFalse(vm.uiState.value.isPostingGistComment)
-            assertNotNull(vm.uiState.value.snackbarError)
-            assertTrue(
-                vm.uiState.value.gistComments
-                    .isEmpty(),
-            )
-
-            repo.addGistCommentResult = Result.success(createdComment)
-            vm.postGistComment("Great snippet!") { onSuccessCount++ }
-
-            assertEquals(1, onSuccessCount)
-            assertFalse(vm.uiState.value.isPostingGistComment)
-            assertEquals(listOf(createdComment), vm.uiState.value.gistComments)
-            assertEquals(
-                1,
-                vm.uiState.value.selectedGist
-                    ?.commentsCount,
-            )
-        } finally {
-            scope.cancel()
-        }
-    }
-
-    @Test
     fun loadMoreFollowersAndFollowing_failureSetsLoadMoreError_andRetryRecovers() {
         val repo =
             FakeUserProfileRepository(
@@ -545,9 +494,6 @@ class UserProfileViewModelTest {
         private val followingPages: Map<Int, Result<PagedResult<UserSummary>>> = emptyMap(),
         private val orgMembersPages: Map<Int, Result<PagedResult<UserSummary>>> = emptyMap(),
         private val orgTeamsResult: Result<List<OrgTeamSummary>> = Result.success(emptyList()),
-        private val gists: List<GistSummary> = emptyList(),
-        private val gistDetail: GistSummary? = null,
-        var addGistCommentResult: Result<GistCommentItem> = Result.failure(IOException("Not configured")),
     ) : LitHubRepository by unimplementedRepo {
         var failNextReposPage: Boolean = false
         var failNextFollowersPage: Boolean = false
@@ -623,28 +569,6 @@ class UserProfileViewModelTest {
             unfollowCalls += username
             return Result.success(Unit)
         }
-
-        override suspend fun getUserGists(
-            username: String,
-            page: Int,
-            perPage: Int,
-        ): Result<PagedResult<GistSummary>> =
-            Result.success(PagedResult(items = gists, page = page, hasNextPage = false))
-
-        override suspend fun getGistDetail(gistId: String): Result<GistSummary> =
-            gistDetail?.let { Result.success(it) } ?: Result.failure(IOException("Missing gist"))
-
-        override suspend fun getGistComments(
-            gistId: String,
-            page: Int,
-            perPage: Int,
-        ): Result<PagedResult<GistCommentItem>> =
-            Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
-
-        override suspend fun addGistComment(
-            gistId: String,
-            body: String,
-        ): Result<GistCommentItem> = addGistCommentResult
     }
 
     companion object {

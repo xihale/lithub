@@ -18,7 +18,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,7 +68,6 @@ class UserProfileGistRoutingTest {
             composeRule.waitForIdle()
 
             assertEquals(listOf("gist-abc-123" to "octocat"), openedGists)
-            assertNull(vm.uiState.value.selectedGist)
             assertEquals(1, repo.getUserGistsCallCount)
 
             // Simulate returning from GistDetailRoute after editing the gist
