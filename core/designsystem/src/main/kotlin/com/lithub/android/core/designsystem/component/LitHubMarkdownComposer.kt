@@ -21,6 +21,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,8 +38,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -57,7 +62,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -521,15 +525,14 @@ private fun SavedRepliesEmptyContent(onOpenSettings: (() -> Unit)?) {
 }
 
 /**
- * Shared stateless Markdown composer primitive operating on [TextFieldValue] and [SavedReply].
+ * Shared Markdown composer primitive operating directly on [TextFieldState] and [SavedReply].
  *
  * Provides a Write/Preview toggle powered by [LitHubMarkdown], a full formatting toolbar,
  * a saved replies picker bottom sheet, and inline `@mention`/`#reference` autocomplete.
  */
 @Composable
 fun LitHubMarkdownComposer(
-    value: TextFieldValue,
-    onValueChange: (TextFieldValue) -> Unit,
+    state: TextFieldState,
     modifier: Modifier = Modifier,
     placeholder: String = stringResource(R.string.designsystem_comments_textarea_placeholder),
     enabled: Boolean = true,
@@ -554,8 +557,8 @@ fun LitHubMarkdownComposer(
     var dismissedTrigger by remember { mutableStateOf<ComposerTriggerToken?>(null) }
 
     val detectedTrigger =
-        remember(value, isPreview, enabled) {
-            if (!isPreview && enabled) detectComposerTrigger(value) else null
+        remember(state, state.text, state.selection, isPreview, enabled) {
+            if (!isPreview && enabled) detectComposerTrigger(state) else null
         }
     val activeTrigger =
         if (detectedTrigger != null && detectedTrigger != dismissedTrigger) {
@@ -565,19 +568,17 @@ fun LitHubMarkdownComposer(
         }
 
     LaunchedEffect(detectedTrigger) {
-        if (detectedTrigger == null || detectedTrigger != dismissedTrigger) {
-            if (detectedTrigger == null) {
-                dismissedTrigger = null
-            }
+        if (dismissedTrigger != null && detectedTrigger != dismissedTrigger) {
+            dismissedTrigger = null
         }
     }
     LaunchedEffect(activeTrigger) {
         onTriggerChanged?.invoke(activeTrigger)
     }
 
-    val applyAndFocus: (TextFieldValue) -> Unit = { updated ->
+    val applyAndFocus: (() -> Unit) -> Unit = { edit ->
         isPreview = false
-        onValueChange(updated)
+        edit()
         runCatching { focusRequester.requestFocus() }.fold(onSuccess = {}, onFailure = {})
     }
 
@@ -607,7 +608,8 @@ fun LitHubMarkdownComposer(
                     }.padding(horizontal = horizontalContentPadding, vertical = 12.dp),
         ) {
             if (isPreview) {
-                if (value.text.isBlank()) {
+                val previewText = state.text.toString()
+                if (previewText.isBlank()) {
                     Text(
                         text = stringResource(R.string.designsystem_composer_nothing_to_preview),
                         style = MaterialTheme.typography.bodyMedium,
@@ -615,32 +617,22 @@ fun LitHubMarkdownComposer(
                     )
                 } else {
                     LitHubMarkdown(
-                        markdown = value.text,
+                        markdown = previewText,
                         baseWebUrl = baseWebUrl,
                         onLinkClick = onLinkClick,
                         onUserClick = onUserClick,
                     )
                 }
             } else {
-                if (value.text.isEmpty()) {
+                if (state.text.isEmpty()) {
                     Text(
                         text = placeholder,
                         style = textStyle,
                         color = extended.textTertiary,
                     )
                 }
-                val editorState =
-                    rememberSyncedTextFieldState(
-                        value = value,
-                        onValueChange = { next ->
-                            if (dismissedTrigger != null && detectComposerTrigger(next) != dismissedTrigger) {
-                                dismissedTrigger = null
-                            }
-                            onValueChange(next)
-                        },
-                    )
                 BasicTextField(
-                    state = editorState,
+                    state = state,
                     enabled = enabled,
                     textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -677,9 +669,8 @@ fun LitHubMarkdownComposer(
                     suggestions = suggestions,
                     isLoading = isLoadingSuggestions,
                     onSelect = { suggestion ->
-                        val updated = applyComposerSuggestion(value, trigger, suggestion.insertToken)
                         dismissedTrigger = null
-                        applyAndFocus(updated)
+                        applyAndFocus { applyComposerSuggestion(state, trigger, suggestion.insertToken) }
                     },
                     onDismiss = {
                         dismissedTrigger = trigger
@@ -694,7 +685,7 @@ fun LitHubMarkdownComposer(
             LitHubHairlineDivider()
             LitHubMarkdownFormattingToolbar(
                 onFormatAction = { action ->
-                    applyAndFocus(applyMarkdownFormat(value, action))
+                    applyAndFocus { applyMarkdownFormat(state, action) }
                 },
                 enabled = enabled,
                 showSavedRepliesAction = showSavedRepliesAction,
@@ -708,7 +699,7 @@ fun LitHubMarkdownComposer(
             savedReplies = savedReplies,
             onSelect = { reply ->
                 isSavedRepliesOpen = false
-                applyAndFocus(insertSnippetAtCursor(value, reply.body))
+                applyAndFocus { insertSnippetAtCursor(state, reply.body) }
             },
             onDismiss = { isSavedRepliesOpen = false },
             onOpenSettings = onOpenSavedRepliesSettings,
@@ -742,31 +733,41 @@ fun LitHubMarkdownComposer(
     onLinkClick: ((String) -> Unit)? = null,
     onUserClick: ((String) -> Unit)? = null,
 ) {
-    var textFieldValue by remember {
-        mutableStateOf(
-            TextFieldValue(
-                text = text,
-                selection = TextRange(if (cursorToStartRequestId > 0) 0 else text.length),
-            ),
+    val textFieldState =
+        rememberTextFieldState(
+            initialText = text,
+            initialSelection = TextRange(if (cursorToStartRequestId > 0) 0 else text.length),
         )
-    }
+    val currentText by rememberUpdatedState(text)
+    val currentOnTextChange by rememberUpdatedState(onTextChange)
     LaunchedEffect(text, cursorToStartRequestId) {
-        if (textFieldValue.text != text) {
-            val targetSelection = if (cursorToStartRequestId > 0) 0 else text.length
-            textFieldValue = TextFieldValue(text = text, selection = TextRange(targetSelection))
-        } else if (cursorToStartRequestId > 0 && textFieldValue.selection.start != 0) {
-            textFieldValue = textFieldValue.copy(selection = TextRange(0))
+        val currentStateText = textFieldState.text.toString()
+        if (currentStateText != text) {
+            if (cursorToStartRequestId > 0) {
+                textFieldState.edit {
+                    replace(0, length, text)
+                    selection = TextRange(0)
+                }
+            } else {
+                textFieldState.setTextAndPlaceCursorAtEnd(text)
+            }
+        } else if (cursorToStartRequestId > 0 && textFieldState.selection.start != 0) {
+            textFieldState.edit {
+                selection = TextRange(0)
+            }
         }
+    }
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }
+            .collect { updated ->
+                if (updated != currentText) {
+                    currentOnTextChange(updated)
+                }
+            }
     }
 
     LitHubMarkdownComposer(
-        value = textFieldValue,
-        onValueChange = { next ->
-            textFieldValue = next
-            if (next.text != text) {
-                onTextChange(next.text)
-            }
-        },
+        state = textFieldState,
         modifier = modifier,
         placeholder = placeholder,
         enabled = enabled,
