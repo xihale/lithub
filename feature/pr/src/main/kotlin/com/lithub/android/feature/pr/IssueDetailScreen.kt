@@ -50,6 +50,7 @@ import com.lithub.android.core.designsystem.component.ComposerTriggerToken
 import com.lithub.android.core.designsystem.component.LitHubAvatar
 import com.lithub.android.core.designsystem.component.LitHubDropdownMenuItem
 import com.lithub.android.core.designsystem.component.LitHubErrorState
+import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubOfflineSyncBanner
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
@@ -75,6 +76,7 @@ import com.lithub.android.core.model.ComposerSuggestion
 import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.IssueDetail
+import com.lithub.android.core.model.LinkedIssueSummary
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
@@ -86,6 +88,8 @@ fun IssueDetailScreen(
     onBack: () -> Unit,
     onUserClick: (String) -> Unit = {},
     onRepoClick: (String, String) -> Unit = { _, _ -> },
+    onIssueClick: (owner: String, repo: String, number: Int) -> Unit = { _, _, _ -> },
+    onPrClick: (repoFullName: String, number: Int) -> Unit = { _, _ -> },
     onOpenUrl: (String) -> Unit = {},
     onOpenSyncSettings: () -> Unit = {},
     onOpenSavedReplies: (() -> Unit)? = null,
@@ -461,12 +465,29 @@ fun IssueDetailScreen(
                             pagination = pagination,
                             onLoadNextTimelinePage = viewModel::loadNextTimelinePage,
                         )
+                        val relationships = uiState.relationships
+                        val showSubIssues = relationships?.hasSubIssues == true
+                        val showDevelopment = relationships?.linkedPullRequests?.isNotEmpty() == true
+                        val showRelationshipsError =
+                            relationships == null && uiState.relationshipsError != null
+                        val onLinkedIssueClick: (LinkedIssueSummary) -> Unit = { linked ->
+                            if (linked.owner.isNotBlank() && linked.repo.isNotBlank()) {
+                                onIssueClick(linked.owner, linked.repo, linked.number)
+                            }
+                        }
                         val onIssueBodyAnchorClick =
                             rememberMarkdownAnchorNavigator(
                                 listState = chrome.listState,
                                 blocks = issueBodyBlocks,
                                 keyPrefix = "issue-body",
-                                headerItemCount = { 2 + if (issue.locked) 1 else 0 },
+                                headerItemCount = {
+                                    var count = 2
+                                    if (issue.locked) count++
+                                    if (showSubIssues) count++
+                                    if (showDevelopment) count++
+                                    if (showRelationshipsError) count++
+                                    count
+                                },
                                 detailsState = issueBodyDetailsState,
                             )
                         LazyColumn(
@@ -483,6 +504,12 @@ fun IssueDetailScreen(
                                 IssueHeaderCard(
                                     issue = issue,
                                     isOpen = uiState.isOpen,
+                                    parentIssue = relationships?.parent,
+                                    currentRepoFullName = repoFullName,
+                                    showBottomDivider = showSubIssues || showDevelopment || showRelationshipsError,
+                                    onParentIssueClick = {
+                                        relationships?.parent?.let(onLinkedIssueClick)
+                                    },
                                     onCopyTitle = {
                                         chrome.copyToClipboard("Issue title", issue.title, "Copied issue title")
                                     },
@@ -494,6 +521,37 @@ fun IssueDetailScreen(
                             if (issue.locked) {
                                 item(key = "issue-locked-banner") {
                                     LockedConversationBanner(lockReason = issue.activeLockReason)
+                                }
+                            }
+
+                            if (relationships != null && showSubIssues) {
+                                item(key = "issue-sub-issues", contentType = "issue_sub_issues") {
+                                    SubIssuesSection(
+                                        summary = relationships.subIssuesSummary,
+                                        subIssues = relationships.subIssues,
+                                        currentRepoFullName = repoFullName,
+                                        hasNextPage = relationships.subIssuesHasNextPage,
+                                        isLoadingMore = uiState.isLoadingMoreSubIssues,
+                                        loadMoreError = uiState.subIssuesLoadMoreError,
+                                        onSubIssueClick = onLinkedIssueClick,
+                                        onLoadMore = viewModel::loadMoreSubIssues,
+                                    )
+                                }
+                            }
+
+                            if (relationships != null && showDevelopment) {
+                                item(key = "issue-development", contentType = "issue_development") {
+                                    IssueDevelopmentSection(
+                                        linkedPullRequests = relationships.linkedPullRequests,
+                                        currentRepoFullName = repoFullName,
+                                        onPrClick = { pr -> onPrClick(pr.repoFullName, pr.number) },
+                                    )
+                                }
+                            }
+
+                            if (showRelationshipsError) {
+                                item(key = "issue-relationships-error", contentType = "issue_relationships_error") {
+                                    RelationshipsErrorStrip(onRetry = viewModel::retryRelationships)
                                 }
                             }
 
@@ -698,6 +756,10 @@ fun IssueDetailScreen(
 private fun IssueHeaderCard(
     issue: IssueDetail,
     isOpen: Boolean,
+    parentIssue: LinkedIssueSummary? = null,
+    currentRepoFullName: String = "${issue.owner}/${issue.repo}",
+    showBottomDivider: Boolean = false,
+    onParentIssueClick: () -> Unit = {},
     onCopyTitle: () -> Unit = {},
     onUserClick: (String) -> Unit,
     onEditTriage: (TriagePickerKind) -> Unit,
@@ -712,6 +774,13 @@ private fun IssueHeaderCard(
         }
 
     Column(modifier = Modifier.fillMaxWidth()) {
+        if (parentIssue != null) {
+            ParentIssueBreadcrumb(
+                parent = parentIssue,
+                currentRepoFullName = currentRepoFullName,
+                onClick = onParentIssueClick,
+            )
+        }
         Column(
             modifier =
                 Modifier
@@ -876,6 +945,9 @@ private fun IssueHeaderCard(
                     onEditTriage = onEditTriage,
                 )
             }
+        }
+        if (showBottomDivider) {
+            LitHubHairlineDivider()
         }
     }
 }

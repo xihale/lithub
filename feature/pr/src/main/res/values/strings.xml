@@ -308,4 +308,37 @@
     <string name="pr_transfer_empty_search_title">No matching repositories</string>
     <string name="pr_transfer_empty_search_subtitle">Try a different repository name or description.</string>
     <string name="pr_transfer_retry">Retry</string>
+    <string name="pr_parent_issue_prefix">Parent:</string>
+    <string name="pr_open_parent_issue_cd">Open parent issue</string>
+    <string name="pr_section_sub_issues">Sub-issues</string>
+    <plurals name="pr_sub_issues_progress">
+        <item quantity="one">%1$d of %2$d completed</item>
+        <item quantity="other">%1$d of %2$d completed</item>
+    </plurals>
+    <string name="pr_collapse_sub_issues_cd">Collapse sub-issues</string>
+    <string name="pr_expand_sub_issues_cd">Expand sub-issues</string>
+    <string name="pr_show_more_sub_issues">Show more sub-issues</string>
+    <plurals name="pr_show_count_more_sub_issues">
+        <item quantity="one">Show %1$d more sub-issue</item>
+        <item quantity="other">Show %1$d more sub-issues</item>
+    </plurals>
+    <string name="pr_loading_more_sub_issues">Loading more sub-issues…</string>
+    <string name="pr_sub_issues_load_more_error">Couldn\'t load more sub-issues</string>
+    <string name="pr_section_development">Development</string>
+    <plurals name="pr_development_linked_prs">
+        <item quantity="one">%1$d linked pull request</item>
+        <item quantity="other">%1$d linked pull requests</item>
+    </plurals>
+    <plurals name="pr_development_closing_issues">
+        <item quantity="one">%1$d linked issue</item>
+        <item quantity="other">%1$d linked issues</item>
+    </plurals>
+    <string name="pr_collapse_development_cd">Collapse development links</string>
+    <string name="pr_expand_development_cd">Expand development links</string>
+    <string name="pr_open_linked_item_cd">Open linked item</string>
+    <string name="pr_relationships_load_error">Couldn\'t load linked items</string>
+    <string name="pr_state_open_cd">Open</string>
+    <string name="pr_state_closed_cd">Closed</string>
+    <string name="pr_state_merged_cd">Merged</string>
+    <string name="pr_state_draft_cd">Draft</string>
 </resources>

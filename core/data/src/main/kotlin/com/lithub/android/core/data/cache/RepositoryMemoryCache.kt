@@ -10,11 +10,13 @@ import com.lithub.android.core.model.DiscussionSummary
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.IssueDetail
+import com.lithub.android.core.model.IssueRelationships
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.PendingPullRequestReview
+import com.lithub.android.core.model.PullRequestRelationships
 import com.lithub.android.core.model.PullRequestReviewThread
 import com.lithub.android.core.model.PullRequestTemplate
 import com.lithub.android.core.model.RepoBranchItem
@@ -169,6 +171,10 @@ class RepositoryMemoryCache internal constructor(
         TtlLruCache<String, CachedPendingPullRequestReview>(maxSize = 40, ttlMs = MINUTE_MS, clock = clock)
     val prReviewThreads =
         TtlLruCache<String, List<PullRequestReviewThread>>(maxSize = 40, ttlMs = MINUTE_MS, clock = clock)
+    val issueRelationships =
+        TtlLruCache<String, IssueRelationships>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
+    val prRelationships =
+        TtlLruCache<String, PullRequestRelationships>(maxSize = 40, ttlMs = 2 * MINUTE_MS, clock = clock)
 
     private val allCaches: List<TtlLruCache<*, *>> =
         listOf(
@@ -210,6 +216,8 @@ class RepositoryMemoryCache internal constructor(
             prThreadSubscriptions,
             prPendingReviews,
             prReviewThreads,
+            issueRelationships,
+            prRelationships,
         )
 
     internal val currentGeneration: Long

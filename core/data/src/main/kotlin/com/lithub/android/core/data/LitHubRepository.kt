@@ -29,8 +29,10 @@ import com.lithub.android.core.model.InboxFilterSelection
 import com.lithub.android.core.model.IssueDetail
 import com.lithub.android.core.model.IssuePrSortOption
 import com.lithub.android.core.model.IssuePrStateFilter
+import com.lithub.android.core.model.IssueRelationships
 import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
+import com.lithub.android.core.model.LinkedIssueSummary
 import com.lithub.android.core.model.NotificationItem
 import com.lithub.android.core.model.NotificationReason
 import com.lithub.android.core.model.OfflineActionQueuedEvent
@@ -43,6 +45,7 @@ import com.lithub.android.core.model.PrReviewSummary
 import com.lithub.android.core.model.PrReviewThreadComment
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.PullRequestRelationships
 import com.lithub.android.core.model.PullRequestReviewThread
 import com.lithub.android.core.model.PullRequestTemplate
 import com.lithub.android.core.model.ReleaseItem
@@ -1442,6 +1445,28 @@ interface LitHubRepository {
             ),
         )
     }
+
+    suspend fun getIssueRelationships(
+        owner: String,
+        repo: String,
+        number: Int,
+        first: Int = 10,
+    ): Result<IssueRelationships> = Result.success(IssueRelationships())
+
+    suspend fun getMoreIssueSubIssues(
+        owner: String,
+        repo: String,
+        number: Int,
+        after: String,
+        first: Int = 10,
+    ): Result<CursorPagedResult<LinkedIssueSummary>> =
+        Result.success(CursorPagedResult(items = emptyList(), hasNextPage = false))
+
+    suspend fun getPullRequestRelationships(
+        owner: String,
+        repo: String,
+        number: Int,
+    ): Result<PullRequestRelationships> = Result.success(PullRequestRelationships())
 }
 
 data class PullRequestDetailExtras(

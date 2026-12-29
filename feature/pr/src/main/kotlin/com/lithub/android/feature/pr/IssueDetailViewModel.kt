@@ -14,6 +14,8 @@ import com.lithub.android.core.model.ComposerTriggerKind
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.IssueDetail
+import com.lithub.android.core.model.IssueRelationships
+import com.lithub.android.core.model.LinkedIssueSummary
 import com.lithub.android.core.model.OfflineActionQueuedException
 import com.lithub.android.core.model.OfflinePendingAction
 import com.lithub.android.core.model.PrTimelineEvent
@@ -114,6 +116,11 @@ data class IssueDetailUiState(
     val isUpdatingSubscription: Boolean = false,
     val queuedCommentsCount: Int = 0,
     val failedOfflineActionsCount: Int = 0,
+    val relationships: IssueRelationships? = null,
+    val isLoadingRelationships: Boolean = false,
+    val relationshipsError: GitHubError? = null,
+    val isLoadingMoreSubIssues: Boolean = false,
+    val subIssuesLoadMoreError: GitHubError? = null,
     val snackbar: DetailSnackbarState<IssueSnackbarUndoAction>? = null,
     val snackbarError: GitHubError? = null,
 ) {
@@ -294,6 +301,8 @@ class IssueDetailViewModel internal constructor(
 
     private var loadJob: Job? = null
     private var reactionsJob: Job? = null
+    private var relationshipsJob: Job? = null
+    private var loadMoreSubIssuesJob: Job? = null
     private var trackedJob: Job? = null
     private var latestOfflineActions: List<OfflinePendingAction> = emptyList()
     private var isTogglingIssueTaskCheckbox = false
@@ -308,7 +317,18 @@ class IssueDetailViewModel internal constructor(
                 val login = (auth as? AuthState.SignedIn)?.user?.login
                 if (login == null) {
                     subscriptionCoordinator.onSignedOut()
-                    _uiState.update { it.copy(currentUserLogin = null) }
+                    relationshipsJob?.cancel()
+                    loadMoreSubIssuesJob?.cancel()
+                    _uiState.update {
+                        it.copy(
+                            currentUserLogin = null,
+                            relationships = null,
+                            isLoadingRelationships = false,
+                            relationshipsError = null,
+                            isLoadingMoreSubIssues = false,
+                            subIssuesLoadMoreError = null,
+                        )
+                    }
                 } else {
                     val previousLogin = _uiState.value.currentUserLogin
                     _uiState.update { it.copy(currentUserLogin = login) }
@@ -319,6 +339,7 @@ class IssueDetailViewModel internal constructor(
                             current.issueNumber > 0
                     if (previousLogin == null && hasBoundIssue) {
                         loadThreadSubscription(current.owner, current.repo, current.issueNumber)
+                        loadRelationships(current.owner, current.repo, current.issueNumber, isRefresh = false)
                     }
                 }
             }
@@ -386,6 +407,8 @@ class IssueDetailViewModel internal constructor(
             stateMutationVersion++
             loadJob?.cancel()
             reactionsJob?.cancel()
+            relationshipsJob?.cancel()
+            loadMoreSubIssuesJob?.cancel()
             trackedJob?.cancel()
             isTogglingIssueTaskCheckbox = false
             val sameRepo = current.owner == owner && current.repo == repo
@@ -421,6 +444,11 @@ class IssueDetailViewModel internal constructor(
                     isTransferring = false,
                     transferredIssue = null,
                     isTracked = false,
+                    relationships = null,
+                    isLoadingRelationships = false,
+                    relationshipsError = null,
+                    isLoadingMoreSubIssues = false,
+                    subIssuesLoadMoreError = null,
                     snackbar = null,
                     snackbarError = null,
                 )
@@ -443,6 +471,7 @@ class IssueDetailViewModel internal constructor(
         loadTimeline(owner, repo, issueNumber, isRefresh = false)
         loadReactions(owner, repo, issueNumber, isRefresh = false)
         loadThreadSubscription(owner, repo, issueNumber)
+        loadRelationships(owner, repo, issueNumber, isRefresh = false)
         trackedJob?.cancel()
         trackedJob =
             scope.launch {
@@ -524,6 +553,156 @@ class IssueDetailViewModel internal constructor(
         loadTimeline(state.owner, state.repo, state.issueNumber, isRefresh = true)
         loadReactions(state.owner, state.repo, state.issueNumber, isRefresh = true)
         loadThreadSubscription(state.owner, state.repo, state.issueNumber)
+        loadRelationships(state.owner, state.repo, state.issueNumber, isRefresh = true)
+    }
+
+    fun retryRelationships() {
+        val state = _uiState.value
+        if (state.owner.isBlank() || state.repo.isBlank() || state.issueNumber <= 0) return
+        loadRelationships(state.owner, state.repo, state.issueNumber, isRefresh = true)
+    }
+
+    fun loadMoreSubIssues() {
+        val state = _uiState.value
+        val rel = state.relationships
+        val cursor = rel?.subIssuesEndCursor?.takeIf { it.isNotBlank() }
+        val owner = state.owner
+        val repo = state.repo
+        val issueNumber = state.issueNumber
+        val canLoadMore =
+            rel != null &&
+                cursor != null &&
+                rel.subIssuesHasNextPage &&
+                !state.isLoadingMoreSubIssues &&
+                authRepository.authState.value is AuthState.SignedIn &&
+                owner.isNotBlank() &&
+                repo.isNotBlank() &&
+                issueNumber > 0
+        if (!canLoadMore) return
+
+        loadMoreSubIssuesJob?.cancel()
+        loadMoreSubIssuesJob =
+            scope.launch {
+                _uiState.update { it.copy(isLoadingMoreSubIssues = true, subIssuesLoadMoreError = null) }
+                repository
+                    .getMoreIssueSubIssues(owner = owner, repo = repo, number = issueNumber, after = cursor)
+                    .onSuccess { page -> applyMoreSubIssuesPage(owner, repo, issueNumber, page) }
+                    .onFailure { error ->
+                        _uiState.update { current ->
+                            if (!matchesIssueCoordinates(owner, repo, issueNumber)) return@update current
+                            current.copy(
+                                isLoadingMoreSubIssues = false,
+                                subIssuesLoadMoreError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
+                    }
+            }
+    }
+
+    private fun applyMoreSubIssuesPage(
+        owner: String,
+        repo: String,
+        issueNumber: Int,
+        page: com.lithub.android.core.model.CursorPagedResult<LinkedIssueSummary>,
+    ) {
+        _uiState.update { current ->
+            if (!matchesIssueCoordinates(owner, repo, issueNumber)) return@update current
+            val existing =
+                current.relationships ?: return@update current.copy(
+                    isLoadingMoreSubIssues = false,
+                    subIssuesLoadMoreError = null,
+                )
+            current.copy(
+                relationships =
+                    existing.copy(
+                        subIssues = mergeSubIssues(existing.subIssues, page.items),
+                        subIssuesHasNextPage = page.hasNextPage,
+                        subIssuesEndCursor = page.endCursor,
+                    ),
+                isLoadingMoreSubIssues = false,
+                subIssuesLoadMoreError = null,
+            )
+        }
+    }
+
+    private fun loadRelationships(
+        owner: String,
+        repo: String,
+        issueNumber: Int,
+        isRefresh: Boolean,
+    ) {
+        if (authRepository.authState.value !is AuthState.SignedIn) {
+            relationshipsJob?.cancel()
+            loadMoreSubIssuesJob?.cancel()
+            _uiState.update {
+                if (!matchesIssueCoordinates(owner, repo, issueNumber)) return@update it
+                it.copy(
+                    relationships = null,
+                    isLoadingRelationships = false,
+                    relationshipsError = null,
+                    isLoadingMoreSubIssues = false,
+                    subIssuesLoadMoreError = null,
+                )
+            }
+            return
+        }
+        relationshipsJob?.cancel()
+        loadMoreSubIssuesJob?.cancel()
+        relationshipsJob =
+            scope.launch {
+                _uiState.update {
+                    if (!matchesIssueCoordinates(owner, repo, issueNumber)) return@update it
+                    it.copy(
+                        isLoadingRelationships = true,
+                        relationshipsError = null,
+                        isLoadingMoreSubIssues = false,
+                        subIssuesLoadMoreError = null,
+                    )
+                }
+                val result =
+                    if (isRefresh) {
+                        repository.withForceRefresh {
+                            repository.getIssueRelationships(owner, repo, issueNumber)
+                        }
+                    } else {
+                        repository.getIssueRelationships(owner, repo, issueNumber)
+                    }
+                result
+                    .onSuccess { relationships ->
+                        _uiState.update { current ->
+                            if (!matchesIssueCoordinates(owner, repo, issueNumber)) return@update current
+                            current.copy(
+                                relationships = relationships,
+                                isLoadingRelationships = false,
+                                relationshipsError = null,
+                            )
+                        }
+                    }.onFailure { error ->
+                        _uiState.update { current ->
+                            if (!matchesIssueCoordinates(owner, repo, issueNumber)) return@update current
+                            current.copy(
+                                isLoadingRelationships = false,
+                                relationshipsError = GitHubErrorFormatter.classify(error),
+                            )
+                        }
+                    }
+            }
+    }
+
+    private fun mergeSubIssues(
+        existing: List<LinkedIssueSummary>,
+        incoming: List<LinkedIssueSummary>,
+    ): List<LinkedIssueSummary> {
+        if (incoming.isEmpty()) return existing
+        val seen = HashSet<String>(existing.size + incoming.size)
+        val merged = ArrayList<LinkedIssueSummary>(existing.size + incoming.size)
+        (existing + incoming).forEach { item ->
+            val key = "${item.repoFullName.lowercase()}#${item.number}"
+            if (seen.add(key)) {
+                merged += item
+            }
+        }
+        return merged
     }
 
     private fun loadReactions(

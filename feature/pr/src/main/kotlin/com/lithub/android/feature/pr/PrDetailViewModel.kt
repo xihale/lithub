@@ -26,6 +26,7 @@ import com.lithub.android.core.model.PrReviewSummary
 import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PrTimelineEvent
 import com.lithub.android.core.model.PullRequestDetail
+import com.lithub.android.core.model.PullRequestRelationships
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
 import com.lithub.android.core.model.RepoSettings
@@ -212,6 +213,9 @@ data class PrDetailUiState(
     val isSavingCommentEdit: Boolean = false,
     val deletingCommentId: Long? = null,
     val isDeletingComment: Boolean = false,
+    val relationships: PullRequestRelationships? = null,
+    val isLoadingRelationships: Boolean = false,
+    val relationshipsError: GitHubError? = null,
     val snackbar: DetailSnackbarState<PrSnackbarUndoAction>? = null,
     val snackbarError: GitHubError? = null,
     val isLoading: Boolean = true,
@@ -404,6 +408,9 @@ private data class PrLocalOverrides(
     val isSavingCommentEdit: Boolean = false,
     val deletingCommentId: Long? = null,
     val isDeletingComment: Boolean = false,
+    val relationships: PullRequestRelationships? = null,
+    val isLoadingRelationships: Boolean = false,
+    val relationshipsError: GitHubError? = null,
     val snackbar: DetailSnackbarState<PrSnackbarUndoAction>? = null,
     val snackbarError: GitHubError? = null,
     val isLoading: Boolean = true,
@@ -597,6 +604,7 @@ class PrDetailViewModel
         private var checkLogsJob: Job? = null
         private var rerunWorkflowJob: Job? = null
         private var repoSettingsJob: Job? = null
+        private var relationshipsJob: Job? = null
         private var isTogglingPrTaskCheckbox = false
         private val prSnapshots = mutableMapOf<PrKey, PullRequestDetail>()
 
@@ -797,6 +805,9 @@ class PrDetailViewModel
                     isSavingCommentEdit = local.isSavingCommentEdit,
                     deletingCommentId = local.deletingCommentId,
                     isDeletingComment = local.isDeletingComment,
+                    relationships = if (currentLogin != null) local.relationships else null,
+                    isLoadingRelationships = currentLogin != null && local.isLoadingRelationships,
+                    relationshipsError = if (currentLogin != null) local.relationshipsError else null,
                     snackbar = local.snackbar,
                     snackbarError = local.snackbarError,
                     isLoading = local.isLoading && mergedPr == null,
@@ -830,9 +841,18 @@ class PrDetailViewModel
                     val login = (auth as? AuthState.SignedIn)?.user?.login
                     if (login == null) {
                         subscriptionCoordinator.onSignedOut()
+                        relationshipsJob?.cancel()
+                        localState.update {
+                            it.copy(
+                                relationships = null,
+                                isLoadingRelationships = false,
+                                relationshipsError = null,
+                            )
+                        }
                     } else if (previousLogin == null) {
                         prKey.value?.let { key ->
                             loadPrDetailExtras(key.repoFullName, key.prNumber, isRefresh = false)
+                            loadRelationships(key.repoFullName, key.prNumber, isRefresh = false)
                         }
                     }
                     previousLogin = login
@@ -894,6 +914,7 @@ class PrDetailViewModel
                 checkLogsJob?.cancel()
                 rerunWorkflowJob?.cancel()
                 repoSettingsJob?.cancel()
+                relationshipsJob?.cancel()
                 isTogglingPrTaskCheckbox = false
                 val snapshot = prSnapshots[next]
                 stateMutationVersion++
@@ -968,6 +989,7 @@ class PrDetailViewModel
                 loadTimelineAndReviews(repoFullName, prNumber, isRefresh = false)
                 loadRepoSettings(repoFullName)
                 loadPrDetailExtras(repoFullName, prNumber, isRefresh = false)
+                loadRelationships(repoFullName, prNumber, isRefresh = false)
             }
             if (initialSection != PrDetailInitialSection.CONVERSATION &&
                 appliedInitialSection != (next to initialSection)
@@ -1038,6 +1060,72 @@ class PrDetailViewModel
             loadTimelineAndReviews(key.repoFullName, key.prNumber, isRefresh = true)
             loadRepoSettings(key.repoFullName)
             loadPrDetailExtras(key.repoFullName, key.prNumber, isRefresh = true)
+            loadRelationships(key.repoFullName, key.prNumber, isRefresh = true)
+        }
+
+        fun retryRelationships() {
+            val key = prKey.value ?: return
+            loadRelationships(key.repoFullName, key.prNumber, isRefresh = true)
+        }
+
+        private fun loadRelationships(
+            repoFullName: String,
+            prNumber: Int,
+            isRefresh: Boolean,
+        ) {
+            val key = PrKey(repoFullName, prNumber)
+            val (owner, repo) = splitRepoFullName(repoFullName) ?: return
+            if (authRepository.authState.value !is AuthState.SignedIn) {
+                relationshipsJob?.cancel()
+                localState.update {
+                    if (prKey.value != key) return@update it
+                    it.copy(
+                        relationships = null,
+                        isLoadingRelationships = false,
+                        relationshipsError = null,
+                    )
+                }
+                return
+            }
+            relationshipsJob?.cancel()
+            relationshipsJob =
+                scope.launch {
+                    localState.update {
+                        if (prKey.value != key) return@update it
+                        it.copy(
+                            isLoadingRelationships = true,
+                            relationshipsError = null,
+                        )
+                    }
+                    val result =
+                        if (isRefresh) {
+                            repository.withForceRefresh {
+                                repository.getPullRequestRelationships(owner, repo, prNumber)
+                            }
+                        } else {
+                            repository.getPullRequestRelationships(owner, repo, prNumber)
+                        }
+                    if (prKey.value != key) return@launch
+                    result
+                        .onSuccess { relationships ->
+                            localState.update { current ->
+                                if (prKey.value != key) return@update current
+                                current.copy(
+                                    relationships = relationships,
+                                    isLoadingRelationships = false,
+                                    relationshipsError = null,
+                                )
+                            }
+                        }.onFailure { error ->
+                            localState.update { current ->
+                                if (prKey.value != key) return@update current
+                                current.copy(
+                                    isLoadingRelationships = false,
+                                    relationshipsError = GitHubErrorFormatter.classify(error),
+                                )
+                            }
+                        }
+                }
         }
 
         fun retryTimeline() {

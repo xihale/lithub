@@ -172,6 +172,17 @@ class IssueDetailPullRequestRedirectTest {
         ): Result<RepoSettings> = Result.failure(UnsupportedOperationException("Not needed"))
 
         override fun observeManualTrackedItems(): Flow<List<TrackedItemKey>> = flowOf(emptyList())
+
+        override suspend fun getIssueRelationships(
+            owner: String,
+            repo: String,
+            number: Int,
+            first: Int,
+        ): Result<com.lithub.android.core.model.IssueRelationships> =
+            Result.success(
+                com.lithub.android.core.model
+                    .IssueRelationships(),
+            )
     }
 
     companion object {
