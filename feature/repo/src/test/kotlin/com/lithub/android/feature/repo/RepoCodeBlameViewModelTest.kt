@@ -4,6 +4,7 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.BlameRange
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.GitHubError
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -169,6 +170,115 @@ class RepoCodeBlameViewModelTest {
         }
     }
 
+    @Test
+    fun blame_refreshBypassesCache_tracksIsRefreshing_andClearsPriorError() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var fetchCount = 0
+            val initialRanges = listOf(sampleBlameRange(sha = "aaa1111", parentSha = "p0"))
+            val refreshedRanges = listOf(sampleBlameRange(sha = "bbb2222", parentSha = "aaa1111"))
+            val recoveredRanges = listOf(sampleBlameRange(sha = "ccc3333", parentSha = "bbb2222"))
+            val pendingRefresh = CompletableDeferred<Result<List<BlameRange>>>()
+            var nextResult: Result<List<BlameRange>> = Result.success(initialRanges)
+            var useDeferred = false
+            val repo =
+                FakeBlameRepository(
+                    blameHandler = { _, _, _, _ ->
+                        fetchCount++
+                        if (useDeferred) pendingRefresh.await() else nextResult
+                    },
+                )
+            val vm = RepoCodePowerViewModel(repo, customScope = scope)
+
+            vm.toggleBlame(owner = "xihale", repo = "lithub", path = "src/App.kt", ref = "main")
+            assertEquals(1, fetchCount)
+            assertEquals(initialRanges, vm.uiState.value.blame.ranges)
+            assertFalse(vm.uiState.value.blame.isRefreshing)
+
+            useDeferred = true
+            vm.refreshBlame(owner = "xihale", repo = "lithub", path = "src/App.kt")
+            assertTrue(vm.uiState.value.blame.isRefreshing)
+            assertFalse(vm.uiState.value.blame.isLoading)
+            assertEquals(initialRanges, vm.uiState.value.blame.ranges)
+
+            pendingRefresh.complete(Result.success(refreshedRanges))
+            assertEquals(2, fetchCount)
+            assertFalse(vm.uiState.value.blame.isRefreshing)
+            assertEquals(refreshedRanges, vm.uiState.value.blame.ranges)
+            assertNull(vm.uiState.value.blame.error)
+
+            useDeferred = false
+            nextResult = Result.failure(IOException("offline"))
+            vm.refreshBlame(owner = "xihale", repo = "lithub", path = "src/App.kt")
+            assertFalse(vm.uiState.value.blame.isRefreshing)
+            assertTrue(vm.uiState.value.blame.error is GitHubError.NetworkError)
+
+            nextResult = Result.success(recoveredRanges)
+            vm.refreshBlame(owner = "xihale", repo = "lithub", path = "src/App.kt")
+            assertFalse(vm.uiState.value.blame.isRefreshing)
+            assertNull(vm.uiState.value.blame.error)
+            assertEquals(recoveredRanges, vm.uiState.value.blame.ranges)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun blame_refreshOnHistoricalRevisionPreservesPriorRefStackAndRefetchesOverrideLines() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var parentBlameCount = 0
+            var parentFileCount = 0
+            val mainRanges = listOf(sampleBlameRange(sha = "commit-main", parentSha = "parent-1"))
+            val parentRangesV1 = listOf(sampleBlameRange(sha = "parent-1-v1", parentSha = "parent-2"))
+            val parentRangesV2 = listOf(sampleBlameRange(sha = "parent-1-v2", parentSha = "parent-2"))
+            val repo =
+                FakeBlameRepository(
+                    blameHandler = { _, _, _, ref ->
+                        when (ref) {
+                            "main" -> Result.success(mainRanges)
+                            "parent-1" -> {
+                                parentBlameCount++
+                                Result.success(if (parentBlameCount == 1) parentRangesV1 else parentRangesV2)
+                            }
+                            else -> Result.success(emptyList())
+                        }
+                    },
+                    fileContentHandler = { _, _, path, ref ->
+                        parentFileCount++
+                        Result.success(
+                            CodeFile(
+                                repoFullName = "xihale/lithub",
+                                path = path,
+                                branch = ref ?: "HEAD",
+                                language = "kotlin",
+                                lines = listOf("// v$parentFileCount at $ref"),
+                            ),
+                        )
+                    },
+                )
+            val vm = RepoCodePowerViewModel(repo, customScope = scope)
+
+            vm.toggleBlame(owner = "xihale", repo = "lithub", path = "src/App.kt", ref = "main")
+            vm.openPriorBlame(owner = "xihale", repo = "lithub", path = "src/App.kt", parentSha = "parent-1")
+            assertEquals("parent-1", vm.uiState.value.blame.activeRef)
+            assertEquals(listOf("main"), vm.uiState.value.blame.priorRefStack)
+            assertEquals(parentRangesV1, vm.uiState.value.blame.ranges)
+            assertEquals(listOf("// v1 at parent-1"), vm.uiState.value.blame.overrideLines)
+
+            vm.refreshBlame(owner = "xihale", repo = "lithub", path = "src/App.kt")
+            assertEquals("parent-1", vm.uiState.value.blame.activeRef)
+            assertEquals(listOf("main"), vm.uiState.value.blame.priorRefStack)
+            assertEquals(parentRangesV2, vm.uiState.value.blame.ranges)
+            assertEquals(listOf("// v2 at parent-1"), vm.uiState.value.blame.overrideLines)
+            assertFalse(vm.uiState.value.blame.isRefreshing)
+            assertEquals(2, parentBlameCount)
+            assertEquals(2, parentFileCount)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private fun createPriorRefRepository(
         rangesByRef: Map<String, List<BlameRange>>,
         fetchedRefs: MutableList<String>,
@@ -208,8 +318,8 @@ class RepoCodeBlameViewModelTest {
         )
 
     private class FakeBlameRepository(
-        private val blameHandler: (String, String, String, String) -> Result<List<BlameRange>>,
-        private val fileContentHandler: (String, String, String, String?) -> Result<CodeFile> =
+        private val blameHandler: suspend (String, String, String, String) -> Result<List<BlameRange>>,
+        private val fileContentHandler: suspend (String, String, String, String?) -> Result<CodeFile> =
             { _, _, _, _ -> Result.failure(UnsupportedOperationException("Not configured")) },
     ) : LitHubRepository by unimplementedRepo {
         override suspend fun getRepoFileBlame(

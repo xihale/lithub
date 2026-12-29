@@ -2,7 +2,6 @@ package com.lithub.android.feature.repo
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubComposerScaffold
 import com.lithub.android.core.designsystem.component.LitHubFilterChip
+import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.asString
@@ -225,20 +225,10 @@ internal fun RepoCodeEditSheet(
                 }
 
                 if (state.errorMessage != null) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(LitHubControlShape)
-                                .background(MaterialTheme.colorScheme.errorContainer)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                    ) {
-                        Text(
-                            text = state.errorMessage.asString(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
+                    LitHubInlineStatusPill(
+                        message = state.errorMessage.asString(),
+                        maxLines = 4,
+                    )
                 }
             }
 

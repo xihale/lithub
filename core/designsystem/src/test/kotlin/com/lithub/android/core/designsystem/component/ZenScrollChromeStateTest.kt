@@ -171,4 +171,48 @@ class ZenScrollChromeStateTest {
             state.nestedScrollConnection.onPostFling(Velocity.Zero, Velocity.Zero)
             assertEquals(0f, state.heightOffsetPx, 0.001f)
         }
+
+    @Test
+    fun `onPreScroll ignores drag when canScroll is false`() {
+        val state =
+            ZenScrollChromeState(
+                initialEnabled = true,
+                initialReducedMotion = true,
+            )
+        state.updateHeightLimit(100f)
+        state.canScroll = false
+
+        val consumed =
+            state.nestedScrollConnection.onPreScroll(
+                available = Offset(0f, -80f),
+                source = NestedScrollSource.UserInput,
+            )
+
+        assertEquals(Offset.Zero, consumed)
+        assertEquals(0f, state.heightOffsetPx, 0.001f)
+        assertTrue(state.isChromeVisible)
+    }
+
+    @Test
+    fun `show and disabling Zen mode restore collapsed header offset to zero`() {
+        val state =
+            ZenScrollChromeState(
+                initialEnabled = true,
+                initialReducedMotion = true,
+            )
+        state.updateHeightLimit(100f)
+        state.hide()
+        assertEquals(-100f, state.heightOffsetPx, 0.001f)
+        assertFalse(state.isChromeVisible)
+
+        state.show()
+        assertEquals(0f, state.heightOffsetPx, 0.001f)
+        assertTrue(state.isChromeVisible)
+
+        state.hide()
+        assertFalse(state.isChromeVisible)
+        state.updateEnabled(false)
+        assertEquals(0f, state.heightOffsetPx, 0.001f)
+        assertTrue(state.isChromeVisible)
+    }
 }

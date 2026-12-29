@@ -4,9 +4,12 @@ import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoSettings
+import com.lithub.android.core.model.UpdateRepoSettingsRequest
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -77,6 +80,91 @@ class RepoSettingsViewModelTest {
             assertNull(vm.uiState.value.errorMessage)
         }
 
+    @Test
+    fun updateSetting_tracksSavingFieldInFlightAndInvokesOnCompleteOnSuccess() =
+        runBlocking {
+            val initialSettings = sampleRepoSettings()
+            val gate = CompletableDeferred<Result<RepoSettings>>()
+            val vm = createBoundSettingsViewModel(initialSettings) { gate.await() }
+
+            var completed = false
+            var succeeded = false
+            vm.updateSetting(
+                fieldKey = RepoSettingsViewModel.FIELD_DEFAULT_BRANCH,
+                request = UpdateRepoSettingsRequest(defaultBranch = "develop"),
+                successMessage = "Switched",
+            ) { success, _, _, _ ->
+                completed = true
+                succeeded = success
+            }
+            awaitState(vm) { it.savingField == RepoSettingsViewModel.FIELD_DEFAULT_BRANCH }
+            assertFalse(completed)
+
+            gate.complete(Result.success(initialSettings.copy(defaultBranch = "develop")))
+            awaitState(vm) { it.savingField == null && completed }
+            assertTrue(succeeded)
+            assertEquals(
+                "develop",
+                vm.uiState.value.settings
+                    ?.defaultBranch,
+            )
+        }
+
+    @Test
+    fun updateSetting_tracksSavingFieldInFlightAndInvokesOnCompleteOnFailure() =
+        runBlocking {
+            val gate = CompletableDeferred<Result<RepoSettings>>()
+            val vm = createBoundSettingsViewModel(sampleRepoSettings()) { gate.await() }
+
+            var completed = false
+            var succeeded = true
+            vm.updateSetting(
+                fieldKey = RepoSettingsViewModel.FIELD_ARCHIVE,
+                request = UpdateRepoSettingsRequest(isArchived = true),
+                successMessage = "Archived",
+            ) { success, _, _, _ ->
+                completed = true
+                succeeded = success
+            }
+            awaitState(vm) { it.savingField == RepoSettingsViewModel.FIELD_ARCHIVE }
+            assertFalse(completed)
+
+            gate.complete(Result.failure(IOException("Forbidden")))
+            awaitState(vm) { it.savingField == null && completed }
+            assertFalse(succeeded)
+        }
+
+    private fun sampleRepoSettings() =
+        RepoSettings(
+            owner = "xihale",
+            name = "lithub",
+            description = "Initial",
+            defaultBranch = "main",
+            isPrivate = false,
+            isArchived = false,
+        )
+
+    private suspend fun createBoundSettingsViewModel(
+        initialSettings: RepoSettings,
+        updateSettingsProvider: suspend (UpdateRepoSettingsRequest) -> Result<RepoSettings>,
+    ): RepoSettingsViewModel {
+        val branches =
+            listOf(
+                RepoBranchItem(name = "main", sha = "abc123"),
+                RepoBranchItem(name = "develop", sha = "def456"),
+            )
+        val repo =
+            FakeRepoSettingsRepository(
+                settingsProvider = { Result.success(initialSettings) },
+                branchesProvider = { Result.success(branches) },
+                updateSettingsProvider = updateSettingsProvider,
+            )
+        val vm = RepoSettingsViewModel(repository = repo)
+        vm.bind("xihale", "lithub")
+        awaitState(vm) { !it.isLoading && it.settings != null }
+        return vm
+    }
+
     private suspend fun awaitState(
         vm: RepoSettingsViewModel,
         predicate: (RepoSettingsUiState) -> Boolean,
@@ -94,6 +182,9 @@ class RepoSettingsViewModelTest {
 private class FakeRepoSettingsRepository(
     private val settingsProvider: () -> Result<RepoSettings>,
     private val branchesProvider: () -> Result<List<RepoBranchItem>>,
+    private val updateSettingsProvider: suspend (UpdateRepoSettingsRequest) -> Result<RepoSettings> = {
+        settingsProvider()
+    },
 ) : LitHubRepository by noopSettingsRepoProxy() {
     override suspend fun getRepoSettings(
         owner: String,
@@ -104,6 +195,12 @@ private class FakeRepoSettingsRepository(
         owner: String,
         repo: String,
     ): Result<List<RepoBranchItem>> = branchesProvider()
+
+    override suspend fun updateRepoSettings(
+        owner: String,
+        repo: String,
+        request: UpdateRepoSettingsRequest,
+    ): Result<RepoSettings> = updateSettingsProvider(request)
 }
 
 private fun noopSettingsRepoProxy(): LitHubRepository =

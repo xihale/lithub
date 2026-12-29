@@ -295,6 +295,8 @@
     <string name="pr_transfer_create_missing_labels">创建缺失的标签</string>
     <string name="pr_transfer_cancel">取消</string>
     <string name="pr_transfer_confirm">转移 Issue</string>
+    <string name="pr_transfer_confirm_title">转移此 Issue？</string>
+    <string name="pr_transfer_confirm_message">要将 #%1$d 转移至 %2$s 吗？旧链接将自动重定向。</string>
     <string name="pr_transfer_close_cd">关闭</string>
     <string name="pr_transfer_selected_cd">已选择</string>
     <string name="pr_transfer_empty_title">没有可转移的仓库</string>

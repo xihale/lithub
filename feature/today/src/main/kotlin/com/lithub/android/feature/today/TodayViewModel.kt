@@ -1160,7 +1160,14 @@ class TodayViewModel
         }
 
         fun dismissNewIssueSheet() {
-            _sheetState.update { it.copy(isNewIssueSheetOpen = false, issueSubmitError = null) }
+            _sheetState.update {
+                it.copy(
+                    isNewIssueSheetOpen = false,
+                    issueTitleDraft = "",
+                    issueBodyDraft = "",
+                    issueSubmitError = null,
+                )
+            }
         }
 
         fun selectIssueRepo(fullName: String) {
@@ -1235,7 +1242,16 @@ class TodayViewModel
         }
 
         fun dismissCreateRepoSheet() {
-            _sheetState.update { it.copy(isCreateRepoSheetOpen = false, createRepoError = null) }
+            _sheetState.update {
+                it.copy(
+                    isCreateRepoSheetOpen = false,
+                    repoNameDraft = "",
+                    repoDescriptionDraft = "",
+                    repoIsPrivate = false,
+                    repoAutoInit = true,
+                    createRepoError = null,
+                )
+            }
         }
 
         fun updateRepoNameDraft(name: String) {

@@ -1,11 +1,23 @@
 package com.lithub.android.feature.user
 
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsToggleable
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import kotlinx.collections.immutable.persistentListOf
@@ -91,5 +103,45 @@ class UserProfileTouchTargetTest {
 
         nodes.last().performClick()
         assertEquals(listOf(entries.last()), selectedSorts)
+    }
+
+    @Test
+    fun gistEditorDialog_visibilityToggleExposesMergedSwitchRoleAndTogglesOnLabelTap() {
+        var isSubmitting by mutableStateOf(false)
+
+        composeRule.setContent {
+            LitHubTheme {
+                GistEditorDialog(
+                    existingGist = null,
+                    isSubmitting = isSubmitting,
+                    errorMessage = null,
+                    onSave = { _, _, _, _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val publicRow = composeRule.onNodeWithText("Public gist").performScrollTo()
+        publicRow
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsToggleable()
+            .assertIsOn()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+
+        publicRow.performClick()
+        composeRule.waitForIdle()
+
+        val secretRow = composeRule.onNodeWithText("Secret gist").performScrollTo()
+        secretRow
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsToggleable()
+            .assertIsOff()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+
+        isSubmitting = true
+        composeRule.waitForIdle()
+        secretRow.assertIsNotEnabled().performClick()
+        composeRule.waitForIdle()
+        secretRow.assertIsOff()
     }
 }
