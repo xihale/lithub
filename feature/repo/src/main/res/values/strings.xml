@@ -12,7 +12,10 @@
     <string name="repo_dispatch_inputs_section_title">INPUTS</string>
     <string name="repo_dispatch_inputs_loading">Loading workflow inputs…</string>
     <string name="repo_dispatch_inputs_load_failed">Could not load workflow YAML for this branch.</string>
-    <string name="repo_dispatch_inputs_parse_failed">Could not parse workflow YAML inputs: %1$s</string>
+    <string name="repo_dispatch_inputs_parse_failed_syntax">This workflow file contains invalid YAML syntax, so its inputs could not be loaded.</string>
+    <string name="repo_dispatch_inputs_parse_failed_structure">This workflow file has an invalid structure, so its inputs could not be loaded.</string>
+    <string name="repo_dispatch_inputs_parse_failed_trigger">The manual workflow trigger in this file is configured incorrectly.</string>
+    <string name="repo_dispatch_inputs_parse_failed_inputs">The input definitions in this workflow file are configured incorrectly.</string>
     <string name="repo_dispatch_inputs_no_trigger">This workflow does not declare a workflow_dispatch trigger on this branch.</string>
     <plurals name="repo_dispatch_inputs_truncated_notice">
         <item quantity="one">Showing the first 25 inputs (%1$d more omitted per GitHub limit).</item>
@@ -178,6 +181,10 @@
     <string name="repo_code_edit_pr_title_label">Pull request title</string>
     <string name="repo_code_edit_pr_title_placeholder">Defaults to commit message</string>
     <string name="repo_code_edit_pr_description_label">Pull request description (optional)</string>
+    <string name="repo_code_edit_error_invalid_file_path">Please enter a valid file path.</string>
+    <string name="repo_code_edit_error_missing_branch_name">Please enter a new branch name.</string>
+    <string name="repo_code_edit_error_branch_same_as_base">New branch name must differ from %1$s.</string>
+    <string name="repo_code_edit_error_file_version_unavailable">Could not load the latest version of this file on %1$s. Please reload and try again.</string>
 
     <!-- RepoDiscussionsScreen -->
     <string name="repo_action_new">New</string>
@@ -225,7 +232,10 @@
     <string name="repo_issue_composer_other_resources">Other resources</string>
     <string name="repo_issue_composer_open_blank_title">Open a blank issue</string>
     <string name="repo_issue_composer_open_blank_subtitle">Start with an empty Markdown issue composer.</string>
-    <string name="repo_issue_composer_malformed_error">Could not parse YAML form: %1$s</string>
+    <string name="repo_issue_composer_malformed_invalid_syntax">This issue template has invalid YAML syntax and cannot be loaded as a form.</string>
+    <string name="repo_issue_composer_malformed_invalid_structure">This issue template has an invalid structure and cannot be loaded as a form.</string>
+    <string name="repo_issue_composer_malformed_missing_fields">This issue template is missing required form fields.</string>
+    <string name="repo_issue_composer_malformed_unsupported_elements">This issue template does not contain any supported form fields.</string>
     <string name="repo_issue_composer_edit_raw_template">Edit raw template</string>
     <string name="repo_issue_composer_open_blank_action">Open blank issue</string>
     <string name="repo_issue_composer_required_fields_error">Please complete all required fields marked with *.</string>
@@ -411,8 +421,6 @@
     <string name="repo_actions_artifact_expired">Expired</string>
     <string name="repo_actions_artifact_zip">ZIP archive</string>
     <string name="repo_actions_logs">Logs</string>
-    <string name="repo_actions_collapse_steps_cd">Collapse steps</string>
-    <string name="repo_actions_expand_steps_cd">Expand steps</string>
     <string name="repo_actions_workflow_number">Workflow #%1$d</string>
     <string name="repo_actions_filter_workflow">Workflow</string>
     <string name="repo_actions_filter_all_workflows">All workflows</string>
@@ -584,6 +592,12 @@
     <string name="repo_branch_empty_branches_subtitle">This repository has no visible branches.</string>
     <string name="repo_branch_empty_tags_title">No tags found</string>
     <string name="repo_branch_empty_tags_subtitle">No Git tags have been published yet.</string>
+    <string name="repo_branch_filter_branches_placeholder">Filter branches…</string>
+    <string name="repo_branch_filter_tags_placeholder">Filter tags…</string>
+    <string name="repo_branch_no_match_branches_title">No matching branches</string>
+    <string name="repo_branch_no_match_tags_title">No matching tags</string>
+    <string name="repo_branch_no_match_subtitle">Try a different name or clear the filter.</string>
+    <string name="repo_branch_clear_filter">Clear filter</string>
     <string name="repo_branch_delete_title">Delete branch?</string>
     <string name="repo_branch_delete_message">Delete branch \"%1$s\" from this repository?</string>
     <string name="repo_branch_badge_default">Default</string>

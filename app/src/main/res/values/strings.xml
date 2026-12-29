@@ -585,6 +585,7 @@
     <string name="profile_status_busy_title">Busy</string>
     <string name="profile_status_busy_subtitle">When others mention you, assign you, or request your review, GitHub will let them know you have limited availability.</string>
     <string name="profile_status_clear_after_label">Clear status</string>
+    <string name="profile_status_expire_keep_current">Keep current</string>
     <string name="profile_status_expire_never">Never</string>
     <string name="profile_status_expire_30m">In 30 minutes</string>
     <string name="profile_status_expire_1h">In 1 hour</string>

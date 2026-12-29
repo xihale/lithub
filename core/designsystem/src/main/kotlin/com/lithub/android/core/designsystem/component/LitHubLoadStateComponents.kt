@@ -20,10 +20,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.R
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubExtendedColors
 import com.lithub.android.core.designsystem.theme.LitHubTheme
@@ -78,7 +80,7 @@ internal fun resolveInlineStatusColors(
 fun LitHubInlineStatusPill(
     message: String,
     onRetry: (() -> Unit)? = null,
-    retryLabel: String = "Retry",
+    retryLabel: String = stringResource(R.string.designsystem_pagination_retry),
     modifier: Modifier = Modifier,
     title: String? = null,
     tone: LitHubInlineStatusTone = LitHubInlineStatusTone.Error,
@@ -197,7 +199,7 @@ fun LitHubSectionErrorRow(
     title: String,
     message: String,
     onRetry: (() -> Unit)? = null,
-    retryLabel: String = "Retry",
+    retryLabel: String = stringResource(R.string.designsystem_pagination_retry),
     modifier: Modifier = Modifier,
 ) {
     val extended = LitHubTheme.extendedColors

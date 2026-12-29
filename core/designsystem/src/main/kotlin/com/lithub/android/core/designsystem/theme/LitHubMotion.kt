@@ -30,6 +30,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -681,3 +682,28 @@ suspend fun ScrollState.scrollToRespectingMotion(
         animateScrollTo(value)
     }
 }
+
+/**
+ * Theme-aware [LazyItemScope.animateItem] wrapper that honors [LitHubTheme.reducedMotion].
+ *
+ * When [LitHubTheme.reducedMotion] is `true`, returns [modifier] unmodified with no placement or
+ * fade animation. When `false`, delegates to [LazyItemScope.animateItem] using pre-allocated
+ * [LitHubMotion.ListItemPlacementSpec] and [LitHubMotion.ListItemFadeSpec] defaults.
+ */
+@Composable
+@ReadOnlyComposable
+fun LazyItemScope.litHubAnimateItem(
+    modifier: Modifier = Modifier,
+    fadeInSpec: FiniteAnimationSpec<Float>? = LitHubMotion.ListItemFadeSpec,
+    placementSpec: FiniteAnimationSpec<IntOffset>? = LitHubMotion.ListItemPlacementSpec,
+    fadeOutSpec: FiniteAnimationSpec<Float>? = LitHubMotion.ListItemFadeSpec,
+): Modifier =
+    if (LitHubTheme.reducedMotion) {
+        modifier
+    } else {
+        modifier.animateItem(
+            fadeInSpec = fadeInSpec,
+            placementSpec = placementSpec,
+            fadeOutSpec = fadeOutSpec,
+        )
+    }

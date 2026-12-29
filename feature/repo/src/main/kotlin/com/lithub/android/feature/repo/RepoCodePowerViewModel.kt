@@ -5,11 +5,14 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
+import com.lithub.android.core.designsystem.component.toUiText
 import com.lithub.android.core.model.BlameRange
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubErrorException
 import com.lithub.android.core.model.GitHubErrorFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
@@ -18,6 +21,8 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,6 +35,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 import java.util.PriorityQueue
 import javax.inject.Inject
 
@@ -57,7 +63,7 @@ internal data class FileEditSheetState(
     val commitTarget: FileCommitTarget = FileCommitTarget.DIRECT,
     val showDiscardDialog: Boolean = false,
     val isSubmitting: Boolean = false,
-    val errorMessage: GitHubError? = null,
+    val errorMessage: UiText? = null,
 )
 
 @Immutable
@@ -629,7 +635,7 @@ class RepoCodePowerViewModel
                     it.copy(
                         editSheet =
                             it.editSheet.copy(
-                                errorMessage = GitHubError.CustomMessage("Please enter a valid file path."),
+                                errorMessage = UiText.StringResource(R.string.repo_code_edit_error_invalid_file_path),
                             ),
                     )
                 }
@@ -656,7 +662,7 @@ class RepoCodePowerViewModel
                     it.copy(
                         editSheet =
                             it.editSheet.copy(
-                                errorMessage = GitHubError.CustomMessage("Please enter a new branch name."),
+                                errorMessage = UiText.StringResource(R.string.repo_code_edit_error_missing_branch_name),
                             ),
                     )
                 }
@@ -668,8 +674,9 @@ class RepoCodePowerViewModel
                         editSheet =
                             it.editSheet.copy(
                                 errorMessage =
-                                    GitHubError.CustomMessage(
-                                        "New branch name must differ from $baseBranch.",
+                                    UiText.StringResource(
+                                        R.string.repo_code_edit_error_branch_same_as_base,
+                                        baseBranch,
                                     ),
                             ),
                     )
@@ -700,14 +707,22 @@ class RepoCodePowerViewModel
                     }
 
                 if (sheet.mode != FileEditMode.CREATE && resolvedSha.isNullOrBlank()) {
+                    Timber.w(
+                        "Could not resolve current file SHA for %s/%s:%s on %s",
+                        owner,
+                        repo,
+                        cleanPath,
+                        baseBranch,
+                    )
                     mutableUiState.update {
                         it.copy(
                             editSheet =
                                 it.editSheet.copy(
                                     isSubmitting = false,
                                     errorMessage =
-                                        GitHubError.CustomMessage(
-                                            "Could not resolve current file SHA on $baseBranch.",
+                                        UiText.StringResource(
+                                            R.string.repo_code_edit_error_file_version_unavailable,
+                                            baseBranch,
                                         ),
                                 ),
                         )
@@ -725,16 +740,22 @@ class RepoCodePowerViewModel
                             fromBranch = baseBranch,
                         )
                     if (branchResult.isFailure) {
+                        val branchFailure = branchResult.exceptionOrNull()
+                        Timber.w(branchFailure, "Failed to create branch %s from %s", targetBranch, baseBranch)
                         mutableUiState.update {
                             it.copy(
                                 editSheet =
                                     it.editSheet.copy(
                                         isSubmitting = false,
                                         errorMessage =
-                                            GitHubErrorFormatter.classify(
-                                                branchResult.exceptionOrNull()
-                                                    ?: IllegalStateException("Failed to create branch"),
-                                            ),
+                                            GitHubErrorFormatter
+                                                .classify(
+                                                    branchFailure
+                                                        ?: GitHubErrorException(
+                                                            GitHubError.Unknown,
+                                                            "Failed to create branch",
+                                                        ),
+                                                ).toUiText(),
                                     ),
                             )
                         }
@@ -776,7 +797,7 @@ class RepoCodePowerViewModel
                             editSheet =
                                 it.editSheet.copy(
                                     isSubmitting = false,
-                                    errorMessage = GitHubErrorFormatter.classify(fileOpError),
+                                    errorMessage = GitHubErrorFormatter.classify(fileOpError).toUiText(),
                                 ),
                         )
                     }
@@ -1339,7 +1360,12 @@ class RepoCodePowerViewModel
 
         private fun loadBlame(request: BlameLoadRequest) {
             val key = blameCacheKey(request.owner, request.repo, request.targetRef, request.path)
-            val cached = if (request.force) null else blameCache[key]
+            val cached =
+                if (request.force) {
+                    null
+                } else {
+                    blameCache[key]?.takeUnless { request.fetchFileLines && it.overrideLines == null }
+                }
             if (cached != null) {
                 blameJob?.cancel()
                 blameJob = null
@@ -1375,47 +1401,54 @@ class RepoCodePowerViewModel
                     error = null,
                 )
             }
-            repository
-                .getRepoFileBlame(
-                    owner = request.owner,
-                    repo = request.repo,
-                    path = request.path,
-                    ref = request.targetRef,
-                ).onSuccess { ranges ->
-                    val immutableRanges = ranges.toImmutableList()
-                    val historicalLines = fetchHistoricalBlameLines(request)
-                    putBlameCache(
-                        key = key,
-                        entry = CachedBlameEntry(ranges = immutableRanges, overrideLines = historicalLines),
-                    )
-                    applyBlameUpdateIfActive(key) { blame ->
-                        blame.copy(
-                            ranges = immutableRanges,
-                            overrideLines = historicalLines,
-                            isLoading = false,
-                            isRefreshing = false,
-                            error = null,
-                        )
-                    }
-                }.onFailure { error ->
-                    val classified = GitHubErrorFormatter.classify(error)
-                    applyBlameUpdateIfActive(key) { blame ->
-                        blame.copy(isLoading = false, isRefreshing = false, error = classified)
-                    }
+            val (blameResult, linesResult) =
+                coroutineScope {
+                    val blameDeferred =
+                        async {
+                            repository.getRepoFileBlame(request.owner, request.repo, request.path, request.targetRef)
+                        }
+                    val linesDeferred = async { fetchHistoricalBlameLines(request) }
+                    blameDeferred.await() to linesDeferred.await()
                 }
+            val failure = blameResult.exceptionOrNull() ?: linesResult.exceptionOrNull()
+            if (failure != null) {
+                val classified = GitHubErrorFormatter.classify(failure)
+                applyBlameUpdateIfActive(key) { blame ->
+                    blame.copy(
+                        ranges = if (request.fetchFileLines) persistentListOf() else blame.ranges,
+                        overrideLines = if (request.fetchFileLines) null else blame.overrideLines,
+                        isLoading = false,
+                        isRefreshing = false,
+                        error = classified,
+                    )
+                }
+                return
+            }
+            val immutableRanges = blameResult.getOrThrow().toImmutableList()
+            val historicalLines = linesResult.getOrThrow()
+            if (!request.fetchFileLines || historicalLines != null) {
+                putBlameCache(key, CachedBlameEntry(ranges = immutableRanges, overrideLines = historicalLines))
+            }
+            applyBlameUpdateIfActive(key) { blame ->
+                blame.copy(
+                    ranges = immutableRanges,
+                    overrideLines = historicalLines,
+                    isLoading = false,
+                    isRefreshing = false,
+                    error = null,
+                )
+            }
         }
 
-        private suspend fun fetchHistoricalBlameLines(request: BlameLoadRequest): ImmutableList<String>? {
-            if (!request.fetchFileLines) return null
+        private suspend fun fetchHistoricalBlameLines(request: BlameLoadRequest): Result<ImmutableList<String>?> {
+            if (!request.fetchFileLines) return Result.success(null)
             return repository
                 .getRepoFileContent(
                     owner = request.owner,
                     repo = request.repo,
                     path = request.path,
                     ref = request.targetRef,
-                ).getOrNull()
-                ?.lines
-                ?.toImmutableList()
+                ).map { file -> file.lines.toImmutableList() }
         }
 
         private inline fun applyBlameUpdateIfActive(

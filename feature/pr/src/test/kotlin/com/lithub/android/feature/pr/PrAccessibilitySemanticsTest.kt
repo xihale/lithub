@@ -1,8 +1,10 @@
 package com.lithub.android.feature.pr
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -16,6 +18,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.DiffFile
 import org.junit.Rule
@@ -23,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -195,5 +200,52 @@ class PrAccessibilitySemanticsTest {
         // Decorative icons next to Range and Wrap labels must not duplicate content descriptions.
         composeRule.onNodeWithContentDescription("Select line range", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Toggle line wrap", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun collapsibleRelationshipHeader_exposesHeadingAndDisclosureSemantics() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val collapsedLabel = context.getString(DesignSystemR.string.designsystem_disclosure_collapsed)
+        val expandedLabel = context.getString(DesignSystemR.string.designsystem_disclosure_expanded)
+        var expanded by mutableStateOf(false)
+
+        composeRule.setContent {
+            LitHubTheme {
+                CollapsibleRelationshipHeader(
+                    icon = LitHubIcons.CallSplit,
+                    title = "Development",
+                    trailingMeta = "2 linked pull requests",
+                    expanded = expanded,
+                    chevronLabel = "development_chevron",
+                    onToggle = { expanded = !expanded },
+                )
+            }
+        }
+
+        val headerNode = composeRule.onNodeWithText("Development")
+        headerNode
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
+            .performClick()
+
+        composeRule.waitForIdle()
+        headerNode.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
+    }
+
+    @Test
+    fun relationshipsErrorStrip_exposesPoliteLiveRegion() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val errorLabel = context.getString(R.string.pr_relationships_load_error)
+
+        composeRule.setContent {
+            LitHubTheme {
+                RelationshipsErrorStrip(onRetry = {})
+            }
+        }
+
+        composeRule
+            .onNodeWithText(errorLabel)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
 }

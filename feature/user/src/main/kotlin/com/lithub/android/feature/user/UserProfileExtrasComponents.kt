@@ -42,6 +42,7 @@ import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLiveRegionText
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
@@ -58,6 +59,7 @@ import com.lithub.android.core.designsystem.theme.LitHubMonoMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
+import com.lithub.android.core.designsystem.theme.litHubAnimateItem
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.GistSummary
 import com.lithub.android.core.model.GitHubEndpointProvider
@@ -188,7 +190,7 @@ internal fun GistEditorDialog(
                     )
                 }
                 if (errorMessage != null) {
-                    Text(
+                    LitHubLiveRegionText(
                         text = errorMessage.asString(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
@@ -310,7 +312,7 @@ internal fun LazyListScope.orgMembersTabItems(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .animateItem(),
+                            .then(litHubAnimateItem()),
                 ) {
                     UserSummaryRow(
                         user = user,
@@ -406,7 +408,7 @@ internal fun LazyListScope.orgTeamsTabItems(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .animateItem(),
+                            .then(litHubAnimateItem()),
                 ) {
                     OrgTeamRow(orgLogin = orgLogin, team = team)
                     if (index < teams.lastIndex) {

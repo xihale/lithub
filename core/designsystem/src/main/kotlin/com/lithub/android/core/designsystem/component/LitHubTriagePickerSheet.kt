@@ -27,8 +27,13 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.R
@@ -50,23 +55,23 @@ fun LitHubTriagePickerSheet(
     modifier: Modifier = Modifier,
     primaryActionEnabled: Boolean = !isLoading,
     isPrimaryActionLoading: Boolean = false,
+    shouldInterceptDismiss: () -> Boolean = { false },
 ) {
-    val sheetState =
-        rememberBottomSheetState(
-            SheetValue.Hidden,
-            setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
+    var searchQuery by remember(content.pickerKindKey()) { mutableStateOf("") }
+    val showSearchField = !isLoading && errorMessage == null && content.hasAvailableOptions()
+    val filteredContent = remember(content, searchQuery) { content.filterByQuery(searchQuery) }
+    val hasActiveFilter = searchQuery.isNotBlank()
 
     LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isPrimaryActionLoading) onDismiss() },
         modifier = modifier,
         sheetState = sheetState,
+        dismissEnabled = !isPrimaryActionLoading,
+        shouldInterceptDismiss = shouldInterceptDismiss,
     ) {
         Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
+            modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
         ) {
             TriagePickerHeader(
                 title = title,
@@ -75,7 +80,9 @@ fun LitHubTriagePickerSheet(
                 isPrimaryActionLoading = isPrimaryActionLoading,
                 onPrimaryAction = onPrimaryAction,
             )
-
+            if (showSearchField) {
+                TriagePickerSearchField(content, searchQuery, !isPrimaryActionLoading) { searchQuery = it }
+            }
             when {
                 isLoading -> TriagePickerLoadingState()
                 errorMessage != null ->
@@ -84,12 +91,42 @@ fun LitHubTriagePickerSheet(
                         retryLabel = stringResource(R.string.designsystem_triage_action_retry),
                         onRetry = onRetry,
                     )
-                else -> TriagePickerList(content = content)
+                else -> TriagePickerList(filteredContent, hasActiveFilter) { searchQuery = "" }
             }
-
             Spacer(modifier = Modifier.height(12.dp))
         }
     }
+}
+
+@Composable
+private fun TriagePickerSearchField(
+    content: LitHubTriagePickerContent,
+    query: String,
+    enabled: Boolean,
+    onQueryChange: (String) -> Unit,
+) {
+    val placeholderRes =
+        when (content) {
+            is LitHubTriagePickerContent.Labels -> R.string.designsystem_triage_search_labels_placeholder
+            is LitHubTriagePickerContent.Users ->
+                if (content.showTeamSections) {
+                    R.string.designsystem_triage_search_reviewers_placeholder
+                } else {
+                    R.string.designsystem_triage_search_users_placeholder
+                }
+            is LitHubTriagePickerContent.Milestones -> R.string.designsystem_triage_search_milestones_placeholder
+        }
+    LitHubSearchField(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = stringResource(placeholderRes),
+        enabled = enabled,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 8.dp),
+    )
 }
 
 @Composable
@@ -149,7 +186,11 @@ private fun TriagePickerLoadingState() {
 }
 
 @Composable
-private fun TriagePickerList(content: LitHubTriagePickerContent) {
+private fun TriagePickerList(
+    content: LitHubTriagePickerContent,
+    hasActiveFilter: Boolean,
+    onClearFilter: () -> Unit,
+) {
     LazyColumn(
         modifier =
             Modifier
@@ -157,20 +198,32 @@ private fun TriagePickerList(content: LitHubTriagePickerContent) {
                 .heightIn(max = 420.dp),
     ) {
         when (content) {
-            is LitHubTriagePickerContent.Labels -> triageLabelItems(content)
-            is LitHubTriagePickerContent.Users -> triageUserItems(content)
-            is LitHubTriagePickerContent.Milestones -> triageMilestoneItems(content)
+            is LitHubTriagePickerContent.Labels -> triageLabelItems(content, hasActiveFilter, onClearFilter)
+            is LitHubTriagePickerContent.Users -> triageUserItems(content, hasActiveFilter, onClearFilter)
+            is LitHubTriagePickerContent.Milestones -> triageMilestoneItems(content, hasActiveFilter, onClearFilter)
         }
     }
 }
 
-private fun LazyListScope.triageLabelItems(content: LitHubTriagePickerContent.Labels) {
+private fun LazyListScope.triageLabelItems(
+    content: LitHubTriagePickerContent.Labels,
+    hasActiveFilter: Boolean,
+    onClearFilter: () -> Unit,
+) {
     if (content.availableLabels.isEmpty()) {
         item(key = "empty-labels", contentType = "triage_empty") {
-            LitHubEmptyState(
-                title = stringResource(R.string.designsystem_triage_empty_labels),
-                icon = LitHubIcons.LocalOffer,
-            )
+            if (hasActiveFilter) {
+                TriageNoMatchEmptyState(
+                    titleRes = R.string.designsystem_triage_no_match_labels,
+                    icon = LitHubIcons.LocalOffer,
+                    onClearFilter = onClearFilter,
+                )
+            } else {
+                LitHubEmptyState(
+                    title = stringResource(R.string.designsystem_triage_empty_labels),
+                    icon = LitHubIcons.LocalOffer,
+                )
+            }
         }
     } else {
         items(
@@ -187,17 +240,29 @@ private fun LazyListScope.triageLabelItems(content: LitHubTriagePickerContent.La
     }
 }
 
-private fun LazyListScope.triageUserItems(content: LitHubTriagePickerContent.Users) {
+private fun LazyListScope.triageUserItems(
+    content: LitHubTriagePickerContent.Users,
+    hasActiveFilter: Boolean,
+    onClearFilter: () -> Unit,
+) {
     if (content.showTeamSections) {
-        triageReviewerItems(content)
+        triageReviewerItems(content, hasActiveFilter, onClearFilter)
         return
     }
     if (content.availableUsers.isEmpty()) {
         item(key = "empty-users", contentType = "triage_empty") {
-            LitHubEmptyState(
-                title = stringResource(R.string.designsystem_triage_empty_users),
-                icon = LitHubIcons.Person,
-            )
+            if (hasActiveFilter) {
+                TriageNoMatchEmptyState(
+                    titleRes = R.string.designsystem_triage_no_match_users,
+                    icon = LitHubIcons.Person,
+                    onClearFilter = onClearFilter,
+                )
+            } else {
+                LitHubEmptyState(
+                    title = stringResource(R.string.designsystem_triage_empty_users),
+                    icon = LitHubIcons.Person,
+                )
+            }
         }
     } else {
         items(
@@ -214,13 +279,25 @@ private fun LazyListScope.triageUserItems(content: LitHubTriagePickerContent.Use
     }
 }
 
-private fun LazyListScope.triageReviewerItems(content: LitHubTriagePickerContent.Users) {
+private fun LazyListScope.triageReviewerItems(
+    content: LitHubTriagePickerContent.Users,
+    hasActiveFilter: Boolean,
+    onClearFilter: () -> Unit,
+) {
     if (content.availableTeams.isEmpty() && content.availableUsers.isEmpty()) {
         item(key = "empty-reviewers", contentType = "triage_empty") {
-            LitHubEmptyState(
-                title = stringResource(R.string.designsystem_triage_empty_reviewers),
-                icon = LitHubIcons.Group,
-            )
+            if (hasActiveFilter) {
+                TriageNoMatchEmptyState(
+                    titleRes = R.string.designsystem_triage_no_match_reviewers,
+                    icon = LitHubIcons.Group,
+                    onClearFilter = onClearFilter,
+                )
+            } else {
+                LitHubEmptyState(
+                    title = stringResource(R.string.designsystem_triage_empty_reviewers),
+                    icon = LitHubIcons.Group,
+                )
+            }
         }
         return
     }
@@ -263,19 +340,33 @@ private fun LazyListScope.triageReviewerItems(content: LitHubTriagePickerContent
     }
 }
 
-private fun LazyListScope.triageMilestoneItems(content: LitHubTriagePickerContent.Milestones) {
-    item(key = "clear-milestone", contentType = "triage_clear_milestone") {
-        TriageNoMilestoneRow(
-            isSelected = content.selectedMilestoneNumber == null,
-            onClick = { content.onSelectMilestone(null) },
-        )
+private fun LazyListScope.triageMilestoneItems(
+    content: LitHubTriagePickerContent.Milestones,
+    hasActiveFilter: Boolean,
+    onClearFilter: () -> Unit,
+) {
+    if (!hasActiveFilter) {
+        item(key = "clear-milestone", contentType = "triage_clear_milestone") {
+            TriageNoMilestoneRow(
+                isSelected = content.selectedMilestoneNumber == null,
+                onClick = { content.onSelectMilestone(null) },
+            )
+        }
     }
     if (content.availableMilestones.isEmpty()) {
         item(key = "empty-milestones", contentType = "triage_empty") {
-            LitHubEmptyState(
-                title = stringResource(R.string.designsystem_triage_empty_milestones),
-                icon = LitHubIcons.Inbox,
-            )
+            if (hasActiveFilter) {
+                TriageNoMatchEmptyState(
+                    titleRes = R.string.designsystem_triage_no_match_milestones,
+                    icon = LitHubIcons.Inbox,
+                    onClearFilter = onClearFilter,
+                )
+            } else {
+                LitHubEmptyState(
+                    title = stringResource(R.string.designsystem_triage_empty_milestones),
+                    icon = LitHubIcons.Inbox,
+                )
+            }
         }
     } else {
         items(
@@ -290,4 +381,19 @@ private fun LazyListScope.triageMilestoneItems(content: LitHubTriagePickerConten
             )
         }
     }
+}
+
+@Composable
+private fun TriageNoMatchEmptyState(
+    titleRes: Int,
+    icon: ImageVector,
+    onClearFilter: () -> Unit,
+) {
+    LitHubEmptyState(
+        title = stringResource(titleRes),
+        subtitle = stringResource(R.string.designsystem_triage_no_match_subtitle),
+        icon = icon,
+        actionLabel = stringResource(R.string.designsystem_triage_clear_filter),
+        onAction = onClearFilter,
+    )
 }

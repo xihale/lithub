@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -57,7 +56,6 @@ import com.lithub.android.core.designsystem.component.LitHubPullToRefreshBox
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
-import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
@@ -186,151 +184,150 @@ fun IssueDetailScreen(
                 ZenAutoHideHeader(
                     state = chrome.scrollChromeState,
                     forceHidden = chrome.explicitImmersiveActive,
+                    preserveTopInsets = true,
                 ) {
-                    Box(modifier = Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())) {
-                        val extendedTopBar = LitHubTheme.extendedColors
-                        val viewerCanEdit = uiState.issue?.viewerCanEdit == true
-                        val isLocked = uiState.issue?.locked == true
-                        ThreadDetailTopBar(
-                            repoFullName = repoFullName,
-                            number = issueNumber,
-                            hasEntity = uiState.issue != null,
-                            entityLabel = "issue",
-                            isTracked = uiState.isTracked,
-                            showImmersiveToggle = zenMode.isImmersiveReadingActive,
-                            onEnterImmersive = { chrome.isExplicitImmersive = true },
-                            onBack = chrome.commentDraftGuard::requestExit,
-                            onRepoClick = { onRepoClick(owner, repo) },
-                            onCopyRef = {
-                                val ref = "$repoFullName#$issueNumber"
-                                chrome.copyToClipboard("Issue reference", ref, "Copied $ref")
+                    val extendedTopBar = LitHubTheme.extendedColors
+                    val viewerCanEdit = uiState.issue?.viewerCanEdit == true
+                    val isLocked = uiState.issue?.locked == true
+                    ThreadDetailTopBar(
+                        repoFullName = repoFullName,
+                        number = issueNumber,
+                        hasEntity = uiState.issue != null,
+                        entityLabel = "issue",
+                        isTracked = uiState.isTracked,
+                        showImmersiveToggle = zenMode.isImmersiveReadingActive,
+                        onEnterImmersive = { chrome.isExplicitImmersive = true },
+                        onBack = chrome.commentDraftGuard::requestExit,
+                        onRepoClick = { onRepoClick(owner, repo) },
+                        onCopyRef = {
+                            val ref = "$repoFullName#$issueNumber"
+                            chrome.copyToClipboard("Issue reference", ref, "Copied $ref")
+                        },
+                        onShare =
+                            issueUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                {
+                                    shareTextUrl(
+                                        context = context,
+                                        url = url,
+                                        title = shareTitle,
+                                        subject = "$repoFullName#$issueNumber",
+                                    )
+                                }
                             },
-                            onShare =
-                                issueUrl.takeIf { it.isNotBlank() }?.let { url ->
-                                    {
-                                        shareTextUrl(
-                                            context = context,
-                                            url = url,
-                                            title = shareTitle,
-                                            subject = "$repoFullName#$issueNumber",
-                                        )
-                                    }
+                        onCopyUrl =
+                            issueUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                { chrome.copyUrl("Issue URL", url) }
+                            },
+                        onOpenInBrowser =
+                            issueUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                { externalUrlOpener?.invoke(url) ?: onOpenUrl(url) }
+                            },
+                        showSubscriptionToggle = uiState.canToggleSubscription,
+                        isSubscribed = uiState.isSubscribed,
+                        isUpdatingSubscription = uiState.isUpdatingSubscription,
+                        onToggleSubscription = viewModel::toggleSubscription,
+                        onToggleTracked = viewModel::toggleTracked,
+                    ) { dismiss ->
+                        if (viewerCanEdit) {
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = extendedTopBar.hairline,
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            )
+                            LitHubDropdownMenuItem(
+                                text = stringResource(R.string.pr_edit_issue),
+                                leadingIcon = LitHubIcons.Edit,
+                                onClick = {
+                                    dismiss()
+                                    viewModel.openEditSheet()
                                 },
-                            onCopyUrl =
-                                issueUrl.takeIf { it.isNotBlank() }?.let { url ->
-                                    { chrome.copyUrl("Issue URL", url) }
-                                },
-                            onOpenInBrowser =
-                                issueUrl.takeIf { it.isNotBlank() }?.let { url ->
-                                    { externalUrlOpener?.invoke(url) ?: onOpenUrl(url) }
-                                },
-                            showSubscriptionToggle = uiState.canToggleSubscription,
-                            isSubscribed = uiState.isSubscribed,
-                            isUpdatingSubscription = uiState.isUpdatingSubscription,
-                            onToggleSubscription = viewModel::toggleSubscription,
-                            onToggleTracked = viewModel::toggleTracked,
-                        ) { dismiss ->
-                            if (viewerCanEdit) {
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = extendedTopBar.hairline,
-                                    modifier = Modifier.padding(vertical = 4.dp),
-                                )
+                            )
+                            if (uiState.isOpen) {
                                 LitHubDropdownMenuItem(
-                                    text = stringResource(R.string.pr_edit_issue),
-                                    leadingIcon = LitHubIcons.Edit,
+                                    text = stringResource(R.string.pr_close_completed),
+                                    leadingIcon = LitHubIcons.CheckCircleOutline,
+                                    leadingIconTint = extendedTopBar.purple,
+                                    enabled = !uiState.isUpdatingState,
                                     onClick = {
                                         dismiss()
-                                        viewModel.openEditSheet()
+                                        viewModel.toggleIssueState("completed")
                                     },
                                 )
-                                if (uiState.isOpen) {
-                                    LitHubDropdownMenuItem(
-                                        text = stringResource(R.string.pr_close_completed),
-                                        leadingIcon = LitHubIcons.CheckCircleOutline,
-                                        leadingIconTint = extendedTopBar.purple,
-                                        enabled = !uiState.isUpdatingState,
-                                        onClick = {
-                                            dismiss()
-                                            viewModel.toggleIssueState("completed")
-                                        },
-                                    )
-                                    LitHubDropdownMenuItem(
-                                        text = stringResource(R.string.pr_close_not_planned),
-                                        leadingIcon = LitHubIcons.Close,
-                                        leadingIconTint = extendedTopBar.coral,
-                                        enabled = !uiState.isUpdatingState,
-                                        onClick = {
-                                            dismiss()
-                                            viewModel.toggleIssueState("not_planned")
-                                        },
-                                    )
-                                    LitHubDropdownMenuItem(
-                                        text = stringResource(R.string.pr_close_duplicate),
-                                        leadingIcon = LitHubIcons.Close,
-                                        leadingIconTint = extendedTopBar.amber,
-                                        enabled = !uiState.isUpdatingState,
-                                        onClick = {
-                                            dismiss()
-                                            viewModel.toggleIssueState("duplicate")
-                                        },
-                                    )
-                                } else {
-                                    LitHubDropdownMenuItem(
-                                        text = stringResource(R.string.pr_reopen_issue),
-                                        leadingIcon = LitHubIcons.CheckCircleOutline,
-                                        leadingIconTint = extendedTopBar.emerald,
-                                        enabled = !uiState.isUpdatingState,
-                                        onClick = {
-                                            dismiss()
-                                            viewModel.toggleIssueState(null)
-                                        },
-                                    )
-                                }
                                 LitHubDropdownMenuItem(
-                                    text =
-                                        stringResource(
-                                            if (isLocked) {
-                                                R.string.pr_unlock_conversation
-                                            } else {
-                                                R.string.pr_lock_conversation_ellipsis
-                                            },
-                                        ),
-                                    leadingIcon = LitHubIcons.Key,
-                                    enabled = !uiState.isUpdatingLock,
+                                    text = stringResource(R.string.pr_close_not_planned),
+                                    leadingIcon = LitHubIcons.Close,
+                                    leadingIconTint = extendedTopBar.coral,
+                                    enabled = !uiState.isUpdatingState,
                                     onClick = {
                                         dismiss()
-                                        if (isLocked) viewModel.unlockIssue() else viewModel.openLockDialog()
+                                        viewModel.toggleIssueState("not_planned")
                                     },
                                 )
-                                val isPinned = uiState.issue?.isPinned == true
                                 LitHubDropdownMenuItem(
-                                    text =
-                                        stringResource(
-                                            if (isPinned) {
-                                                R.string.pr_unpin_issue
-                                            } else {
-                                                R.string.pr_pin_issue
-                                            },
-                                        ),
-                                    leadingIcon = LitHubIcons.PushPin,
-                                    enabled = !uiState.isUpdatingPin,
+                                    text = stringResource(R.string.pr_close_duplicate),
+                                    leadingIcon = LitHubIcons.Close,
+                                    leadingIconTint = extendedTopBar.amber,
+                                    enabled = !uiState.isUpdatingState,
                                     onClick = {
                                         dismiss()
-                                        if (isPinned) viewModel.unpinIssue() else viewModel.pinIssue()
+                                        viewModel.toggleIssueState("duplicate")
                                     },
                                 )
-                                if (uiState.isOpen && uiState.issue?.isPullRequest != true) {
-                                    LitHubDropdownMenuItem(
-                                        text = stringResource(R.string.pr_transfer_issue),
-                                        leadingIcon = LitHubIcons.SwapHoriz,
-                                        enabled = !uiState.isTransferring,
-                                        onClick = {
-                                            dismiss()
-                                            viewModel.openTransferSheet()
+                            } else {
+                                LitHubDropdownMenuItem(
+                                    text = stringResource(R.string.pr_reopen_issue),
+                                    leadingIcon = LitHubIcons.CheckCircleOutline,
+                                    leadingIconTint = extendedTopBar.emerald,
+                                    enabled = !uiState.isUpdatingState,
+                                    onClick = {
+                                        dismiss()
+                                        viewModel.toggleIssueState(null)
+                                    },
+                                )
+                            }
+                            LitHubDropdownMenuItem(
+                                text =
+                                    stringResource(
+                                        if (isLocked) {
+                                            R.string.pr_unlock_conversation
+                                        } else {
+                                            R.string.pr_lock_conversation_ellipsis
                                         },
-                                    )
-                                }
+                                    ),
+                                leadingIcon = LitHubIcons.Key,
+                                enabled = !uiState.isUpdatingLock,
+                                onClick = {
+                                    dismiss()
+                                    if (isLocked) viewModel.unlockIssue() else viewModel.openLockDialog()
+                                },
+                            )
+                            val isPinned = uiState.issue?.isPinned == true
+                            LitHubDropdownMenuItem(
+                                text =
+                                    stringResource(
+                                        if (isPinned) {
+                                            R.string.pr_unpin_issue
+                                        } else {
+                                            R.string.pr_pin_issue
+                                        },
+                                    ),
+                                leadingIcon = LitHubIcons.PushPin,
+                                enabled = !uiState.isUpdatingPin,
+                                onClick = {
+                                    dismiss()
+                                    if (isPinned) viewModel.unpinIssue() else viewModel.pinIssue()
+                                },
+                            )
+                            if (uiState.isOpen && uiState.issue?.isPullRequest != true) {
+                                LitHubDropdownMenuItem(
+                                    text = stringResource(R.string.pr_transfer_issue),
+                                    leadingIcon = LitHubIcons.SwapHoriz,
+                                    enabled = !uiState.isTransferring,
+                                    onClick = {
+                                        dismiss()
+                                        viewModel.openTransferSheet()
+                                    },
+                                )
                             }
                         }
                     }

@@ -94,6 +94,7 @@ import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLiveRegionText
 import com.lithub.android.core.designsystem.component.LitHubMarkdown
 import com.lithub.android.core.designsystem.component.LitHubMarkdownComposer
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
@@ -101,6 +102,7 @@ import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
 import com.lithub.android.core.designsystem.component.LitHubPaginationState
 import com.lithub.android.core.designsystem.component.LitHubRepoRow
+import com.lithub.android.core.designsystem.component.LitHubSearchField
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubSwitchRow
@@ -112,6 +114,7 @@ import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.copyTextWithFeedback
 import com.lithub.android.core.designsystem.component.formatCompactCount
 import com.lithub.android.core.designsystem.component.isImageFilePath
+import com.lithub.android.core.designsystem.component.litHubHeading
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
@@ -820,6 +823,7 @@ internal fun BranchTagSwitcherSheet(
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     var showCreateBranchForm by rememberSaveable { mutableStateOf(false) }
     var newBranchName by rememberSaveable { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var branchToDelete by remember { mutableStateOf<String?>(null) }
     var wasDeletingPendingBranch by remember { mutableStateOf(false) }
     val canDismissSheet = !state.isMutatingBranch && state.deletingBranchName == null
@@ -871,7 +875,7 @@ internal fun BranchTagSwitcherSheet(
                     text = stringResource(R.string.repo_switch_branch_or_tag),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).litHubHeading(),
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -987,6 +991,35 @@ internal fun BranchTagSwitcherSheet(
 
             val isLoading = if (state.selectedTab == 0) state.isLoadingBranches else state.isLoadingTags
             val items = if (state.selectedTab == 0) state.branches else state.tags
+            val filteredItems =
+                remember(items, searchQuery) {
+                    val trimmed = searchQuery.trim()
+                    if (trimmed.isEmpty()) {
+                        items
+                    } else {
+                        items.filter { it.name.contains(trimmed, ignoreCase = true) }
+                    }
+                }
+
+            if (items.isNotEmpty()) {
+                LitHubSearchField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder =
+                        stringResource(
+                            if (state.selectedTab == 0) {
+                                R.string.repo_branch_filter_branches_placeholder
+                            } else {
+                                R.string.repo_branch_filter_tags_placeholder
+                            },
+                        ),
+                    enabled = !state.isMutatingBranch,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                )
+            }
 
             when {
                 isLoading && items.isEmpty() -> {
@@ -1026,6 +1059,25 @@ internal fun BranchTagSwitcherSheet(
                     }
                 }
 
+                filteredItems.isEmpty() -> {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        LitHubEmptyState(
+                            title =
+                                stringResource(
+                                    if (state.selectedTab == 0) {
+                                        R.string.repo_branch_no_match_branches_title
+                                    } else {
+                                        R.string.repo_branch_no_match_tags_title
+                                    },
+                                ),
+                            subtitle = stringResource(R.string.repo_branch_no_match_subtitle),
+                            icon = if (state.selectedTab == 0) LitHubIcons.AccountTree else LitHubIcons.LocalOffer,
+                            actionLabel = stringResource(R.string.repo_branch_clear_filter),
+                            onAction = { searchQuery = "" },
+                        )
+                    }
+                }
+
                 else -> {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         LazyColumn(
@@ -1035,10 +1087,10 @@ internal fun BranchTagSwitcherSheet(
                                     .heightIn(max = 420.dp),
                         ) {
                             itemsIndexed(
-                                items = items,
+                                items = filteredItems,
                                 key = { _, item -> "${state.selectedTab}_${item.name}" },
                                 contentType = { _, _ -> "branch_tag" },
-                            ) { index, item ->
+                            ) { _, item ->
                                 BranchTagRow(
                                     item = item,
                                     isTag = state.selectedTab == 1,
@@ -2066,7 +2118,7 @@ private fun CreatePullRequestSheetContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(
+                            LitHubLiveRegionText(
                                 text = branchesError.asString(),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
@@ -2079,7 +2131,7 @@ private fun CreatePullRequestSheetContent(
                             }
                         }
                     } else if (sameBranchError) {
-                        Text(
+                        LitHubLiveRegionText(
                             text = stringResource(R.string.repo_pr_composer_same_branch_error),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,

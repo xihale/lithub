@@ -3,6 +3,7 @@ package com.lithub.android.feature.repo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -85,7 +86,10 @@ class RepoDraftStateRestorationTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("prod").assertIsDisplayed()
-        composeRule.onAllNodes(androidx.compose.ui.test.hasText("Run workflow"))[1].performScrollTo().performClick()
+        composeRule
+            .onAllNodes(hasText("Run workflow"))[1]
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
         assertEquals(20L, dispatchedWorkflowId)
@@ -162,7 +166,7 @@ class RepoDraftStateRestorationTest {
 
         composeRule.onNodeWithText("New branch").performClick()
         composeRule.waitForIdle()
-        composeRule.onNode(hasSetTextAction()).performTextInput("feat/saveable")
+        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("feat/saveable")
         composeRule.waitForIdle()
 
         restorationTester.emulateSavedInstanceStateRestore()

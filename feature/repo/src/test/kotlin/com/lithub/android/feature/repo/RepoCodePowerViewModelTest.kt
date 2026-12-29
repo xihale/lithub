@@ -1,9 +1,11 @@
 package com.lithub.android.feature.repo
 
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.PagedResult
+import com.lithub.android.core.model.RepoContentItem
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +21,7 @@ import org.junit.Test
 import java.io.IOException
 import java.lang.reflect.Proxy
 import kotlin.system.measureNanoTime
+import com.lithub.android.core.designsystem.R as DesignSystemR
 
 class RepoCodePowerViewModelTest {
     @Test
@@ -135,6 +138,65 @@ class RepoCodePowerViewModelTest {
             assertFalse(vm.uiState.value.editSheet.isSubmitting)
             assertFalse(vm.hasUnsavedEditChanges.value)
             assertFalse(vm.uiState.value.editSheet.showDiscardDialog)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun editFileSheet_validationAndBranchErrors_useLocalizedStringResources() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val repo =
+                FakeRepoPowerRepository(
+                    createBranchResult = Result.failure(IllegalStateException("raw branch failure")),
+                )
+            val vm = RepoCodePowerViewModel(repo, customScope = scope)
+
+            // Blank file path
+            vm.openCreateFileSheet(currentDirectory = "")
+            vm.submitFileEdit(owner = "octocat", repo = "hello", baseBranch = "main") { _, _, _ -> }
+            assertEquals(
+                UiText.StringResource(R.string.repo_code_edit_error_invalid_file_path),
+                vm.uiState.value.editSheet.errorMessage,
+            )
+
+            // Blank new branch name for PR target
+            vm.updateEditPath("src/New.kt")
+            vm.updateEditCommitTarget(FileCommitTarget.NEW_BRANCH_PR)
+            vm.updateEditNewBranchName("   ")
+            vm.submitFileEdit(owner = "octocat", repo = "hello", baseBranch = "main") { _, _, _ -> }
+            assertEquals(
+                UiText.StringResource(R.string.repo_code_edit_error_missing_branch_name),
+                vm.uiState.value.editSheet.errorMessage,
+            )
+
+            // Same branch name as base branch
+            vm.updateEditNewBranchName("main")
+            vm.submitFileEdit(owner = "octocat", repo = "hello", baseBranch = "main") { _, _, _ -> }
+            assertEquals(
+                UiText.StringResource(R.string.repo_code_edit_error_branch_same_as_base, "main"),
+                vm.uiState.value.editSheet.errorMessage,
+            )
+
+            // Missing file SHA on edit uses localized copy without SHA jargon
+            vm.openEditFileSheet(path = "src/App.kt", content = "val a = 1", knownSha = null)
+            vm.submitFileEdit(owner = "octocat", repo = "hello", baseBranch = "main") { _, _, _ -> }
+            assertEquals(
+                UiText.StringResource(R.string.repo_code_edit_error_file_version_unavailable, "main"),
+                vm.uiState.value.editSheet.errorMessage,
+            )
+
+            // Branch creation failure classifies to localized Unknown (never raw message)
+            vm.openCreateFileSheet(currentDirectory = "src")
+            vm.updateEditPath("src/New.kt")
+            vm.updateEditCommitTarget(FileCommitTarget.NEW_BRANCH_PR)
+            vm.updateEditNewBranchName("feature/test")
+            vm.submitFileEdit(owner = "octocat", repo = "hello", baseBranch = "main") { _, _, _ -> }
+            assertEquals(
+                UiText.StringResource(DesignSystemR.string.designsystem_error_unknown),
+                vm.uiState.value.editSheet.errorMessage,
+            )
         } finally {
             scope.cancel()
         }
@@ -512,10 +574,25 @@ class RepoCodePowerViewModelTest {
     private class FakeRepoPowerRepository(
         private val upsertDeferred: CompletableDeferred<Result<String>>? = null,
         private val fileTreePaths: List<String> = emptyList(),
+        private val createBranchResult: Result<Unit> = Result.success(Unit),
         var fileCommitsHandler: (page: Int) -> Result<PagedResult<CommitSummary>> = { page ->
             Result.success(PagedResult(emptyList(), page = page, hasNextPage = false))
         },
     ) : LitHubRepository by unimplementedRepo {
+        override suspend fun getRepoDirectoryContents(
+            owner: String,
+            repo: String,
+            path: String,
+            ref: String?,
+        ): Result<List<RepoContentItem>> = Result.success(emptyList())
+
+        override suspend fun createBranch(
+            owner: String,
+            repo: String,
+            newBranchName: String,
+            fromBranch: String,
+        ): Result<Unit> = createBranchResult
+
         override suspend fun getRepoFileTree(
             owner: String,
             repo: String,

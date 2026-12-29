@@ -18,13 +18,13 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -91,7 +91,7 @@ import com.lithub.android.core.designsystem.component.LitHubUnsavedChangesDialog
 import com.lithub.android.core.designsystem.component.SyncOverlayZenStatusBar
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
-import com.lithub.android.core.designsystem.component.defaultLitHubTopAppBarWindowInsets
+import com.lithub.android.core.designsystem.component.litHubDisclosureSemantics
 import com.lithub.android.core.designsystem.component.litHubMarkdownItems
 import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.litHubOverlayContainerColor
@@ -218,183 +218,182 @@ fun PrDetailScreen(
                 ZenAutoHideHeader(
                     state = chrome.scrollChromeState,
                     forceHidden = chrome.explicitImmersiveActive,
+                    preserveTopInsets = true,
                 ) {
-                    Box(modifier = Modifier.windowInsetsPadding(defaultLitHubTopAppBarWindowInsets())) {
-                        val extendedTopBar = LitHubTheme.extendedColors
-                        val hasChecks = (pr?.checks?.total ?: 0) > 0
-                        val canMerge = pr?.viewerCanMerge == true && uiState.effectivePrState == PrState.OPEN
-                        val canClose = pr?.viewerCanClose == true && uiState.effectivePrState != PrState.MERGED
-                        val isLocked = pr?.locked == true
-                        val prShareTitle =
-                            stringResource(
-                                DesignSystemR.string.designsystem_share_chooser_title,
-                                "$effectiveRepo#$effectiveNumber",
-                            )
-                        ThreadDetailTopBar(
-                            repoFullName = effectiveRepo,
-                            number = effectiveNumber,
-                            hasEntity = pr != null,
-                            entityLabel = "pull request",
-                            isTracked = uiState.isTracked,
-                            showImmersiveToggle = zenMode.isImmersiveReadingActive,
-                            onEnterImmersive = { chrome.isExplicitImmersive = true },
-                            onBack = chrome.commentDraftGuard::requestExit,
-                            onRepoClick = {
-                                val parts = effectiveRepo.split("/")
-                                if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-                                    onRepoClick(parts[0], parts[1])
+                    val extendedTopBar = LitHubTheme.extendedColors
+                    val hasChecks = (pr?.checks?.total ?: 0) > 0
+                    val canMerge = pr?.viewerCanMerge == true && uiState.effectivePrState == PrState.OPEN
+                    val canClose = pr?.viewerCanClose == true && uiState.effectivePrState != PrState.MERGED
+                    val isLocked = pr?.locked == true
+                    val prShareTitle =
+                        stringResource(
+                            DesignSystemR.string.designsystem_share_chooser_title,
+                            "$effectiveRepo#$effectiveNumber",
+                        )
+                    ThreadDetailTopBar(
+                        repoFullName = effectiveRepo,
+                        number = effectiveNumber,
+                        hasEntity = pr != null,
+                        entityLabel = "pull request",
+                        isTracked = uiState.isTracked,
+                        showImmersiveToggle = zenMode.isImmersiveReadingActive,
+                        onEnterImmersive = { chrome.isExplicitImmersive = true },
+                        onBack = chrome.commentDraftGuard::requestExit,
+                        onRepoClick = {
+                            val parts = effectiveRepo.split("/")
+                            if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                                onRepoClick(parts[0], parts[1])
+                            }
+                        },
+                        onCopyRef = {
+                            val ref = "$effectiveRepo#$effectiveNumber"
+                            chrome.copyToClipboard("Pull request reference", ref, "Copied $ref")
+                        },
+                        onShare =
+                            prUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                {
+                                    shareTextUrl(
+                                        context = context,
+                                        url = url,
+                                        title = prShareTitle,
+                                        subject = "$effectiveRepo#$effectiveNumber",
+                                    )
                                 }
                             },
-                            onCopyRef = {
-                                val ref = "$effectiveRepo#$effectiveNumber"
-                                chrome.copyToClipboard("Pull request reference", ref, "Copied $ref")
+                        onCopyUrl =
+                            prUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                { chrome.copyUrl("Pull request URL", url) }
                             },
-                            onShare =
-                                prUrl.takeIf { it.isNotBlank() }?.let { url ->
-                                    {
-                                        shareTextUrl(
-                                            context = context,
-                                            url = url,
-                                            title = prShareTitle,
-                                            subject = "$effectiveRepo#$effectiveNumber",
-                                        )
-                                    }
+                        onOpenInBrowser =
+                            prUrl.takeIf { it.isNotBlank() }?.let { url ->
+                                { externalUrlOpener?.invoke(url) ?: onOpenUrl(url) }
+                            },
+                        showSubscriptionToggle = uiState.canToggleSubscription,
+                        isSubscribed = uiState.isSubscribed,
+                        isUpdatingSubscription = uiState.isUpdatingSubscription,
+                        onToggleSubscription = viewModel::toggleSubscription,
+                        onToggleTracked = viewModel::toggleTracked,
+                    ) { dismiss ->
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = extendedTopBar.hairline,
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                        LitHubDropdownMenuItem(
+                            text = stringResource(R.string.pr_open_diff_review),
+                            leadingIcon = LitHubIcons.Code,
+                            onClick = {
+                                dismiss()
+                                onOpenDiff(effectiveRepo, effectiveNumber)
+                            },
+                        )
+                        LitHubDropdownMenuItem(
+                            text = stringResource(R.string.pr_view_commits),
+                            leadingIcon = LitHubIcons.Commit,
+                            onClick = {
+                                dismiss()
+                                viewModel.openCommitsSheet()
+                            },
+                        )
+                        if (hasChecks) {
+                            LitHubDropdownMenuItem(
+                                text = stringResource(R.string.pr_toggle_ci_checks),
+                                leadingIcon = LitHubIcons.CheckCircleOutline,
+                                onClick = {
+                                    dismiss()
+                                    viewModel.toggleChecksExpanded()
                                 },
-                            onCopyUrl =
-                                prUrl.takeIf { it.isNotBlank() }?.let { url ->
-                                    { chrome.copyUrl("Pull request URL", url) }
-                                },
-                            onOpenInBrowser =
-                                prUrl.takeIf { it.isNotBlank() }?.let { url ->
-                                    { externalUrlOpener?.invoke(url) ?: onOpenUrl(url) }
-                                },
-                            showSubscriptionToggle = uiState.canToggleSubscription,
-                            isSubscribed = uiState.isSubscribed,
-                            isUpdatingSubscription = uiState.isUpdatingSubscription,
-                            onToggleSubscription = viewModel::toggleSubscription,
-                            onToggleTracked = viewModel::toggleTracked,
-                        ) { dismiss ->
+                            )
+                        }
+                        val hasLifecycleActions = canMerge || canClose || uiState.canToggleDraft
+                        if (uiState.canEditPr || hasLifecycleActions || uiState.canTriage) {
                             HorizontalDivider(
                                 thickness = 0.5.dp,
                                 color = extendedTopBar.hairline,
                                 modifier = Modifier.padding(vertical = 4.dp),
                             )
+                        }
+                        if (uiState.canEditPr) {
                             LitHubDropdownMenuItem(
-                                text = stringResource(R.string.pr_open_diff_review),
-                                leadingIcon = LitHubIcons.Code,
+                                text = stringResource(R.string.pr_edit_pr),
+                                leadingIcon = LitHubIcons.Edit,
                                 onClick = {
                                     dismiss()
-                                    onOpenDiff(effectiveRepo, effectiveNumber)
+                                    viewModel.openEditPrSheet()
                                 },
                             )
+                        }
+                        if (uiState.canToggleDraft) {
                             LitHubDropdownMenuItem(
-                                text = stringResource(R.string.pr_view_commits),
-                                leadingIcon = LitHubIcons.Commit,
-                                onClick = {
-                                    dismiss()
-                                    viewModel.openCommitsSheet()
-                                },
-                            )
-                            if (hasChecks) {
-                                LitHubDropdownMenuItem(
-                                    text = stringResource(R.string.pr_toggle_ci_checks),
-                                    leadingIcon = LitHubIcons.CheckCircleOutline,
-                                    onClick = {
-                                        dismiss()
-                                        viewModel.toggleChecksExpanded()
-                                    },
-                                )
-                            }
-                            val hasLifecycleActions = canMerge || canClose || uiState.canToggleDraft
-                            if (uiState.canEditPr || hasLifecycleActions || uiState.canTriage) {
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = extendedTopBar.hairline,
-                                    modifier = Modifier.padding(vertical = 4.dp),
-                                )
-                            }
-                            if (uiState.canEditPr) {
-                                LitHubDropdownMenuItem(
-                                    text = stringResource(R.string.pr_edit_pr),
-                                    leadingIcon = LitHubIcons.Edit,
-                                    onClick = {
-                                        dismiss()
-                                        viewModel.openEditPrSheet()
-                                    },
-                                )
-                            }
-                            if (uiState.canToggleDraft) {
-                                LitHubDropdownMenuItem(
-                                    text =
-                                        stringResource(
-                                            if (uiState.effectiveIsDraft) {
-                                                R.string.pr_mark_ready_review
-                                            } else {
-                                                R.string.pr_convert_to_draft
-                                            },
-                                        ),
-                                    leadingIcon =
+                                text =
+                                    stringResource(
                                         if (uiState.effectiveIsDraft) {
-                                            LitHubIcons.CheckCircleOutline
+                                            R.string.pr_mark_ready_review
                                         } else {
-                                            LitHubIcons.EditNote
+                                            R.string.pr_convert_to_draft
                                         },
-                                    enabled = !uiState.isUpdatingDraft,
-                                    onClick = {
-                                        dismiss()
-                                        viewModel.toggleDraftState()
+                                    ),
+                                leadingIcon =
+                                    if (uiState.effectiveIsDraft) {
+                                        LitHubIcons.CheckCircleOutline
+                                    } else {
+                                        LitHubIcons.EditNote
                                     },
-                                )
-                            }
-                            if (canMerge) {
-                                LitHubDropdownMenuItem(
-                                    text = stringResource(R.string.pr_merge_pr_ellipsis),
-                                    leadingIcon = LitHubIcons.GitMerge,
-                                    onClick = {
-                                        dismiss()
-                                        viewModel.openMergeSheet()
-                                    },
-                                )
-                            }
-                            if (canClose) {
-                                val closing = uiState.effectivePrState != PrState.CLOSED
-                                LitHubDropdownMenuItem(
-                                    text =
-                                        stringResource(
-                                            if (closing) R.string.pr_close_pr else R.string.pr_reopen_pr,
-                                        ),
-                                    leadingIcon =
-                                        if (closing) LitHubIcons.Close else LitHubIcons.CheckCircleOutline,
-                                    destructive = closing,
-                                    enabled = !uiState.isUpdatingState,
-                                    onClick = {
-                                        dismiss()
-                                        if (closing) {
-                                            viewModel.openClosePrDialog()
+                                enabled = !uiState.isUpdatingDraft,
+                                onClick = {
+                                    dismiss()
+                                    viewModel.toggleDraftState()
+                                },
+                            )
+                        }
+                        if (canMerge) {
+                            LitHubDropdownMenuItem(
+                                text = stringResource(R.string.pr_merge_pr_ellipsis),
+                                leadingIcon = LitHubIcons.GitMerge,
+                                onClick = {
+                                    dismiss()
+                                    viewModel.openMergeSheet()
+                                },
+                            )
+                        }
+                        if (canClose) {
+                            val closing = uiState.effectivePrState != PrState.CLOSED
+                            LitHubDropdownMenuItem(
+                                text =
+                                    stringResource(
+                                        if (closing) R.string.pr_close_pr else R.string.pr_reopen_pr,
+                                    ),
+                                leadingIcon =
+                                    if (closing) LitHubIcons.Close else LitHubIcons.CheckCircleOutline,
+                                destructive = closing,
+                                enabled = !uiState.isUpdatingState,
+                                onClick = {
+                                    dismiss()
+                                    if (closing) {
+                                        viewModel.openClosePrDialog()
+                                    } else {
+                                        viewModel.togglePullRequestState()
+                                    }
+                                },
+                            )
+                        }
+                        if (uiState.canTriage) {
+                            LitHubDropdownMenuItem(
+                                text =
+                                    stringResource(
+                                        if (isLocked) {
+                                            R.string.pr_unlock_conversation
                                         } else {
-                                            viewModel.togglePullRequestState()
-                                        }
-                                    },
-                                )
-                            }
-                            if (uiState.canTriage) {
-                                LitHubDropdownMenuItem(
-                                    text =
-                                        stringResource(
-                                            if (isLocked) {
-                                                R.string.pr_unlock_conversation
-                                            } else {
-                                                R.string.pr_lock_conversation_ellipsis
-                                            },
-                                        ),
-                                    leadingIcon = LitHubIcons.Key,
-                                    enabled = !uiState.isUpdatingLock,
-                                    onClick = {
-                                        dismiss()
-                                        if (isLocked) viewModel.unlockPullRequest() else viewModel.openLockDialog()
-                                    },
-                                )
-                            }
+                                            R.string.pr_lock_conversation_ellipsis
+                                        },
+                                    ),
+                                leadingIcon = LitHubIcons.Key,
+                                enabled = !uiState.isUpdatingLock,
+                                onClick = {
+                                    dismiss()
+                                    if (isLocked) viewModel.unlockPullRequest() else viewModel.openLockDialog()
+                                },
+                            )
                         }
                     }
                 }
@@ -1565,6 +1564,17 @@ private fun PrBranchOutOfDateCard(
 }
 
 @Composable
+private fun CheckStatus.localizedContentDescription(): String =
+    stringResource(
+        when (this) {
+            CheckStatus.PASSING -> R.string.pr_check_status_passing
+            CheckStatus.RUNNING -> R.string.pr_check_status_running
+            CheckStatus.FAILING -> R.string.pr_check_status_failing
+            CheckStatus.PENDING -> R.string.pr_check_status_pending
+        },
+    )
+
+@Composable
 private fun PrChecksCard(
     summary: PrCheckSummary,
     checkRuns: List<PrCheckRunItem>,
@@ -1626,14 +1636,15 @@ private fun PrChecksCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.Button, onClick = onToggleExpand)
+                    .heightIn(min = 48.dp)
+                    .litHubDisclosureSemantics(expanded = expanded, onToggle = onToggleExpand)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
                 imageVector = statusIcon,
-                contentDescription = summary.status.name,
+                contentDescription = summary.status.localizedContentDescription(),
                 tint = statusTint,
                 modifier = Modifier.size(16.dp),
             )
@@ -1653,10 +1664,7 @@ private fun PrChecksCard(
             )
             Icon(
                 imageVector = LitHubIcons.ChevronRight,
-                contentDescription =
-                    stringResource(
-                        if (expanded) R.string.pr_collapse_checks_cd else R.string.pr_expand_checks_cd,
-                    ),
+                contentDescription = null,
                 tint = extended.textTertiary,
                 modifier =
                     Modifier
@@ -1755,7 +1763,7 @@ private fun CheckRunRow(
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = item.status.name,
+                contentDescription = item.status.localizedContentDescription(),
                 tint = tint,
                 modifier = Modifier.size(16.dp),
             )

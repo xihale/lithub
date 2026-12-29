@@ -8,22 +8,26 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.theme.LitHubTheme
+import com.lithub.android.core.model.BlameRange
 import com.lithub.android.core.model.CodeFile
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.CursorPagedResult
 import com.lithub.android.core.model.DiscussionCategory
 import com.lithub.android.core.model.DiscussionSummary
+import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.RepoComparison
 import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.WorkflowRunItem
@@ -36,6 +40,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -389,6 +394,148 @@ class RepoReadingScreensZenChromeTest {
             assertEquals(initialTitleBounds.bottom.value, zenOffBounds.bottom.value, 1f)
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun codeBrowserScreen_overflowMenu_exposesSecondaryActionsAndTogglesBlameState() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val powerViewModel = RepoCodePowerViewModel(repository = fakeCodeActionsRepo(), customScope = scope)
+        val file =
+            CodeFile(
+                repoFullName = "xihale/lithub",
+                path = "src/App.kt",
+                branch = "main",
+                language = "Kotlin",
+                lines = listOf("package com.lithub", "fun main() = Unit"),
+            )
+
+        try {
+            composeRule.setContent {
+                LitHubTheme(reducedMotion = true, zenMode = ZenModeConfig.Default) {
+                    Box(modifier = Modifier.width(360.dp).height(640.dp)) {
+                        CodeBrowserScreen(
+                            owner = "xihale",
+                            repoName = "lithub",
+                            branch = "main",
+                            browserState = RepoCodeBrowserState(currentPath = file.path, selectedFile = file),
+                            canEditCode = true,
+                            onNavigateUp = {},
+                            onNavigateToPath = {},
+                            onOpenItem = {},
+                            onRetry = {},
+                            onRefresh = {},
+                            onCopyFile = {},
+                            onOpenInBrowser = {},
+                            powerViewModel = powerViewModel,
+                        )
+                    }
+                }
+            }
+
+            composeRule.onNodeWithContentDescription("More options").performClick()
+            composeRule.onNodeWithText("Show Git Blame").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertTrue(powerViewModel.uiState.value.blame.isEnabled)
+
+            composeRule.onNodeWithContentDescription("More options").performClick()
+            composeRule.onNodeWithText("Hide Git Blame").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertFalse(powerViewModel.uiState.value.blame.isEnabled)
+
+            composeRule.onNodeWithContentDescription("More options").performClick()
+            composeRule.onNodeWithText("Edit file").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertTrue(powerViewModel.uiState.value.editSheet.isOpen)
+            composeRule.runOnIdle { powerViewModel.dismissEditSheet() }
+
+            composeRule.onNodeWithContentDescription("More options").performClick()
+            composeRule.onNodeWithText("File history").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertTrue(powerViewModel.uiState.value.isFileHistoryOpen)
+            composeRule.runOnIdle { powerViewModel.closeFileHistory() }
+
+            composeRule.onNodeWithContentDescription("More options").performClick()
+            composeRule.onNodeWithText("Immersive reading").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Show controls").assertIsDisplayed()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun codeBrowserScreen_overflowMenu_respectsEligibilityGuards() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val powerViewModel = RepoCodePowerViewModel(repository = fakeCodeActionsRepo(), customScope = scope)
+        val binaryImage =
+            CodeFile(
+                repoFullName = "xihale/lithub",
+                path = "assets/logo.png",
+                branch = "main",
+                language = "",
+                lines = emptyList(),
+            )
+
+        try {
+            composeRule.setContent {
+                LitHubTheme(reducedMotion = true, zenMode = ZenModeConfig.Off) {
+                    Box(modifier = Modifier.width(360.dp).height(640.dp)) {
+                        CodeBrowserScreen(
+                            owner = "xihale",
+                            repoName = "lithub",
+                            branch = "main",
+                            browserState =
+                                RepoCodeBrowserState(
+                                    currentPath = binaryImage.path,
+                                    selectedFile = binaryImage,
+                                ),
+                            canEditCode = true,
+                            onNavigateUp = {},
+                            onNavigateToPath = {},
+                            onOpenItem = {},
+                            onRetry = {},
+                            onRefresh = {},
+                            onCopyFile = {},
+                            onOpenInBrowser = {},
+                            powerViewModel = powerViewModel,
+                        )
+                    }
+                }
+            }
+
+            composeRule.onNodeWithContentDescription("More options").performClick()
+            composeRule.onNodeWithText("Show Git Blame").assertDoesNotExist()
+            composeRule.onNodeWithText("Hide Git Blame").assertDoesNotExist()
+            composeRule.onNodeWithText("Edit file").assertDoesNotExist()
+            composeRule.onNodeWithText("Immersive reading").assertDoesNotExist()
+            composeRule.onNodeWithText("File history").assertIsDisplayed()
+            composeRule.onNodeWithText("Jump to file / Search").assertIsDisplayed()
+            composeRule.onNodeWithText("Copy file").assertIsDisplayed()
+            composeRule.onNodeWithText("Delete file").assertIsDisplayed()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun fakeCodeActionsRepo(): LitHubRepository {
+        val delegate = noopRepoProxy()
+        return object : LitHubRepository by delegate {
+            override suspend fun getRepoFileBlame(
+                owner: String,
+                repo: String,
+                path: String,
+                ref: String,
+            ): Result<List<BlameRange>> = Result.success(emptyList())
+
+            override suspend fun getRepoFileCommitsPaged(
+                owner: String,
+                repo: String,
+                path: String,
+                ref: String?,
+                page: Int,
+            ): Result<PagedResult<CommitSummary>> =
+                Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
         }
     }
 

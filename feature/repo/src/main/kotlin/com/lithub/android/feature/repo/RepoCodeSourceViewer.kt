@@ -141,6 +141,16 @@ private fun rememberCodeSourcePresentation(
     return CodeSourcePresentation(viewState, visibleLines, highlightedLines)
 }
 
+internal fun resolveActiveCodeLines(
+    codeFileLines: List<String>,
+    blameState: BlameUiState,
+): List<String> =
+    when {
+        !blameState.isEnabled -> codeFileLines
+        blameState.priorRefStack.isNotEmpty() -> blameState.overrideLines.orEmpty()
+        else -> blameState.overrideLines ?: codeFileLines
+    }
+
 @Composable
 internal fun CodeSourceViewer(
     codeFile: CodeFile,
@@ -166,7 +176,7 @@ internal fun CodeSourceViewer(
 ) {
     val extended = LitHubTheme.extendedColors
     val webBaseUrl = LocalGitHubWebBaseUrl.current
-    val activeLines = blameState.overrideLines.takeIf { blameState.isEnabled } ?: codeFile.lines
+    val activeLines = resolveActiveCodeLines(codeFileLines = codeFile.lines, blameState = blameState)
     val activeRef = blameState.activeRef.takeIf { blameState.isEnabled && it.isNotBlank() } ?: branch
     val presentation =
         rememberCodeSourcePresentation(

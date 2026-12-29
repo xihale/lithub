@@ -32,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
+import com.lithub.android.core.designsystem.component.litHubDisclosureSemantics
+import com.lithub.android.core.designsystem.component.litHubHeading
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubMetaTextStyle
 import com.lithub.android.core.designsystem.theme.LitHubMonoFamily
@@ -47,7 +49,6 @@ internal fun CollapsibleRelationshipHeader(
     title: String,
     trailingMeta: String,
     expanded: Boolean,
-    toggleContentDescription: String,
     chevronLabel: String,
     onToggle: () -> Unit,
 ) {
@@ -62,7 +63,7 @@ internal fun CollapsibleRelationshipHeader(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .clickable(role = Role.Button, onClick = onToggle)
+                .litHubDisclosureSemantics(expanded = expanded, onToggle = onToggle)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -79,7 +80,7 @@ internal fun CollapsibleRelationshipHeader(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).litHubHeading(),
         )
         Text(
             text = trailingMeta,
@@ -89,7 +90,7 @@ internal fun CollapsibleRelationshipHeader(
         )
         Icon(
             imageVector = LitHubIcons.ChevronRight,
-            contentDescription = toggleContentDescription,
+            contentDescription = null,
             tint = extended.textTertiary,
             modifier = Modifier.size(16.dp).rotate(chevronRotation),
         )
@@ -161,10 +162,6 @@ private fun DevelopmentSectionContainer(
             title = stringResource(R.string.pr_section_development),
             trailingMeta = countLabel,
             expanded = expanded,
-            toggleContentDescription =
-                stringResource(
-                    if (expanded) R.string.pr_collapse_development_cd else R.string.pr_expand_development_cd,
-                ),
             chevronLabel = "development_chevron",
             onToggle = { expanded = !expanded },
         )

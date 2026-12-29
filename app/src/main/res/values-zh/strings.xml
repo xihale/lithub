@@ -579,6 +579,7 @@
     <string name="profile_status_busy_title">忙碌</string>
     <string name="profile_status_busy_subtitle">当他人提及你、分配任务或请求你评审时，GitHub 会提示你当前忙碌。</string>
     <string name="profile_status_clear_after_label">自动清除状态</string>
+    <string name="profile_status_expire_keep_current">保持当前</string>
     <string name="profile_status_expire_never">永不</string>
     <string name="profile_status_expire_30m">30 分钟后</string>
     <string name="profile_status_expire_1h">1 小时后</string>

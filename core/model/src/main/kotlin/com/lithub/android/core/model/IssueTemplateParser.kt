@@ -122,6 +122,7 @@ object IssueTemplateParser {
                             ?.firstOrNull()
                             .orEmpty()
                             .ifBlank { "Invalid YAML syntax" },
+                    reason = IssueTemplateMalformedReason.INVALID_SYNTAX,
                 )
             } catch (e: IllegalArgumentException) {
                 return IssueTemplate.Malformed(
@@ -130,6 +131,7 @@ object IssueTemplateParser {
                     path = path,
                     rawContent = normalized,
                     errorMessage = e.message.orEmpty().ifBlank { "Invalid YAML syntax" },
+                    reason = IssueTemplateMalformedReason.INVALID_SYNTAX,
                 )
             }
 
@@ -140,6 +142,7 @@ object IssueTemplateParser {
                 path = path,
                 rawContent = normalized,
                 errorMessage = "YAML issue form must define a top-level mapping.",
+                reason = IssueTemplateMalformedReason.MISSING_TOP_LEVEL_MAPPING,
             )
 
         val name = rootMap["name"].asCleanString()
@@ -151,6 +154,7 @@ object IssueTemplateParser {
                 path = path,
                 rawContent = normalized,
                 errorMessage = "YAML issue form requires 'name' and 'body' fields.",
+                reason = IssueTemplateMalformedReason.MISSING_REQUIRED_FIELDS,
             )
         }
 
@@ -165,6 +169,7 @@ object IssueTemplateParser {
                 path = path,
                 rawContent = normalized,
                 errorMessage = "YAML issue form contains no supported body elements.",
+                reason = IssueTemplateMalformedReason.UNSUPPORTED_BODY_ELEMENTS,
             )
         }
 

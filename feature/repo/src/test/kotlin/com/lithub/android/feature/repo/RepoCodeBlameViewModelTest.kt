@@ -279,26 +279,122 @@ class RepoCodeBlameViewModelTest {
         }
     }
 
+    @Test
+    fun blame_priorRefFileContentFailure_failsClosedWithoutCachingAndRecoversOnRetry() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val fetchedRefs = mutableListOf<String>()
+            var fileFetchCount = 0
+            var failFileContent = true
+            val parentRanges = listOf(sampleBlameRange(sha = "parent-1", parentSha = "parent-2"))
+            val rangesByRef =
+                mapOf(
+                    "main" to listOf(sampleBlameRange(sha = "commit-main", parentSha = "parent-1")),
+                    "parent-1" to parentRanges,
+                )
+            val repo =
+                createPriorRefRepository(rangesByRef, fetchedRefs) { path, ref ->
+                    fileFetchCount++
+                    if (failFileContent) {
+                        Result.failure(IOException("historical content unavailable"))
+                    } else {
+                        Result.success(CodeFile("xihale/lithub", path, ref ?: "HEAD", "kotlin", listOf("// at $ref")))
+                    }
+                }
+            val vm = RepoCodePowerViewModel(repo, customScope = scope)
+
+            vm.toggleBlame(owner = "xihale", repo = "lithub", path = "src/App.kt", ref = "main")
+            vm.openPriorBlame(owner = "xihale", repo = "lithub", path = "src/App.kt", parentSha = "parent-1")
+            assertEquals("parent-1", vm.uiState.value.blame.activeRef)
+            assertEquals(listOf("main"), vm.uiState.value.blame.priorRefStack)
+            assertTrue(vm.uiState.value.blame.error is GitHubError.NetworkError)
+            assertTrue(
+                vm.uiState.value.blame.ranges
+                    .isEmpty(),
+            )
+            assertNull(vm.uiState.value.blame.overrideLines)
+            assertFalse(vm.uiState.value.blame.isLoading)
+
+            vm.stepBackPriorBlame(owner = "xihale", repo = "lithub", path = "src/App.kt")
+            vm.openPriorBlame(owner = "xihale", repo = "lithub", path = "src/App.kt", parentSha = "parent-1")
+            assertEquals(listOf("main", "parent-1", "parent-1"), fetchedRefs)
+            assertEquals(2, fileFetchCount)
+            assertTrue(vm.uiState.value.blame.error is GitHubError.NetworkError)
+
+            failFileContent = false
+            vm.retryBlame(owner = "xihale", repo = "lithub", path = "src/App.kt")
+            assertNull(vm.uiState.value.blame.error)
+            assertEquals(parentRanges, vm.uiState.value.blame.ranges)
+            assertEquals(listOf("// at parent-1"), vm.uiState.value.blame.overrideLines)
+            assertFalse(vm.uiState.value.blame.isLoading)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun blame_refreshFailureOnPriorRevision_clearsHistoricalLinesAndSetsError() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var failFileContent = false
+            val parentRanges = listOf(sampleBlameRange(sha = "parent-1", parentSha = "parent-2"))
+            val rangesByRef =
+                mapOf(
+                    "main" to listOf(sampleBlameRange(sha = "commit-main", parentSha = "parent-1")),
+                    "parent-1" to parentRanges,
+                )
+            val repo =
+                createPriorRefRepository(rangesByRef, mutableListOf()) { path, ref ->
+                    if (failFileContent) {
+                        Result.failure(IOException("refresh timeout"))
+                    } else {
+                        Result.success(CodeFile("xihale/lithub", path, ref ?: "HEAD", "kotlin", listOf("// at $ref")))
+                    }
+                }
+            val vm = RepoCodePowerViewModel(repo, customScope = scope)
+
+            vm.toggleBlame(owner = "xihale", repo = "lithub", path = "src/App.kt", ref = "main")
+            vm.openPriorBlame(owner = "xihale", repo = "lithub", path = "src/App.kt", parentSha = "parent-1")
+            assertEquals(parentRanges, vm.uiState.value.blame.ranges)
+            assertEquals(listOf("// at parent-1"), vm.uiState.value.blame.overrideLines)
+
+            failFileContent = true
+            vm.refreshBlame(owner = "xihale", repo = "lithub", path = "src/App.kt")
+            assertTrue(vm.uiState.value.blame.error is GitHubError.NetworkError)
+            assertTrue(
+                vm.uiState.value.blame.ranges
+                    .isEmpty(),
+            )
+            assertNull(vm.uiState.value.blame.overrideLines)
+            assertFalse(vm.uiState.value.blame.isLoading)
+            assertFalse(vm.uiState.value.blame.isRefreshing)
+            assertEquals(listOf("main"), vm.uiState.value.blame.priorRefStack)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private fun createPriorRefRepository(
         rangesByRef: Map<String, List<BlameRange>>,
         fetchedRefs: MutableList<String>,
+        fileContentHandler: suspend (path: String, ref: String?) -> Result<CodeFile> = { path, ref ->
+            Result.success(
+                CodeFile(
+                    repoFullName = "xihale/lithub",
+                    path = path,
+                    branch = ref ?: "HEAD",
+                    language = "kotlin",
+                    lines = listOf("// lines at $ref"),
+                ),
+            )
+        },
     ): FakeBlameRepository =
         FakeBlameRepository(
             blameHandler = { _, _, _, ref ->
                 fetchedRefs += ref
                 Result.success(rangesByRef[ref].orEmpty())
             },
-            fileContentHandler = { _, _, path, ref ->
-                Result.success(
-                    CodeFile(
-                        repoFullName = "xihale/lithub",
-                        path = path,
-                        branch = ref ?: "HEAD",
-                        language = "kotlin",
-                        lines = listOf("// lines at $ref"),
-                    ),
-                )
-            },
+            fileContentHandler = { _, _, path, ref -> fileContentHandler(path, ref) },
         )
 
     private fun sampleBlameRange(
