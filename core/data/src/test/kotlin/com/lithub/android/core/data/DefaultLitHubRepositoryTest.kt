@@ -5486,6 +5486,170 @@ class DefaultLitHubRepositoryTest {
             assertEquals(3, calls.size)
             assertEquals(0, calls.count { it == "getRepoReadme" })
         }
+
+    @Test
+    fun `getUserProfileOverviewExtras sends one GraphQL POST for user and warms both memory caches`() =
+        runBlocking {
+            val capturedRequests = mutableListOf<GraphQlRequestDto>()
+            val api =
+                fakeApi { methodName, args ->
+                    when (methodName) {
+                        "executeGraphQl" -> {
+                            val req = args?.get(0) as GraphQlRequestDto
+                            capturedRequests += req
+                            Json.decodeFromString<JsonObject>(
+                                """
+                                {
+                                  "data": {
+                                    "repositoryOwner": {
+                                      "__typename": "User",
+                                      "pinnedItems": {
+                                        "nodes": [
+                                          {
+                                            "databaseId": 101,
+                                            "name": "lithub",
+                                            "owner": { "login": "octocat", "avatarUrl": "https://example.com/a.png" },
+                                            "description": "Fast Android GitHub client",
+                                            "primaryLanguage": { "name": "Kotlin", "color": "#A97BFF" },
+                                            "stargazerCount": 42,
+                                            "forkCount": 7,
+                                            "issues": { "totalCount": 3 },
+                                            "pullRequests": { "totalCount": 1 },
+                                            "defaultBranchRef": { "name": "main" },
+                                            "viewerHasStarred": true,
+                                            "isPrivate": false,
+                                            "updatedAt": "2026-12-20T00:00:00Z"
+                                          }
+                                        ]
+                                      },
+                                      "contributionsCollection": {
+                                        "contributionCalendar": {
+                                          "totalContributions": 15,
+                                          "weeks": [
+                                            {
+                                              "contributionDays": [
+                                                {
+                                                  "date": "2026-12-20",
+                                                  "contributionCount": 15,
+                                                  "contributionLevel": "THIRD_QUARTILE"
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                                """.trimIndent(),
+                            )
+                        }
+                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                    }
+                }
+
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            val extras = repository.getUserProfileOverviewExtras("octocat").getOrThrow()
+
+            assertEquals(1, capturedRequests.size)
+            assertTrue(capturedRequests[0].query.contains("repositoryOwner(login:"))
+            assertTrue(capturedRequests[0].query.contains("... on ProfileOwner"))
+            assertTrue(capturedRequests[0].query.contains("... on User"))
+            assertEquals(
+                "octocat",
+                capturedRequests[0]
+                    .variables
+                    ?.get("login")
+                    ?.jsonPrimitive
+                    ?.content,
+            )
+
+            assertEquals(1, extras.pinnedRepos.size)
+            assertEquals("lithub", extras.pinnedRepos[0].name)
+            assertEquals(42, extras.pinnedRepos[0].starsCount)
+            assertNotNull(extras.contributionCalendar)
+            assertEquals(15, extras.contributionCalendar?.totalContributions)
+            assertEquals(1, extras.contributionCalendar?.weeks?.size)
+
+            // Subsequent single-field reads must hit the warm memory caches without another GraphQL POST.
+            val cachedPinned = repository.getUserPinnedRepos("octocat").getOrThrow()
+            val cachedCalendar = repository.getUserContributionCalendar("octocat").getOrThrow()
+            assertEquals(extras.pinnedRepos, cachedPinned)
+            assertEquals(extras.contributionCalendar, cachedCalendar)
+            assertEquals(1, capturedRequests.size)
+        }
+
+    @Test
+    fun `getUserProfileOverviewExtras sends one GraphQL POST for org with null calendar and warms pinned cache`() =
+        runBlocking {
+            val capturedRequests = mutableListOf<GraphQlRequestDto>()
+            val api =
+                fakeApi { methodName, args ->
+                    when (methodName) {
+                        "executeGraphQl" -> {
+                            val req = args?.get(0) as GraphQlRequestDto
+                            capturedRequests += req
+                            Json.decodeFromString<JsonObject>(
+                                """
+                                {
+                                  "data": {
+                                    "repositoryOwner": {
+                                      "__typename": "Organization",
+                                      "pinnedItems": {
+                                        "nodes": [
+                                          {
+                                            "databaseId": 202,
+                                            "name": "platform",
+                                            "owner": { "login": "acme", "avatarUrl": "https://example.com/acme.png" },
+                                            "description": "Core platform",
+                                            "primaryLanguage": { "name": "Kotlin", "color": "#A97BFF" },
+                                            "stargazerCount": 99,
+                                            "forkCount": 12,
+                                            "issues": { "totalCount": 5 },
+                                            "pullRequests": { "totalCount": 2 },
+                                            "defaultBranchRef": { "name": "main" },
+                                            "viewerHasStarred": false,
+                                            "isPrivate": false,
+                                            "updatedAt": "2026-12-20T00:00:00Z"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                }
+                                """.trimIndent(),
+                            )
+                        }
+                        else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
+                    }
+                }
+
+            val repository =
+                DefaultLitHubRepository(
+                    repoDao = InMemoryRepoDao(),
+                    notificationDao = InMemoryNotificationDao(),
+                    preferences = FakeUserPreferencesStore(),
+                    apiService = api,
+                )
+
+            val extras = repository.getUserProfileOverviewExtras("acme").getOrThrow()
+
+            assertEquals(1, capturedRequests.size)
+            assertEquals(1, extras.pinnedRepos.size)
+            assertEquals("platform", extras.pinnedRepos[0].name)
+            assertNull(extras.contributionCalendar)
+
+            val cachedPinned = repository.getUserPinnedRepos("acme").getOrThrow()
+            assertEquals(extras.pinnedRepos, cachedPinned)
+            assertEquals(1, capturedRequests.size)
+        }
 }
 
 internal fun RepoEntity.toSummaryProjection(): RepoSummaryProjection =

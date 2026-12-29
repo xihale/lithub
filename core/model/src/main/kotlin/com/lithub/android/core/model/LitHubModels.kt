@@ -672,6 +672,12 @@ data class ContributionCalendar(
 }
 
 @Serializable
+data class UserProfileOverviewExtras(
+    val pinnedRepos: List<RepoSummary> = emptyList(),
+    val contributionCalendar: ContributionCalendar? = null,
+)
+
+@Serializable
 data class GistFileItem(
     val filename: String,
     val language: String = "",

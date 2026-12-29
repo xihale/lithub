@@ -8,6 +8,7 @@ import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.LoadState
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.UserProfileOverviewExtras
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -110,7 +111,10 @@ class ProfileLoadStateTest {
                     LoadState.Error("Request timed out. Try again.", GitHubError.Timeout),
                     state.contributionCalendarState,
                 )
-                assertEquals(LoadState.Error("No internet connection.", GitHubError.NoInternet), state.pinnedReposState)
+                assertEquals(
+                    LoadState.Error("Request timed out. Try again.", GitHubError.Timeout),
+                    state.pinnedReposState,
+                )
                 assertEquals(LoadState.Content(listOf(sampleEvent())), state.recentEventsState)
 
                 // Targeted retry recovers only the failed section without disturbing others
@@ -118,7 +122,7 @@ class ProfileLoadStateTest {
                 loader.retryContributionCalendar("octocat")
                 assertEquals(LoadState.Content(sampleCalendar()), loader.state.value.contributionCalendarState)
                 assertEquals(
-                    LoadState.Error("No internet connection.", GitHubError.NoInternet),
+                    LoadState.Error("Request timed out. Try again.", GitHubError.Timeout),
                     loader.state.value.pinnedReposState,
                 )
 
@@ -184,6 +188,22 @@ class ProfileLoadStateTest {
             calendarResult
 
         override suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> = pinnedReposResult
+
+        override suspend fun getUserProfileOverviewExtras(username: String): Result<UserProfileOverviewExtras> {
+            if (calendarResult.isFailure && pinnedReposResult.isFailure) {
+                return Result.failure(
+                    calendarResult.exceptionOrNull()
+                        ?: pinnedReposResult.exceptionOrNull()
+                        ?: IllegalStateException("Failed to fetch overview extras"),
+                )
+            }
+            return Result.success(
+                UserProfileOverviewExtras(
+                    pinnedRepos = pinnedReposResult.getOrDefault(emptyList()),
+                    contributionCalendar = calendarResult.getOrNull(),
+                ),
+            )
+        }
 
         override suspend fun getUserPublicEvents(
             username: String,

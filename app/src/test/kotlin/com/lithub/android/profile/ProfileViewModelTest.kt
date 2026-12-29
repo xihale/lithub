@@ -17,12 +17,15 @@ import com.lithub.android.core.model.PrState
 import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.UserProfileOverviewExtras
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -119,8 +122,12 @@ class ProfileViewModelTest {
         var eventsProvider: suspend () -> Result<List<GitHubEventItem>> = {
             Result.success(emptyList())
         },
+        var overviewExtrasProvider: (suspend () -> Result<UserProfileOverviewExtras>)? = null,
     ) : LitHubRepository by unimplementedRepo {
         val fetchCount = AtomicInteger(0)
+        val overviewExtrasCallCount = AtomicInteger(0)
+        val calendarCallCount = AtomicInteger(0)
+        val pinnedReposCallCount = AtomicInteger(0)
         val repoCountFlow = MutableStateFlow(0)
         val activePrCountFlow = MutableStateFlow(0)
         val topActivePrsFlow = MutableStateFlow<List<PullRequestDetail>>(emptyList())
@@ -160,10 +167,40 @@ class ProfileViewModelTest {
             return userProfileProvider()
         }
 
-        override suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar> =
-            calendarProvider()
+        override suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar> {
+            calendarCallCount.incrementAndGet()
+            return calendarProvider()
+        }
 
-        override suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> = pinnedReposProvider()
+        override suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> {
+            pinnedReposCallCount.incrementAndGet()
+            return pinnedReposProvider()
+        }
+
+        override suspend fun getUserProfileOverviewExtras(username: String): Result<UserProfileOverviewExtras> {
+            overviewExtrasCallCount.incrementAndGet()
+            overviewExtrasProvider?.let { return it() }
+            return coroutineScope {
+                val pinnedDeferred = async { pinnedReposProvider() }
+                val calendarDeferred = async { calendarProvider() }
+                val pinnedResult = pinnedDeferred.await()
+                val calendarResult = calendarDeferred.await()
+                if (pinnedResult.isFailure && calendarResult.isFailure) {
+                    Result.failure(
+                        pinnedResult.exceptionOrNull()
+                            ?: calendarResult.exceptionOrNull()
+                            ?: IllegalStateException("Failed to fetch overview extras"),
+                    )
+                } else {
+                    Result.success(
+                        UserProfileOverviewExtras(
+                            pinnedRepos = pinnedResult.getOrDefault(emptyList()),
+                            contributionCalendar = calendarResult.getOrNull(),
+                        ),
+                    )
+                }
+            }
+        }
 
         override suspend fun getUserPublicEvents(
             username: String,
@@ -587,4 +624,73 @@ class ProfileViewModelTest {
                 vmScope.cancel()
             }
         }
+
+    @Test
+    fun `fetchAll calls combined overview extras once instead of two GraphQL calls while retries stay independent`() {
+        val user = GitHubUser(login = "octocat", name = "Octocat", avatarUrl = "https://example/a.png")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val authRepo = FakeAuthRepository(initialState = AuthState.SignedIn(user))
+        val prefs = FakePreferencesAdapter(initialUser = user)
+        val pinnedRepo =
+            RepoSummary(
+                id = "pin-1",
+                owner = "octocat",
+                name = "lithub",
+                description = "Fast client",
+                primaryLanguage = "Kotlin",
+                languageColorHex = 0xFFA97BFFL,
+                starsCount = 42,
+                forksCount = 5,
+                openIssuesCount = 1,
+                openPrsCount = 0,
+                defaultBranch = "main",
+                isStarred = true,
+                isPinned = true,
+                isPrivate = false,
+                updatedAtRelative = "1h ago",
+                readmePreview = "",
+            )
+        val calendar =
+            ContributionCalendar(
+                totalContributions = 14,
+                weeks = listOf(listOf(ContributionDay(date = "2026-12-22", count = 14, level = 3))),
+            )
+        val fakeRepo =
+            FakeProfileRepository(
+                overviewExtrasProvider = {
+                    Result.success(
+                        UserProfileOverviewExtras(
+                            pinnedRepos = listOf(pinnedRepo),
+                            contributionCalendar = calendar,
+                        ),
+                    )
+                },
+                calendarProvider = { Result.success(calendar) },
+                pinnedReposProvider = { Result.success(listOf(pinnedRepo)) },
+            )
+        try {
+            val vm = createViewModel(scope, authRepo, fakeRepo, prefs)
+            val collector = scope.launch { vm.uiState.collect {} }
+
+            assertEquals(1, fakeRepo.overviewExtrasCallCount.get())
+            assertEquals(0, fakeRepo.calendarCallCount.get())
+            assertEquals(0, fakeRepo.pinnedReposCallCount.get())
+            assertEquals(LoadState.Content(calendar), vm.uiState.value.contributionCalendarLoadState)
+            assertEquals(LoadState.Content(listOf(pinnedRepo)), vm.uiState.value.pinnedReposLoadState)
+
+            vm.retryContributionCalendar()
+            assertEquals(1, fakeRepo.overviewExtrasCallCount.get())
+            assertEquals(1, fakeRepo.calendarCallCount.get())
+            assertEquals(0, fakeRepo.pinnedReposCallCount.get())
+
+            vm.retryPinnedRepos()
+            assertEquals(1, fakeRepo.overviewExtrasCallCount.get())
+            assertEquals(1, fakeRepo.calendarCallCount.get())
+            assertEquals(1, fakeRepo.pinnedReposCallCount.get())
+
+            collector.cancel()
+        } finally {
+            scope.cancel()
+        }
+    }
 }

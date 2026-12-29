@@ -22,7 +22,6 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -235,19 +234,12 @@ class UserProfileViewModel : ViewModel {
         initialLoadJob =
             viewModelScope.launch {
                 coroutineScope {
-                    val profileDeferred = async { fetchProfile(clean) }
+                    launch { fetchProfile(clean) }
                     when (initialTab) {
                         UserProfileTab.OVERVIEW -> {
                             launch { fetchRepos(clean, sort = UserRepoSort.UPDATED, force = true) }
-                            launch { fetchPinnedRepos(clean) }
-                            launch {
-                                val profile = profileDeferred.await()
-                                val isOrg = profile?.type.equals("Organization", ignoreCase = true)
-                                if (!isOrg) {
-                                    launch { fetchContributionCalendar(clean) }
-                                }
-                                fetchEvents(clean, force = true, isOrganization = isOrg)
-                            }
+                            launch { fetchOverviewExtras(clean) }
+                            launch { fetchEvents(clean, force = true, isOrganization = false) }
                         }
                         UserProfileTab.REPOSITORIES -> {
                             launch { fetchRepos(clean, sort = UserRepoSort.UPDATED, force = true) }
@@ -286,53 +278,47 @@ class UserProfileViewModel : ViewModel {
                 try {
                     repository.withForceRefresh {
                         coroutineScope {
-                            val profileDeferred = async { fetchProfile(username) }
-                            val tabDeferred =
-                                async {
-                                    when (_uiState.value.selectedTab) {
-                                        UserProfileTab.OVERVIEW -> {
-                                            launch {
-                                                fetchRepos(
-                                                    username,
-                                                    sort = _uiState.value.repoSort,
-                                                    force = true,
-                                                )
-                                            }
-                                            launch { fetchPinnedRepos(username) }
-                                            launch {
-                                                val profile = profileDeferred.await() ?: _uiState.value.profile
-                                                val isOrg = profile?.type.equals("Organization", ignoreCase = true)
-                                                if (!isOrg) {
-                                                    launch { fetchContributionCalendar(username) }
-                                                }
-                                                fetchEvents(username, force = true, isOrganization = isOrg)
-                                            }
+                            launch { fetchProfile(username) }
+                            launch {
+                                when (_uiState.value.selectedTab) {
+                                    UserProfileTab.OVERVIEW -> {
+                                        val isOrg =
+                                            _uiState.value.profile
+                                                ?.type
+                                                .equals("Organization", ignoreCase = true) == true
+                                        launch {
+                                            fetchRepos(
+                                                username,
+                                                sort = _uiState.value.repoSort,
+                                                force = true,
+                                            )
                                         }
-                                        UserProfileTab.REPOSITORIES -> {
-                                            fetchRepos(username, sort = _uiState.value.repoSort, force = true)
-                                        }
-                                        UserProfileTab.STARRED -> {
-                                            fetchStarredRepos(username, force = true)
-                                        }
-                                        UserProfileTab.SOCIAL -> {
-                                            when (_uiState.value.socialSegment) {
-                                                UserSocialSegment.FOLLOWERS -> fetchFollowers(username, force = true)
-                                                UserSocialSegment.FOLLOWING -> fetchFollowing(username, force = true)
-                                            }
-                                        }
-                                        UserProfileTab.GISTS -> {
-                                            fetchGists(username, force = true)
-                                        }
-                                        UserProfileTab.MEMBERS -> {
-                                            fetchOrgMembers(username, force = true)
-                                        }
-                                        UserProfileTab.TEAMS -> {
-                                            fetchOrgTeams(username, force = true)
+                                        launch { fetchOverviewExtras(username) }
+                                        launch { fetchEvents(username, force = true, isOrganization = isOrg) }
+                                    }
+                                    UserProfileTab.REPOSITORIES -> {
+                                        fetchRepos(username, sort = _uiState.value.repoSort, force = true)
+                                    }
+                                    UserProfileTab.STARRED -> {
+                                        fetchStarredRepos(username, force = true)
+                                    }
+                                    UserProfileTab.SOCIAL -> {
+                                        when (_uiState.value.socialSegment) {
+                                            UserSocialSegment.FOLLOWERS -> fetchFollowers(username, force = true)
+                                            UserSocialSegment.FOLLOWING -> fetchFollowing(username, force = true)
                                         }
                                     }
+                                    UserProfileTab.GISTS -> {
+                                        fetchGists(username, force = true)
+                                    }
+                                    UserProfileTab.MEMBERS -> {
+                                        fetchOrgMembers(username, force = true)
+                                    }
+                                    UserProfileTab.TEAMS -> {
+                                        fetchOrgTeams(username, force = true)
+                                    }
                                 }
-                            profileDeferred.await()
-                            tabDeferred.await()
+                            }
                         }
                     }
                 } finally {
@@ -1089,6 +1075,7 @@ class UserProfileViewModel : ViewModel {
                         profile = mergedDetail,
                         isLoadingProfile = false,
                         profileError = null,
+                        contributionCalendar = if (isOrg) ContributionCalendar() else current.contributionCalendar,
                         selectedTab = if (needsTabReset) UserProfileTab.OVERVIEW else current.selectedTab,
                         returnTabAfterSocial = if (needsTabReset) null else current.returnTabAfterSocial,
                         isLoadingStarred = if (isOrg) false else current.isLoadingStarred,
@@ -1170,22 +1157,23 @@ class UserProfileViewModel : ViewModel {
         )
     }
 
-    private suspend fun fetchContributionCalendar(username: String) {
+    private suspend fun fetchOverviewExtras(username: String) {
         repository
-            .getUserContributionCalendar(username)
-            .onSuccess { calendar ->
+            .getUserProfileOverviewExtras(username)
+            .onSuccess { extras ->
                 if (activeUsername.equals(username, ignoreCase = true)) {
-                    _uiState.update { it.copy(contributionCalendar = calendar) }
-                }
-            }
-    }
-
-    private suspend fun fetchPinnedRepos(username: String) {
-        repository
-            .getUserPinnedRepos(username)
-            .onSuccess { pinned ->
-                if (activeUsername.equals(username, ignoreCase = true)) {
-                    _uiState.update { it.copy(pinnedRepos = pinned.toImmutableList()) }
+                    _uiState.update { current ->
+                        val isOrg = isOrgProfile(current.profile)
+                        current.copy(
+                            pinnedRepos = extras.pinnedRepos.toImmutableList(),
+                            contributionCalendar =
+                                if (isOrg) {
+                                    ContributionCalendar()
+                                } else {
+                                    extras.contributionCalendar ?: ContributionCalendar()
+                                },
+                        )
+                    }
                 }
             }
     }

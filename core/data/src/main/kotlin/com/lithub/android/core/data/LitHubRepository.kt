@@ -73,12 +73,15 @@ import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
 import com.lithub.android.core.model.UpdateRepoSettingsRequest
 import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.UserProfileOverviewExtras
 import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowArtifact
 import com.lithub.android.core.model.WorkflowJobItem
 import com.lithub.android.core.model.WorkflowRunItem
 import com.lithub.android.core.model.WorkflowSummary
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
@@ -435,6 +438,28 @@ interface LitHubRepository {
     ): Result<List<GitHubEventItem>>
 
     suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar>
+
+    suspend fun getUserProfileOverviewExtras(username: String): Result<UserProfileOverviewExtras> =
+        coroutineScope {
+            val pinnedDeferred = async { getUserPinnedRepos(username) }
+            val calendarDeferred = async { getUserContributionCalendar(username) }
+            val pinnedResult = pinnedDeferred.await()
+            val calendarResult = calendarDeferred.await()
+            if (pinnedResult.isFailure && calendarResult.isFailure) {
+                Result.failure(
+                    pinnedResult.exceptionOrNull()
+                        ?: calendarResult.exceptionOrNull()
+                        ?: IllegalStateException("Failed to fetch profile overview extras"),
+                )
+            } else {
+                Result.success(
+                    UserProfileOverviewExtras(
+                        pinnedRepos = pinnedResult.getOrDefault(emptyList()),
+                        contributionCalendar = calendarResult.getOrNull(),
+                    ),
+                )
+            }
+        }
 
     suspend fun getReceivedEvents(username: String? = null): Result<List<GitHubEventItem>>
 

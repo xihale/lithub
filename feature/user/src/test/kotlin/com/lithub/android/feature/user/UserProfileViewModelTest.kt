@@ -2,11 +2,16 @@ package com.lithub.android.feature.user
 
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.designsystem.component.UiText
+import com.lithub.android.core.model.ContributionCalendar
+import com.lithub.android.core.model.ContributionDay
+import com.lithub.android.core.model.GitHubEventItem
 import com.lithub.android.core.model.OrgTeamSummary
 import com.lithub.android.core.model.PagedResult
 import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.UserProfileOverviewExtras
 import com.lithub.android.core.model.UserSummary
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -453,6 +458,137 @@ class UserProfileViewModelTest {
         }
     }
 
+    @Test
+    fun overviewLoadAndRefresh_dispatchOverviewExtrasAndEventsBeforeProfileFinishes() {
+        val initialProfileGate = CompletableDeferred<Unit>()
+        val samplePinned = listOf(sampleRepo(id = "pin-1", owner = "octocat", name = "lithub"))
+        val sampleCalendar =
+            ContributionCalendar(
+                totalContributions = 21,
+                weeks = listOf(listOf(ContributionDay(date = "2026-12-20", count = 21, level = 4))),
+            )
+        val sampleEvents =
+            listOf(
+                GitHubEventItem(
+                    id = "ev-1",
+                    type = "PushEvent",
+                    actorLogin = "octocat",
+                    actorAvatarUrl = "",
+                    repoFullName = "octocat/lithub",
+                    summary = "Pushed 1 commit",
+                    createdAt = "2026-12-20T00:00:00Z",
+                ),
+            )
+        val repo =
+            FakeUserProfileRepository(
+                profile = sampleUserProfile(login = "octocat", type = "User"),
+                profileGate = initialProfileGate,
+                overviewExtrasResult =
+                    Result.success(
+                        UserProfileOverviewExtras(
+                            pinnedRepos = samplePinned,
+                            contributionCalendar = sampleCalendar,
+                        ),
+                    ),
+                eventsResult = Result.success(sampleEvents),
+            )
+        val scope = createScope()
+        try {
+            val vm = UserProfileViewModel(repo, scope)
+            vm.load("octocat", initialTab = UserProfileTab.OVERVIEW)
+
+            // Before getUserProfile completes, overview GraphQL and events have already dispatched in parallel.
+            assertTrue(vm.uiState.value.isLoadingProfile)
+            assertNull(vm.uiState.value.profile)
+            assertEquals(listOf("octocat"), repo.overviewExtrasCalls)
+            assertEquals(listOf("octocat" to false), repo.eventCalls)
+            assertTrue(repo.pinnedReposCalls.isEmpty())
+            assertTrue(repo.contributionCalendarCalls.isEmpty())
+            assertEquals(samplePinned, vm.uiState.value.pinnedRepos)
+            assertEquals(sampleCalendar, vm.uiState.value.contributionCalendar)
+            assertEquals(sampleEvents, vm.uiState.value.events)
+
+            initialProfileGate.complete(Unit)
+            assertFalse(vm.uiState.value.isLoadingProfile)
+            assertEquals(
+                "octocat",
+                vm.uiState.value.profile
+                    ?.login,
+            )
+
+            // On refresh, overview GraphQL and events also start before getUserProfile completes.
+            val refreshProfileGate = CompletableDeferred<Unit>()
+            repo.profileGate = refreshProfileGate
+            vm.refresh()
+
+            assertTrue(vm.uiState.value.isRefreshing)
+            assertEquals(listOf("octocat", "octocat"), repo.overviewExtrasCalls)
+            assertEquals(listOf("octocat" to false, "octocat" to false), repo.eventCalls)
+            assertTrue(repo.pinnedReposCalls.isEmpty())
+            assertTrue(repo.contributionCalendarCalls.isEmpty())
+
+            refreshProfileGate.complete(Unit)
+            assertFalse(vm.uiState.value.isRefreshing)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun organizationOverview_suppressesContributionCalendarEvenWhenProfileResolvesLater_andPassesIsOrgOnRefresh() {
+        val profileGate = CompletableDeferred<Unit>()
+        val samplePinned = listOf(sampleRepo(id = "pin-org", owner = "acme", name = "platform"))
+        val nonEmptyCalendar =
+            ContributionCalendar(
+                totalContributions = 9,
+                weeks = listOf(listOf(ContributionDay(date = "2026-12-20", count = 9, level = 2))),
+            )
+        val repo =
+            FakeUserProfileRepository(
+                profile = sampleUserProfile(login = "acme", type = "Organization"),
+                profileGate = profileGate,
+                overviewExtrasResult =
+                    Result.success(
+                        UserProfileOverviewExtras(
+                            pinnedRepos = samplePinned,
+                            contributionCalendar = nonEmptyCalendar,
+                        ),
+                    ),
+                eventsResult = Result.success(emptyList()),
+            )
+        val scope = createScope()
+        try {
+            val vm = UserProfileViewModel(repo, scope)
+            vm.load("acme", initialTab = UserProfileTab.OVERVIEW)
+
+            assertEquals(listOf("acme" to false), repo.eventCalls)
+            assertEquals(samplePinned, vm.uiState.value.pinnedRepos)
+
+            // Once the organization profile resolves, any contribution calendar must be cleared.
+            profileGate.complete(Unit)
+            assertEquals(
+                "Organization",
+                vm.uiState.value.profile
+                    ?.type,
+            )
+            assertTrue(vm.uiState.value.contributionCalendar.isEmpty)
+
+            // Refresh passes isOrganization = true and keeps contribution calendar empty.
+            val refreshGate = CompletableDeferred<Unit>()
+            repo.profileGate = refreshGate
+            vm.refresh()
+
+            assertEquals(listOf("acme" to false, "acme" to true), repo.eventCalls)
+            assertTrue(vm.uiState.value.contributionCalendar.isEmpty)
+
+            refreshGate.complete(Unit)
+            assertFalse(vm.uiState.value.isRefreshing)
+            assertTrue(vm.uiState.value.contributionCalendar.isEmpty)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private fun sampleUserProfile(
         login: String,
         type: String,
@@ -488,12 +624,16 @@ class UserProfileViewModelTest {
 
     private class FakeUserProfileRepository(
         private val profile: UserProfileDetail,
+        var profileGate: CompletableDeferred<Unit>? = null,
         private val reposPages: Map<Int, Result<PagedResult<RepoSummary>>> = emptyMap(),
         private val reposPagesBySort: Map<Pair<String, Int>, Result<PagedResult<RepoSummary>>> = emptyMap(),
         private val followersPages: Map<Int, Result<PagedResult<UserSummary>>> = emptyMap(),
         private val followingPages: Map<Int, Result<PagedResult<UserSummary>>> = emptyMap(),
         private val orgMembersPages: Map<Int, Result<PagedResult<UserSummary>>> = emptyMap(),
         private val orgTeamsResult: Result<List<OrgTeamSummary>> = Result.success(emptyList()),
+        private val overviewExtrasResult: Result<UserProfileOverviewExtras> =
+            Result.success(UserProfileOverviewExtras()),
+        private val eventsResult: Result<List<GitHubEventItem>> = Result.success(emptyList()),
     ) : LitHubRepository by unimplementedRepo {
         var failNextReposPage: Boolean = false
         var failNextFollowersPage: Boolean = false
@@ -502,10 +642,40 @@ class UserProfileViewModelTest {
         val followCalls = mutableListOf<String>()
         val unfollowCalls = mutableListOf<String>()
         val repoPageRequests = mutableListOf<Pair<String, Int>>()
+        val overviewExtrasCalls = mutableListOf<String>()
+        val pinnedReposCalls = mutableListOf<String>()
+        val contributionCalendarCalls = mutableListOf<String>()
+        val eventCalls = mutableListOf<Pair<String, Boolean>>()
 
         override suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
 
-        override suspend fun getUserProfile(username: String): Result<UserProfileDetail> = Result.success(profile)
+        override suspend fun getUserProfile(username: String): Result<UserProfileDetail> {
+            profileGate?.await()
+            return Result.success(profile)
+        }
+
+        override suspend fun getUserProfileOverviewExtras(username: String): Result<UserProfileOverviewExtras> {
+            overviewExtrasCalls += username
+            return overviewExtrasResult
+        }
+
+        override suspend fun getUserPinnedRepos(username: String): Result<List<RepoSummary>> {
+            pinnedReposCalls += username
+            return Result.success(emptyList())
+        }
+
+        override suspend fun getUserContributionCalendar(username: String): Result<ContributionCalendar> {
+            contributionCalendarCalls += username
+            return Result.success(ContributionCalendar())
+        }
+
+        override suspend fun getUserPublicEvents(
+            username: String,
+            isOrganization: Boolean,
+        ): Result<List<GitHubEventItem>> {
+            eventCalls += username to isOrganization
+            return eventsResult
+        }
 
         override suspend fun getUserReposPaged(
             username: String,

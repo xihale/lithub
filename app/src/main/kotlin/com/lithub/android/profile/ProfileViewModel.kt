@@ -156,8 +156,7 @@ internal class ProfileRemoteSectionLoader(
                 try {
                     coroutineScope {
                         launch { fetchProfileDetailInternal(login, currentGeneration) }
-                        launch { fetchContributionCalendarInternal(login, currentGeneration) }
-                        launch { fetchPinnedReposInternal(login, currentGeneration) }
+                        launch { fetchOverviewExtrasInternal(login, currentGeneration) }
                         launch { fetchRecentEventsInternal(login, currentGeneration) }
                     }
                 } finally {
@@ -228,6 +227,38 @@ internal class ProfileRemoteSectionLoader(
                     _state.update {
                         it.copy(
                             profileDetailState = it.profileDetailState.toFailure(classified),
+                        )
+                    }
+                }
+            },
+        )
+    }
+
+    private suspend fun fetchOverviewExtrasInternal(
+        login: String,
+        expectedGeneration: Long,
+    ) {
+        repository.getUserProfileOverviewExtras(login).fold(
+            onSuccess = { extras ->
+                if (expectedGeneration == generation.get()) {
+                    val calendar = extras.contributionCalendar ?: ContributionCalendar()
+                    _state.update {
+                        it.copy(
+                            contributionCalendarState = loadStateOfSuccess(calendar) { cal -> cal.isEmpty },
+                            pinnedReposState = loadStateOfSuccess(extras.pinnedRepos) { list -> list.isEmpty() },
+                        )
+                    }
+                    onCalendarLoaded(login, calendar)
+                }
+            },
+            onFailure = { error ->
+                if (error is CancellationException) throw error
+                if (expectedGeneration == generation.get()) {
+                    val classified = GitHubErrorFormatter.classify(error)
+                    _state.update {
+                        it.copy(
+                            contributionCalendarState = it.contributionCalendarState.toFailure(classified),
+                            pinnedReposState = it.pinnedReposState.toFailure(classified),
                         )
                     }
                 }

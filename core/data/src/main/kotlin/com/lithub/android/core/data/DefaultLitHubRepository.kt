@@ -115,6 +115,7 @@ import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
 import com.lithub.android.core.model.UpdateRepoSettingsRequest
 import com.lithub.android.core.model.UserProfileDetail
+import com.lithub.android.core.model.UserProfileOverviewExtras
 import com.lithub.android.core.model.UserStarList
 import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowArtifact
@@ -3838,6 +3839,85 @@ class DefaultLitHubRepository private constructor(
                     )
                 response.parsePinnedRepos()
             }.onFailureLogged("Failed to fetch pinned repositories for %s", username)
+    }
+
+    override suspend fun getUserProfileOverviewExtras(username: String): Result<UserProfileOverviewExtras> {
+        val clean = username.trim()
+        if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Username is required"))
+        val cacheKey = clean.lowercase()
+        val forceRefresh = httpCacheController.isForceRefreshActive
+        if (!forceRefresh) {
+            val freshPinned = memoryCache.userPinnedRepos.getFresh(cacheKey)
+            val freshCalendar = memoryCache.contributionCalendars.getFresh(cacheKey)
+            if (freshPinned != null && freshCalendar != null) {
+                return Result.success(
+                    UserProfileOverviewExtras(
+                        pinnedRepos = freshPinned,
+                        contributionCalendar = freshCalendar,
+                    ),
+                )
+            }
+        }
+        val stalePinned = if (!forceRefresh) memoryCache.userPinnedRepos.getStale(cacheKey) else null
+        val staleCalendar = if (!forceRefresh) memoryCache.contributionCalendars.getStale(cacheKey) else null
+        val startGen = memoryCache.currentGeneration
+        return try {
+            val extras =
+                memoryCache.runSingleFlight(
+                    namespace = "user_profile_overview_extras",
+                    key = cacheKey,
+                ) {
+                    if (!forceRefresh && memoryCache.currentGeneration == startGen) {
+                        val recheckedPinned = memoryCache.userPinnedRepos.getFresh(cacheKey)
+                        val recheckedCalendar = memoryCache.contributionCalendars.getFresh(cacheKey)
+                        if (recheckedPinned != null && recheckedCalendar != null) {
+                            return@runSingleFlight UserProfileOverviewExtras(
+                                pinnedRepos = recheckedPinned,
+                                contributionCalendar = recheckedCalendar,
+                            )
+                        }
+                    }
+                    val response =
+                        executeGraphQlChecked(
+                            query = GRAPHQL_FETCH_USER_PROFILE_OVERVIEW_EXTRAS,
+                            variables = buildJsonObject { put("login", clean) },
+                        )
+                    response.parseUserProfileOverviewExtras().also { parsed ->
+                        if (memoryCache.currentGeneration == startGen) {
+                            memoryCache.userPinnedRepos.put(cacheKey, parsed.pinnedRepos)
+                            parsed.contributionCalendar?.let { calendar ->
+                                memoryCache.contributionCalendars.put(cacheKey, calendar)
+                            }
+                        }
+                    }
+                }
+            Result.success(extras)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            val fallbackPinned =
+                if (!forceRefresh && memoryCache.currentGeneration == startGen) {
+                    memoryCache.userPinnedRepos.getStale(cacheKey) ?: stalePinned
+                } else {
+                    null
+                }
+            val fallbackCalendar =
+                if (!forceRefresh && memoryCache.currentGeneration == startGen) {
+                    memoryCache.contributionCalendars.getStale(cacheKey) ?: staleCalendar
+                } else {
+                    null
+                }
+            if (fallbackPinned != null || fallbackCalendar != null) {
+                Result.success(
+                    UserProfileOverviewExtras(
+                        pinnedRepos = fallbackPinned.orEmpty(),
+                        contributionCalendar = fallbackCalendar,
+                    ),
+                )
+            } else {
+                Result.failure(t)
+            }
+        }.onFailureLogged("Failed to fetch profile overview extras for %s", username)
     }
 
     override suspend fun resolveReviewThread(threadId: String): Result<Unit> =
@@ -8636,13 +8716,96 @@ query(${'$'}login: String!) {
 }
 """
 
+private const val GRAPHQL_FETCH_USER_PROFILE_OVERVIEW_EXTRAS = """
+query(${'$'}login: String!) {
+  repositoryOwner(login: ${'$'}login) {
+    __typename
+    ... on ProfileOwner {
+      pinnedItems(first: 6, types: [REPOSITORY]) {
+        nodes {
+          ... on Repository {
+            databaseId
+            name
+            owner {
+              login
+              avatarUrl
+            }
+            description
+            primaryLanguage {
+              name
+              color
+            }
+            stargazerCount
+            forkCount
+            issues(states: OPEN) {
+              totalCount
+            }
+            pullRequests(states: OPEN) {
+              totalCount
+            }
+            defaultBranchRef {
+              name
+            }
+            viewerHasStarred
+            isPrivate
+            updatedAt
+          }
+        }
+      }
+    }
+    ... on User {
+      contributionsCollection {
+        contributionCalendar {
+          totalContributions
+          weeks {
+            contributionDays {
+              date
+              contributionCount
+              contributionLevel
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+private fun JsonObject.parseUserProfileOverviewExtras(): UserProfileOverviewExtras {
+    val pinnedRepos = parsePinnedRepos()
+    val data = this["data"] as? JsonObject
+    val ownerObj = data?.get("repositoryOwner") as? JsonObject
+    val isOrganization =
+        ownerObj
+            ?.get("__typename")
+            ?.jsonPrimitive
+            ?.contentOrNull
+            .equals("Organization", ignoreCase = true)
+    val calendar =
+        if (isOrganization) {
+            null
+        } else {
+            val collection = ownerObj?.get("contributionsCollection") as? JsonObject
+            val calendarObj = collection?.get("contributionCalendar") as? JsonObject
+            calendarObj?.parseContributionCalendarObject()
+        }
+    return UserProfileOverviewExtras(
+        pinnedRepos = pinnedRepos,
+        contributionCalendar = calendar,
+    )
+}
+
 private fun JsonObject.parseContributionCalendar(): ContributionCalendar {
     val data = this["data"] as? JsonObject ?: return ContributionCalendar()
     val user = data["user"] as? JsonObject ?: return ContributionCalendar()
     val collection = user["contributionsCollection"] as? JsonObject ?: return ContributionCalendar()
     val calendar = collection["contributionCalendar"] as? JsonObject ?: return ContributionCalendar()
-    val total = calendar["totalContributions"]?.jsonPrimitive?.intOrNull ?: 0
-    val weeksJson = calendar["weeks"] as? JsonArray ?: return ContributionCalendar(totalContributions = total)
+    return calendar.parseContributionCalendarObject()
+}
+
+private fun JsonObject.parseContributionCalendarObject(): ContributionCalendar {
+    val total = this["totalContributions"]?.jsonPrimitive?.intOrNull ?: 0
+    val weeksJson = this["weeks"] as? JsonArray ?: return ContributionCalendar(totalContributions = total)
 
     val weeks =
         weeksJson.mapNotNull { weekEl ->
