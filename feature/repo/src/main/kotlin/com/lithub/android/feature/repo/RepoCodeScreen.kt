@@ -262,10 +262,31 @@ internal fun CodeBrowserScreen(
         )
     }
 
+    val canStepBackBlame =
+        selectedFile != null &&
+            powerState.blame.isEnabled &&
+            powerState.blame.priorRefStack.isNotEmpty()
+    val backAction =
+        resolveCodeBackAction(
+            explicitImmersiveActive = explicitImmersiveActive,
+            blameEnabled = selectedFile != null && powerState.blame.isEnabled,
+            hasPriorBlameRefs = powerState.blame.priorRefStack.isNotEmpty(),
+        )
+    val isBlameRefreshing = selectedFile != null && powerState.blame.isEnabled && powerState.blame.isRefreshing
+
     Box(modifier = Modifier.fillMaxSize()) {
         RepoSubpageScaffold(
-            isRefreshing = browserState.isRefreshing,
-            onRefresh = onRefresh,
+            isRefreshing = browserState.isRefreshing || isBlameRefreshing,
+            onRefresh = {
+                onRefresh()
+                if (selectedFile != null && powerState.blame.isEnabled) {
+                    powerViewModel.refreshBlame(
+                        owner = owner,
+                        repo = repoName,
+                        path = selectedFile.path,
+                    )
+                }
+            },
             modifier = Modifier.nestedScroll(scrollChromeState.nestedScrollConnection),
             contentModifier =
                 if (hideTopChrome) {
@@ -273,8 +294,21 @@ internal fun CodeBrowserScreen(
                 } else {
                     Modifier
                 },
-            transientBackEnabled = explicitImmersiveActive,
-            onTransientBack = { isExplicitImmersive = false },
+            transientBackEnabled = explicitImmersiveActive || canStepBackBlame,
+            onTransientBack = {
+                when (backAction) {
+                    CodeBackAction.EXIT_IMMERSIVE -> isExplicitImmersive = false
+                    CodeBackAction.STEP_BACK_BLAME ->
+                        selectedFile?.let { file ->
+                            powerViewModel.stepBackPriorBlame(
+                                owner = owner,
+                                repo = repoName,
+                                path = file.path,
+                            )
+                        }
+                    CodeBackAction.NAVIGATE_UP -> Unit
+                }
+            },
             snackbarHost = {
                 LitHubSnackbarHost(hostState = snackbarHostState)
             },
@@ -286,7 +320,22 @@ internal fun CodeBrowserScreen(
                 ) {
                     LitHubTopAppBar(
                         navigationIcon = {
-                            IconButton(onClick = onNavigateUp) {
+                            IconButton(
+                                onClick = {
+                                    when (backAction) {
+                                        CodeBackAction.EXIT_IMMERSIVE -> isExplicitImmersive = false
+                                        CodeBackAction.STEP_BACK_BLAME ->
+                                            selectedFile?.let { file ->
+                                                powerViewModel.stepBackPriorBlame(
+                                                    owner = owner,
+                                                    repo = repoName,
+                                                    path = file.path,
+                                                )
+                                            }
+                                        CodeBackAction.NAVIGATE_UP -> onNavigateUp()
+                                    }
+                                },
+                            ) {
                                 Icon(
                                     imageVector = LitHubIcons.ArrowBack,
                                     contentDescription = stringResource(R.string.repo_back_cd),
@@ -1195,7 +1244,7 @@ private fun CodeFileViewer(
         mutableStateOf(initialTargetRange)
     }
     var scrollToLine by remember(codeFile.path, branch) {
-        mutableStateOf(initialTargetRange?.let { it.first + 1 })
+        mutableStateOf(initialTargetRange?.first)
     }
     var scrollToLineKey by remember(codeFile.path, branch) {
         mutableIntStateOf(targetLineRequestId)
@@ -1207,7 +1256,7 @@ private fun CodeFileViewer(
                 showAllLines = true
             }
             selectedLineRange = clamped
-            scrollToLine = clamped.first + 1
+            scrollToLine = clamped.first
             scrollToLineKey = targetLineRequestId
         } else {
             selectedLineRange = null
@@ -1641,6 +1690,8 @@ private fun CodeFileViewer(
                 onOpenPriorBlame = onOpenPriorBlame,
                 onRetry = onRetryBlame,
                 contentPadding = PaddingValues(top = 0.dp, bottom = 24.dp + navBarBottom),
+                scrollToLineIndex = scrollToLine,
+                scrollToLineRequestId = scrollToLineKey,
                 modifier =
                     Modifier
                         .fillMaxWidth()
