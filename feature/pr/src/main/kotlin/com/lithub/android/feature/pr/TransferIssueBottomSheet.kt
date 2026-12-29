@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
 import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
@@ -73,10 +75,25 @@ internal fun TransferIssueBottomSheet(
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     var searchQuery by rememberSaveable(owner, issueNumber) { mutableStateOf("") }
     val filteredRepos = remember(repos, searchQuery) { filterTransferableRepos(repos = repos, query = searchQuery) }
+    val selectedRepo = remember(repos, selectedRepoId) { repos.firstOrNull { it.id == selectedRepoId } }
+    var showConfirmDialog by rememberSaveable(owner, issueNumber) { mutableStateOf(false) }
+    var wasTransferringInDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showConfirmDialog, isTransferring) {
+        when {
+            !showConfirmDialog -> wasTransferringInDialog = false
+            isTransferring -> wasTransferringInDialog = true
+            wasTransferringInDialog -> {
+                showConfirmDialog = false
+                wasTransferringInDialog = false
+            }
+        }
+    }
 
     LitHubModalBottomSheet(
         onDismissRequest = { if (!isTransferring) onDismiss() },
         sheetState = sheetState,
+        dismissEnabled = !isTransferring,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
@@ -119,12 +136,28 @@ internal fun TransferIssueBottomSheet(
             LitHubHairlineDivider()
 
             TransferIssueActionBar(
-                canConfirm = selectedRepoId != null && !isLoading && !isTransferring,
+                canConfirm = selectedRepo != null && !isLoading && !isTransferring,
                 isTransferring = isTransferring,
                 onCancel = onDismiss,
-                onConfirm = onConfirm,
+                onConfirm = { showConfirmDialog = true },
             )
         }
+    }
+
+    if (showConfirmDialog && selectedRepo != null) {
+        LitHubDestructiveConfirmDialog(
+            title = stringResource(R.string.pr_transfer_confirm_title),
+            message = stringResource(R.string.pr_transfer_confirm_message, issueNumber, selectedRepo.fullName),
+            confirmLabel = stringResource(R.string.pr_transfer_confirm),
+            dismissLabel = stringResource(R.string.pr_transfer_cancel),
+            isLoading = isTransferring,
+            onConfirm = onConfirm,
+            onDismiss = {
+                if (!isTransferring) {
+                    showConfirmDialog = false
+                }
+            },
+        )
     }
 }
 

@@ -586,6 +586,8 @@
     <string name="profile_status_expire_today">今天结束时</string>
     <string name="profile_status_expire_week">本周结束时</string>
     <string name="profile_status_action_clear">清除状态</string>
+    <string name="profile_status_clear_confirm_title">清除状态？</string>
+    <string name="profile_status_clear_confirm_message">这将移除你当前的 GitHub 状态消息和表情。</string>
     <string name="profile_status_updated">状态已更新</string>
     <string name="profile_status_cleared">状态已清除</string>
     <string name="profile_updated">资料已更新</string>

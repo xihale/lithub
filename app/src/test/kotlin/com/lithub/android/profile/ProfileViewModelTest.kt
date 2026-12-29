@@ -21,6 +21,7 @@ import com.lithub.android.core.model.RepoSummary
 import com.lithub.android.core.model.UpdateUserProfileRequest
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStatus
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -690,6 +691,69 @@ class ProfileViewModelTest {
                         ?.status,
                 )
                 assertEquals("Status cleared", vm.uiState.value.statusMessage)
+            } finally {
+                collector.cancel()
+                vmScope.cancel()
+            }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `clearUserStatus toggles isClearingStatus without isSavingStatus and resets on failure`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val vmScope = CoroutineScope(SupervisorJob() + dispatcher)
+            val user = GitHubUser(login = "arivera", name = "Alex Rivera", avatarUrl = "https://example/a.png")
+            val clearGate = CompletableDeferred<Result<UserStatus?>>()
+            val fakeRepo =
+                FakeProfileRepository(
+                    userProfileProvider = {
+                        Result.success(
+                            UserProfileDetail(
+                                login = "arivera",
+                                name = "Alex Rivera",
+                                avatarUrl = "https://example/a.png",
+                                status = UserStatus(emoji = "💻", message = "Deep focus"),
+                            ),
+                        )
+                    },
+                ).apply {
+                    changeStatusProvider = { _, _, _, _ -> clearGate.await() }
+                }
+            val vm =
+                createViewModel(
+                    scope = vmScope,
+                    authRepository = FakeAuthRepository(initialState = AuthState.SignedIn(user)),
+                    fakeRepo = fakeRepo,
+                    prefsAdapter = FakePreferencesAdapter(initialUser = user),
+                    computeDispatcher = dispatcher,
+                )
+            val collector = vmScope.launch { vm.uiState.collect {} }
+            try {
+                advanceUntilIdle()
+                assertFalse(vm.uiState.value.isSavingStatus)
+                assertFalse(vm.uiState.value.isClearingStatus)
+
+                var clearedCallbackCalled = false
+                vm.clearUserStatus { clearedCallbackCalled = true }
+                runCurrent()
+
+                assertTrue(vm.uiState.value.isClearingStatus)
+                assertFalse(vm.uiState.value.isSavingStatus)
+
+                // Concurrent save while clearing is ignored
+                vm.saveUserStatus(emoji = "🚀", message = "Launch", limitedAvailability = false)
+                runCurrent()
+                assertTrue(vm.uiState.value.isClearingStatus)
+                assertFalse(vm.uiState.value.isSavingStatus)
+
+                clearGate.complete(Result.failure(IOException("Network unavailable")))
+                advanceUntilIdle()
+
+                assertFalse(clearedCallbackCalled)
+                assertFalse(vm.uiState.value.isClearingStatus)
+                assertFalse(vm.uiState.value.isSavingStatus)
+                assertNotNull(vm.uiState.value.statusMutationError)
             } finally {
                 collector.cancel()
                 vmScope.cancel()
