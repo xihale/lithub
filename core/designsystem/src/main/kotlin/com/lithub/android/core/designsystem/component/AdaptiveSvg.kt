@@ -81,6 +81,7 @@ object SvgDarkModeRewriter {
         val useViewBoundsAsIntrinsicSize: Boolean,
         val targetWidthPx: Int?,
         val targetHeightPx: Int?,
+        val profile: SvgProfile,
     )
 
     private val PREFERS_DARK_CSS_REGEX =
@@ -90,22 +91,17 @@ object SvgDarkModeRewriter {
         )
     private val SVG_OPEN_TAG_REGEX =
         Regex(
-            """<svg\b([^>]*)>""",
+            """<svg\b([^<>]*)>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
         )
     private val RECT_TAG_REGEX =
         Regex(
-            """<rect\b([^>]*)/?>""",
+            """<rect\b([^<>]*)/?>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
         )
     private val TEXT_ELEMENT_REGEX =
         Regex(
-            """<(text|tspan)\b([^>]*)>""",
-            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-        )
-    private val STYLE_BLOCK_REGEX =
-        Regex(
-            """(<style\b[^>]*>)(.*?)(</style>)""",
+            """<(text|tspan)\b([^<>]*)>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
         )
     private val COLOR_ATTR_REGEX =
@@ -125,7 +121,7 @@ object SvgDarkModeRewriter {
         )
     private val SHAPE_OR_TEXT_TAG_REGEX =
         Regex(
-            """<(path|text|tspan|circle|rect|line|polygon|polyline|ellipse)\b([^>]*)/?>""",
+            """<(path|text|tspan|circle|rect|line|polygon|polyline|ellipse)\b([^<>]*)/?>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
         )
     private val VIEWBOX_REGEX =
@@ -165,7 +161,7 @@ object SvgDarkModeRewriter {
         )
     private val G_FILL_WHITE_REGEX =
         Regex(
-            """<g\b[^>]*\bfill\s*=\s*["'](#fff|#ffffff|white)["'][^>]*>""",
+            """<g\b[^<>]*\bfill\s*=\s*["'](#fff|#ffffff|white)["'][^<>]*>""",
             RegexOption.IGNORE_CASE,
         )
     private val ATTR_FILL_OR_COLOR_REGEX =
@@ -195,7 +191,7 @@ object SvgDarkModeRewriter {
         )
     private val SVG_TAG_REGEX =
         Regex(
-            """<([a-zA-Z][\w:-]*)\b([^>]*)(/?>)""",
+            """<([a-zA-Z][\w:-]*)\b([^<>]*)(/?>)""",
             RegexOption.DOT_MATCHES_ALL,
         )
 
@@ -256,7 +252,7 @@ object SvgDarkModeRewriter {
             }
     }
 
-    private data class SvgProfile(
+    internal data class SvgProfile(
         val hasPrefersDark: Boolean,
         val isLikelyBadge: Boolean,
         val hasLightCanvasBackground: Boolean,
@@ -268,17 +264,11 @@ object SvgDarkModeRewriter {
         val svgHeight: Float?,
     )
 
-    private val NON_RENDERED_CONTAINER_REGEX =
-        Regex(
-            """<(clipPath|mask|pattern)\b[^>]*>.*?</\1>""",
-            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-        )
-    private val FOREIGN_OBJECT_REGEX =
-        Regex(
-            """<foreignObject\b([^>]*)>(.*?)</foreignObject>""",
-            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-        )
-    private val HTML_INNER_TAG_STRIP_REGEX = Regex("""<[^>]+>""")
+    private val NON_RENDERED_CONTAINER_TAG_NAMES = listOf("clipPath", "mask", "pattern")
+    private val FOREIGN_OBJECT_TAG_NAMES = listOf("foreignObject")
+    private val STYLE_TAG_NAMES = listOf("style")
+    private val HTML_INNER_TAG_STRIP_REGEX = Regex("""<[^<>]+>""")
+    private val WHITESPACE_REGEX = Regex("""\s+""")
     private val CSS_FONT_SIZE_REGEX = Regex("""\bfont-size\s*:\s*([\d.]+)\s*(?:px|pt)?""", RegexOption.IGNORE_CASE)
     private val CSS_FONT_WEIGHT_REGEX = Regex("""\bfont-weight\s*:\s*([\w]+)""", RegexOption.IGNORE_CASE)
     private val CSS_TEXT_ALIGN_REGEX =
@@ -292,15 +282,16 @@ object SvgDarkModeRewriter {
      */
     internal fun convertSimpleForeignObjectText(svgXml: String): String {
         if (!svgXml.contains("<foreignObject", ignoreCase = true)) return svgXml
-        return FOREIGN_OBJECT_REGEX.replace(svgXml) { match ->
-            val attrs = match.groupValues[1]
-            val inner = match.groupValues[2]
+        val blocks = SvgTagScanner.findPairedTagBlocks(svgXml, FOREIGN_OBJECT_TAG_NAMES)
+        return SvgTagScanner.replaceTagBlocks(svgXml, blocks) { block ->
+            val attrs = svgXml.substring(block.attrsStart, block.openTagEnd)
+            val inner = svgXml.substring(block.openTagEnd + 1, block.closeTagStart)
             val plainText =
                 inner
                     .replace(HTML_INNER_TAG_STRIP_REGEX, " ")
-                    .replace(Regex("""\s+"""), " ")
+                    .replace(WHITESPACE_REGEX, " ")
                     .trim()
-            if (plainText.isEmpty()) return@replace match.value
+            if (plainText.isEmpty()) return@replaceTagBlocks svgXml.substring(block.start, block.endExclusive)
             val x = parseNumericDimension(ATTR_X_REGEX.find(attrs)?.groupValues?.get(1)) ?: 0f
             val y = parseNumericDimension(ATTR_Y_REGEX.find(attrs)?.groupValues?.get(1)) ?: 0f
             val w = parseNumericDimension(ATTR_WIDTH_REGEX.find(attrs)?.groupValues?.get(1)) ?: 0f
@@ -355,15 +346,12 @@ object SvgDarkModeRewriter {
         }
     }
 
-    private fun stripNonRenderedRectContainers(svgXml: String): String =
-        if (svgXml.contains("<clipPath", ignoreCase = true) ||
-            svgXml.contains("<mask", ignoreCase = true) ||
-            svgXml.contains("<pattern", ignoreCase = true)
-        ) {
-            NON_RENDERED_CONTAINER_REGEX.replace(svgXml) { " ".repeat(it.value.length) }
-        } else {
-            svgXml
+    private fun stripNonRenderedRectContainers(svgXml: String): String {
+        val blocks = SvgTagScanner.findPairedTagBlocks(svgXml, NON_RENDERED_CONTAINER_TAG_NAMES)
+        return SvgTagScanner.replaceTagBlocks(svgXml, blocks) { block ->
+            " ".repeat(block.endExclusive - block.start)
         }
+    }
 
     /**
      * Ensures that an SVG with explicit numeric `width` and `height` attributes but no `viewBox`
@@ -477,12 +465,14 @@ object SvgDarkModeRewriter {
                     useViewBoundsAsIntrinsicSize = false,
                     targetWidthPx = (scaledW * safeDensity).roundToInt().coerceIn(1, MAX_DECODE_DIMENSION_PX),
                     targetHeightPx = (scaledH * safeDensity).roundToInt().coerceIn(1, MAX_DECODE_DIMENSION_PX),
+                    profile = profile,
                 )
             }
             return SvgDecodePlan(
                 useViewBoundsAsIntrinsicSize = false,
                 targetWidthPx = null,
                 targetHeightPx = null,
+                profile = profile,
             )
         }
 
@@ -507,6 +497,7 @@ object SvgDarkModeRewriter {
                 useViewBoundsAsIntrinsicSize = true,
                 targetWidthPx = (finalW * safeDensity).roundToInt().coerceIn(1, MAX_DECODE_DIMENSION_PX),
                 targetHeightPx = (finalH * safeDensity).roundToInt().coerceIn(1, MAX_DECODE_DIMENSION_PX),
+                profile = profile,
             )
         }
 
@@ -518,12 +509,14 @@ object SvgDarkModeRewriter {
                     useViewBoundsAsIntrinsicSize = true,
                     targetWidthPx = (scaledW * safeDensity).roundToInt().coerceIn(1, MAX_DECODE_DIMENSION_PX),
                     targetHeightPx = (scaledH * safeDensity).roundToInt().coerceIn(1, MAX_DECODE_DIMENSION_PX),
+                    profile = profile,
                 )
             }
             return SvgDecodePlan(
                 useViewBoundsAsIntrinsicSize = true,
                 targetWidthPx = null,
                 targetHeightPx = null,
+                profile = profile,
             )
         }
 
@@ -531,6 +524,7 @@ object SvgDarkModeRewriter {
             useViewBoundsAsIntrinsicSize = true,
             targetWidthPx = null,
             targetHeightPx = null,
+            profile = profile,
         )
     }
 
@@ -577,35 +571,62 @@ object SvgDarkModeRewriter {
         isDarkTheme: Boolean,
         mode: SvgAdaptationMode,
     ): String {
-        if (!isDarkTheme || mode == SvgAdaptationMode.OFF) return svgXml
-        if (!svgXml.contains("<svg", ignoreCase = true)) return svgXml
-
-        val profile = analyzeSvg(svgXml)
-        if (profile.hasPrefersDark) return svgXml
-
-        if (mode == SvgAdaptationMode.AUTO) {
-            if (profile.isLikelyBadge) return svgXml
-            val looksForcedLight =
-                profile.hasLightCanvasBackground ||
-                    profile.hasDarkInk ||
-                    profile.hasImplicitBlackElements
-            // If it has no white canvas, no dark ink, and no implicit black elements (e.g. an
-            // already-light-on-transparent dark-mode logo or a colorful illustration), leave it be.
-            if (!looksForcedLight) return svgXml
-            // If it has white/light text on vibrant shapes with no white canvas and no dark ink,
-            // it's already dark-mode friendly (e.g. custom badges/banners).
-            if (profile.hasLightText &&
-                profile.hasVibrantFill &&
-                !profile.hasLightCanvasBackground &&
-                !profile.hasDarkInk
-            ) {
-                return svgXml
-            }
-        } else if (mode == SvgAdaptationMode.SMART_INVERT) {
-            // Even in SMART_INVERT, avoid ruining compact shields.io-style badges.
-            if (profile.isLikelyBadge) return svgXml
+        if (!isDarkTheme || mode == SvgAdaptationMode.OFF || !svgXml.contains("<svg", ignoreCase = true)) {
+            return svgXml
         }
+        return adaptWithProfile(
+            svgXml = svgXml,
+            isDarkTheme = isDarkTheme,
+            mode = mode,
+            profile = analyzeSvg(svgXml),
+        )
+    }
 
+    internal fun adaptWithProfile(
+        svgXml: String,
+        isDarkTheme: Boolean,
+        mode: SvgAdaptationMode,
+        profile: SvgProfile,
+    ): String {
+        if (!isDarkTheme || mode == SvgAdaptationMode.OFF || !svgXml.contains("<svg", ignoreCase = true)) {
+            return svgXml
+        }
+        return if (shouldAdapt(mode, profile)) {
+            applyDarkModeRewrites(svgXml, mode, profile)
+        } else {
+            svgXml
+        }
+    }
+
+    private fun shouldAdapt(
+        mode: SvgAdaptationMode,
+        profile: SvgProfile,
+    ): Boolean {
+        if (profile.hasPrefersDark || profile.isLikelyBadge) return false
+        return when (mode) {
+            SvgAdaptationMode.OFF -> false
+            SvgAdaptationMode.SMART_INVERT -> true
+            SvgAdaptationMode.AUTO -> {
+                val looksForcedLight =
+                    profile.hasLightCanvasBackground ||
+                        profile.hasDarkInk ||
+                        profile.hasImplicitBlackElements
+                // If it has no white canvas, no dark ink, and no implicit black elements (e.g. an
+                // already-light-on-transparent dark-mode logo or a colorful illustration), leave it be.
+                // If it has white/light text on vibrant shapes with no white canvas and no dark ink,
+                // it's already dark-mode friendly (e.g. custom badges/banners).
+                val hasOnlyImplicitBlack = !profile.hasLightCanvasBackground && !profile.hasDarkInk
+                val isDarkFriendlyBanner = profile.hasLightText && profile.hasVibrantFill && hasOnlyImplicitBlack
+                looksForcedLight && !isDarkFriendlyBanner
+            }
+        }
+    }
+
+    private fun applyDarkModeRewrites(
+        svgXml: String,
+        mode: SvgAdaptationMode,
+        profile: SvgProfile,
+    ): String {
         var result = svgXml
 
         // 1. Neutralize hardcoded white/near-white full-canvas background <rect> elements so they
@@ -617,13 +638,17 @@ object SvgDarkModeRewriter {
         result = rewriteElementAttributes(result, mode, profile)
 
         // 3. Rewrite <style> CSS blocks.
-        result =
-            STYLE_BLOCK_REGEX.replace(result) { match ->
-                val open = match.groupValues[1]
-                val css = match.groupValues[2]
-                val close = match.groupValues[3]
-                open + rewriteCssDeclarations(css, mode, isCanvasBackgroundContext = false) + close
-            }
+        val styleBlocks = SvgTagScanner.findPairedTagBlocks(result, STYLE_TAG_NAMES)
+        if (styleBlocks.isNotEmpty()) {
+            val beforeStyleRewrite = result
+            result =
+                SvgTagScanner.replaceTagBlocks(beforeStyleRewrite, styleBlocks) { block ->
+                    val open = beforeStyleRewrite.substring(block.start, block.openTagEnd + 1)
+                    val css = beforeStyleRewrite.substring(block.openTagEnd + 1, block.closeTagStart)
+                    val close = beforeStyleRewrite.substring(block.closeTagStart, block.endExclusive)
+                    open + rewriteCssDeclarations(css, mode, isCanvasBackgroundContext = false) + close
+                }
+        }
 
         // 4. Handle monochrome SVGs that rely on SVG's implicit black default fill (e.g., Octicons,
         // SimpleIcons, or minimal diagrams with `<path d="..."/>` and no explicit `fill`).
@@ -696,8 +721,10 @@ object SvgDarkModeRewriter {
                 if (prop == "fill" && parsed.isVibrantColor) hasVibrantFill = true
             }
         }
-        for (styleMatch in STYLE_BLOCK_REGEX.findAll(svgXml)) {
-            for (cssMatch in CSS_COLOR_PROP_REGEX.findAll(styleMatch.groupValues[2])) {
+        val styleBlocks = SvgTagScanner.findPairedTagBlocks(svgXml, STYLE_TAG_NAMES)
+        for (styleBlock in styleBlocks) {
+            val css = svgXml.substring(styleBlock.openTagEnd + 1, styleBlock.closeTagStart)
+            for (cssMatch in CSS_COLOR_PROP_REGEX.findAll(css)) {
                 val prop = cssMatch.groupValues[1].lowercase(Locale.US)
                 val parsed = extractFirstColor(cssMatch.groupValues[2]) ?: continue
                 if (parsed.isDarkInk) hasDarkInk = true
@@ -775,8 +802,8 @@ object SvgDarkModeRewriter {
         // drawable element has no fill attribute and no fill in style, and no <style> fill rule.
         val rootHasFillOrColor = ATTR_FILL_OR_COLOR_REGEX.containsMatchIn(svgAttrs)
         val styleBlockDefinesFill =
-            STYLE_BLOCK_REGEX.findAll(svgXml).any {
-                CSS_FILL_PROP_REGEX.containsMatchIn(it.groupValues[2])
+            styleBlocks.any { block ->
+                CSS_FILL_PROP_REGEX.containsMatchIn(svgXml.substring(block.openTagEnd + 1, block.closeTagStart))
             }
         var hasImplicitBlackElements = false
         if (!rootHasFillOrColor && !styleBlockDefinesFill && !hasVibrantFill && !hasLightText) {
@@ -815,17 +842,17 @@ object SvgDarkModeRewriter {
     ): String {
         var seenRects = 0
         val nonRenderedRanges =
-            if (
-                svgXml.contains("<clipPath", ignoreCase = true) ||
-                svgXml.contains("<mask", ignoreCase = true) ||
-                svgXml.contains("<pattern", ignoreCase = true)
-            ) {
-                NON_RENDERED_CONTAINER_REGEX.findAll(svgXml).map { it.range }.toList()
-            } else {
-                emptyList()
+            SvgTagScanner.findPairedTagBlocks(svgXml, NON_RENDERED_CONTAINER_TAG_NAMES).map {
+                it.start until it.endExclusive
             }
+        var rangeIdx = 0
         return RECT_TAG_REGEX.replace(svgXml) { match ->
-            if (nonRenderedRanges.any { match.range.first in it }) return@replace match.value
+            while (rangeIdx < nonRenderedRanges.size && nonRenderedRanges[rangeIdx].last < match.range.first) {
+                rangeIdx++
+            }
+            if (rangeIdx < nonRenderedRanges.size && match.range.first in nonRenderedRanges[rangeIdx]) {
+                return@replace match.value
+            }
             seenRects++
             if (seenRects > 4) return@replace match.value
             val attrs = match.groupValues[1]
@@ -1262,5 +1289,190 @@ object SvgDarkModeRewriter {
             ((gf + m) * 255f).roundToInt().coerceIn(0, 255),
             ((bf + m) * 255f).roundToInt().coerceIn(0, 255),
         )
+    }
+}
+
+private object SvgTagScanner {
+    private const val TAG_END_EOF = -1
+    private const val NEXT_LT_ENCODE_OFFSET = 2
+
+    data class PairedTagBlock(
+        val start: Int,
+        val attrsStart: Int,
+        val openTagEnd: Int,
+        val closeTagStart: Int,
+        val endExclusive: Int,
+    )
+
+    private data class CloseTagRange(
+        val start: Int,
+        val endExclusive: Int,
+    )
+
+    private class ScanContext(
+        val xml: String,
+        val tagNames: List<String>,
+        val active: BooleanArray = BooleanArray(tagNames.size) { true },
+        val results: MutableList<PairedTagBlock> = mutableListOf(),
+    )
+
+    fun findPairedTagBlocks(
+        xml: String,
+        tagNames: List<String>,
+    ): List<PairedTagBlock> {
+        val ctx = ScanContext(xml, tagNames)
+        var cursor = 0
+
+        while (cursor >= 0 && cursor < xml.length && ctx.active.any { it }) {
+            val lt = xml.indexOf('<', cursor)
+            cursor =
+                if (lt < 0) {
+                    TAG_END_EOF
+                } else {
+                    processOpeningTagAt(ctx, lt)
+                }
+        }
+        return ctx.results
+    }
+
+    private fun processOpeningTagAt(
+        ctx: ScanContext,
+        lt: Int,
+    ): Int {
+        val tagIndex = findMatchingTagIndex(ctx.xml, lt + 1, ctx.tagNames, ctx.active)
+        if (tagIndex < 0) return lt + 1
+
+        val tagName = ctx.tagNames[tagIndex]
+        val afterName = lt + 1 + tagName.length
+        val openEndResult = findOpenTagEnd(ctx.xml, afterName)
+        return when {
+            openEndResult == TAG_END_EOF -> TAG_END_EOF
+            openEndResult < TAG_END_EOF -> -openEndResult - NEXT_LT_ENCODE_OFFSET
+            isSelfClosingTag(ctx.xml, afterName, openEndResult) -> openEndResult + 1
+            else -> matchPairedTagBody(ctx, lt, afterName, openEndResult, tagIndex)
+        }
+    }
+
+    private fun matchPairedTagBody(
+        ctx: ScanContext,
+        lt: Int,
+        afterName: Int,
+        openEnd: Int,
+        tagIndex: Int,
+    ): Int {
+        val closeTag = findClosingTag(ctx.xml, ctx.tagNames[tagIndex], openEnd + 1)
+        return if (closeTag == null) {
+            ctx.active[tagIndex] = false
+            openEnd + 1
+        } else {
+            ctx.results.add(
+                PairedTagBlock(
+                    start = lt,
+                    attrsStart = afterName,
+                    openTagEnd = openEnd,
+                    closeTagStart = closeTag.start,
+                    endExclusive = closeTag.endExclusive,
+                ),
+            )
+            closeTag.endExclusive
+        }
+    }
+
+    inline fun replaceTagBlocks(
+        xml: String,
+        blocks: List<PairedTagBlock>,
+        transform: (PairedTagBlock) -> String,
+    ): String {
+        if (blocks.isEmpty()) return xml
+        val sb = StringBuilder(xml.length)
+        var lastIndex = 0
+        for (block in blocks) {
+            sb.append(xml, lastIndex, block.start)
+            sb.append(transform(block))
+            lastIndex = block.endExclusive
+        }
+        sb.append(xml, lastIndex, xml.length)
+        return sb.toString()
+    }
+
+    private fun findMatchingTagIndex(
+        xml: String,
+        nameStart: Int,
+        tagNames: List<String>,
+        active: BooleanArray,
+    ): Int {
+        for (i in tagNames.indices) {
+            if (!active[i]) continue
+            val name = tagNames[i]
+            val boundaryIndex = nameStart + name.length
+            if (xml.regionMatches(nameStart, name, 0, name.length, ignoreCase = true) &&
+                isOpenTagNameBoundary(xml, boundaryIndex)
+            ) {
+                return i
+            }
+        }
+        return -1
+    }
+
+    private fun isOpenTagNameBoundary(
+        xml: String,
+        index: Int,
+    ): Boolean {
+        if (index >= xml.length) return false
+        val ch = xml[index]
+        return ch == '>' || ch == '/' || ch.isWhitespace()
+    }
+
+    private fun isSelfClosingTag(
+        xml: String,
+        afterName: Int,
+        openEnd: Int,
+    ): Boolean = openEnd > afterName && xml[openEnd - 1] == '/'
+
+    private fun findOpenTagEnd(
+        xml: String,
+        fromIndex: Int,
+    ): Int {
+        var i = fromIndex
+        var quote = '\u0000'
+        var result = TAG_END_EOF
+        while (i < xml.length && result == TAG_END_EOF) {
+            val ch = xml[i]
+            if (quote != '\u0000') {
+                if (ch == quote) quote = '\u0000'
+            } else {
+                when (ch) {
+                    '"', '\'' -> quote = ch
+                    '>' -> result = i
+                    '<' -> result = -i - NEXT_LT_ENCODE_OFFSET
+                }
+            }
+            i++
+        }
+        return result
+    }
+
+    private fun findClosingTag(
+        xml: String,
+        tagName: String,
+        fromIndex: Int,
+    ): CloseTagRange? {
+        val needle = "</$tagName"
+        var searchFrom = fromIndex
+        var match: CloseTagRange? = null
+        while (searchFrom < xml.length && match == null) {
+            val idx = xml.indexOf(needle, startIndex = searchFrom, ignoreCase = true)
+            if (idx < 0) break
+            var pos = idx + needle.length
+            while (pos < xml.length && xml[pos].isWhitespace()) {
+                pos++
+            }
+            if (pos < xml.length && xml[pos] == '>') {
+                match = CloseTagRange(start = idx, endExclusive = pos + 1)
+            } else {
+                searchFrom = pos
+            }
+        }
+        return match
     }
 }
