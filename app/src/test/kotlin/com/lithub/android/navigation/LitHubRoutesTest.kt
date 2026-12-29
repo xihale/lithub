@@ -207,8 +207,37 @@ class LitHubRoutesTest {
                 initialTitle = null,
                 initialBody = null,
                 initialLabels = emptyList(),
+                initialTemplate = null,
+                initialAssignees = emptyList(),
+                initialMilestone = null,
             ),
             Json.decodeFromString<LitHubRoute>(legacyIssuesJson),
+        )
+    }
+
+    @Test
+    fun shareableRepoIssuesUrlEncodesTemplateAssigneesAndMilestone() {
+        val route =
+            LitHubRoute.RepoIssues(
+                owner = "xihale",
+                repo = "lithub",
+                openComposer = true,
+                initialTitle = "Crash on launch",
+                initialBody = "Stack trace",
+                initialLabels = listOf("bug", "help wanted"),
+                initialTemplate = "bug_report.yml",
+                initialAssignees = listOf("@alice", "bob", "alice"),
+                initialMilestone = "v2.0 beta",
+            )
+        assertEquals(
+            "https://github.com/xihale/lithub/issues/new" +
+                "?template=bug_report.yml" +
+                "&title=Crash%20on%20launch" +
+                "&body=Stack%20trace" +
+                "&labels=bug,help%20wanted" +
+                "&assignees=alice,bob" +
+                "&milestone=v2.0%20beta",
+            shareableGitHubUrlFor(route),
         )
     }
 
@@ -328,6 +357,9 @@ class LitHubRoutesTest {
                 initialTitle = "Bug report",
                 initialBody = "Steps to reproduce",
                 initialLabels = listOf("bug", "help wanted"),
+                initialTemplate = "bug_report.yml",
+                initialAssignees = listOf("alice", "bob"),
+                initialMilestone = "v2.0",
             ),
             LitHubRoute.Search(query = null),
             LitHubRoute.Search(query = null, scope = SearchScope.CODE),

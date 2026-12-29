@@ -119,6 +119,9 @@ sealed interface LitHubRoute : NavKey {
         val initialTitle: String? = null,
         val initialBody: String? = null,
         val initialLabels: List<String> = emptyList(),
+        val initialTemplate: String? = null,
+        val initialAssignees: List<String> = emptyList(),
+        val initialMilestone: String? = null,
     ) : LitHubRoute
 
     @Serializable

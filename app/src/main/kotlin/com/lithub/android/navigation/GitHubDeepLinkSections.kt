@@ -98,6 +98,22 @@ private fun parseNewIssueRoute(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
+    val template =
+        extractQueryParams(rawQuery, "template")
+            .firstOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+    val assignees =
+        extractQueryParams(rawQuery, "assignees")
+            .flatMap { it.split(',') }
+            .map { it.trim().trimStart('@').trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+    val milestone =
+        extractQueryParams(rawQuery, "milestone")
+            .firstOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
     return LitHubRoute.RepoIssues(
         owner = owner,
         repo = repo,
@@ -106,6 +122,9 @@ private fun parseNewIssueRoute(
         initialTitle = title,
         initialBody = body,
         initialLabels = labels,
+        initialTemplate = template,
+        initialAssignees = assignees,
+        initialMilestone = milestone,
     )
 }
 

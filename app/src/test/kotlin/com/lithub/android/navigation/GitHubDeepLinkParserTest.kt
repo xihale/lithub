@@ -886,6 +886,58 @@ class GitHubDeepLinkParserTest {
     }
 
     @Test
+    fun `parses template, assignees, and milestone query params on new issue deep links`() {
+        assertEquals(
+            LitHubRoute.RepoIssues(
+                owner = "xihale",
+                repo = "lithub",
+                openComposer = true,
+                preferChooser = false,
+                initialLabels = listOf("bug"),
+                initialTemplate = "bug_report.yml",
+                initialAssignees = listOf("alice", "bob"),
+                initialMilestone = "v2.0",
+            ),
+            GitHubDeepLinkParser.parse(
+                "https://github.com/xihale/lithub/issues/new" +
+                    "?template=%20bug_report.yml%20&labels=bug&assignees=@alice,bob&milestone=%20v2.0%20",
+            ),
+        )
+        assertEquals(
+            LitHubRoute.RepoIssues(
+                owner = "xihale",
+                repo = "lithub",
+                openComposer = true,
+                preferChooser = false,
+                initialTitle = "Crash",
+                initialBody = "Trace",
+                initialTemplate = ".github/ISSUE_TEMPLATE/bug.md",
+                initialAssignees = listOf("alice", "bob"),
+                initialMilestone = "4",
+            ),
+            GitHubDeepLinkParser.parse(
+                "https://github.com/xihale/lithub/issues/new" +
+                    "?template=.github%2FISSUE_TEMPLATE%2Fbug.md&title=Crash&body=Trace" +
+                    "&assignees=@@alice,@%20&assignees=bob,alice&milestone=4",
+            ),
+        )
+        assertEquals(
+            LitHubRoute.RepoIssues(
+                owner = "xihale",
+                repo = "lithub",
+                openComposer = true,
+                preferChooser = false,
+                initialTemplate = null,
+                initialAssignees = emptyList(),
+                initialMilestone = null,
+            ),
+            GitHubDeepLinkParser.parse(
+                "https://github.com/xihale/lithub/issues/new?template=%20&assignees=,@,%20&milestone=%20",
+            ),
+        )
+    }
+
+    @Test
     fun `rejects non-github hosts, unsupported schemes, root, and malformed urls`() {
         assertNull(GitHubDeepLinkParser.parse(null))
         assertNull(GitHubDeepLinkParser.parse(""))
