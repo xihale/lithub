@@ -371,8 +371,8 @@ object GitHubDeepLinkParser {
                 )
 
             "commit" -> {
-                val sha = segments.getOrNull(3)?.trim()
-                if (sha != null && segments.size == 4 && sha.isNotEmpty() && isValidCommitRef(sha)) {
+                val sha = segments.getOrNull(3)?.trim().orEmpty()
+                if (segments.size == 4 && sha.isNotEmpty() && isValidCommitRef(sha)) {
                     LitHubRoute.CommitDetail(
                         owner = owner,
                         repo = repo,

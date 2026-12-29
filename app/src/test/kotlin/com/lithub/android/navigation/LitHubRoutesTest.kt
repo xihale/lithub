@@ -358,6 +358,10 @@ class LitHubRoutesTest {
                 initialBody = "Steps to reproduce",
                 initialLabels = listOf("bug", "help wanted"),
             ),
+        ) + searchRoutesForRoundTrip()
+
+    private fun searchRoutesForRoundTrip(): List<LitHubRoute> =
+        listOf(
             LitHubRoute.Search(query = null),
             LitHubRoute.Search(query = null, scope = SearchScope.CODE),
             LitHubRoute.Search(query = "topic:kotlin"),
