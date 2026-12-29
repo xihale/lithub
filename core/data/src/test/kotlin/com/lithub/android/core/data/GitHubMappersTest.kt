@@ -1526,54 +1526,8 @@ class GitHubMappersTest {
 
     @Test
     fun `parseReviewThreadNode preserves comment and databaseId inclusion semantics in single pass`() {
-        val node =
-            Json.parseToJsonElement(
-                """
-                {
-                  "id": "PRRT_single_pass",
-                  "isResolved": false,
-                  "isOutdated": true,
-                  "path": "src/App.kt",
-                  "line": null,
-                  "originalLine": 42,
-                  "diffSide": "LEFT",
-                  "comments": {
-                    "nodes": [
-                      null,
-                      {
-                        "id": "PRRC_1",
-                        "databaseId": 501,
-                        "author": null,
-                        "body": "First comment",
-                        "createdAt": " 2026-04-01T10:00:00Z ",
-                        "state": "SUBMITTED",
-                        "pullRequestReview": null
-                      },
-                      {
-                        "id": "PRRC_no_dbid",
-                        "databaseId": null,
-                        "author": { "login": "octocat", "avatarUrl": "https://avatars.example/octocat.png" },
-                        "body": "Pending comment without databaseId",
-                        "createdAt": "2026-04-01T10:05:00Z",
-                        "pullRequestReview": { "state": "PENDING" }
-                      },
-                      {
-                        "id": "",
-                        "databaseId": 0,
-                        "body": "Skipped comment with zero databaseId"
-                      },
-                      {
-                        "id": "",
-                        "databaseId": 502,
-                        "body": "Fallback id from databaseId"
-                      }
-                    ]
-                  }
-                }
-                """.trimIndent(),
-            ) as JsonObject
+        val thread = buildSinglePassReviewThreadNode().parseReviewThreadNode()!!
 
-        val thread = node.parseReviewThreadNode()!!
         assertEquals("PRRT_single_pass", thread.threadId)
         assertFalse(thread.isResolved)
         assertTrue(thread.isOutdated)
@@ -1588,16 +1542,21 @@ class GitHubMappersTest {
     }
 
     @Test
-    fun `GraphQL error, pending review, and discussion mappers handle JsonNull fields safely`() {
+    fun `GraphQL error and review thread mappers handle JsonNull fields safely`() {
         val errorPayload =
             Json.parseToJsonElement("""{"errors":[null]}""") as JsonObject
         assertEquals("GraphQL request failed", errorPayload.extractGraphQlErrorMessage())
         assertEquals("GraphQL request failed", errorPayload.extractGraphQlError()?.second)
 
         val nullReviewThreads =
-            Json.parseToJsonElement("""{"data":{"repository":{"pullRequest":{"reviewThreads":null}}}}""") as JsonObject
+            Json.parseToJsonElement(
+                """{"data":{"repository":{"pullRequest":{"reviewThreads":null}}}}""",
+            ) as JsonObject
         assertEquals(emptyList<Any>(), nullReviewThreads.parsePullRequestReviewThreads())
+    }
 
+    @Test
+    fun `pending review and discussion mappers handle JsonNull fields safely`() {
         val pendingPayload =
             Json.parseToJsonElement(
                 """
@@ -1672,10 +1631,58 @@ class GitHubMappersTest {
         )
     }
 
+    private fun buildSinglePassReviewThreadNode(): JsonObject =
+        Json.parseToJsonElement(
+            """
+            {
+              "id": "PRRT_single_pass",
+              "isResolved": false,
+              "isOutdated": true,
+              "path": "src/App.kt",
+              "line": null,
+              "originalLine": 42,
+              "diffSide": "LEFT",
+              "comments": {
+                "nodes": [
+                  null,
+                  {
+                    "id": "PRRC_1",
+                    "databaseId": 501,
+                    "author": null,
+                    "body": "First comment",
+                    "createdAt": " 2026-04-01T10:00:00Z ",
+                    "state": "SUBMITTED",
+                    "pullRequestReview": null
+                  },
+                  {
+                    "id": "PRRC_no_dbid",
+                    "databaseId": null,
+                    "author": { "login": "octocat", "avatarUrl": "https://avatars.example/octocat.png" },
+                    "body": "Pending comment without databaseId",
+                    "createdAt": "2026-04-01T10:05:00Z",
+                    "pullRequestReview": { "state": "PENDING" }
+                  },
+                  {
+                    "id": "",
+                    "databaseId": 0,
+                    "body": "Skipped comment with zero databaseId"
+                  },
+                  {
+                    "id": "",
+                    "databaseId": 502,
+                    "body": "Fallback id from databaseId"
+                  }
+                ]
+              }
+            }
+            """.trimIndent(),
+        ) as JsonObject
+
     private fun buildTimelinePageWithJsonNulls(size: Int): List<JsonObject> {
         val nullFields =
             """"label":null,"assignee":null,"requested_reviewer":null,"requested_team":null,""" +
-                """"rename":null,"milestone":null,"issue_type":null,"source":null,"subject":null,"dismissed_review":null"""
+                """"rename":null,"milestone":null,"issue_type":null,"source":null,""" +
+                """"subject":null,"dismissed_review":null"""
         return List(size) { i ->
             val raw =
                 when (i % 4) {
