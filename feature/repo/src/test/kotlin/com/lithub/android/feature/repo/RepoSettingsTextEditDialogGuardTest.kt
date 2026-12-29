@@ -2,6 +2,7 @@ package com.lithub.android.feature.repo
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -79,5 +80,34 @@ class RepoSettingsTextEditDialogGuardTest {
         composeRule.onNodeWithText("Discard").performClick()
         composeRule.waitForIdle()
         assertEquals(1, dismissCount)
+    }
+
+    @Test
+    fun repoSettingsTextEditDialog_preservesEditedTextAcrossStateRestoration() {
+        val restorationTester = StateRestorationTester(composeRule)
+        var savedValue: String? = null
+
+        restorationTester.setContent {
+            LitHubTheme {
+                RepoSettingsTextEditDialog(
+                    title = "Edit description",
+                    initialValue = "Initial",
+                    placeholder = "Repository description",
+                    singleLine = false,
+                    onDismiss = {},
+                    onSave = { savedValue = it },
+                )
+            }
+        }
+
+        composeRule.onNode(hasSetTextAction()).performTextInput(" draft")
+        composeRule.waitForIdle()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Initial draft", savedValue)
     }
 }

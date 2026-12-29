@@ -51,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -2575,6 +2576,12 @@ private enum class MuteEntryKind(
     USER("User / Bot", "e.g. qwen-code-review-bot"),
 }
 
+private val MuteEntryKindSaver: Saver<MuteEntryKind, String> =
+    Saver(
+        save = { it.name },
+        restore = { saved -> MuteEntryKind.entries.firstOrNull { it.name == saved } ?: MuteEntryKind.ORG },
+    )
+
 @Composable
 internal fun FollowingFeedFilterSheetContent(
     preferences: FollowingFeedPreferences,
@@ -2590,8 +2597,8 @@ internal fun FollowingFeedFilterSheetContent(
     onDismiss: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    var selectedKind by remember { mutableStateOf(MuteEntryKind.ORG) }
-    var draftValue by remember { mutableStateOf("") }
+    var selectedKind by rememberSaveable(stateSaver = MuteEntryKindSaver) { mutableStateOf(MuteEntryKind.ORG) }
+    var draftValue by rememberSaveable { mutableStateOf("") }
     var showClearAllMutesDialog by rememberSaveable { mutableStateOf(false) }
 
     LitHubFullScreenSheetScaffold(
@@ -2919,7 +2926,7 @@ internal fun PinnedReposSheetContent(
     onDismiss: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var showClearAllDialog by rememberSaveable { mutableStateOf(false) }
     val pinnedIds = remember(pinnedRepos) { pinnedRepos.mapTo(HashSet(pinnedRepos.size)) { it.id } }
     val availableRepos =
@@ -3181,9 +3188,9 @@ internal fun TrackedMaintainedReposSheet(
     onDismiss: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    var customInput by remember { mutableStateOf("") }
-    var customInputError by remember { mutableStateOf<String?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
+    var customInput by rememberSaveable { mutableStateOf("") }
+    var customInputError by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var showResetToAutoDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {

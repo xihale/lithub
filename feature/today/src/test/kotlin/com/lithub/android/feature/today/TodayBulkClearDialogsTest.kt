@@ -2,12 +2,15 @@ package com.lithub.android.feature.today
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.FollowingFeedPreferences
 import com.lithub.android.core.model.RepoSummary
@@ -141,11 +144,112 @@ class TodayBulkClearDialogsTest {
         assertEquals(1, resetCalls)
     }
 
-    private fun sampleRepo(): RepoSummary =
+    @Test
+    fun followingFeedFilterSheet_preservesSelectedKindAndDraftAcrossStateRestoration() {
+        val restorationTester = StateRestorationTester(composeRule)
+        var mutedRepo: String? = null
+
+        restorationTester.setContent {
+            LitHubTheme {
+                FollowingFeedFilterSheetContent(
+                    preferences = FollowingFeedPreferences(),
+                    onToggleHideStarForkNoise = {},
+                    onToggleCollapseRepeated = {},
+                    onMuteOrg = {},
+                    onUnmuteOrg = {},
+                    onMuteRepo = { mutedRepo = it },
+                    onUnmuteRepo = {},
+                    onMuteActor = {},
+                    onUnmuteActor = {},
+                    onClearAllMutes = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Repo").performScrollTo().performClick()
+        composeRule.onNode(hasSetTextAction()).performScrollTo().performTextInput("xihale/lithub")
+        composeRule.waitForIdle()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("xihale/lithub").assertIsDisplayed()
+        composeRule.onNodeWithText("Mute").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("xihale/lithub", mutedRepo)
+    }
+
+    @Test
+    fun pinnedReposSheet_preservesSearchQueryAcrossStateRestoration() {
+        val restorationTester = StateRestorationTester(composeRule)
+        val repos = (1..6).map { sampleRepo(id = it.toString(), name = "repo-$it") }
+
+        restorationTester.setContent {
+            LitHubTheme {
+                PinnedReposSheetContent(
+                    pinnedRepos = emptyList(),
+                    allRepos = repos,
+                    onPinRepo = {},
+                    onUnpinRepo = {},
+                    onMoveUp = {},
+                    onMoveDown = {},
+                    onClearAll = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNode(hasSetTextAction()).performScrollTo().performTextInput("repo-4")
+        composeRule.waitForIdle()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("repo-4").assertIsDisplayed()
+    }
+
+    @Test
+    fun trackedMaintainedReposSheet_preservesCustomInputAndSearchQueryAcrossStateRestoration() {
+        val restorationTester = StateRestorationTester(composeRule)
+        val repos = (1..7).map { sampleRepo(id = it.toString(), name = "maintained-$it") }
+
+        restorationTester.setContent {
+            LitHubTheme {
+                TrackedMaintainedReposSheet(
+                    watchedRepos = emptyList(),
+                    maintainedRepos = repos,
+                    isLoading = false,
+                    error = null,
+                    onLoadMaintainedRepos = {},
+                    onToggleRepo = {},
+                    onAddCustomRepo = { false },
+                    onResetToAuto = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val fields = composeRule.onAllNodes(hasSetTextAction())
+        fields[0].performTextInput("android/compose")
+        fields[1].performScrollTo().performTextInput("maintained-3")
+        composeRule.waitForIdle()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("android/compose").assertIsDisplayed()
+        composeRule.onNodeWithText("maintained-3").assertIsDisplayed()
+    }
+
+    private fun sampleRepo(
+        id: String = "1",
+        name: String = "lithub",
+    ): RepoSummary =
         RepoSummary(
-            id = "1",
+            id = id,
             owner = "xihale",
-            name = "lithub",
+            name = name,
             description = "LitHub Android client",
             primaryLanguage = "Kotlin",
             languageColorHex = 0xFFA97BFF,

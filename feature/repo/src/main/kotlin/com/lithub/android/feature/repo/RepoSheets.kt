@@ -120,6 +120,7 @@ import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.component.rememberMarkdownAnchorNavigator
 import com.lithub.android.core.designsystem.component.rememberMarkdownDetailsState
 import com.lithub.android.core.designsystem.component.rememberParsedMarkdown
@@ -207,10 +208,10 @@ internal fun StarListsSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
-    var showCreateForm by remember { mutableStateOf(false) }
-    var newListName by remember { mutableStateOf("") }
-    var newListDescription by remember { mutableStateOf("") }
-    var newListPrivate by remember { mutableStateOf(false) }
+    var showCreateForm by rememberSaveable { mutableStateOf(false) }
+    var newListName by rememberSaveable { mutableStateOf("") }
+    var newListDescription by rememberSaveable { mutableStateOf("") }
+    var newListPrivate by rememberSaveable { mutableStateOf(false) }
     var listToDelete by remember { mutableStateOf<UserStarList?>(null) }
     var wasDeletingPendingList by remember { mutableStateOf(false) }
     val canDismissSheet = !state.isSaving && !state.isCreatingList && state.deletingListId == null
@@ -820,11 +821,20 @@ internal fun BranchTagSwitcherSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
-    var showCreateBranchForm by remember { mutableStateOf(false) }
-    var newBranchName by remember { mutableStateOf("") }
-    var searchQuery by remember { mutableStateOf("") }
+    var showCreateBranchForm by rememberSaveable { mutableStateOf(false) }
+    var newBranchName by rememberSaveable { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var branchToDelete by remember { mutableStateOf<String?>(null) }
     var wasDeletingPendingBranch by remember { mutableStateOf(false) }
+    val canDismissSheet = !state.isMutatingBranch && state.deletingBranchName == null
+    val hasUnsavedDraft = newBranchName.isNotBlank()
+    val guard =
+        rememberLitHubUnsavedDraftGuard(
+            hasUnsavedChanges = hasUnsavedDraft,
+            isSubmitting = !canDismissSheet,
+            onConfirmExit = onDismiss,
+            interceptSystemBack = false,
+        )
 
     LaunchedEffect(branchToDelete, state.deletingBranchName) {
         val pending = branchToDelete
@@ -839,10 +849,11 @@ internal fun BranchTagSwitcherSheet(
     }
 
     LitHubModalBottomSheet(
-        onDismissRequest = { if (!state.isMutatingBranch) onDismiss() },
+        onDismissRequest = { if (canDismissSheet) guard.requestExit() },
         sheetState = sheetState,
+        dismissEnabled = canDismissSheet,
+        shouldInterceptDismiss = { !canDismissSheet || hasUnsavedDraft },
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-        dismissEnabled = !state.isMutatingBranch,
     ) {
         Column(
             modifier =

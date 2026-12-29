@@ -27,6 +27,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +42,7 @@ import com.lithub.android.R
 import com.lithub.android.core.data.LitHubRepository
 import com.lithub.android.core.database.UserPreferencesDataStore
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
+import com.lithub.android.core.designsystem.component.StringListSaver
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
@@ -54,6 +57,18 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+private val TrackedFilterSaver: Saver<TrackedFilter, String> =
+    Saver(
+        save = { it.name },
+        restore = { saved -> TrackedFilter.entries.firstOrNull { it.name == saved } ?: TrackedFilter.ASSIGNED },
+    )
+
+private val TrackedItemKindSaver: Saver<TrackedItemKind, String> =
+    Saver(
+        save = { it.name },
+        restore = { saved -> TrackedItemKind.entries.firstOrNull { it.name == saved } ?: TrackedItemKind.ALL },
+    )
 
 internal sealed interface MaintainedReposLoadState {
     data object Idle : MaintainedReposLoadState
@@ -85,10 +100,17 @@ class TrackedWidgetConfigActivity : AppCompatActivity() {
             appLockManager = appLockManager,
             expectedProvider = ComponentName(this, TrackedItemsWidgetReceiver::class.java),
         ) { appWidgetId, darkTheme ->
-            var selectedFilter by remember { mutableStateOf(TrackedFilter.ASSIGNED) }
-            var selectedKind by remember { mutableStateOf(TrackedItemKind.ALL) }
-            var selectedRepos by remember { mutableStateOf<List<String>>(emptyList()) }
-            var prefilledFromHub by remember { mutableStateOf(false) }
+            var selectedFilter by rememberSaveable(appWidgetId, stateSaver = TrackedFilterSaver) {
+                mutableStateOf(TrackedFilter.ASSIGNED)
+            }
+            var selectedKind by rememberSaveable(appWidgetId, stateSaver = TrackedItemKindSaver) {
+                mutableStateOf(TrackedItemKind.ALL)
+            }
+            var selectedRepos by rememberSaveable(appWidgetId, stateSaver = StringListSaver) {
+                mutableStateOf<List<String>>(emptyList())
+            }
+            var prefilledFromHub by rememberSaveable(appWidgetId) { mutableStateOf(false) }
+            var hydratedWidgetId by rememberSaveable(appWidgetId) { mutableStateOf<Int?>(null) }
             var maintainedReposState by remember {
                 mutableStateOf<MaintainedReposLoadState>(MaintainedReposLoadState.Idle)
             }
@@ -96,6 +118,7 @@ class TrackedWidgetConfigActivity : AppCompatActivity() {
             var isSaving by remember { mutableStateOf(false) }
 
             LaunchedEffect(appWidgetId) {
+                if (hydratedWidgetId == appWidgetId) return@LaunchedEffect
                 val savedFilter = userPreferencesDataStore.getWidgetTrackedFilter(appWidgetId)
                 val savedKind = userPreferencesDataStore.getWidgetTrackedKind(appWidgetId)
                 val savedRepos = userPreferencesDataStore.getWidgetTrackedRepos(appWidgetId)
@@ -128,6 +151,7 @@ class TrackedWidgetConfigActivity : AppCompatActivity() {
                     selectedRepos = savedRepos.orEmpty()
                     prefilledFromHub = false
                 }
+                hydratedWidgetId = appWidgetId
             }
 
             LaunchedEffect(selectedFilter, maintainedLoadAttempt) {
