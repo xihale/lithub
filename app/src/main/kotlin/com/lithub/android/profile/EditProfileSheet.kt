@@ -27,6 +27,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +43,7 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.UserProfileDetail
@@ -55,7 +57,6 @@ fun EditProfileSheet(
     onSave: (EditProfileDraft) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     var name by rememberSaveable(initialDraft.name) { mutableStateOf(initialDraft.name) }
     var bio by rememberSaveable(initialDraft.bio) { mutableStateOf(initialDraft.bio) }
     var company by rememberSaveable(initialDraft.company) { mutableStateOf(initialDraft.company) }
@@ -64,13 +65,28 @@ fun EditProfileSheet(
     var twitter by rememberSaveable(initialDraft.twitterUsername) { mutableStateOf(initialDraft.twitterUsername) }
 
     val draft = EditProfileDraft(name, bio, company, location, website, twitter)
+    val hasUnsavedChanges = draft != initialDraft
+    val guard =
+        rememberLitHubUnsavedDraftGuard(
+            hasUnsavedChanges = hasUnsavedChanges,
+            isSubmitting = isSaving,
+            onConfirmExit = onDismiss,
+            interceptSystemBack = false,
+        )
+    val sheetState =
+        rememberGuardedProfileSheetState(
+            hasUnsavedChanges = hasUnsavedChanges,
+            isSaving = isSaving,
+            onInterceptDismiss = guard::requestExit,
+        )
     val bioLength = bio.trim().length
     val isBioOverLimit = bioLength > UserProfileDetail.MAX_BIO_LENGTH
 
     LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = guard::requestExit,
         sheetState = sheetState,
         dismissEnabled = !isSaving,
+        shouldInterceptDismiss = { hasUnsavedChanges || isSaving },
         contentWindowInsets = { WindowInsets.navigationBars.union(WindowInsets.ime) },
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -96,6 +112,32 @@ fun EditProfileSheet(
             )
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun rememberGuardedProfileSheetState(
+    hasUnsavedChanges: Boolean,
+    isSaving: Boolean,
+    onInterceptDismiss: () -> Unit,
+) = run {
+    val latestHasUnsavedChanges by rememberUpdatedState(hasUnsavedChanges)
+    val latestIsSaving by rememberUpdatedState(isSaving)
+    val latestOnInterceptDismiss by rememberUpdatedState(onInterceptDismiss)
+    rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        confirmValueChange = { targetValue ->
+            if (targetValue == SheetValue.Hidden && (latestIsSaving || latestHasUnsavedChanges)) {
+                if (!latestIsSaving) {
+                    latestOnInterceptDismiss()
+                }
+                false
+            } else {
+                true
+            }
+        },
+    )
 }
 
 @Composable

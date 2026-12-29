@@ -65,6 +65,7 @@ import com.lithub.android.core.designsystem.component.LitHubStatusPill
 import com.lithub.android.core.designsystem.component.LitHubStatusTone
 import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.icon.LitHubIcons
 import com.lithub.android.core.designsystem.theme.LitHubCardShape
@@ -1395,7 +1396,7 @@ private fun RepoSettingsDangerRow(
 }
 
 @Composable
-private fun RepoSettingsTextEditDialog(
+internal fun RepoSettingsTextEditDialog(
     title: String,
     initialValue: String,
     placeholder: String,
@@ -1405,8 +1406,14 @@ private fun RepoSettingsTextEditDialog(
     onSave: (String) -> Unit,
 ) {
     var text by remember(initialValue) { mutableStateOf(initialValue) }
+    val guard =
+        rememberLitHubUnsavedDraftGuard(
+            hasUnsavedChanges = text != initialValue,
+            onConfirmExit = onDismiss,
+            interceptSystemBack = false,
+        )
     LitHubAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = guard::requestExit,
         title = { Text(title) },
         text = {
             LitHubOutlinedTextField(
@@ -1425,7 +1432,7 @@ private fun RepoSettingsTextEditDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = guard::requestExit) {
                 Text(stringResource(R.string.repo_action_cancel))
             }
         },

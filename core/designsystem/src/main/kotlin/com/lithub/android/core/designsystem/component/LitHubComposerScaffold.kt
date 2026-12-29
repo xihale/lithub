@@ -31,19 +31,18 @@ fun LitHubComposerScaffold(
     topBarBanner: (@Composable ColumnScope.() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     closeContentDescription: String = stringResource(R.string.designsystem_action_close),
-    content: @Composable (PaddingValues) -> Unit,
-) {
-    val guard =
+    draftGuard: LitHubUnsavedDraftGuardState =
         rememberLitHubUnsavedDraftGuard(
             hasUnsavedChanges = hasUnsavedChanges,
             isSubmitting = isSubmitting,
             onConfirmExit = onDismiss,
             interceptSystemBack = isSubmitting,
-        )
-
+        ),
+    content: @Composable (PaddingValues) -> Unit,
+) {
     LitHubFullScreenSheetScaffold(
         title = title,
-        onBack = guard::requestExit,
+        onBack = draftGuard::requestExit,
         modifier = modifier,
         subtitle = subtitle,
         subtitleStyle = subtitleStyle,

@@ -24,10 +24,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +45,7 @@ import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubSwitchRow
 import com.lithub.android.core.designsystem.component.litHubMinTouchTarget
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.theme.LitHubControlShape
 import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.model.UserStatus
@@ -114,7 +113,6 @@ fun UserStatusSheet(
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     val activeStatus = currentStatus?.takeUnless { it.isEmpty }
     var selectedEmoji by rememberSaveable(activeStatus?.emoji) { mutableStateOf(activeStatus?.emoji.orEmpty()) }
     var message by rememberSaveable(activeStatus?.message) { mutableStateOf(activeStatus?.message.orEmpty()) }
@@ -124,47 +122,117 @@ fun UserStatusSheet(
     var expirationPresetName by rememberSaveable { mutableStateOf(StatusExpirationPreset.NEVER.name) }
     val selectedExpiration =
         StatusExpirationPreset.entries.firstOrNull { it.name == expirationPresetName } ?: StatusExpirationPreset.NEVER
+    val hasUnsavedChanges =
+        hasUnsavedStatusChanges(
+            activeStatus = activeStatus,
+            selectedEmoji = selectedEmoji,
+            message = message,
+            isBusy = isBusy,
+            selectedExpiration = selectedExpiration,
+        )
+    val guard =
+        rememberLitHubUnsavedDraftGuard(
+            hasUnsavedChanges = hasUnsavedChanges,
+            isSubmitting = isSaving,
+            onConfirmExit = onDismiss,
+            interceptSystemBack = false,
+        )
+    val sheetState =
+        rememberGuardedProfileSheetState(
+            hasUnsavedChanges = hasUnsavedChanges,
+            isSaving = isSaving,
+            onInterceptDismiss = guard::requestExit,
+        )
     val titleResId =
         if (activeStatus != null) R.string.profile_status_sheet_edit_title else R.string.profile_status_sheet_title
 
     LitHubModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = guard::requestExit,
         sheetState = sheetState,
         dismissEnabled = !isSaving,
+        shouldInterceptDismiss = { hasUnsavedChanges || isSaving },
         contentWindowInsets = { WindowInsets.navigationBars.union(WindowInsets.ime) },
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            ProfileSheetHeader(
-                title = stringResource(titleResId),
-                isSaving = isSaving,
-                saveEnabled = selectedEmoji.isNotBlank() || message.isNotBlank() || isBusy,
-                onSaveClick = {
-                    onSave(
-                        selectedEmoji.takeIf { it.isNotBlank() },
-                        message.trim().takeIf { it.isNotBlank() },
-                        isBusy,
-                        selectedExpiration.computeExpiresAtIso(),
-                    )
-                },
-            )
-            LitHubHairlineDivider()
-            UserStatusSheetContent(
-                selectedEmoji = selectedEmoji,
-                message = message,
-                isBusy = isBusy,
-                selectedExpiration = selectedExpiration,
-                hasActiveStatus = activeStatus != null,
-                isSaving = isSaving,
-                errorMessage = errorMessage,
-                onEmojiToggle = { preset -> selectedEmoji = if (selectedEmoji == preset) "" else preset },
-                onMessageChange = { message = it },
-                onBusyChange = { isBusy = it },
-                onExpirationSelect = { expirationPresetName = it.name },
-                onClear = onClear,
-            )
-        }
+        UserStatusSheetBody(
+            title = stringResource(titleResId),
+            selectedEmoji = selectedEmoji,
+            message = message,
+            isBusy = isBusy,
+            selectedExpiration = selectedExpiration,
+            hasActiveStatus = activeStatus != null,
+            isSaving = isSaving,
+            errorMessage = errorMessage,
+            onSave = onSave,
+            onEmojiToggle = { preset -> selectedEmoji = if (selectedEmoji == preset) "" else preset },
+            onMessageChange = { message = it },
+            onBusyChange = { isBusy = it },
+            onExpirationSelect = { expirationPresetName = it.name },
+            onClear = onClear,
+        )
     }
 }
+
+@Suppress("LongParameterList")
+@Composable
+private fun UserStatusSheetBody(
+    title: String,
+    selectedEmoji: String,
+    message: String,
+    isBusy: Boolean,
+    selectedExpiration: StatusExpirationPreset,
+    hasActiveStatus: Boolean,
+    isSaving: Boolean,
+    errorMessage: String?,
+    onSave: (emoji: String?, message: String?, limitedAvailability: Boolean, expiresAt: String?) -> Unit,
+    onEmojiToggle: (String) -> Unit,
+    onMessageChange: (String) -> Unit,
+    onBusyChange: (Boolean) -> Unit,
+    onExpirationSelect: (StatusExpirationPreset) -> Unit,
+    onClear: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        ProfileSheetHeader(
+            title = title,
+            isSaving = isSaving,
+            saveEnabled = selectedEmoji.isNotBlank() || message.isNotBlank() || isBusy,
+            onSaveClick = {
+                onSave(
+                    selectedEmoji.takeIf { it.isNotBlank() },
+                    message.trim().takeIf { it.isNotBlank() },
+                    isBusy,
+                    selectedExpiration.computeExpiresAtIso(),
+                )
+            },
+        )
+        LitHubHairlineDivider()
+        UserStatusSheetContent(
+            selectedEmoji = selectedEmoji,
+            message = message,
+            isBusy = isBusy,
+            selectedExpiration = selectedExpiration,
+            hasActiveStatus = hasActiveStatus,
+            isSaving = isSaving,
+            errorMessage = errorMessage,
+            onEmojiToggle = onEmojiToggle,
+            onMessageChange = onMessageChange,
+            onBusyChange = onBusyChange,
+            onExpirationSelect = onExpirationSelect,
+            onClear = onClear,
+        )
+    }
+}
+
+private fun hasUnsavedStatusChanges(
+    activeStatus: UserStatus?,
+    selectedEmoji: String,
+    message: String,
+    isBusy: Boolean,
+    selectedExpiration: StatusExpirationPreset,
+): Boolean =
+    selectedEmoji != activeStatus?.emoji.orEmpty() ||
+        message != activeStatus?.message.orEmpty() ||
+        isBusy != (activeStatus?.indicatesLimitedAvailability ?: false) ||
+        selectedExpiration != StatusExpirationPreset.NEVER
 
 @Suppress("LongParameterList")
 @Composable
