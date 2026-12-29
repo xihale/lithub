@@ -14,13 +14,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,19 +25,15 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,7 +57,6 @@ import com.lithub.android.core.designsystem.component.LitHubHairlineDivider
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLineWrapToggleButton
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
-import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubSegmentedControl
 import com.lithub.android.core.designsystem.component.LitHubSnackbarHost
 import com.lithub.android.core.designsystem.component.LitHubSyntaxHighlighter
@@ -85,9 +76,7 @@ import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
 import com.lithub.android.core.designsystem.theme.tabularNumbers
-import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUrlBuilder
-import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoComparison
 import java.util.Locale
 import com.lithub.android.core.designsystem.R as DesignSystemR
@@ -221,7 +210,7 @@ internal fun RepoCompareScreen(
 
     activePickerTarget?.let { target ->
         CompareRefPickerSheet(
-            target = target,
+            isBase = target == ComparePickerTarget.BASE,
             defaultBranch = defaultBranch.ifBlank { "main" },
             state = state,
             onRetryRefs = onRetryRefs,
@@ -743,139 +732,6 @@ private fun CompareSummaryBar(
                     text = stringResource(R.string.repo_compare_create_pr),
                     style = MaterialTheme.typography.labelLarge,
                 )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CompareRefPickerSheet(
-    target: ComparePickerTarget,
-    defaultBranch: String,
-    state: RepoCompareSheetState,
-    onRetryRefs: () -> Unit,
-    onDismiss: () -> Unit,
-    onSelectRef: (String) -> Unit,
-) {
-    val isBase = target == ComparePickerTarget.BASE
-    val selectedRef = if (isBase) state.baseRef else state.headRef
-    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
-    var selectedTab by remember {
-        mutableIntStateOf(
-            if (state.tags.any { it.name == selectedRef } && state.branches.none { it.name == selectedRef }) 1 else 0,
-        )
-    }
-    val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.ime)
-
-    LitHubModalBottomSheet(onDismiss, sheetState = sheetState, contentWindowInsets = { WindowInsets(0, 0, 0, 0) }) {
-        Column(
-            modifier = Modifier.fillMaxWidth().windowInsetsPadding(bottomInsets).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val titleRes =
-                if (isBase) R.string.repo_compare_select_base_ref else R.string.repo_compare_select_compare_ref
-            Text(
-                text = stringResource(titleRes),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-            val branchesLabel =
-                if (state.branches.isNotEmpty()) {
-                    stringResource(R.string.repo_branches_tab_count, state.branches.size)
-                } else {
-                    stringResource(R.string.repo_branches_tab)
-                }
-            val tagsLabel =
-                if (state.tags.isNotEmpty()) {
-                    stringResource(R.string.repo_tags_tab_count, state.tags.size)
-                } else {
-                    stringResource(R.string.repo_tags_tab)
-                }
-            LitHubSegmentedControl(
-                options = listOf(branchesLabel, tagsLabel),
-                selectedIndex = selectedTab,
-                onSelect = { selectedTab = it },
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-            CompareRefPickerTabContent(
-                selectedTab = selectedTab,
-                selectedRef = selectedRef,
-                defaultBranch = defaultBranch,
-                items = if (selectedTab == 0) state.branches else state.tags,
-                activeError = if (selectedTab == 0) state.branchesError else state.tagsError,
-                isLoading = state.isLoadingRefs,
-                onSelectRef = onSelectRef,
-                onRetryRefs = onRetryRefs,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-        }
-    }
-}
-
-@Composable
-private fun CompareRefPickerTabContent(
-    selectedTab: Int,
-    selectedRef: String,
-    defaultBranch: String,
-    items: List<RepoBranchItem>,
-    activeError: GitHubError?,
-    isLoading: Boolean,
-    onSelectRef: (String) -> Unit,
-    onRetryRefs: () -> Unit,
-) {
-    val isBranches = selectedTab == 0
-    val (tabIcon, emptyTitleRes, emptySubtitleRes) =
-        if (isBranches) {
-            Triple(LitHubIcons.AccountTree, R.string.repo_no_branches_title, R.string.repo_no_branches_subtitle)
-        } else {
-            Triple(LitHubIcons.LocalOffer, R.string.repo_no_tags_title, R.string.repo_no_tags_subtitle)
-        }
-    val retryLabel = stringResource(R.string.repo_action_retry)
-    if (items.isEmpty()) {
-        when {
-            isLoading -> LitHubListSkeleton(itemCount = 4)
-            activeError != null ->
-                Box(Modifier.padding(horizontal = 16.dp)) {
-                    LitHubErrorState(error = activeError, retryLabel = retryLabel, onRetry = onRetryRefs)
-                }
-            else ->
-                Box(Modifier.padding(horizontal = 16.dp)) {
-                    LitHubEmptyState(stringResource(emptyTitleRes), stringResource(emptySubtitleRes), icon = tabIcon)
-                }
-        }
-    } else {
-        activeError?.let { LitHubInlineStatusPill(it.asString(), onRetry = onRetryRefs, retryLabel = retryLabel) }
-        val colors = MaterialTheme.colorScheme
-        val defaultBadge = stringResource(R.string.repo_branch_default_badge)
-        val selectedCd = stringResource(DesignSystemR.string.designsystem_triage_selected_cd)
-        val iconSize = Modifier.size(16.dp)
-        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-            itemsIndexed(
-                items,
-                key = { _, item -> "compare_ref_${selectedTab}_${item.name}" },
-                contentType = { _, _ -> "compare_ref_row" },
-            ) { _, item ->
-                val isSelected = item.name == selectedRef
-                val (iconTint, textColor) =
-                    if (isSelected) colors.primary to colors.primary else colors.onSurfaceVariant to colors.onSurface
-                val mod = Modifier.fillMaxWidth().clickable { onSelectRef(item.name) }.padding(16.dp, 12.dp)
-                Row(mod, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Icon(tabIcon, null, iconSize, iconTint)
-                    Text(
-                        item.name,
-                        Modifier.weight(1f),
-                        textColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = LitHubMonoMetaTextStyle,
-                    )
-                    if (isBranches && item.name == defaultBranch) {
-                        Text(defaultBadge, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                    }
-                    if (isSelected) Icon(LitHubIcons.Check, selectedCd, iconSize, colors.primary)
-                }
             }
         }
     }
