@@ -418,6 +418,8 @@ interface LitHubRepository {
 
     suspend fun refreshAll(force: Boolean): Result<Unit> = refreshAll()
 
+    suspend fun refreshNotifications(force: Boolean = true): Result<Unit> = refreshAll(force)
+
     suspend fun <T> withForceRefresh(block: suspend () -> T): T = block()
 
     suspend fun clearLocalData()

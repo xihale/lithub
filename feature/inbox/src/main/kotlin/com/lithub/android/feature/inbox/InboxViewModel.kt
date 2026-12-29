@@ -620,7 +620,7 @@ class InboxViewModel
                 statusState.update { it.copy(isRefreshing = true, error = null) }
                 paginationState.update { it.copy(isLoadingMore = false) }
                 repository
-                    .refreshAll()
+                    .refreshNotifications(force = true)
                     .onSuccess {
                         paginationState.value = InboxPaginationState()
                         statusState.update { it.copy(isRefreshing = false, error = null) }
