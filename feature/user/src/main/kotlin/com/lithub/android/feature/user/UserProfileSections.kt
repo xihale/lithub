@@ -130,6 +130,7 @@ import com.lithub.android.core.designsystem.theme.LitHubTheme
 import com.lithub.android.core.designsystem.theme.LocalCodeWordWrapDefault
 import com.lithub.android.core.designsystem.theme.LocalExternalUrlOpener
 import com.lithub.android.core.designsystem.theme.LocalGitHubWebBaseUrl
+import com.lithub.android.core.designsystem.theme.litHubAnimateItem
 import com.lithub.android.core.designsystem.theme.tabularNumbers
 import com.lithub.android.core.model.ContributionCalendar
 import com.lithub.android.core.model.GistCommentItem
@@ -1803,7 +1804,7 @@ private fun LazyListScope.loadableRepoListContentItems(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .animateItem(),
+                    .then(litHubAnimateItem()),
         )
     }
     litHubPaginationFooter(
@@ -1977,7 +1978,7 @@ internal fun SocialTabContent(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .animateItem(),
+                                    .then(litHubAnimateItem()),
                         ) {
                             UserSummaryRow(
                                 user = user,
@@ -2176,7 +2177,7 @@ private fun LazyListScope.gistListRowsAndFooter(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .animateItem(),
+                    .then(litHubAnimateItem()),
         ) {
             GistListRow(
                 gist = gist,

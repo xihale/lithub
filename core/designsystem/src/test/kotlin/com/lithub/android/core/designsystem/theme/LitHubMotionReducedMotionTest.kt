@@ -28,14 +28,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import com.lithub.android.core.designsystem.component.LitHubWavyProgressIndicator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -385,5 +395,81 @@ class LitHubMotionReducedMotionTest {
         }
         composeRule.waitForIdle()
         assertEquals(0, scrollState.value)
+    }
+
+    @Test
+    fun `litHubAnimateItem skips animateItem under reducedMotion and applies LitHubMotion specs otherwise`() {
+        val baseModifier = Modifier.width(42.dp)
+        lateinit var reducedModifier: Modifier
+        lateinit var normalDefaultModifier: Modifier
+        lateinit var normalNoFadeInModifier: Modifier
+
+        composeRule.setContent {
+            Column {
+                CompositionLocalProvider(LocalReducedMotion provides true) {
+                    LazyColumn(modifier = Modifier.height(60.dp)) {
+                        item {
+                            reducedModifier = litHubAnimateItem(modifier = baseModifier)
+                            Text("reduced-item", modifier = reducedModifier)
+                        }
+                    }
+                }
+                CompositionLocalProvider(LocalReducedMotion provides false) {
+                    LazyColumn(modifier = Modifier.height(60.dp)) {
+                        item {
+                            normalDefaultModifier = litHubAnimateItem(modifier = baseModifier)
+                            normalNoFadeInModifier = litHubAnimateItem(modifier = baseModifier, fadeInSpec = null)
+                            Text("normal-item", modifier = normalDefaultModifier)
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertSame(baseModifier, reducedModifier)
+        assertNotEquals(baseModifier, normalDefaultModifier)
+        assertNotEquals(baseModifier, normalNoFadeInModifier)
+        assertNotEquals(normalDefaultModifier, normalNoFadeInModifier)
+    }
+
+    @Test
+    fun `LitHubWavyProgressIndicator renders static bar under reducedMotion and wavy indicator otherwise`() {
+        composeRule.setContent {
+            Column {
+                LitHubTheme(reducedMotion = true) {
+                    LitHubWavyProgressIndicator(
+                        modifier =
+                            Modifier
+                                .width(200.dp)
+                                .testTag("reduced-progress"),
+                    )
+                }
+                LitHubTheme(reducedMotion = false) {
+                    LitHubWavyProgressIndicator(
+                        modifier =
+                            Modifier
+                                .width(200.dp)
+                                .testTag("normal-progress"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val reducedNode = composeRule.onNodeWithTag("reduced-progress")
+        val normalNode = composeRule.onNodeWithTag("normal-progress")
+        reducedNode.assertExists()
+        normalNode.assertExists()
+        reducedNode.assert(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+        normalNode.assert(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+
+        val reducedHeight: Dp = reducedNode.getUnclippedBoundsInRoot().height
+        val normalHeight: Dp = normalNode.getUnclippedBoundsInRoot().height
+        assertEquals(4.dp.value, reducedHeight.value, 0.5f)
+        assertTrue(
+            "Expected wavy progress indicator height ($normalHeight) to exceed static bar ($reducedHeight)",
+            normalHeight > reducedHeight,
+        )
     }
 }

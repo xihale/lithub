@@ -143,6 +143,38 @@ class LitHubReducedMotionGuardrailTest {
     }
 
     @Test
+    fun flagsRawAnimateItemCalls() {
+        val code =
+            """
+            package com.lithub.android.feature.search
+
+            fun BadListItem(modifier: Any) {
+                modifier.animateItem()
+            }
+            """.trimIndent()
+
+        val findings = rule.lint(code)
+        assertEquals(1, findings.size)
+        assertTrue(findings.single().message.contains("litHubAnimateItem"))
+    }
+
+    @Test
+    fun flagsRawLinearWavyProgressIndicatorCalls() {
+        val code =
+            """
+            package com.lithub.android.auth
+
+            fun BadSignInProgress() {
+                LinearWavyProgressIndicator()
+            }
+            """.trimIndent()
+
+        val findings = rule.lint(code)
+        assertEquals(1, findings.size)
+        assertTrue(findings.single().message.contains("LitHubWavyProgressIndicator"))
+    }
+
+    @Test
     fun excludesLitHubMotionFile() {
         val code =
             """
@@ -153,13 +185,30 @@ class LitHubReducedMotionGuardrailTest {
 
             val InternalSpec = spring<Float>()
 
-            suspend fun Helper(listState: Any) {
+            suspend fun Helper(listState: Any, modifier: Any) {
                 AnimatedVisibility(visible = true) {}
                 listState.animateScrollToItem(0)
+                modifier.animateItem()
             }
             """.trimIndent()
 
         val ktFile = compileContentForTest(code, "LitHubMotion.kt")
+        val findings = rule.lint(ktFile)
+        assertTrue(findings.isEmpty())
+    }
+
+    @Test
+    fun excludesLitHubWavyProgressIndicatorFile() {
+        val code =
+            """
+            package com.lithub.android.core.designsystem.component
+
+            fun LitHubWavyProgressIndicator() {
+                LinearWavyProgressIndicator()
+            }
+            """.trimIndent()
+
+        val ktFile = compileContentForTest(code, "LitHubWavyProgressIndicator.kt")
         val findings = rule.lint(ktFile)
         assertTrue(findings.isEmpty())
     }
@@ -177,9 +226,11 @@ class LitHubReducedMotionGuardrailTest {
             private val IntentionalSpec = spring<Float>()
 
             @Suppress("LitHubReducedMotionGuardrail")
-            suspend fun IntentionalCalls(listState: Any) {
+            suspend fun IntentionalCalls(listState: Any, modifier: Any) {
                 AnimatedVisibility(visible = true) {}
                 listState.animateScrollToItem(0)
+                modifier.animateItem()
+                LinearWavyProgressIndicator()
             }
             """.trimIndent()
 
