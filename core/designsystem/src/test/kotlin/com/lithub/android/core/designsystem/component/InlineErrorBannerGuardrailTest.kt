@@ -55,28 +55,63 @@ class InlineErrorBannerGuardrailTest {
     ): String {
         val firstLine = lines[startIndex]
         val match = boxCallRegex.find(firstLine) ?: return ""
-        val sb = StringBuilder()
-        var depth = 0
-        var started = false
         val maxEnd = minOf(lines.size, startIndex + 15)
-        var lineIdx = startIndex
-        while (lineIdx < maxEnd && !(started && depth == 0)) {
-            val text = if (lineIdx == startIndex) firstLine.substring(match.range.first) else lines[lineIdx]
-            sb.append(text).append('\n')
-            for (ch in text) {
-                if (ch == '(') {
-                    depth++
-                    started = true
-                } else if (ch == ')') {
-                    depth--
-                    if (started && depth == 0) {
-                        break
-                    }
+        val candidate =
+            buildString {
+                append(firstLine.substring(match.range.first))
+                for (i in (startIndex + 1) until maxEnd) {
+                    append('\n').append(lines[i])
                 }
             }
-            lineIdx++
+        var depth = 0
+        var started = false
+        var endIndex = candidate.length
+        for (idx in candidate.indices) {
+            when (candidate[idx]) {
+                '(' -> {
+                    depth++
+                    started = true
+                }
+                ')' -> depth--
+            }
+            if (started && depth == 0) {
+                endIndex = idx + 1
+                break
+            }
         }
-        return sb.toString()
+        return candidate.substring(0, endIndex)
+    }
+
+    private fun findViolationsInFile(
+        file: File,
+        root: File,
+    ): List<String> {
+        val lines = file.readLines()
+        val relPath = file.relativeTo(root).path
+        val violations = mutableListOf<String>()
+        for (i in lines.indices) {
+            val line = lines[i]
+            val bannerMatch = bespokeErrorBannerRegex.find(line)
+            if (bannerMatch != null) {
+                violations.add(
+                    "$relPath:${i + 1} declares bespoke `${bannerMatch.value}` " +
+                        "(use LitHubInlineStatusPill instead)",
+                )
+            }
+            val bgMatch =
+                if (boxCallRegex.containsMatchIn(line)) {
+                    rawErrorBackgroundRegex.find(extractBoxArgs(lines, i))
+                } else {
+                    null
+                }
+            if (bgMatch != null) {
+                violations.add(
+                    "$relPath:${i + 1} renders a raw Box with ${bgMatch.groupValues[1]} background " +
+                        "(use LitHubInlineStatusPill instead)",
+                )
+            }
+        }
+        return violations
     }
 
     @Test
@@ -85,31 +120,7 @@ class InlineErrorBannerGuardrailTest {
         val files = collectAuditedSourceFiles(root)
         assertTrue("Expected app and feature Kotlin sources to audit", files.isNotEmpty())
 
-        val violations = mutableListOf<String>()
-        for (file in files) {
-            val lines = file.readLines()
-            val relPath = file.relativeTo(root).path
-            for (i in lines.indices) {
-                val line = lines[i]
-                val bannerMatch = bespokeErrorBannerRegex.find(line)
-                if (bannerMatch != null) {
-                    violations.add(
-                        "$relPath:${i + 1} declares bespoke `${bannerMatch.value}` " +
-                            "(use LitHubInlineStatusPill instead)",
-                    )
-                }
-                if (boxCallRegex.containsMatchIn(line)) {
-                    val boxArgs = extractBoxArgs(lines, i)
-                    val bgMatch = rawErrorBackgroundRegex.find(boxArgs)
-                    if (bgMatch != null) {
-                        violations.add(
-                            "$relPath:${i + 1} renders a raw Box with ${bgMatch.groupValues[1]} background " +
-                                "(use LitHubInlineStatusPill instead)",
-                        )
-                    }
-                }
-            }
-        }
+        val violations = files.flatMap { findViolationsInFile(it, root) }
 
         assertTrue(
             "Found bespoke inline error banners outside :core:designsystem:\n${violations.joinToString("\n")}",

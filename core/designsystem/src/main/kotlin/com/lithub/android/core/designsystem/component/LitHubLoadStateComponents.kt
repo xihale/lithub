@@ -108,32 +108,12 @@ fun LitHubInlineStatusPill(
                     tint = colors.iconTint,
                     modifier = Modifier.size(18.dp),
                 )
-                Column(
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .padding(vertical = 8.dp)
-                            .semantics(mergeDescendants = true) {}
-                            .litHubLiveRegion(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    if (!title.isNullOrBlank()) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = maxLines,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                LitHubInlineStatusText(
+                    title = title,
+                    message = message,
+                    maxLines = maxLines,
+                    modifier = Modifier.weight(1f),
+                )
                 if (onRetry != null) {
                     LitHubInlineStatusRetryButton(
                         retryLabel = retryLabel,
@@ -143,6 +123,40 @@ fun LitHubInlineStatusPill(
             }
             LitHubHairlineDivider(startIndent = 0.dp, endIndent = 0.dp)
         }
+    }
+}
+
+@Composable
+private fun LitHubInlineStatusText(
+    title: String?,
+    message: String,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .padding(vertical = 8.dp)
+                .semantics(mergeDescendants = true) {}
+                .litHubLiveRegion(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (!title.isNullOrBlank()) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
