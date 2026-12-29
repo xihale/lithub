@@ -1953,6 +1953,20 @@ internal fun normalizeGitHubCommitUrl(url: String): String {
     return web.replace(GITHUB_COMMITS_PATH_REGEX, "/commit/$1")
 }
 
+private val REPO_ISSUES_STATE_QUALIFIERS =
+    setOf("is:open", "is:closed", "is:merged", "state:open", "state:closed")
+
+private fun hasExplicitTypeQualifier(qualifiers: List<String>): Boolean =
+    qualifiers.any { it.equals("is:pr", ignoreCase = true) || it.equals("is:issue", ignoreCase = true) }
+
+private fun hasExplicitStateQualifier(qualifiers: List<String>): Boolean =
+    qualifiers.any { it.lowercase() in REPO_ISSUES_STATE_QUALIFIERS }
+
+private fun formatSearchLabelQualifier(label: String): String {
+    val escaped = label.replace("\"", "")
+    return if (escaped.any { it.isWhitespace() }) """label:"$escaped"""" else "label:$escaped"
+}
+
 internal fun buildRepoIssuesSearchQuery(
     owner: String,
     repo: String,
@@ -1962,45 +1976,23 @@ internal fun buildRepoIssuesSearchQuery(
     label: String? = null,
     author: String? = null,
 ): String {
-    val trimmedOwner = owner.trim()
-    val trimmedRepo = repo.trim()
-    val repoQualifier = "repo:$trimmedOwner/$trimmedRepo"
+    val repoQualifier = "repo:${owner.trim()}/${repo.trim()}"
     val cleanQuery = query.trim()
     val queryQualifiers = extractSearchQualifiers(cleanQuery)
     val parts = mutableListOf<String>()
     if (!queryQualifiers.any { it.equals(repoQualifier, ignoreCase = true) }) {
         parts.add(repoQualifier)
     }
-    if (isPullRequest != null) {
-        val hasTypeQualifier =
-            queryQualifiers.any {
-                it.equals("is:pr", ignoreCase = true) || it.equals("is:issue", ignoreCase = true)
-            }
-        if (!hasTypeQualifier) {
-            parts.add(if (isPullRequest) "is:pr" else "is:issue")
-        }
+    if (isPullRequest != null && !hasExplicitTypeQualifier(queryQualifiers)) {
+        parts.add(if (isPullRequest) "is:pr" else "is:issue")
     }
     val normalizedState = state?.trim()?.lowercase()
-    val hasStateQualifier =
-        queryQualifiers.any { token ->
-            val lower = token.lowercase()
-            lower == "is:open" ||
-                lower == "is:closed" ||
-                lower == "is:merged" ||
-                lower == "state:open" ||
-                lower == "state:closed"
-        }
-    if ((normalizedState == "open" || normalizedState == "closed") && !hasStateQualifier) {
+    if ((normalizedState == "open" || normalizedState == "closed") && !hasExplicitStateQualifier(queryQualifiers)) {
         parts.add("is:$normalizedState")
     }
     val cleanLabel = label?.trim().orEmpty()
     if (cleanLabel.isNotEmpty()) {
-        val escaped = cleanLabel.replace("\"", "")
-        if (escaped.any { it.isWhitespace() }) {
-            parts.add("""label:"$escaped"""")
-        } else {
-            parts.add("label:$escaped")
-        }
+        parts.add(formatSearchLabelQualifier(cleanLabel))
     }
     val cleanAuthor = author?.trim()?.removePrefix("@").orEmpty()
     if (cleanAuthor.isNotEmpty()) {

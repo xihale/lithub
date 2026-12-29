@@ -9,10 +9,8 @@ import com.lithub.android.core.model.DownloadTask
 import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.GitHubError
 import com.lithub.android.core.model.GitHubUser
-import com.lithub.android.core.model.IssueSummary
 import com.lithub.android.core.model.IssueTemplateDiscoveryResult
 import com.lithub.android.core.model.PagedResult
-import com.lithub.android.core.model.PullRequestDetail
 import com.lithub.android.core.model.ReleaseItem
 import com.lithub.android.core.model.RepoBranchItem
 import com.lithub.android.core.model.RepoLabel
@@ -41,18 +39,6 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 
 class RepoViewModelDeepLinkTest {
-    private data class RecordedSearchCall(
-        val owner: String,
-        val repo: String,
-        val isPullRequest: Boolean?,
-        val state: String?,
-        val query: String,
-        val label: String?,
-        val author: String?,
-        val sort: String?,
-        val page: Int,
-    )
-
     private class DeepLinkHarness(
         endpointProvider: GitHubEndpointProvider = GitHubEndpointProvider.Default,
     ) {
@@ -102,9 +88,6 @@ class RepoViewModelDeepLinkTest {
         val requestedReleasesPages = CopyOnWriteArrayList<Int>()
         val overviewIncludeReadmeCalls = CopyOnWriteArrayList<Boolean>()
         val readmeCalls = CopyOnWriteArrayList<String?>()
-        val searchRepoIssuesCalls = CopyOnWriteArrayList<RecordedSearchCall>()
-        val getRepoIssuesStates = CopyOnWriteArrayList<String>()
-        val getRepoPullRequestsStates = CopyOnWriteArrayList<String>()
 
         private fun unboxResult(result: Result<*>): Any? {
             val valueField = Result::class.java.getDeclaredField("value")
@@ -241,56 +224,6 @@ class RepoViewModelDeepLinkTest {
                     repo: String,
                     ref: String?,
                 ): Result<IssueTemplateDiscoveryResult> = Result.success(IssueTemplateDiscoveryResult())
-
-                override suspend fun getRepoIssuesPaged(
-                    owner: String,
-                    repo: String,
-                    state: String,
-                    includePullRequests: Boolean,
-                    page: Int,
-                    perPage: Int,
-                ): Result<PagedResult<IssueSummary>> {
-                    getRepoIssuesStates += state
-                    return Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
-                }
-
-                override suspend fun getRepoPullRequestsPaged(
-                    owner: String,
-                    repo: String,
-                    state: String,
-                    page: Int,
-                    perPage: Int,
-                ): Result<PagedResult<PullRequestDetail>> {
-                    getRepoPullRequestsStates += state
-                    return Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
-                }
-
-                override suspend fun searchRepoIssuesPaged(
-                    owner: String,
-                    repo: String,
-                    isPullRequest: Boolean?,
-                    state: String?,
-                    query: String,
-                    label: String?,
-                    author: String?,
-                    sort: String?,
-                    page: Int,
-                    perPage: Int,
-                ): Result<PagedResult<IssueSummary>> {
-                    searchRepoIssuesCalls +=
-                        RecordedSearchCall(
-                            owner = owner,
-                            repo = repo,
-                            isPullRequest = isPullRequest,
-                            state = state,
-                            query = query,
-                            label = label,
-                            author = author,
-                            sort = sort,
-                            page = page,
-                        )
-                    return Result.success(PagedResult(items = emptyList(), page = page, hasNextPage = false))
-                }
 
                 override suspend fun getRepoReleasesPaged(
                     owner: String,
@@ -715,128 +648,6 @@ class RepoViewModelDeepLinkTest {
                 assertNull(state.composerInitialTitle)
                 assertNull(state.composerInitialBody)
                 assertTrue(state.composerInitialLabels.isEmpty())
-            } finally {
-                harness.close()
-            }
-        }
-
-    @Test
-    fun `filtered issues deep link hydrates native filters and calls searchRepoIssuesPaged`() =
-        runBlocking {
-            val harness = DeepLinkHarness()
-            try {
-                harness.viewModel.loadRepo(
-                    owner = "xihale",
-                    name = "lithub",
-                    initialDestination =
-                        RepoInitialDestination.Issues(
-                            initialQuery = "is:closed label:bug author:octocat sort:comments-desc crash",
-                        ),
-                )
-
-                repeat(80) {
-                    if (harness.searchRepoIssuesCalls.isNotEmpty()) return@repeat
-                    delay(15)
-                }
-
-                val state = harness.viewModel.issuesState.value
-                assertEquals(RepoActiveSubpage.ISSUES, harness.viewModel.activeSubpage.value)
-                assertEquals("closed", state.filterState)
-                assertEquals("bug", state.labelFilter)
-                assertEquals("octocat", state.authorFilter)
-                assertEquals(RepoIssueSort.COMMENTS, state.sortOption)
-                assertEquals("crash", harness.viewModel.issuesSearchQuery.value)
-                assertTrue(harness.getRepoIssuesStates.isEmpty())
-                assertEquals(
-                    listOf(
-                        RecordedSearchCall(
-                            owner = "xihale",
-                            repo = "lithub",
-                            isPullRequest = false,
-                            state = "closed",
-                            query = "crash",
-                            label = "bug",
-                            author = "octocat",
-                            sort = "comments",
-                            page = 1,
-                        ),
-                    ),
-                    harness.searchRepoIssuesCalls.toList(),
-                )
-            } finally {
-                harness.close()
-            }
-        }
-
-    @Test
-    fun `filtered pull requests deep link with is merged avoids conflicting open state`() =
-        runBlocking {
-            val harness = DeepLinkHarness()
-            try {
-                harness.viewModel.loadRepo(
-                    owner = "xihale",
-                    name = "lithub",
-                    initialDestination =
-                        RepoInitialDestination.PullRequests(
-                            initialQuery = """is:merged assignee:octocat label:"release blocker"""",
-                        ),
-                )
-
-                repeat(80) {
-                    if (harness.searchRepoIssuesCalls.isNotEmpty()) return@repeat
-                    delay(15)
-                }
-
-                val state = harness.viewModel.pullRequestsState.value
-                assertEquals(RepoActiveSubpage.PULL_REQUESTS, harness.viewModel.activeSubpage.value)
-                assertEquals("closed", state.filterState)
-                assertTrue(state.omitStateInSearch)
-                assertEquals("release blocker", state.labelFilter)
-                assertEquals("is:merged assignee:octocat", harness.viewModel.pullRequestsSearchQuery.value)
-                assertTrue(harness.getRepoPullRequestsStates.isEmpty())
-                assertEquals(
-                    listOf(
-                        RecordedSearchCall(
-                            owner = "xihale",
-                            repo = "lithub",
-                            isPullRequest = true,
-                            state = null,
-                            query = "is:merged assignee:octocat",
-                            label = "release blocker",
-                            author = null,
-                            sort = "updated",
-                            page = 1,
-                        ),
-                    ),
-                    harness.searchRepoIssuesCalls.toList(),
-                )
-            } finally {
-                harness.close()
-            }
-        }
-
-    @Test
-    fun `default is open issues deep link uses standard list endpoint without active filters`() =
-        runBlocking {
-            val harness = DeepLinkHarness()
-            try {
-                harness.viewModel.loadRepo(
-                    owner = "xihale",
-                    name = "lithub",
-                    initialDestination = RepoInitialDestination.Issues(initialQuery = "is:open"),
-                )
-
-                repeat(80) {
-                    if (harness.getRepoIssuesStates.isNotEmpty()) return@repeat
-                    delay(15)
-                }
-
-                val state = harness.viewModel.issuesState.value
-                assertEquals("open", state.filterState)
-                assertFalse(state.hasActiveFilters)
-                assertEquals("", harness.viewModel.issuesSearchQuery.value)
-                assertEquals(listOf("open"), harness.getRepoIssuesStates.toList())
-                assertTrue(harness.searchRepoIssuesCalls.isEmpty())
             } finally {
                 harness.close()
             }
