@@ -617,27 +617,11 @@ internal fun RepoCommitsScreen(
                                 },
                         )
                     state.commits.isEmpty() ->
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                        ) {
-                            LitHubEmptyState(
-                                title = stringResource(R.string.repo_commits_empty_title),
-                                subtitle =
-                                    if (activePathFilter != null) {
-                                        stringResource(
-                                            R.string.repo_commits_empty_path_subtitle,
-                                            activePathFilter,
-                                            displayBranch,
-                                        )
-                                    } else {
-                                        stringResource(R.string.repo_commits_empty_subtitle, displayBranch)
-                                    },
-                                icon = LitHubIcons.Commit,
-                            )
-                        }
+                        CommitsEmptyState(
+                            activePathFilter = activePathFilter,
+                            displayBranch = displayBranch,
+                            onClearPathFilter = repoViewModel::clearCommitsPathFilter,
+                        )
                     else -> {
                         if (state.errorMessage != null) {
                             LitHubInlineStatusPill(
@@ -694,6 +678,40 @@ internal fun RepoCommitsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun CommitsEmptyState(
+    activePathFilter: String?,
+    displayBranch: String,
+    onClearPathFilter: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+    ) {
+        LitHubEmptyState(
+            title = stringResource(R.string.repo_commits_empty_title),
+            subtitle =
+                if (activePathFilter != null) {
+                    stringResource(
+                        R.string.repo_commits_empty_path_subtitle,
+                        activePathFilter,
+                        displayBranch,
+                    )
+                } else {
+                    stringResource(R.string.repo_commits_empty_subtitle, displayBranch)
+                },
+            icon = LitHubIcons.Commit,
+            actionLabel =
+                activePathFilter?.let {
+                    stringResource(R.string.repo_commits_clear_path_filter_cd)
+                },
+            onAction = activePathFilter?.let { onClearPathFilter },
+        )
     }
 }
 

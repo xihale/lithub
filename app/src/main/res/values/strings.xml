@@ -592,6 +592,8 @@
     <string name="profile_status_expire_today">Today</string>
     <string name="profile_status_expire_week">This week</string>
     <string name="profile_status_action_clear">Clear status</string>
+    <string name="profile_status_clear_confirm_title">Clear status?</string>
+    <string name="profile_status_clear_confirm_message">This will remove your current GitHub status message and emoji.</string>
     <string name="profile_status_updated">Status updated</string>
     <string name="profile_status_cleared">Status cleared</string>
     <string name="profile_updated">Profile updated</string>

@@ -13,6 +13,7 @@ import com.lithub.android.core.model.SavedReply
 import com.lithub.android.core.model.TrackedItemKey
 import com.lithub.android.core.model.TransferableRepo
 import com.lithub.android.core.model.TransferredIssue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -131,6 +132,45 @@ class IssuePinAndTransferViewModelTest {
     }
 
     @Test
+    fun transferIssue_blocksDismissWhileTransferringAndResetsOnFailure() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val target = TransferableRepo(id = "R_core", owner = "xihale", name = "lithub-core", description = "Core")
+        val transferGate = CompletableDeferred<Result<TransferredIssue>>()
+        val repo =
+            FakePinTransferRepository(
+                currentIssue = sampleIssue(state = "OPEN", viewerCanEdit = true),
+                transferableRepos = listOf(target),
+                transferHandler = { transferGate.await() },
+            )
+        val vm = IssueDetailViewModel(repository = repo, authRepository = FakeAuthRepository(), externalScope = scope)
+        try {
+            vm.bind("xihale", "lithub", 412)
+            vm.openTransferSheet()
+            vm.selectTransferRepo("R_core")
+
+            vm.confirmTransferIssue()
+            assertTrue(vm.uiState.value.isTransferring)
+            assertTrue(vm.uiState.value.isTransferSheetOpen)
+
+            // Dismissing while transfer is in flight is blocked
+            vm.dismissTransferSheet()
+            assertTrue(vm.uiState.value.isTransferSheetOpen)
+
+            transferGate.complete(
+                Result.failure(
+                    GitHubErrorException(GitHubError.ValidationFailed, "Transfer rejected"),
+                ),
+            )
+
+            assertFalse(vm.uiState.value.isTransferring)
+            assertTrue(vm.uiState.value.isTransferSheetOpen)
+            assertNotNull(vm.uiState.value.snackbarError)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun openTransferSheet_blockedForClosedIssueOrReadOnlyUser() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val closedRepo = FakePinTransferRepository(currentIssue = sampleIssue(state = "CLOSED", viewerCanEdit = true))
@@ -210,6 +250,7 @@ class IssuePinAndTransferViewModelTest {
         private val transferableRepos: List<TransferableRepo> = emptyList(),
         private val transferResult: Result<TransferredIssue> =
             Result.success(TransferredIssue(owner = "xihale", repo = "lithub-core", number = 1)),
+        private val transferHandler: (suspend () -> Result<TransferredIssue>)? = null,
     ) : PrTestRepositoryBase() {
         var pinCalls = 0
         var unpinCalls = 0
@@ -283,7 +324,7 @@ class IssuePinAndTransferViewModelTest {
         ): Result<TransferredIssue> {
             lastTransferRepoId = targetRepositoryId
             lastTransferCreateLabels = createLabelsIfMissing
-            return transferResult
+            return transferHandler?.invoke() ?: transferResult
         }
     }
 }

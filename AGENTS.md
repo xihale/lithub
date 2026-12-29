@@ -224,6 +224,38 @@ Run these exact commands before opening or updating a pull request. They match t
 - **`static-analysis`** (gated on `changes`): runs `./gradlew spotlessCheck detekt` across the root project and all modules.
 - **`ci-status`**: final aggregator job (`if: always()`, `needs: [changes, build, release-build, unit-tests, lint, static-analysis]`) that succeeds on documentation-only runs (when the five Android jobs are intentionally skipped) and full green runs, and fails if `changes` fails/cancels or any Android job fails, cancels, or is unexpectedly skipped.
 
+### Main Branch Ruleset & Drift Verification
+
+The `main` branch (`refs/heads/main`) is governed by the version-controlled GitHub Repository Ruleset in `.github/rulesets/main-protection.json` (`enforcement: "active"`):
+
+- **Blocked direct and destructive writes**: Blocks branch deletion (`deletion`), blocks force pushes (`non_fast_forward`), and requires all changes to land via pull requests (`pull_request`).
+- **Required CI gate & up-to-date branches**: Enforces `ci-status` via `required_status_checks` with `strict_required_status_checks_policy: true`, so pull requests cannot merge until their branch is up to date with `main` and `ci-status` succeeds on the latest commit (covering both full Android runs and documentation-only runs).
+- **Bypass policy**: `bypass_actors` is empty (`[]`) by default. Do not add broad bypass actors; if an administrator emergency bypass is ever needed, document it explicitly and keep it disabled by default.
+
+Repository administrators can apply or update the live ruleset on GitHub using `gh api`:
+
+```bash
+# Initial creation of the main-protection ruleset:
+gh api --method POST \
+  -H "Accept: application/vnd.github+json" \
+  -H "X-GitHub-Api-Version: 2022-11-28" \
+  /repos/xihale/lithub/rulesets \
+  --input .github/rulesets/main-protection.json
+
+# Updating an existing ruleset (replace <RULESET_ID> with the id from GET /repos/xihale/lithub/rulesets):
+gh api --method PUT \
+  -H "Accept: application/vnd.github+json" \
+  -H "X-GitHub-Api-Version: 2022-11-28" \
+  /repos/xihale/lithub/rulesets/<RULESET_ID> \
+  --input .github/rulesets/main-protection.json
+```
+
+Verify that live GitHub settings match `.github/rulesets/main-protection.json` with the read-only drift-check script (also scheduled weekly and manually runnable via `.github/workflows/ruleset-drift.yml`):
+
+```bash
+.github/scripts/check-main-ruleset.sh
+```
+
 Obsolete `pull_request` runs are cancelled via per-PR concurrency groups (`cancel-in-progress: true`); non-PR runs (including `push` runs on `main`) group on `github.ref` with `cancel-in-progress: false` so concurrent `main` pushes queue cleanly without overlapping or cancelling. Failure diagnostics are uploaded as artifacts (retention 14 days):
 
 - **R8 release diagnostics**: `app/build/outputs/mapping/release/missing_rules.txt`, `app/build/outputs/mapping/release/configuration.txt`, `app/build/outputs/mapping/release/usage.txt`, and `app/build/outputs/mapping/release/seeds.txt` (`r8-release-diagnostics`).

@@ -299,4 +299,29 @@ class RepoCodeTouchTargetTest {
         composeRule.waitForIdle()
         draftRow.assertIsOn()
     }
+
+    @Test
+    fun blameToggleButton_preserves48dpTouchTargetAndToggleSemantics() {
+        var active by mutableStateOf(false)
+
+        composeRule.setContent {
+            LitHubTheme {
+                BlameToggleButton(
+                    active = active,
+                    onToggle = { active = !active },
+                )
+            }
+        }
+
+        val blameNode = composeRule.onNodeWithText("Blame")
+        blameNode
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsOff()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(active)
+        blameNode.assertIsOn()
+    }
 }

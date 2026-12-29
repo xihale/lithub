@@ -419,9 +419,13 @@ class TodayViewModelLoadStateTest {
             vm.dismissNewIssueSheet()
             assertFalse(vm.sheetState.value.isNewIssueSheetOpen)
             assertNull(vm.sheetState.value.issueSubmitError)
+            assertEquals("", vm.sheetState.value.issueTitleDraft)
+            assertEquals("", vm.sheetState.value.issueBodyDraft)
 
             // Reopen and retry succeeds
             vm.onNewIssueSelected()
+            vm.updateIssueTitle("Fix snackbar layering v2")
+            vm.updateIssueBody("Updated details")
             harness.repo.createIssueResult =
                 Result.success(
                     CreatedIssue(number = 99, title = "Fix snackbar layering v2"),
@@ -476,9 +480,14 @@ class TodayViewModelLoadStateTest {
             vm.dismissCreateRepoSheet()
             assertFalse(vm.sheetState.value.isCreateRepoSheetOpen)
             assertNull(vm.sheetState.value.createRepoError)
+            assertEquals("", vm.sheetState.value.repoNameDraft)
+            assertEquals("", vm.sheetState.value.repoDescriptionDraft)
+            assertFalse(vm.sheetState.value.repoIsPrivate)
+            assertTrue(vm.sheetState.value.repoAutoInit)
 
             // Reopen and retry succeeds
             vm.onCreateRepoSelected()
+            vm.updateRepoNameDraft("awesome-app-2")
             harness.repo.createRepositoryResult =
                 Result.success(
                     CreatedRepo(name = "awesome-app-2", fullName = "xihale/awesome-app-2", owner = "xihale"),

@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lithub.android.core.designsystem.component.LitHubAvatar
+import com.lithub.android.core.designsystem.component.LitHubComposerScaffold
 import com.lithub.android.core.designsystem.component.LitHubDestructiveConfirmDialog
 import com.lithub.android.core.designsystem.component.LitHubEmptyState
 import com.lithub.android.core.designsystem.component.LitHubErrorState
@@ -116,6 +117,7 @@ import com.lithub.android.core.designsystem.component.asString
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberFormattedRelativeTime
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
+import com.lithub.android.core.designsystem.component.rememberLitHubUnsavedDraftGuard
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
 import com.lithub.android.core.designsystem.component.resolve
 import com.lithub.android.core.designsystem.component.searchScopeIcon
@@ -2315,7 +2317,7 @@ private fun QuickActionRow(
 }
 
 @Composable
-private fun NewIssueSheetContent(
+internal fun NewIssueSheetContent(
     repos: List<RepoSummary>,
     selectedRepoFullName: String,
     title: String,
@@ -2329,11 +2331,20 @@ private fun NewIssueSheetContent(
     onSubmit: () -> Unit,
 ) {
     val extended = LitHubTheme.extendedColors
-    LitHubFullScreenSheetScaffold(
+    val hasUnsavedChanges = title.isNotBlank() || body.isNotBlank()
+    val draftGuard =
+        rememberLitHubUnsavedDraftGuard(
+            hasUnsavedChanges = hasUnsavedChanges,
+            isSubmitting = isSubmitting,
+            onConfirmExit = onCancel,
+            interceptSystemBack = isSubmitting,
+        )
+    LitHubComposerScaffold(
         title = stringResource(R.string.today_new_issue_title),
-        onBack = onCancel,
-        navigationContentDescription = stringResource(R.string.today_back_cd),
-        navigationEnabled = !isSubmitting,
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isSubmitting,
+        onDismiss = onCancel,
+        draftGuard = draftGuard,
         topBarBanner =
             if (submitError != null) {
                 {
@@ -2444,7 +2455,7 @@ private fun NewIssueSheetContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(
-                    onClick = onCancel,
+                    onClick = draftGuard::requestExit,
                     enabled = !isSubmitting,
                 ) {
                     Text(stringResource(R.string.today_action_cancel))
@@ -2480,7 +2491,7 @@ private fun NewIssueSheetContent(
 }
 
 @Composable
-private fun CreateRepoSheetContent(
+internal fun CreateRepoSheetContent(
     name: String,
     description: String,
     isPrivate: Boolean,
@@ -2494,11 +2505,20 @@ private fun CreateRepoSheetContent(
     onCancel: () -> Unit,
     onSubmit: () -> Unit,
 ) {
-    LitHubFullScreenSheetScaffold(
+    val hasUnsavedChanges = name.isNotBlank() || description.isNotBlank() || isPrivate || !autoInit
+    val draftGuard =
+        rememberLitHubUnsavedDraftGuard(
+            hasUnsavedChanges = hasUnsavedChanges,
+            isSubmitting = isCreating,
+            onConfirmExit = onCancel,
+            interceptSystemBack = isCreating,
+        )
+    LitHubComposerScaffold(
         title = stringResource(R.string.today_create_repo_title),
-        onBack = onCancel,
-        navigationContentDescription = stringResource(R.string.today_back_cd),
-        navigationEnabled = !isCreating,
+        hasUnsavedChanges = hasUnsavedChanges,
+        isSubmitting = isCreating,
+        onDismiss = onCancel,
+        draftGuard = draftGuard,
         topBarBanner =
             if (submitError != null) {
                 {
@@ -2558,7 +2578,7 @@ private fun CreateRepoSheetContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(
-                    onClick = onCancel,
+                    onClick = draftGuard::requestExit,
                     enabled = !isCreating,
                 ) {
                     Text(stringResource(R.string.today_action_cancel))

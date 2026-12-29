@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -87,6 +86,41 @@ internal fun buildVisibleBlameGroups(
     }
 }
 
+internal enum class CodeBackAction {
+    EXIT_IMMERSIVE,
+    STEP_BACK_BLAME,
+    NAVIGATE_UP,
+}
+
+internal fun resolveCodeBackAction(
+    explicitImmersiveActive: Boolean,
+    blameEnabled: Boolean,
+    hasPriorBlameRefs: Boolean,
+): CodeBackAction =
+    when {
+        explicitImmersiveActive -> CodeBackAction.EXIT_IMMERSIVE
+        blameEnabled && hasPriorBlameRefs -> CodeBackAction.STEP_BACK_BLAME
+        else -> CodeBackAction.NAVIGATE_UP
+    }
+
+internal fun resolveBlameListItemIndex(
+    visibleGroups: List<VisibleBlameGroup>,
+    targetLineIndex: Int,
+): Int? {
+    if (targetLineIndex < 0 || visibleGroups.isEmpty()) return null
+    var itemIndex = 0
+    var resolvedIndex: Int? = null
+    for (group in visibleGroups) {
+        itemIndex += 1
+        if (targetLineIndex in group.lineIndices) {
+            resolvedIndex = itemIndex + (targetLineIndex - group.lineIndices.first)
+            break
+        }
+        itemIndex += group.lineIndices.last - group.lineIndices.first + 1
+    }
+    return resolvedIndex
+}
+
 internal fun blameAgeAccentColor(
     age: Int,
     extended: LitHubExtendedColors,
@@ -122,7 +156,7 @@ internal fun BlameToggleButton(
         modifier =
             modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clip(CircleShape)
+                .clip(LitHubControlShape)
                 .semantics { toggleableState = ToggleableState(active) }
                 .clickable(
                     role = Role.Button,
@@ -132,7 +166,7 @@ internal fun BlameToggleButton(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = CircleShape,
+            shape = LitHubControlShape,
             color = containerColor,
             border = if (active) null else BorderStroke(0.5.dp, extended.cardBorder),
         ) {
