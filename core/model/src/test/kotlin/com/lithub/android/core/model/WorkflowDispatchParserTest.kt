@@ -125,12 +125,33 @@ class WorkflowDispatchParserTest {
     }
 
     @Test
-    fun `returns Malformed for invalid YAML syntax or non-mapping root`() {
+    fun `returns Malformed with typed reason for invalid YAML syntax or structure`() {
         val badSyntax = WorkflowDispatchParser.parse("on:\n  workflow_dispatch:\n    inputs: [unclosed")
         assertTrue(badSyntax is WorkflowDispatchParseResult.Malformed)
+        assertEquals(
+            WorkflowDispatchMalformedReason.INVALID_YAML_SYNTAX,
+            (badSyntax as WorkflowDispatchParseResult.Malformed).reason,
+        )
 
         val nonMappingRoot = WorkflowDispatchParser.parse("- just\n- a\n- list")
         assertTrue(nonMappingRoot is WorkflowDispatchParseResult.Malformed)
+        assertEquals(
+            WorkflowDispatchMalformedReason.INVALID_ROOT_STRUCTURE,
+            (nonMappingRoot as WorkflowDispatchParseResult.Malformed).reason,
+        )
+
+        val badTriggerSection =
+            WorkflowDispatchParser.parse(
+                """
+                on:
+                  workflow_dispatch: not_a_map
+                """.trimIndent(),
+            )
+        assertTrue(badTriggerSection is WorkflowDispatchParseResult.Malformed)
+        assertEquals(
+            WorkflowDispatchMalformedReason.INVALID_TRIGGER_STRUCTURE,
+            (badTriggerSection as WorkflowDispatchParseResult.Malformed).reason,
+        )
 
         val badInputsSection =
             WorkflowDispatchParser.parse(
@@ -141,6 +162,10 @@ class WorkflowDispatchParserTest {
                 """.trimIndent(),
             )
         assertTrue(badInputsSection is WorkflowDispatchParseResult.Malformed)
+        assertEquals(
+            WorkflowDispatchMalformedReason.INVALID_INPUTS_STRUCTURE,
+            (badInputsSection as WorkflowDispatchParseResult.Malformed).reason,
+        )
     }
 
     @Test

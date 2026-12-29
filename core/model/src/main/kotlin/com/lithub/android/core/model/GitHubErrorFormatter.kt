@@ -123,9 +123,10 @@ object GitHubErrorFormatter {
                     return classifyHttpCode(HttpErrorInfo(code = parsedCode), message)
                 }
             }
-            if (!looksLikeRawTechnicalMessage(message)) {
-                return GitHubError.CustomMessage(message)
-            }
+        }
+
+        if (error is IllegalArgumentException) {
+            return GitHubError.ValidationFailed
         }
 
         return GitHubError.Unknown
@@ -380,45 +381,5 @@ object GitHubErrorFormatter {
             depth++
         }
         return null
-    }
-
-    private fun looksLikeRawTechnicalMessage(message: String): Boolean {
-        val trimmed = message.trim()
-        if (rawHttpRegex.containsMatchIn(trimmed)) return true
-        if (trimmed.contains("java.net.") ||
-            trimmed.contains("javax.net.") ||
-            trimmed.contains("okhttp3.") ||
-            trimmed.contains("kotlinx.serialization.") ||
-            trimmed.contains("com.google.gson.") ||
-            trimmed.contains("com.squareup.moshi.") ||
-            trimmed.contains("SerializationException", ignoreCase = true) ||
-            trimmed.contains("JsonDecodingException", ignoreCase = true) ||
-            trimmed.contains("MalformedJsonException", ignoreCase = true) ||
-            trimmed.contains("Unexpected JSON token", ignoreCase = true) ||
-            trimmed.contains("Expected BEGIN_OBJECT", ignoreCase = true) ||
-            trimmed.contains("Expected start of the", ignoreCase = true) ||
-            (trimmed.contains("Fields [") && trimmed.contains("are required")) ||
-            trimmed.startsWith("Illegal input:", ignoreCase = true)
-        ) {
-            return true
-        }
-        if (isGraphQlOrStorageTechnicalMessage(trimmed)) {
-            return true
-        }
-        if (trimmed.startsWith("Failed to connect to", ignoreCase = true) ||
-            trimmed.startsWith("Unable to resolve host", ignoreCase = true)
-        ) {
-            return true
-        }
-        return false
-    }
-
-    private fun isGraphQlOrStorageTechnicalMessage(trimmed: String): Boolean {
-        val keywords = listOf("GraphQL", "node_id", "node ID", "MediaStore")
-        val hasKeyword = keywords.any { trimmed.contains(it, ignoreCase = true) }
-        val isMissingPayload =
-            trimmed.contains("Missing ", ignoreCase = true) &&
-                trimmed.contains("payload", ignoreCase = true)
-        return hasKeyword || isMissingPayload
     }
 }

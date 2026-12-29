@@ -20,6 +20,7 @@ import com.lithub.android.core.model.DownloadEnqueueResult
 import com.lithub.android.core.model.DownloadTask
 import com.lithub.android.core.model.GitHubEndpointProvider
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubErrorException
 import com.lithub.android.core.model.GitHubErrorFormatter
 import com.lithub.android.core.model.GitHubUrlBuilder
 import com.lithub.android.core.model.IssueSummary
@@ -48,6 +49,7 @@ import com.lithub.android.core.model.UserSummary
 import com.lithub.android.core.model.WorkflowArtifact
 import com.lithub.android.core.model.WorkflowDispatchInput
 import com.lithub.android.core.model.WorkflowDispatchInputType
+import com.lithub.android.core.model.WorkflowDispatchMalformedReason
 import com.lithub.android.core.model.WorkflowDispatchParseResult
 import com.lithub.android.core.model.WorkflowDispatchParser
 import com.lithub.android.core.model.WorkflowJobItem
@@ -90,6 +92,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import timber.log.Timber
 import javax.inject.Inject
 import com.lithub.android.core.designsystem.R as DesignSystemR
 
@@ -124,7 +127,7 @@ data class DispatchWorkflowInputsState(
     val ref: String = "",
     val isLoading: Boolean = false,
     val loadError: GitHubError? = null,
-    val parseError: String? = null,
+    val parseError: WorkflowDispatchMalformedReason? = null,
     val hasWorkflowDispatchTrigger: Boolean = true,
     val inputs: ImmutableList<WorkflowDispatchInput> = persistentListOf(),
     val truncatedCount: Int = 0,
@@ -5975,7 +5978,8 @@ class RepoViewModel internal constructor(
         val key = repoKey.value ?: return
         val runId = run.id.toLongOrNull()
         if (runId == null) {
-            onResult(Result.failure(IllegalArgumentException("Invalid workflow run ID.")))
+            Timber.w("Invalid workflow run ID: %s", run.id)
+            onResult(Result.failure(GitHubErrorException(GitHubError.ValidationFailed, "Invalid workflow run ID.")))
             return
         }
         if (_actionsState.value.isPerformingRunAction) return
@@ -6159,6 +6163,7 @@ class RepoViewModel internal constructor(
                 }
             }
             is WorkflowDispatchParseResult.Malformed -> {
+                Timber.w("Malformed workflow YAML (%s): %s", parsed.reason, parsed.diagnosticMessage)
                 _actionsState.update { state ->
                     state.copy(
                         dispatchInputsState =
@@ -6167,7 +6172,7 @@ class RepoViewModel internal constructor(
                                 ref = ref,
                                 isLoading = false,
                                 loadError = null,
-                                parseError = parsed.message,
+                                parseError = parsed.reason,
                                 hasWorkflowDispatchTrigger = true,
                                 inputs = persistentListOf(),
                                 truncatedCount = 0,
@@ -6632,7 +6637,8 @@ class RepoViewModel internal constructor(
         val releaseId = release.id.toLongOrNull()
         val cleanTag = tagName.trim()
         if (releaseId == null) {
-            onResult(Result.failure(IllegalArgumentException("Invalid release ID")))
+            Timber.w("Invalid release ID for update: %s", release.id)
+            onResult(Result.failure(GitHubErrorException(GitHubError.ValidationFailed, "Invalid release ID")))
             return
         }
         if (cleanTag.isBlank() || _releasesState.value.isSavingRelease) return
@@ -6688,7 +6694,8 @@ class RepoViewModel internal constructor(
         val key = repoKey.value ?: return
         val releaseId = release.id.toLongOrNull()
         if (releaseId == null) {
-            onResult(Result.failure(IllegalArgumentException("Invalid release ID")))
+            Timber.w("Invalid release ID for delete: %s", release.id)
+            onResult(Result.failure(GitHubErrorException(GitHubError.ValidationFailed, "Invalid release ID")))
             return
         }
         if (_releasesState.value.isDeletingRelease) return

@@ -233,20 +233,45 @@ class IssueTemplateParserTest {
     }
 
     @Test
-    fun `parseYamlFormTemplate returns Malformed for broken YAML`() {
+    fun `parseYamlFormTemplate returns Malformed with typed reasons for invalid templates`() {
         val broken = "name: [unterminated\nbody:\n  - type: input"
-        val result =
+        val syntaxResult =
             IssueTemplateParser.parseYamlFormTemplate(
                 fileName = "broken.yml",
                 path = ".github/ISSUE_TEMPLATE/broken.yml",
                 raw = broken,
             )
 
-        assertTrue(result is IssueTemplate.Malformed)
-        val malformed = result as IssueTemplate.Malformed
+        assertTrue(syntaxResult is IssueTemplate.Malformed)
+        val malformed = syntaxResult as IssueTemplate.Malformed
         assertEquals("broken.yml", malformed.fileName)
         assertEquals(broken, malformed.rawContent)
+        assertEquals(IssueTemplateMalformedReason.INVALID_SYNTAX, malformed.reason)
         assertTrue(malformed.errorMessage.isNotBlank())
+
+        val listRoot =
+            IssueTemplateParser.parseYamlFormTemplate(
+                fileName = "list.yml",
+                path = ".github/ISSUE_TEMPLATE/list.yml",
+                raw = "- not\n- a\n- map",
+            ) as IssueTemplate.Malformed
+        assertEquals(IssueTemplateMalformedReason.MISSING_TOP_LEVEL_MAPPING, listRoot.reason)
+
+        val missingFields =
+            IssueTemplateParser.parseYamlFormTemplate(
+                fileName = "missing.yml",
+                path = ".github/ISSUE_TEMPLATE/missing.yml",
+                raw = "name: Only Name",
+            ) as IssueTemplate.Malformed
+        assertEquals(IssueTemplateMalformedReason.MISSING_REQUIRED_FIELDS, missingFields.reason)
+
+        val unsupportedBody =
+            IssueTemplateParser.parseYamlFormTemplate(
+                fileName = "unsupported.yml",
+                path = ".github/ISSUE_TEMPLATE/unsupported.yml",
+                raw = "name: Bug\nbody:\n  - type: unknown_widget\n    attributes:\n      label: Nope",
+            ) as IssueTemplate.Malformed
+        assertEquals(IssueTemplateMalformedReason.UNSUPPORTED_BODY_ELEMENTS, unsupportedBody.reason)
     }
 
     @Test

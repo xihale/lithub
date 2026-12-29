@@ -5,11 +5,14 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lithub.android.core.data.LitHubRepository
+import com.lithub.android.core.designsystem.component.UiText
+import com.lithub.android.core.designsystem.component.toUiText
 import com.lithub.android.core.model.BlameRange
 import com.lithub.android.core.model.CodeSearchMatch
 import com.lithub.android.core.model.CommitCommentItem
 import com.lithub.android.core.model.CommitSummary
 import com.lithub.android.core.model.GitHubError
+import com.lithub.android.core.model.GitHubErrorException
 import com.lithub.android.core.model.GitHubErrorFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
@@ -32,6 +35,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 import java.util.PriorityQueue
 import javax.inject.Inject
 
@@ -59,7 +63,7 @@ internal data class FileEditSheetState(
     val commitTarget: FileCommitTarget = FileCommitTarget.DIRECT,
     val showDiscardDialog: Boolean = false,
     val isSubmitting: Boolean = false,
-    val errorMessage: GitHubError? = null,
+    val errorMessage: UiText? = null,
 )
 
 @Immutable
@@ -631,7 +635,7 @@ class RepoCodePowerViewModel
                     it.copy(
                         editSheet =
                             it.editSheet.copy(
-                                errorMessage = GitHubError.CustomMessage("Please enter a valid file path."),
+                                errorMessage = UiText.StringResource(R.string.repo_code_edit_error_invalid_file_path),
                             ),
                     )
                 }
@@ -658,7 +662,7 @@ class RepoCodePowerViewModel
                     it.copy(
                         editSheet =
                             it.editSheet.copy(
-                                errorMessage = GitHubError.CustomMessage("Please enter a new branch name."),
+                                errorMessage = UiText.StringResource(R.string.repo_code_edit_error_missing_branch_name),
                             ),
                     )
                 }
@@ -670,8 +674,9 @@ class RepoCodePowerViewModel
                         editSheet =
                             it.editSheet.copy(
                                 errorMessage =
-                                    GitHubError.CustomMessage(
-                                        "New branch name must differ from $baseBranch.",
+                                    UiText.StringResource(
+                                        R.string.repo_code_edit_error_branch_same_as_base,
+                                        baseBranch,
                                     ),
                             ),
                     )
@@ -702,14 +707,22 @@ class RepoCodePowerViewModel
                     }
 
                 if (sheet.mode != FileEditMode.CREATE && resolvedSha.isNullOrBlank()) {
+                    Timber.w(
+                        "Could not resolve current file SHA for %s/%s:%s on %s",
+                        owner,
+                        repo,
+                        cleanPath,
+                        baseBranch,
+                    )
                     mutableUiState.update {
                         it.copy(
                             editSheet =
                                 it.editSheet.copy(
                                     isSubmitting = false,
                                     errorMessage =
-                                        GitHubError.CustomMessage(
-                                            "Could not resolve current file SHA on $baseBranch.",
+                                        UiText.StringResource(
+                                            R.string.repo_code_edit_error_file_version_unavailable,
+                                            baseBranch,
                                         ),
                                 ),
                         )
@@ -727,16 +740,22 @@ class RepoCodePowerViewModel
                             fromBranch = baseBranch,
                         )
                     if (branchResult.isFailure) {
+                        val branchFailure = branchResult.exceptionOrNull()
+                        Timber.w(branchFailure, "Failed to create branch %s from %s", targetBranch, baseBranch)
                         mutableUiState.update {
                             it.copy(
                                 editSheet =
                                     it.editSheet.copy(
                                         isSubmitting = false,
                                         errorMessage =
-                                            GitHubErrorFormatter.classify(
-                                                branchResult.exceptionOrNull()
-                                                    ?: IllegalStateException("Failed to create branch"),
-                                            ),
+                                            GitHubErrorFormatter
+                                                .classify(
+                                                    branchFailure
+                                                        ?: GitHubErrorException(
+                                                            GitHubError.Unknown,
+                                                            "Failed to create branch",
+                                                        ),
+                                                ).toUiText(),
                                     ),
                             )
                         }
@@ -778,7 +797,7 @@ class RepoCodePowerViewModel
                             editSheet =
                                 it.editSheet.copy(
                                     isSubmitting = false,
-                                    errorMessage = GitHubErrorFormatter.classify(fileOpError),
+                                    errorMessage = GitHubErrorFormatter.classify(fileOpError).toUiText(),
                                 ),
                         )
                     }
