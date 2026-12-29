@@ -3376,6 +3376,9 @@ class DefaultLitHubRepositoryTest {
 
                     override suspend fun insert(entity: OfflinePendingActionEntity): Long = 1L
 
+                    override suspend fun insertAll(entities: List<OfflinePendingActionEntity>): List<Long> =
+                        List(entities.size) { index -> index.toLong() + 1L }
+
                     override suspend fun updateStatus(
                         id: Long,
                         status: String,
