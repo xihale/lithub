@@ -4381,25 +4381,35 @@ class DefaultLitHubRepository private constructor(
 
     // --- Paged Search ---
 
+    private fun qualifyIssueOrPrQuery(
+        trimmed: String,
+        defaultQualifier: String,
+    ): String =
+        if (
+            trimmed.contains("is:issue", ignoreCase = true) ||
+            trimmed.contains("is:pr", ignoreCase = true) ||
+            trimmed.contains("type:", ignoreCase = true)
+        ) {
+            trimmed
+        } else {
+            "$trimmed $defaultQualifier"
+        }
+
     override suspend fun searchReposPaged(
         query: String,
         sort: String?,
         order: String?,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<RepoSummary>> {
-        val trimmed = query.trim()
-        val safePage = page.coerceAtLeast(1)
-        if (trimmed.isEmpty()) {
-            return Result.success(PagedResult(emptyList(), safePage, hasNextPage = false))
-        }
-        return fetchPagedBody(
-            page = safePage,
+    ): Result<PagedResult<RepoSummary>> =
+        fetchPagedSearch(
+            query = query,
+            page = page,
             perPage = perPage,
             failureMessage = "Paged repo search failed",
-            request = { resolvedPage ->
+            request = { resolvedQuery, resolvedPage ->
                 apiService.searchRepositoriesPaged(
-                    query = trimmed,
+                    query = resolvedQuery,
                     sort = sort,
                     order = order,
                     perPage = perPage,
@@ -4407,9 +4417,8 @@ class DefaultLitHubRepository private constructor(
                 )
             },
             extractItems = { it.items },
-            mapItems = { dtos -> dtos.map { it.toSummary(isPinned = false) } },
+            mapItems = { dtos, _ -> dtos.map { it.toSummary(isPinned = false) } },
         )
-    }
 
     override suspend fun searchUsersPaged(
         query: String,
@@ -4417,19 +4426,15 @@ class DefaultLitHubRepository private constructor(
         order: String?,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<UserSummary>> {
-        val trimmed = query.trim()
-        val safePage = page.coerceAtLeast(1)
-        if (trimmed.isEmpty()) {
-            return Result.success(PagedResult(emptyList(), safePage, hasNextPage = false))
-        }
-        return fetchPagedBody(
-            page = safePage,
+    ): Result<PagedResult<UserSummary>> =
+        fetchPagedSearch(
+            query = query,
+            page = page,
             perPage = perPage,
             failureMessage = "Paged user search failed",
-            request = { resolvedPage ->
+            request = { resolvedQuery, resolvedPage ->
                 apiService.searchUsersPaged(
-                    query = trimmed,
+                    query = resolvedQuery,
                     sort = sort,
                     order = order,
                     perPage = perPage,
@@ -4437,9 +4442,8 @@ class DefaultLitHubRepository private constructor(
                 )
             },
             extractItems = { it.items },
-            mapItems = { dtos -> dtos.map { it.toUserSummary() } },
+            mapItems = { dtos, _ -> dtos.map { it.toUserSummary() } },
         )
-    }
 
     override suspend fun searchIssuesPaged(
         query: String,
@@ -4447,29 +4451,16 @@ class DefaultLitHubRepository private constructor(
         order: String?,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<IssueSummary>> {
-        val trimmed = query.trim()
-        val safePage = page.coerceAtLeast(1)
-        if (trimmed.isEmpty()) {
-            return Result.success(PagedResult(emptyList(), safePage, hasNextPage = false))
-        }
-        val qualifiedQuery =
-            if (
-                trimmed.contains("is:issue", ignoreCase = true) ||
-                trimmed.contains("is:pr", ignoreCase = true) ||
-                trimmed.contains("type:", ignoreCase = true)
-            ) {
-                trimmed
-            } else {
-                "$trimmed is:issue"
-            }
-        return fetchPagedBody(
-            page = safePage,
+    ): Result<PagedResult<IssueSummary>> =
+        fetchPagedSearch(
+            query = query,
+            page = page,
             perPage = perPage,
             failureMessage = "Paged issue search failed",
-            request = { resolvedPage ->
+            transformQuery = { qualifyIssueOrPrQuery(it, "is:issue") },
+            request = { resolvedQuery, resolvedPage ->
                 apiService.searchIssuesPaged(
-                    query = qualifiedQuery,
+                    query = resolvedQuery,
                     sort = sort,
                     order = order,
                     perPage = perPage,
@@ -4477,9 +4468,8 @@ class DefaultLitHubRepository private constructor(
                 )
             },
             extractItems = { it.items },
-            mapItems = { dtos -> dtos.map { it.toIssueSummary() } },
+            mapItems = { dtos, _ -> dtos.map { it.toIssueSummary() } },
         )
-    }
 
     override suspend fun searchPullRequestsPaged(
         query: String,
@@ -4487,28 +4477,16 @@ class DefaultLitHubRepository private constructor(
         order: String?,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<IssueSummary>> {
-        val trimmed = query.trim()
-        val safePage = page.coerceAtLeast(1)
-        if (trimmed.isEmpty()) {
-            return Result.success(PagedResult(emptyList(), safePage, hasNextPage = false))
-        }
-        val qualifiedQuery =
-            if (
-                trimmed.contains("is:pr", ignoreCase = true) ||
-                trimmed.contains("type:pr", ignoreCase = true)
-            ) {
-                trimmed
-            } else {
-                "$trimmed is:pr"
-            }
-        return fetchPagedBody(
-            page = safePage,
+    ): Result<PagedResult<IssueSummary>> =
+        fetchPagedSearch(
+            query = query,
+            page = page,
             perPage = perPage,
             failureMessage = "Paged PR search failed",
-            request = { resolvedPage ->
+            transformQuery = { qualifyIssueOrPrQuery(it, "is:pr") },
+            request = { resolvedQuery, resolvedPage ->
                 apiService.searchIssuesPaged(
-                    query = qualifiedQuery,
+                    query = resolvedQuery,
                     sort = sort,
                     order = order,
                     perPage = perPage,
@@ -4516,35 +4494,31 @@ class DefaultLitHubRepository private constructor(
                 )
             },
             extractItems = { it.items },
-            mapItems = { dtos -> dtos.map { it.toIssueSummary() } },
+            mapItems = { dtos, _ -> dtos.map { it.toIssueSummary() } },
         )
-    }
 
     override suspend fun searchCodePaged(
         query: String,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<CodeSearchMatch>> {
-        val trimmed = query.trim()
-        val safePage = page.coerceAtLeast(1)
-        if (trimmed.isEmpty()) {
-            return Result.success(PagedResult(emptyList(), safePage, hasNextPage = false))
-        }
-        return fetchPagedBody(
-            page = safePage,
+    ): Result<PagedResult<CodeSearchMatch>> =
+        fetchPagedSearch(
+            query = query,
+            page = page,
             perPage = perPage,
             failureMessage = "Paged code search failed",
-            request = { resolvedPage ->
+            request = { resolvedQuery, resolvedPage ->
                 apiService.searchCodePaged(
-                    query = trimmed,
+                    query = resolvedQuery,
                     perPage = perPage,
                     page = resolvedPage,
                 )
             },
             extractItems = { it.items },
-            mapItems = { dtos -> dtos.mapIndexed { idx, item -> item.toCodeSearchMatch(idx, trimmed) } },
+            mapItems = { dtos, resolvedQuery ->
+                dtos.mapIndexed { idx, item -> item.toCodeSearchMatch(idx, resolvedQuery) }
+            },
         )
-    }
 
     override suspend fun searchCommitsPaged(
         query: String,
@@ -4552,19 +4526,15 @@ class DefaultLitHubRepository private constructor(
         order: String?,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<CommitSearchResult>> {
-        val trimmed = query.trim()
-        val safePage = page.coerceAtLeast(1)
-        if (trimmed.isEmpty()) {
-            return Result.success(PagedResult(emptyList(), safePage, hasNextPage = false))
-        }
-        return fetchPagedBody(
-            page = safePage,
+    ): Result<PagedResult<CommitSearchResult>> =
+        fetchPagedSearch(
+            query = query,
+            page = page,
             perPage = perPage,
             failureMessage = "Paged commit search failed",
-            request = { resolvedPage ->
+            request = { resolvedQuery, resolvedPage ->
                 apiService.searchCommitsPaged(
-                    query = trimmed,
+                    query = resolvedQuery,
                     sort = sort,
                     order = order,
                     perPage = perPage,
@@ -4572,33 +4542,28 @@ class DefaultLitHubRepository private constructor(
                 )
             },
             extractItems = { it.items },
-            mapItems = { dtos -> dtos.map { it.toCommitSearchResult() } },
+            mapItems = { dtos, _ -> dtos.map { it.toCommitSearchResult() } },
         )
-    }
 
     override suspend fun searchTopicsPaged(
         query: String,
         page: Int,
         perPage: Int,
-    ): Result<PagedResult<TopicSearchItem>> {
-        val trimmed = query.trim()
-        val safePage = page.coerceAtLeast(1)
-        if (trimmed.isEmpty()) {
-            return Result.success(PagedResult(emptyList(), safePage, hasNextPage = false))
-        }
-        return fetchPagedBody(
-            page = safePage,
+    ): Result<PagedResult<TopicSearchItem>> =
+        fetchPagedSearch(
+            query = query,
+            page = page,
             perPage = perPage,
             failureMessage = "Paged topic search failed",
-            request = { resolvedPage ->
+            request = { resolvedQuery, resolvedPage ->
                 apiService.searchTopicsPaged(
-                    query = trimmed,
+                    query = resolvedQuery,
                     perPage = perPage,
                     page = resolvedPage,
                 )
             },
             extractItems = { it.items },
-            mapItems = { dtos ->
+            mapItems = { dtos, _ ->
                 dtos.filter { it.name.isNotBlank() }.map { dto ->
                     TopicSearchItem(
                         name = dto.name,
@@ -4612,7 +4577,6 @@ class DefaultLitHubRepository private constructor(
                 }
             },
         )
-    }
 
     // --- Search History ---
 
@@ -7986,6 +7950,33 @@ class DefaultLitHubRepository private constructor(
                 mapItems = mapItems,
             )
         }
+
+    @Suppress("LongParameterList")
+    private inline fun <Body, Dto, T> fetchPagedSearch(
+        query: String,
+        page: Int,
+        perPage: Int,
+        failureMessage: String,
+        transformQuery: (String) -> String = { it },
+        request: (resolvedQuery: String, safePage: Int) -> Response<Body>,
+        extractItems: (Body) -> List<Dto>,
+        mapItems: (List<Dto>, resolvedQuery: String) -> List<T>,
+    ): Result<PagedResult<T>> {
+        val trimmed = query.trim()
+        val safePage = page.coerceAtLeast(1)
+        if (trimmed.isEmpty()) {
+            return Result.success(PagedResult(emptyList(), safePage, hasNextPage = false))
+        }
+        val resolvedQuery = transformQuery(trimmed)
+        return fetchPagedBody(
+            page = safePage,
+            perPage = perPage,
+            failureMessage = failureMessage,
+            request = { resolvedPage -> request(resolvedQuery, resolvedPage) },
+            extractItems = extractItems,
+            mapItems = { dtos -> mapItems(dtos, resolvedQuery) },
+        )
+    }
 
     private inline fun <Dto, T> fetchPagedList(
         page: Int,
