@@ -245,9 +245,6 @@
     <string name="pr_triage_milestone_updated">已更新里程碑</string>
     <string name="pr_triage_milestone_cleared">已清除里程碑</string>
     <string name="pr_triage_reviewers_updated">已更新审阅者</string>
-    <string name="pr_logs_copy_failed">复制任务日志失败</string>
-    <string name="pr_logs_copied_truncated">已复制任务日志（已截断至 256 KB）</string>
-    <string name="pr_logs_copied">已复制任务日志</string>
     <string name="pr_rerun_failed_jobs_requested">正在重新运行失败的任务</string>
     <string name="pr_rerun_requested">已请求重新运行</string>
     <string name="pr_conversation_locked">已锁定 PR #%1$d 的对话</string>
