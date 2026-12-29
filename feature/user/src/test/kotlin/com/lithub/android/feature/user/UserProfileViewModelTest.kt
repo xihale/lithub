@@ -467,31 +467,19 @@ class UserProfileViewModelTest {
                 totalContributions = 21,
                 weeks = listOf(listOf(ContributionDay(date = "2026-12-20", count = 21, level = 4))),
             )
-        val sampleEvents =
-            listOf(
-                GitHubEventItem(
-                    id = "ev-1",
-                    type = "PushEvent",
-                    actorLogin = "octocat",
-                    actorAvatarUrl = "",
-                    repoFullName = "octocat/lithub",
-                    summary = "Pushed 1 commit",
-                    createdAt = "2026-12-20T00:00:00Z",
-                ),
-            )
+        val sampleEvents = listOf(samplePushEvent(actorLogin = "octocat", repoFullName = "octocat/lithub"))
         val repo =
-            FakeUserProfileRepository(
-                profile = sampleUserProfile(login = "octocat", type = "User"),
-                profileGate = initialProfileGate,
+            FakeUserProfileRepository(profile = sampleUserProfile(login = "octocat", type = "User")).apply {
+                profileGate = initialProfileGate
                 overviewExtrasResult =
                     Result.success(
                         UserProfileOverviewExtras(
                             pinnedRepos = samplePinned,
                             contributionCalendar = sampleCalendar,
                         ),
-                    ),
-                eventsResult = Result.success(sampleEvents),
-            )
+                    )
+                eventsResult = Result.success(sampleEvents)
+            }
         val scope = createScope()
         try {
             val vm = UserProfileViewModel(repo, scope)
@@ -544,18 +532,17 @@ class UserProfileViewModelTest {
                 weeks = listOf(listOf(ContributionDay(date = "2026-12-20", count = 9, level = 2))),
             )
         val repo =
-            FakeUserProfileRepository(
-                profile = sampleUserProfile(login = "acme", type = "Organization"),
-                profileGate = profileGate,
+            FakeUserProfileRepository(profile = sampleUserProfile(login = "acme", type = "Organization")).apply {
+                this.profileGate = profileGate
                 overviewExtrasResult =
                     Result.success(
                         UserProfileOverviewExtras(
                             pinnedRepos = samplePinned,
                             contributionCalendar = nonEmptyCalendar,
                         ),
-                    ),
-                eventsResult = Result.success(emptyList()),
-            )
+                    )
+                eventsResult = Result.success(emptyList())
+            }
         val scope = createScope()
         try {
             val vm = UserProfileViewModel(repo, scope)
@@ -588,6 +575,20 @@ class UserProfileViewModelTest {
             scope.cancel()
         }
     }
+
+    private fun samplePushEvent(
+        actorLogin: String,
+        repoFullName: String,
+    ): GitHubEventItem =
+        GitHubEventItem(
+            id = "ev-1",
+            type = "PushEvent",
+            actorLogin = actorLogin,
+            actorAvatarUrl = "",
+            repoFullName = repoFullName,
+            summary = "Pushed 1 commit",
+            createdAt = "2026-12-20T00:00:00Z",
+        )
 
     private fun sampleUserProfile(
         login: String,
@@ -624,17 +625,16 @@ class UserProfileViewModelTest {
 
     private class FakeUserProfileRepository(
         private val profile: UserProfileDetail,
-        var profileGate: CompletableDeferred<Unit>? = null,
         private val reposPages: Map<Int, Result<PagedResult<RepoSummary>>> = emptyMap(),
         private val reposPagesBySort: Map<Pair<String, Int>, Result<PagedResult<RepoSummary>>> = emptyMap(),
         private val followersPages: Map<Int, Result<PagedResult<UserSummary>>> = emptyMap(),
         private val followingPages: Map<Int, Result<PagedResult<UserSummary>>> = emptyMap(),
         private val orgMembersPages: Map<Int, Result<PagedResult<UserSummary>>> = emptyMap(),
         private val orgTeamsResult: Result<List<OrgTeamSummary>> = Result.success(emptyList()),
-        private val overviewExtrasResult: Result<UserProfileOverviewExtras> =
-            Result.success(UserProfileOverviewExtras()),
-        private val eventsResult: Result<List<GitHubEventItem>> = Result.success(emptyList()),
     ) : LitHubRepository by unimplementedRepo {
+        var profileGate: CompletableDeferred<Unit>? = null
+        var overviewExtrasResult: Result<UserProfileOverviewExtras> = Result.success(UserProfileOverviewExtras())
+        var eventsResult: Result<List<GitHubEventItem>> = Result.success(emptyList())
         var failNextReposPage: Boolean = false
         var failNextFollowersPage: Boolean = false
         var failNextFollowingPage: Boolean = false

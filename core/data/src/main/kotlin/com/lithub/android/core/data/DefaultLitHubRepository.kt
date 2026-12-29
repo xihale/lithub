@@ -3929,78 +3929,94 @@ class DefaultLitHubRepository private constructor(
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Username is required"))
         val cacheKey = clean.lowercase()
         val forceRefresh = httpCacheController.isForceRefreshActive
-        if (!forceRefresh) {
-            val freshPinned = memoryCache.userPinnedRepos.getFresh(cacheKey)
-            val freshCalendar = memoryCache.contributionCalendars.getFresh(cacheKey)
-            if (freshPinned != null && freshCalendar != null) {
-                return Result.success(
-                    UserProfileOverviewExtras(
-                        pinnedRepos = freshPinned,
-                        contributionCalendar = freshCalendar,
-                    ),
+        val fresh = if (!forceRefresh) getFreshOverviewExtras(cacheKey) else null
+        return if (fresh != null) {
+            Result.success(fresh)
+        } else {
+            val stalePinned = if (!forceRefresh) memoryCache.userPinnedRepos.getStale(cacheKey) else null
+            val staleCalendar = if (!forceRefresh) memoryCache.contributionCalendars.getStale(cacheKey) else null
+            val startGen = memoryCache.currentGeneration
+            runCatching {
+                fetchAndCacheOverviewExtras(
+                    clean = clean,
+                    cacheKey = cacheKey,
+                    forceRefresh = forceRefresh,
+                    startGen = startGen,
                 )
+            }.recoverCatching { throwable ->
+                if (throwable is CancellationException) throw throwable
+                staleOverviewExtrasFallback(
+                    cacheKey = cacheKey,
+                    forceRefresh = forceRefresh,
+                    startGen = startGen,
+                    stalePinned = stalePinned,
+                    staleCalendar = staleCalendar,
+                ) ?: throw throwable
+            }.onFailureLogged("Failed to fetch profile overview extras for %s", username)
+        }
+    }
+
+    private fun getFreshOverviewExtras(cacheKey: String): UserProfileOverviewExtras? {
+        val freshPinned = memoryCache.userPinnedRepos.getFresh(cacheKey)
+        val freshCalendar = memoryCache.contributionCalendars.getFresh(cacheKey)
+        return if (freshPinned != null && freshCalendar != null) {
+            UserProfileOverviewExtras(
+                pinnedRepos = freshPinned,
+                contributionCalendar = freshCalendar,
+            )
+        } else {
+            null
+        }
+    }
+
+    private suspend fun fetchAndCacheOverviewExtras(
+        clean: String,
+        cacheKey: String,
+        forceRefresh: Boolean,
+        startGen: Long,
+    ): UserProfileOverviewExtras =
+        memoryCache.runSingleFlight(
+            namespace = "user_profile_overview_extras",
+            key = cacheKey,
+        ) {
+            val rechecked =
+                if (!forceRefresh && memoryCache.currentGeneration == startGen) {
+                    getFreshOverviewExtras(cacheKey)
+                } else {
+                    null
+                }
+            rechecked ?: executeGraphQlChecked(
+                query = GRAPHQL_FETCH_USER_PROFILE_OVERVIEW_EXTRAS,
+                variables = buildJsonObject { put("login", clean) },
+            ).parseUserProfileOverviewExtras().also { parsed ->
+                if (memoryCache.currentGeneration == startGen) {
+                    memoryCache.userPinnedRepos.put(cacheKey, parsed.pinnedRepos)
+                    parsed.contributionCalendar?.let { calendar ->
+                        memoryCache.contributionCalendars.put(cacheKey, calendar)
+                    }
+                }
             }
         }
-        val stalePinned = if (!forceRefresh) memoryCache.userPinnedRepos.getStale(cacheKey) else null
-        val staleCalendar = if (!forceRefresh) memoryCache.contributionCalendars.getStale(cacheKey) else null
-        val startGen = memoryCache.currentGeneration
-        return try {
-            val extras =
-                memoryCache.runSingleFlight(
-                    namespace = "user_profile_overview_extras",
-                    key = cacheKey,
-                ) {
-                    if (!forceRefresh && memoryCache.currentGeneration == startGen) {
-                        val recheckedPinned = memoryCache.userPinnedRepos.getFresh(cacheKey)
-                        val recheckedCalendar = memoryCache.contributionCalendars.getFresh(cacheKey)
-                        if (recheckedPinned != null && recheckedCalendar != null) {
-                            return@runSingleFlight UserProfileOverviewExtras(
-                                pinnedRepos = recheckedPinned,
-                                contributionCalendar = recheckedCalendar,
-                            )
-                        }
-                    }
-                    val response =
-                        executeGraphQlChecked(
-                            query = GRAPHQL_FETCH_USER_PROFILE_OVERVIEW_EXTRAS,
-                            variables = buildJsonObject { put("login", clean) },
-                        )
-                    response.parseUserProfileOverviewExtras().also { parsed ->
-                        if (memoryCache.currentGeneration == startGen) {
-                            memoryCache.userPinnedRepos.put(cacheKey, parsed.pinnedRepos)
-                            parsed.contributionCalendar?.let { calendar ->
-                                memoryCache.contributionCalendars.put(cacheKey, calendar)
-                            }
-                        }
-                    }
-                }
-            Result.success(extras)
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (t: Throwable) {
-            val fallbackPinned =
-                if (!forceRefresh && memoryCache.currentGeneration == startGen) {
-                    memoryCache.userPinnedRepos.getStale(cacheKey) ?: stalePinned
-                } else {
-                    null
-                }
-            val fallbackCalendar =
-                if (!forceRefresh && memoryCache.currentGeneration == startGen) {
-                    memoryCache.contributionCalendars.getStale(cacheKey) ?: staleCalendar
-                } else {
-                    null
-                }
-            if (fallbackPinned != null || fallbackCalendar != null) {
-                Result.success(
-                    UserProfileOverviewExtras(
-                        pinnedRepos = fallbackPinned.orEmpty(),
-                        contributionCalendar = fallbackCalendar,
-                    ),
-                )
-            } else {
-                Result.failure(t)
-            }
-        }.onFailureLogged("Failed to fetch profile overview extras for %s", username)
+
+    private fun staleOverviewExtrasFallback(
+        cacheKey: String,
+        forceRefresh: Boolean,
+        startGen: Long,
+        stalePinned: List<RepoSummary>?,
+        staleCalendar: ContributionCalendar?,
+    ): UserProfileOverviewExtras? {
+        val canUseStale = !forceRefresh && memoryCache.currentGeneration == startGen
+        val fallbackPinned = if (canUseStale) memoryCache.userPinnedRepos.getStale(cacheKey) ?: stalePinned else null
+        val fallbackCalendar =
+            if (canUseStale) memoryCache.contributionCalendars.getStale(cacheKey) ?: staleCalendar else null
+        return if (fallbackPinned != null || fallbackCalendar != null) {
+            UserProfileOverviewExtras(
+                pinnedRepos = fallbackPinned.orEmpty(),
+                contributionCalendar = fallbackCalendar,
+            )
+        } else {
+            null
+        }
     }
 
     override suspend fun resolveReviewThread(threadId: String): Result<Unit> =

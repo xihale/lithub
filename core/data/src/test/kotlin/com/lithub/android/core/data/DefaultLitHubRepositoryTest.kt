@@ -6070,54 +6070,8 @@ class DefaultLitHubRepositoryTest {
                 fakeApi { methodName, args ->
                     when (methodName) {
                         "executeGraphQl" -> {
-                            val req = args?.get(0) as GraphQlRequestDto
-                            capturedRequests += req
-                            Json.decodeFromString<JsonObject>(
-                                """
-                                {
-                                  "data": {
-                                    "repositoryOwner": {
-                                      "__typename": "User",
-                                      "pinnedItems": {
-                                        "nodes": [
-                                          {
-                                            "databaseId": 101,
-                                            "name": "lithub",
-                                            "owner": { "login": "octocat", "avatarUrl": "https://example.com/a.png" },
-                                            "description": "Fast Android GitHub client",
-                                            "primaryLanguage": { "name": "Kotlin", "color": "#A97BFF" },
-                                            "stargazerCount": 42,
-                                            "forkCount": 7,
-                                            "issues": { "totalCount": 3 },
-                                            "pullRequests": { "totalCount": 1 },
-                                            "defaultBranchRef": { "name": "main" },
-                                            "viewerHasStarred": true,
-                                            "isPrivate": false,
-                                            "updatedAt": "2026-12-20T00:00:00Z"
-                                          }
-                                        ]
-                                      },
-                                      "contributionsCollection": {
-                                        "contributionCalendar": {
-                                          "totalContributions": 15,
-                                          "weeks": [
-                                            {
-                                              "contributionDays": [
-                                                {
-                                                  "date": "2026-12-20",
-                                                  "contributionCount": 15,
-                                                  "contributionLevel": "THIRD_QUARTILE"
-                                                }
-                                              ]
-                                            }
-                                          ]
-                                        }
-                                      }
-                                    }
-                                  }
-                                }
-                                """.trimIndent(),
-                            )
+                            capturedRequests += args?.get(0) as GraphQlRequestDto
+                            sampleUserProfileOverviewExtrasJson()
                         }
                         else -> throw UnsupportedOperationException("Unexpected API call: $methodName")
                     }
@@ -6160,6 +6114,54 @@ class DefaultLitHubRepositoryTest {
             assertEquals(extras.contributionCalendar, cachedCalendar)
             assertEquals(1, capturedRequests.size)
         }
+
+    private fun sampleUserProfileOverviewExtrasJson(): JsonObject =
+        Json.decodeFromString<JsonObject>(
+            """
+            {
+              "data": {
+                "repositoryOwner": {
+                  "__typename": "User",
+                  "pinnedItems": {
+                    "nodes": [
+                      {
+                        "databaseId": 101,
+                        "name": "lithub",
+                        "owner": { "login": "octocat", "avatarUrl": "https://example.com/a.png" },
+                        "description": "Fast Android GitHub client",
+                        "primaryLanguage": { "name": "Kotlin", "color": "#A97BFF" },
+                        "stargazerCount": 42,
+                        "forkCount": 7,
+                        "issues": { "totalCount": 3 },
+                        "pullRequests": { "totalCount": 1 },
+                        "defaultBranchRef": { "name": "main" },
+                        "viewerHasStarred": true,
+                        "isPrivate": false,
+                        "updatedAt": "2026-12-20T00:00:00Z"
+                      }
+                    ]
+                  },
+                  "contributionsCollection": {
+                    "contributionCalendar": {
+                      "totalContributions": 15,
+                      "weeks": [
+                        {
+                          "contributionDays": [
+                            {
+                              "date": "2026-12-20",
+                              "contributionCount": 15,
+                              "contributionLevel": "THIRD_QUARTILE"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+            """.trimIndent(),
+        )
 
     @Test
     fun `getUserProfileOverviewExtras sends one GraphQL POST for org with null calendar and warms pinned cache`() =

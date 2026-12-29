@@ -631,25 +631,7 @@ class ProfileViewModelTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val authRepo = FakeAuthRepository(initialState = AuthState.SignedIn(user))
         val prefs = FakePreferencesAdapter(initialUser = user)
-        val pinnedRepo =
-            RepoSummary(
-                id = "pin-1",
-                owner = "octocat",
-                name = "lithub",
-                description = "Fast client",
-                primaryLanguage = "Kotlin",
-                languageColorHex = 0xFFA97BFFL,
-                starsCount = 42,
-                forksCount = 5,
-                openIssuesCount = 1,
-                openPrsCount = 0,
-                defaultBranch = "main",
-                isStarred = true,
-                isPinned = true,
-                isPrivate = false,
-                updatedAtRelative = "1h ago",
-                readmePreview = "",
-            )
+        val pinnedRepo = samplePinnedRepo()
         val calendar =
             ContributionCalendar(
                 totalContributions = 14,
@@ -693,4 +675,24 @@ class ProfileViewModelTest {
             scope.cancel()
         }
     }
+
+    private fun samplePinnedRepo(): RepoSummary =
+        RepoSummary(
+            id = "pin-1",
+            owner = "octocat",
+            name = "lithub",
+            description = "Fast client",
+            primaryLanguage = "Kotlin",
+            languageColorHex = 0xFFA97BFFL,
+            starsCount = 42,
+            forksCount = 5,
+            openIssuesCount = 1,
+            openPrsCount = 0,
+            defaultBranch = "main",
+            isStarred = true,
+            isPinned = true,
+            isPrivate = false,
+            updatedAtRelative = "1h ago",
+            readmePreview = "",
+        )
 }
