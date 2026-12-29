@@ -64,8 +64,8 @@
     <string name="designsystem_action_back">返回</string>
     <string name="designsystem_action_cancel">取消</string>
     <string name="designsystem_action_close">关闭</string>
-    <string name="designsystem_action_collapse">收起</string>
-    <string name="designsystem_action_expand">展开</string>
+    <string name="designsystem_disclosure_expanded">已展开</string>
+    <string name="designsystem_disclosure_collapsed">已收起</string>
     <string name="designsystem_unsaved_changes_title">放弃未保存的更改？</string>
     <string name="designsystem_unsaved_changes_message">您的更改尚未保存。如果现在离开，草稿将会丢失。</string>
     <string name="designsystem_unsaved_changes_keep_editing">继续编辑</string>

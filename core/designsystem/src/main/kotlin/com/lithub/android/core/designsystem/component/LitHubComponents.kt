@@ -891,7 +891,7 @@ fun LitHubZenDisclosureRow(
                 .heightIn(min = 48.dp)
                 .clip(rowShape)
                 .background(containerColor)
-                .clickable(onClick = onToggle)
+                .litHubDisclosureSemantics(expanded = expanded, onToggle = onToggle)
                 .padding(horizontal = 16.dp, vertical = if (subtitle.isNullOrBlank()) 10.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -937,14 +937,7 @@ fun LitHubZenDisclosureRow(
         }
         Icon(
             imageVector = LitHubIcons.ChevronRight,
-            contentDescription =
-                stringResource(
-                    if (expanded) {
-                        com.lithub.android.core.designsystem.R.string.designsystem_action_collapse
-                    } else {
-                        com.lithub.android.core.designsystem.R.string.designsystem_action_expand
-                    },
-                ),
+            contentDescription = null,
             tint = extended.textTertiary,
             modifier =
                 Modifier

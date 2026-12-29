@@ -98,6 +98,7 @@ import com.lithub.android.core.designsystem.component.LitHubLabelChip
 import com.lithub.android.core.designsystem.component.LitHubLanguageColors
 import com.lithub.android.core.designsystem.component.LitHubLanguageDot
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLiveRegionText
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubModalBottomSheet
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
@@ -4157,15 +4158,14 @@ private fun SaveSearchSheetNameField(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text =
-                        if (showEmptyNameError) {
-                            stringResource(R.string.search_saved_error_empty_name)
-                        } else {
-                            ""
-                        },
-                    color = MaterialTheme.colorScheme.error,
-                )
+                if (showEmptyNameError) {
+                    LitHubLiveRegionText(
+                        text = stringResource(R.string.search_saved_error_empty_name),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else {
+                    Spacer(modifier = Modifier.size(1.dp))
+                }
                 Text(
                     text =
                         stringResource(

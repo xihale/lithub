@@ -64,8 +64,8 @@
     <string name="designsystem_action_back">Back</string>
     <string name="designsystem_action_cancel">Cancel</string>
     <string name="designsystem_action_close">Close</string>
-    <string name="designsystem_action_collapse">Collapse</string>
-    <string name="designsystem_action_expand">Expand</string>
+    <string name="designsystem_disclosure_expanded">Expanded</string>
+    <string name="designsystem_disclosure_collapsed">Collapsed</string>
     <string name="designsystem_unsaved_changes_title">Discard unsaved changes?</string>
     <string name="designsystem_unsaved_changes_message">Your changes haven\'t been saved yet. If you leave now, your draft will be lost.</string>
     <string name="designsystem_unsaved_changes_keep_editing">Keep editing</string>

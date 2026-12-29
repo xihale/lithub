@@ -86,6 +86,7 @@ import com.lithub.android.core.designsystem.component.LitHubIconButton
 import com.lithub.android.core.designsystem.component.LitHubInlineStatusPill
 import com.lithub.android.core.designsystem.component.LitHubLineWrapToggleButton
 import com.lithub.android.core.designsystem.component.LitHubListSkeleton
+import com.lithub.android.core.designsystem.component.LitHubLiveRegionText
 import com.lithub.android.core.designsystem.component.LitHubLoadableSectionState
 import com.lithub.android.core.designsystem.component.LitHubOutlinedTextField
 import com.lithub.android.core.designsystem.component.LitHubPaginationEffect
@@ -97,6 +98,7 @@ import com.lithub.android.core.designsystem.component.LitHubTopAppBar
 import com.lithub.android.core.designsystem.component.SyncZenChromeAtTop
 import com.lithub.android.core.designsystem.component.ZenAutoHideHeader
 import com.lithub.android.core.designsystem.component.asString
+import com.lithub.android.core.designsystem.component.litHubDisclosureSemantics
 import com.lithub.android.core.designsystem.component.litHubPaginationFooter
 import com.lithub.android.core.designsystem.component.rememberLitHubHaptics
 import com.lithub.android.core.designsystem.component.rememberZenScrollChromeState
@@ -1264,7 +1266,7 @@ private fun WorkflowArtifactsSection(
                 }
             }
             errorMessage != null && artifacts.isEmpty() -> {
-                Text(
+                LitHubLiveRegionText(
                     text = errorMessage.asString(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
@@ -1426,15 +1428,24 @@ private fun WorkflowJobSection(
     val durationText = formatWorkflowDuration(job.durationSeconds)
     val hasSteps = job.steps.isNotEmpty()
 
+    val rowInteractionModifier =
+        if (hasSteps) {
+            Modifier.litHubDisclosureSemantics(
+                expanded = isExpanded,
+                onToggle = onToggleExpand,
+            )
+        } else {
+            Modifier.clickable(onClick = onOpenLogs)
+        }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .clickable(
-                        onClick = if (hasSteps) onToggleExpand else onOpenLogs,
-                    ).padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                    .then(rowInteractionModifier)
+                    .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1478,14 +1489,7 @@ private fun WorkflowJobSection(
             if (hasSteps) {
                 Icon(
                     imageVector = LitHubIcons.KeyboardArrowDown,
-                    contentDescription =
-                        stringResource(
-                            if (isExpanded) {
-                                R.string.repo_actions_collapse_steps_cd
-                            } else {
-                                R.string.repo_actions_expand_steps_cd
-                            },
-                        ),
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier =
                         Modifier

@@ -105,8 +105,10 @@
     <string name="pr_status_changes_requested">请求修改</string>
     <string name="pr_auto_merge_enabled">已启用自动合并</string>
     <string name="pr_checks_passing">%1$d/%2$d 项检查通过</string>
-    <string name="pr_collapse_checks_cd">收起检查</string>
-    <string name="pr_expand_checks_cd">展开检查</string>
+    <string name="pr_check_status_passing">通过</string>
+    <string name="pr_check_status_running">运行中</string>
+    <string name="pr_check_status_failing">失败</string>
+    <string name="pr_check_status_pending">等待中</string>
     <string name="pr_view_check_details_cd">查看检查详情</string>
     <string name="pr_status_queued">排队中</string>
     <string name="pr_review_merge_actions_cd">审阅与合并操作</string>
@@ -310,8 +312,6 @@
     <plurals name="pr_sub_issues_progress">
         <item quantity="other">已完成 %1$d / %2$d</item>
     </plurals>
-    <string name="pr_collapse_sub_issues_cd">收起子任务</string>
-    <string name="pr_expand_sub_issues_cd">展开子任务</string>
     <string name="pr_show_more_sub_issues">显示更多子任务</string>
     <plurals name="pr_show_count_more_sub_issues">
         <item quantity="other">再显示 %1$d 个子任务</item>
@@ -325,8 +325,6 @@
     <plurals name="pr_development_closing_issues">
         <item quantity="other">%1$d 个关联的 Issue</item>
     </plurals>
-    <string name="pr_collapse_development_cd">收起开发关联</string>
-    <string name="pr_expand_development_cd">展开开发关联</string>
     <string name="pr_open_linked_item_cd">打开关联项</string>
     <string name="pr_relationships_load_error">无法加载关联项</string>
     <string name="pr_state_open_cd">开启</string>
