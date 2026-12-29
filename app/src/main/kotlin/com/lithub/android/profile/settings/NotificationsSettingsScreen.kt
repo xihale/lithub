@@ -27,6 +27,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,7 +59,8 @@ fun NotificationsSettingsScreen(
     state: SettingsDisplayState,
     callbacks: SettingsCallbacks,
     onBack: () -> Unit,
-    queryPermissionStatus: (Context) -> OnboardingPermissionStatus = OnboardingPermissionHelper::queryStatus,
+    queryPermissionStatus: (Context) -> OnboardingPermissionStatus =
+        OnboardingPermissionHelper::queryNotificationStatus,
 ) {
     val haptics = rememberLitHubHaptics()
     val context = LocalContext.current
@@ -128,12 +130,13 @@ private fun rememberNotificationPermissionController(
 ): NotificationPermissionController {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var permissionStatus by remember(context, queryPermissionStatus) { mutableStateOf(queryPermissionStatus(context)) }
+    val currentQueryPermissionStatus by rememberUpdatedState(queryPermissionStatus)
+    var permissionStatus by remember(context) { mutableStateOf(currentQueryPermissionStatus(context)) }
     var hasRequestedNotificationOnce by rememberSaveable { mutableStateOf(false) }
 
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            permissionStatus = queryPermissionStatus(context)
+            permissionStatus = currentQueryPermissionStatus(context)
             if (granted) {
                 haptics.confirm()
                 if (!permissionStatus.notificationsGranted) {
@@ -144,12 +147,16 @@ private fun rememberNotificationPermissionController(
             }
         }
 
-    DisposableEffect(lifecycleOwner, context, queryPermissionStatus) {
-        permissionStatus = queryPermissionStatus(context)
+    DisposableEffect(lifecycleOwner, context) {
+        var skipInitialResume = true
         val observer =
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
-                    permissionStatus = queryPermissionStatus(context)
+                    if (skipInitialResume) {
+                        skipInitialResume = false
+                    } else {
+                        permissionStatus = currentQueryPermissionStatus(context)
+                    }
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)

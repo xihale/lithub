@@ -1,5 +1,6 @@
 package com.lithub.android.profile.settings
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -30,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -618,6 +620,8 @@ fun SyncAndStorageSettingsScreen(
     state: SettingsDisplayState,
     callbacks: SettingsCallbacks,
     onBack: () -> Unit,
+    isIgnoringBatteryOptimizations: (Context) -> Boolean =
+        OnboardingPermissionHelper::isIgnoringBatteryOptimizations,
 ) {
     val haptics = rememberLitHubHaptics()
     val extended = LitHubTheme.extendedColors
@@ -643,16 +647,21 @@ fun SyncAndStorageSettingsScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var permissionStatus by remember(context) {
-        mutableStateOf(OnboardingPermissionHelper.queryStatus(context))
+    val currentIsIgnoringBatteryOptimizations by rememberUpdatedState(isIgnoringBatteryOptimizations)
+    var ignoringBatteryOptimizations by remember(context) {
+        mutableStateOf(currentIsIgnoringBatteryOptimizations(context))
     }
 
     DisposableEffect(lifecycleOwner, context) {
-        permissionStatus = OnboardingPermissionHelper.queryStatus(context)
+        var skipInitialResume = true
         val observer =
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
-                    permissionStatus = OnboardingPermissionHelper.queryStatus(context)
+                    if (skipInitialResume) {
+                        skipInitialResume = false
+                    } else {
+                        ignoringBatteryOptimizations = currentIsIgnoringBatteryOptimizations(context)
+                    }
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -704,7 +713,7 @@ fun SyncAndStorageSettingsScreen(
                             subtitle = stringResource(R.string.settings_battery_desc),
                             onClick = {
                                 haptics.segmentTick()
-                                if (permissionStatus.ignoringBatteryOptimizations) {
+                                if (ignoringBatteryOptimizations) {
                                     OnboardingPermissionHelper.openBatteryOptimizationSettings(context)
                                 } else {
                                     OnboardingPermissionHelper.requestIgnoreBatteryOptimizations(context)
@@ -714,13 +723,13 @@ fun SyncAndStorageSettingsScreen(
                                 SystemPermissionStatusTrailing(
                                     statusText =
                                         stringResource(
-                                            if (permissionStatus.ignoringBatteryOptimizations) {
+                                            if (ignoringBatteryOptimizations) {
                                                 R.string.settings_battery_unrestricted
                                             } else {
                                                 R.string.settings_battery_optimized
                                             },
                                         ),
-                                    isEnabled = permissionStatus.ignoringBatteryOptimizations,
+                                    isEnabled = ignoringBatteryOptimizations,
                                 )
                             },
                         )
@@ -1396,20 +1405,26 @@ fun PrivacySettingsScreen(
     state: SettingsDisplayState,
     callbacks: SettingsCallbacks,
     onBack: () -> Unit,
+    canUseBiometricLock: (Context) -> Boolean = OnboardingPermissionHelper::canUseBiometricLock,
 ) {
     val haptics = rememberLitHubHaptics()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val currentCanUseBiometricLock by rememberUpdatedState(canUseBiometricLock)
     var supportsBiometricLock by remember(context) {
-        mutableStateOf(OnboardingPermissionHelper.canUseBiometricLock(context))
+        mutableStateOf(currentCanUseBiometricLock(context))
     }
 
     DisposableEffect(lifecycleOwner, context) {
-        supportsBiometricLock = OnboardingPermissionHelper.canUseBiometricLock(context)
+        var skipInitialResume = true
         val observer =
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
-                    supportsBiometricLock = OnboardingPermissionHelper.canUseBiometricLock(context)
+                    if (skipInitialResume) {
+                        skipInitialResume = false
+                    } else {
+                        supportsBiometricLock = currentCanUseBiometricLock(context)
+                    }
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
