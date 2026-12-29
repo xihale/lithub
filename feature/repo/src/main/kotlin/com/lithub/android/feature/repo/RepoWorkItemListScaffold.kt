@@ -133,6 +133,7 @@ internal fun <T> RepoWorkItemListScaffold(
     tintFilterIconWhenExpanded: Boolean = false,
     centerErrorState: Boolean = false,
     loadingMoreKey: Any = "work_items_loading_more",
+    headerContent: (@Composable () -> Unit)? = null,
     primaryAction: @Composable RowScope.() -> Unit,
     emptyContent: @Composable ColumnScope.() -> Unit,
     composerContent: @Composable () -> Unit,
@@ -264,6 +265,14 @@ internal fun <T> RepoWorkItemListScaffold(
                                     .weight(1f),
                             contentPadding = PaddingValues(bottom = navBarBottom + 20.dp),
                         ) {
+                            if (headerContent != null) {
+                                item(
+                                    key = "work_items_header",
+                                    contentType = "work_items_header",
+                                ) {
+                                    headerContent()
+                                }
+                            }
                             itemsIndexed(
                                 items = items,
                                 key = { _, item -> itemKey(item) },

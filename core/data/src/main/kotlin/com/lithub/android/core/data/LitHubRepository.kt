@@ -71,6 +71,8 @@ import com.lithub.android.core.model.TrackedFilter
 import com.lithub.android.core.model.TrackedItemKey
 import com.lithub.android.core.model.TrackedItemKind
 import com.lithub.android.core.model.TrackedItemSummary
+import com.lithub.android.core.model.TransferableRepo
+import com.lithub.android.core.model.TransferredIssue
 import com.lithub.android.core.model.UpdateRepoSettingsRequest
 import com.lithub.android.core.model.UserProfileDetail
 import com.lithub.android.core.model.UserStarList
@@ -533,12 +535,45 @@ interface LitHubRepository {
         includePullRequests: Boolean = false,
     ): Result<List<IssueSummary>>
 
+    suspend fun getRepoPinnedIssues(
+        owner: String,
+        repo: String,
+    ): Result<List<IssueSummary>> = Result.success(emptyList())
+
     // --- Issues & PR Write Actions ---
     suspend fun getIssueDetail(
         owner: String,
         repo: String,
         number: Int,
     ): Result<IssueDetail>
+
+    suspend fun pinIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+        issueNodeId: String? = null,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("Pin issue not supported"))
+
+    suspend fun unpinIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+        issueNodeId: String? = null,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("Unpin issue not supported"))
+
+    suspend fun getTransferableRepos(
+        owner: String,
+        currentRepo: String,
+    ): Result<List<TransferableRepo>> = Result.success(emptyList())
+
+    suspend fun transferIssue(
+        owner: String,
+        repo: String,
+        number: Int,
+        issueNodeId: String? = null,
+        targetRepositoryId: String,
+        createLabelsIfMissing: Boolean = true,
+    ): Result<TransferredIssue> = Result.failure(UnsupportedOperationException("Transfer issue not supported"))
 
     suspend fun updateIssue(
         owner: String,

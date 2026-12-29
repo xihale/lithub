@@ -255,6 +255,7 @@ data class RepoIssuesSheetState(
     val isLoadingTemplates: Boolean = false,
     val hasLoadedTemplates: Boolean = false,
     val templateLoadError: GitHubError? = null,
+    val pinnedIssues: ImmutableList<IssueSummary> = persistentListOf(),
     val issues: ImmutableList<IssueSummary> = persistentListOf(),
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -4073,10 +4074,32 @@ class RepoViewModel internal constructor(
                         )
                     }
             }
-            fetchWorkItemPage(kind = kind, key = key, filter = snapshot, page = 1)
+            val shouldLoadPinned =
+                kind == WorkItemKind.ISSUES &&
+                    shouldShowPinnedIssues(
+                        filterState = state,
+                        searchQuery = snapshot.searchQuery,
+                        labelFilter = snapshot.labelFilter,
+                        authorFilter = snapshot.authorFilter,
+                    )
+            val (pageResult, pinnedIssues) =
+                coroutineScope {
+                    val pageDeferred =
+                        async {
+                            fetchWorkItemPage(kind = kind, key = key, filter = snapshot, page = 1)
+                        }
+                    val pinnedDeferred =
+                        if (shouldLoadPinned) {
+                            async { fetchPinnedIssuesBestEffort(key) }
+                        } else {
+                            null
+                        }
+                    pageDeferred.await() to pinnedDeferred?.await().orEmpty()
+                }
+            pageResult
                 .onSuccess { page ->
                     if (repoKey.value != key) return@onSuccess
-                    applyWorkItemsPageOneSuccess(page)
+                    applyWorkItemsPageOneSuccess(page = page, pinnedIssues = pinnedIssues)
                 }.onFailure { error ->
                     if (repoKey.value != key) return@onFailure
                     applyWorkItemsPageOneFailure(kind = kind, isRefresh = isRefresh, error = error)
@@ -4084,11 +4107,27 @@ class RepoViewModel internal constructor(
         }
     }
 
-    private fun applyWorkItemsPageOneSuccess(page: WorkItemPage) {
+    private suspend fun fetchPinnedIssuesBestEffort(key: RepoKey): List<IssueSummary> =
+        try {
+            repository
+                .getRepoPinnedIssues(owner = key.owner, repo = key.name)
+                .getOrDefault(emptyList())
+                .take(MAX_PINNED_ISSUES)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+            emptyList()
+        }
+
+    private fun applyWorkItemsPageOneSuccess(
+        page: WorkItemPage,
+        pinnedIssues: List<IssueSummary>,
+    ) {
         when (page) {
             is WorkItemPage.Issues ->
                 _issuesState.update {
                     it.copy(
+                        pinnedIssues = pinnedIssues.toImmutableList(),
                         issues = page.paged.items.toImmutableList(),
                         isLoading = false,
                         isRefreshing = false,
@@ -7106,6 +7145,18 @@ class RepoViewModel internal constructor(
     private companion object {
         const val WORK_ITEM_SEARCH_DEBOUNCE_MS = 300L
         const val FORKS_CACHE_TTL_MS = 2 * 60 * 1000L
+        const val MAX_PINNED_ISSUES = 3
         val COMMIT_SHA_PREFIX_REGEX = Regex("^[0-9a-fA-F]{7,40}$")
     }
 }
+
+internal fun shouldShowPinnedIssues(
+    filterState: String,
+    searchQuery: String,
+    labelFilter: String?,
+    authorFilter: String?,
+): Boolean =
+    filterState.equals("open", ignoreCase = true) &&
+        searchQuery.isBlank() &&
+        labelFilter.isNullOrBlank() &&
+        authorFilter.isNullOrBlank()
