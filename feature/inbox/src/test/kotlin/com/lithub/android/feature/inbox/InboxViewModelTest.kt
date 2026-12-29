@@ -105,9 +105,12 @@ class InboxViewModelTest {
                 repository = repo,
                 customScope = scope,
                 computeDispatcher = Dispatchers.Unconfined,
-                undoTimeoutMs = undoTimeoutMs,
-                searchDebounceMs = searchDebounceMs,
-                clockMs = clockMs,
+                timingConfig =
+                    InboxTimingConfig(
+                        undoTimeoutMs = undoTimeoutMs,
+                        searchDebounceMs = searchDebounceMs,
+                        clockMs = clockMs,
+                    ),
             )
         val collector = scope.launch { vm.uiState.collect {} }
         return TestHarness(repo = repo, viewModel = vm, scope = scope, collector = collector)
@@ -1762,7 +1765,7 @@ class InboxViewModelTest {
                 repository = repo,
                 customScope = scope1,
                 computeDispatcher = Dispatchers.Unconfined,
-                undoTimeoutMs = 0L,
+                timingConfig = InboxTimingConfig(undoTimeoutMs = 0L),
             )
         val collector1 = scope1.launch { vm1.uiState.collect {} }
 
@@ -1791,7 +1794,7 @@ class InboxViewModelTest {
                 repository = repo,
                 customScope = scope2,
                 computeDispatcher = Dispatchers.Unconfined,
-                undoTimeoutMs = 0L,
+                timingConfig = InboxTimingConfig(undoTimeoutMs = 0L),
             )
         val collector2 = scope2.launch { vm2.uiState.collect {} }
         try {
@@ -2007,8 +2010,11 @@ class InboxViewModelTest {
                     repository = repo,
                     customScope = scope,
                     computeDispatcher = dispatcher,
-                    undoTimeoutMs = 0L,
-                    searchDebounceMs = InboxViewModel.DEFAULT_SEARCH_DEBOUNCE_MS,
+                    timingConfig =
+                        InboxTimingConfig(
+                            undoTimeoutMs = 0L,
+                            searchDebounceMs = InboxViewModel.DEFAULT_SEARCH_DEBOUNCE_MS,
+                        ),
                 )
             val emissions = mutableListOf<InboxUiState>()
             val collector = scope.launch { vm.uiState.collect { emissions += it } }
@@ -2065,8 +2071,11 @@ class InboxViewModelTest {
                     repository = repo,
                     customScope = scope,
                     computeDispatcher = dispatcher,
-                    undoTimeoutMs = 0L,
-                    searchDebounceMs = InboxViewModel.DEFAULT_SEARCH_DEBOUNCE_MS,
+                    timingConfig =
+                        InboxTimingConfig(
+                            undoTimeoutMs = 0L,
+                            searchDebounceMs = InboxViewModel.DEFAULT_SEARCH_DEBOUNCE_MS,
+                        ),
                 )
             val collector = scope.launch { vm.uiState.collect {} }
 
@@ -2118,24 +2127,25 @@ class InboxViewModelTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun selectSavedFilterAndPresetLifecycle_bypassDebounce_andKeepSearchQuerySynchronized() =
+    fun selectSavedFilter_bypassesDebounce_andCancelsPendingTypedQuery() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val scope = CoroutineScope(SupervisorJob() + dispatcher)
-            val repo = FakeInboxRepository(sampleNotifications())
             val vm =
                 InboxViewModel(
-                    repository = repo,
+                    repository = FakeInboxRepository(sampleNotifications()),
                     customScope = scope,
                     computeDispatcher = dispatcher,
-                    undoTimeoutMs = 0L,
-                    searchDebounceMs = InboxViewModel.DEFAULT_SEARCH_DEBOUNCE_MS,
+                    timingConfig =
+                        InboxTimingConfig(
+                            undoTimeoutMs = 0L,
+                            searchDebounceMs = InboxViewModel.DEFAULT_SEARCH_DEBOUNCE_MS,
+                        ),
                 )
             val collector = scope.launch { vm.uiState.collect {} }
 
             try {
                 runCurrent()
-
                 vm.savePreset(
                     name = "Bug triage",
                     baseFilter = InboxFilter.ALL,
@@ -2175,6 +2185,44 @@ class InboxViewModelTest {
                 assertEquals("bug", vm.searchQuery.value)
                 assertEquals("bug", vm.uiState.value.searchQuery)
                 assertEquals(listOf("3"), vm.uiState.value.allVisibleIds())
+            } finally {
+                collector.cancel()
+                scope.cancel()
+            }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun presetEditAndDelete_keepSearchQuerySynchronizedImmediately() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            val vm =
+                InboxViewModel(
+                    repository = FakeInboxRepository(sampleNotifications()),
+                    customScope = scope,
+                    computeDispatcher = dispatcher,
+                    timingConfig =
+                        InboxTimingConfig(
+                            undoTimeoutMs = 0L,
+                            searchDebounceMs = InboxViewModel.DEFAULT_SEARCH_DEBOUNCE_MS,
+                        ),
+                )
+            val collector = scope.launch { vm.uiState.collect {} }
+
+            try {
+                runCurrent()
+                vm.savePreset(
+                    name = "Bug triage",
+                    baseFilter = InboxFilter.ALL,
+                    repoFullName = null,
+                    reason = null,
+                    searchQuery = "bug",
+                )
+                runCurrent()
+                val preset =
+                    vm.uiState.value.savedFilters
+                        .first()
 
                 // Editing the active preset's searchQuery syncs immediately
                 vm.savePreset(

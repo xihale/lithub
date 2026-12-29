@@ -8,12 +8,15 @@ import com.lithub.android.core.model.SavedInboxFilter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -33,8 +36,7 @@ class InboxViewModelBenchmarkTest {
                 repository = repo,
                 customScope = scope,
                 computeDispatcher = Dispatchers.Unconfined,
-                undoTimeoutMs = 0L,
-                searchDebounceMs = 0L,
+                timingConfig = InboxTimingConfig(undoTimeoutMs = 0L, searchDebounceMs = 0L),
             )
         val collector = scope.launch { vm.uiState.collect {} }
 
@@ -94,86 +96,32 @@ class InboxViewModelBenchmarkTest {
     fun benchmark_2000Notifications_20RapidSearchUpdates_baselineVsDebounced() =
         runTest {
             val items = syntheticNotifications(BENCHMARK_ITEM_COUNT)
-            val searchQueries =
-                List(SEARCH_UPDATE_COUNT) { i ->
-                    "review  repo-${i % 20}  #${100 + i}"
-                }
-
-            // Baseline: no debounce (searchDebounceMs = 0L) -> 1 Stage 2 compute per keystroke
-            val baselineDispatcher = StandardTestDispatcher(testScheduler)
-            val baselineScope = CoroutineScope(SupervisorJob() + baselineDispatcher)
-            val baselineVm =
-                InboxViewModel(
-                    repository = BenchmarkInboxRepository(items),
-                    customScope = baselineScope,
-                    computeDispatcher = baselineDispatcher,
-                    undoTimeoutMs = 0L,
-                    searchDebounceMs = 0L,
-                )
-            val baselineCollector = baselineScope.launch { baselineVm.uiState.collect {} }
-
-            // Post-fix: debounced (150ms) -> 1 Stage 2 compute for the entire rapid burst
-            val debouncedDispatcher = StandardTestDispatcher(testScheduler)
-            val debouncedScope = CoroutineScope(SupervisorJob() + debouncedDispatcher)
-            val debouncedVm =
-                InboxViewModel(
-                    repository = BenchmarkInboxRepository(items),
-                    customScope = debouncedScope,
-                    computeDispatcher = debouncedDispatcher,
-                    undoTimeoutMs = 0L,
+            val searchQueries = List(SEARCH_UPDATE_COUNT) { i -> "review  repo-${i % 20}  #${100 + i}" }
+            val baseline = createBenchmarkHarness(testScheduler, items, searchDebounceMs = 0L)
+            val debounced =
+                createBenchmarkHarness(
+                    testScheduler,
+                    items,
                     searchDebounceMs = InboxViewModel.DEFAULT_SEARCH_DEBOUNCE_MS,
                 )
-            val debouncedCollector = debouncedScope.launch { debouncedVm.uiState.collect {} }
 
             try {
                 runCurrent()
-                assertEquals(BENCHMARK_ITEM_COUNT, baselineVm.uiState.value.visibleCount)
-                assertEquals(BENCHMARK_ITEM_COUNT, debouncedVm.uiState.value.visibleCount)
+                assertEquals(BENCHMARK_ITEM_COUNT, baseline.vm.uiState.value.visibleCount)
+                assertEquals(BENCHMARK_ITEM_COUNT, debounced.vm.uiState.value.visibleCount)
 
-                // Warmup JIT
-                repeat(WARMUP_ITERATIONS) { i ->
-                    baselineVm.updateSearchQuery("review repo-${i % 10}")
-                    runCurrent()
-                }
-                baselineVm.clearSearchQuery()
-                runCurrent()
+                warmupBaseline(baseline.vm)
+                val (baselineStage2Delta, baselineElapsedMs) = measureBaselineRapidSearch(baseline.vm, searchQueries)
+                val (debouncedStage2Delta, debouncedElapsedMs) =
+                    measureDebouncedRapidSearch(debounced.vm, searchQueries)
 
-                val baselineStage1Before = baselineVm.stage1ComputeCount
-                val baselineStage2Before = baselineVm.stage2ComputeCount
-                val baselineStartNs = System.nanoTime()
-                searchQueries.forEach { query ->
-                    baselineVm.updateSearchQuery(query)
-                    runCurrent()
-                }
-                val baselineElapsedMs = (System.nanoTime() - baselineStartNs) / NANOS_PER_MILLI
-                val baselineStage2Delta = baselineVm.stage2ComputeCount - baselineStage2Before
-
-                val debouncedStage1Before = debouncedVm.stage1ComputeCount
-                val debouncedStage2Before = debouncedVm.stage2ComputeCount
-                val debouncedStartNs = System.nanoTime()
-                searchQueries.forEachIndexed { index, query ->
-                    debouncedVm.updateSearchQuery(query)
-                    assertEquals(query, debouncedVm.searchQuery.value)
-                    if (index < searchQueries.lastIndex) {
-                        advanceTimeBy(RAPID_KEYSTROKE_INTERVAL_MS)
-                        runCurrent()
-                        assertEquals(debouncedStage2Before, debouncedVm.stage2ComputeCount)
-                    }
-                }
-                advanceTimeBy(InboxViewModel.DEFAULT_SEARCH_DEBOUNCE_MS)
-                runCurrent()
-                val debouncedElapsedMs = (System.nanoTime() - debouncedStartNs) / NANOS_PER_MILLI
-                val debouncedStage2Delta = debouncedVm.stage2ComputeCount - debouncedStage2Before
-
-                assertEquals(baselineStage1Before, baselineVm.stage1ComputeCount)
-                assertEquals(debouncedStage1Before, debouncedVm.stage1ComputeCount)
                 assertEquals(SEARCH_UPDATE_COUNT, baselineStage2Delta)
                 assertEquals(1, debouncedStage2Delta)
                 assertTrue(debouncedStage2Delta < baselineStage2Delta)
-                assertEquals(searchQueries.last(), debouncedVm.searchQuery.value)
-                assertEquals(searchQueries.last(), debouncedVm.uiState.value.searchQuery)
-                assertTrue(debouncedVm.uiState.value.hasSearchQuery)
-                assertEquals(baselineVm.uiState.value.visibleCount, debouncedVm.uiState.value.visibleCount)
+                assertEquals(searchQueries.last(), debounced.vm.searchQuery.value)
+                assertEquals(searchQueries.last(), debounced.vm.uiState.value.searchQuery)
+                assertTrue(debounced.vm.uiState.value.hasSearchQuery)
+                assertEquals(baseline.vm.uiState.value.visibleCount, debounced.vm.uiState.value.visibleCount)
 
                 println(
                     "INBOX_SEARCH_DEBOUNCE_BENCHMARK: items=$BENCHMARK_ITEM_COUNT, " +
@@ -182,12 +130,91 @@ class InboxViewModelBenchmarkTest {
                         "debouncedStage2=$debouncedStage2Delta (${"%.2f".format(debouncedElapsedMs)}ms)",
                 )
             } finally {
-                baselineCollector.cancel()
-                baselineScope.cancel()
-                debouncedCollector.cancel()
-                debouncedScope.cancel()
+                baseline.close()
+                debounced.close()
             }
         }
+
+    private class BenchmarkHarness(
+        val vm: InboxViewModel,
+        val scope: CoroutineScope,
+        val collector: Job,
+    ) {
+        fun close() {
+            collector.cancel()
+            scope.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun createBenchmarkHarness(
+        testScheduler: TestCoroutineScheduler,
+        items: List<NotificationItem>,
+        searchDebounceMs: Long,
+    ): BenchmarkHarness {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val vm =
+            InboxViewModel(
+                repository = BenchmarkInboxRepository(items),
+                customScope = scope,
+                computeDispatcher = dispatcher,
+                timingConfig = InboxTimingConfig(undoTimeoutMs = 0L, searchDebounceMs = searchDebounceMs),
+            )
+        val collector = scope.launch { vm.uiState.collect {} }
+        return BenchmarkHarness(vm = vm, scope = scope, collector = collector)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun TestScope.warmupBaseline(vm: InboxViewModel) {
+        repeat(WARMUP_ITERATIONS) { i ->
+            vm.updateSearchQuery("review repo-${i % 10}")
+            runCurrent()
+        }
+        vm.clearSearchQuery()
+        runCurrent()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun TestScope.measureBaselineRapidSearch(
+        vm: InboxViewModel,
+        queries: List<String>,
+    ): Pair<Int, Double> {
+        val stage1Before = vm.stage1ComputeCount
+        val stage2Before = vm.stage2ComputeCount
+        val startNs = System.nanoTime()
+        queries.forEach { query ->
+            vm.updateSearchQuery(query)
+            runCurrent()
+        }
+        val elapsedMs = (System.nanoTime() - startNs) / NANOS_PER_MILLI
+        assertEquals(stage1Before, vm.stage1ComputeCount)
+        return (vm.stage2ComputeCount - stage2Before) to elapsedMs
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun TestScope.measureDebouncedRapidSearch(
+        vm: InboxViewModel,
+        queries: List<String>,
+    ): Pair<Int, Double> {
+        val stage1Before = vm.stage1ComputeCount
+        val stage2Before = vm.stage2ComputeCount
+        val startNs = System.nanoTime()
+        queries.forEachIndexed { index, query ->
+            vm.updateSearchQuery(query)
+            assertEquals(query, vm.searchQuery.value)
+            if (index < queries.lastIndex) {
+                advanceTimeBy(RAPID_KEYSTROKE_INTERVAL_MS)
+                runCurrent()
+                assertEquals(stage2Before, vm.stage2ComputeCount)
+            }
+        }
+        advanceTimeBy(InboxViewModel.DEFAULT_SEARCH_DEBOUNCE_MS)
+        runCurrent()
+        val elapsedMs = (System.nanoTime() - startNs) / NANOS_PER_MILLI
+        assertEquals(stage1Before, vm.stage1ComputeCount)
+        return (vm.stage2ComputeCount - stage2Before) to elapsedMs
+    }
 
     private fun syntheticNotifications(count: Int): List<NotificationItem> {
         val reasons = NotificationReason.entries

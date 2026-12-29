@@ -443,6 +443,16 @@ private fun assembleInboxUiState(
     )
 }
 
+private const val NANOS_PER_MILLI = 1_000_000L
+
+@VisibleForTesting
+internal data class InboxTimingConfig(
+    val undoTimeoutMs: Long = InboxViewModel.DEFAULT_UNDO_TIMEOUT_MS,
+    val minExtensionWindowMs: Long = InboxViewModel.MIN_EXTENSION_WINDOW_MS,
+    val searchDebounceMs: Long = InboxViewModel.DEFAULT_SEARCH_DEBOUNCE_MS,
+    val clockMs: () -> Long = { System.nanoTime() / NANOS_PER_MILLI },
+)
+
 @HiltViewModel
 class InboxViewModel
     @VisibleForTesting
@@ -450,10 +460,7 @@ class InboxViewModel
         private val repository: LitHubRepository,
         private val customScope: CoroutineScope?,
         computeDispatcher: CoroutineDispatcher,
-        private val undoTimeoutMs: Long = DEFAULT_UNDO_TIMEOUT_MS,
-        private val minExtensionWindowMs: Long = MIN_EXTENSION_WINDOW_MS,
-        private val searchDebounceMs: Long = DEFAULT_SEARCH_DEBOUNCE_MS,
-        private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
+        private val timingConfig: InboxTimingConfig = InboxTimingConfig(),
     ) : ViewModel() {
         @Inject
         constructor(repository: LitHubRepository) : this(
@@ -461,6 +468,15 @@ class InboxViewModel
             customScope = null,
             computeDispatcher = Dispatchers.Default,
         )
+
+        private val undoTimeoutMs: Long
+            get() = timingConfig.undoTimeoutMs
+        private val minExtensionWindowMs: Long
+            get() = timingConfig.minExtensionWindowMs
+        private val searchDebounceMs: Long
+            get() = timingConfig.searchDebounceMs
+        private val clockMs: () -> Long
+            get() = timingConfig.clockMs
 
         private val scope: CoroutineScope
             get() = customScope ?: viewModelScope
