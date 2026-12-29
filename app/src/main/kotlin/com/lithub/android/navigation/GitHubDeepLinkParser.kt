@@ -286,17 +286,24 @@ object GitHubDeepLinkParser {
                         (
                             segments[4].equals("files", ignoreCase = true) ||
                                 segments[4].equals("changes", ignoreCase = true)
-                        ) ->
+                        ) -> {
+                        val diffAnchor = DeepLinkAnchors.parseDiffAnchor(uri.fragment)
                         LitHubRoute.DiffReview(
                             repoFullName = repoFullName,
                             number = number,
                             targetReviewCommentId = reviewCommentId,
+                            targetFileHash = diffAnchor?.fileHash,
+                            targetDiffSide = diffAnchor?.side,
+                            targetStartLine = diffAnchor?.startLine,
+                            targetEndLine = diffAnchor?.endLine,
                         )
+                    }
                     segments.size == 6 &&
                         (
                             segments[4].equals("files", ignoreCase = true) ||
                                 segments[4].equals("changes", ignoreCase = true)
                         ) -> {
+                        val diffAnchor = DeepLinkAnchors.parseDiffAnchor(uri.fragment)
                         val range = parseCommitRange(segments[5])
                         if (range != null) {
                             LitHubRoute.DiffReview(
@@ -305,6 +312,10 @@ object GitHubDeepLinkParser {
                                 baseSha = range.first,
                                 headSha = range.second,
                                 targetReviewCommentId = reviewCommentId,
+                                targetFileHash = diffAnchor?.fileHash,
+                                targetDiffSide = diffAnchor?.side,
+                                targetStartLine = diffAnchor?.startLine,
+                                targetEndLine = diffAnchor?.endLine,
                             )
                         } else {
                             // Gracefully fall back to the PR diff when the segment isn't a valid base..head range
@@ -312,6 +323,10 @@ object GitHubDeepLinkParser {
                                 repoFullName = repoFullName,
                                 number = number,
                                 targetReviewCommentId = reviewCommentId,
+                                targetFileHash = diffAnchor?.fileHash,
+                                targetDiffSide = diffAnchor?.side,
+                                targetStartLine = diffAnchor?.startLine,
+                                targetEndLine = diffAnchor?.endLine,
                             )
                         }
                     }
@@ -914,12 +929,84 @@ private fun isAllowedDeepLinkHostPort(
     return isAllowedFallbackPort(uri, scheme, allowedPort)
 }
 
+private data class ParsedDiffAnchor(
+    val fileHash: String,
+    val side: String? = null,
+    val startLine: Int? = null,
+    val endLine: Int? = null,
+)
+
 private object DeepLinkAnchors {
+    private const val DIFF_HASH_GROUP = 1
+    private const val DIFF_START_SIDE_GROUP = 2
+    private const val DIFF_START_LINE_GROUP = 3
+    private const val DIFF_END_SIDE_GROUP = 4
+    private const val DIFF_END_LINE_GROUP = 5
+    private val DIFF_ANCHOR_REGEX =
+        Regex(
+            "^diff-([0-9a-fA-F]{64}|[0-9a-fA-F]{32})(?:([LR])(\\d+)(?:-([LR])(\\d+))?)?$",
+            RegexOption.IGNORE_CASE,
+        )
+
     private fun parsePositiveAnchorId(rawId: String?): Long? =
         rawId
             ?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
             ?.toLongOrNull()
             ?.takeIf { it > 0L }
+
+    fun parseDiffAnchor(rawFragment: String?): ParsedDiffAnchor? {
+        val cleaned =
+            rawFragment
+                ?.trim()
+                ?.removePrefix("#")
+                ?.trim()
+                .orEmpty()
+        val match = DIFF_ANCHOR_REGEX.matchEntire(cleaned) ?: return null
+        val fileHash = match.groupValues[DIFF_HASH_GROUP].lowercase(Locale.ROOT)
+        val rawStartSide = match.groupValues[DIFF_START_SIDE_GROUP]
+        return if (rawStartSide.isEmpty()) {
+            ParsedDiffAnchor(fileHash = fileHash)
+        } else {
+            parseDiffLineRange(
+                fileHash = fileHash,
+                rawStartSide = rawStartSide,
+                rawStartLine = match.groupValues[DIFF_START_LINE_GROUP],
+                rawEndSide = match.groupValues[DIFF_END_SIDE_GROUP],
+                rawEndLine = match.groupValues[DIFF_END_LINE_GROUP],
+            )
+        }
+    }
+
+    private fun parseDiffLineRange(
+        fileHash: String,
+        rawStartSide: String,
+        rawStartLine: String,
+        rawEndSide: String,
+        rawEndLine: String,
+    ): ParsedDiffAnchor? {
+        val startSide = if (rawStartSide.equals("L", ignoreCase = true)) "LEFT" else "RIGHT"
+        val startLine = rawStartLine.toIntOrNull()?.takeIf { it > 0 } ?: return null
+        return if (rawEndSide.isEmpty()) {
+            ParsedDiffAnchor(
+                fileHash = fileHash,
+                side = startSide,
+                startLine = startLine,
+            )
+        } else {
+            val endSide = if (rawEndSide.equals("L", ignoreCase = true)) "LEFT" else "RIGHT"
+            val endLine = rawEndLine.toIntOrNull()?.takeIf { it > 0 }
+            if ((startSide == "RIGHT" && endSide == "LEFT") || endLine == null) {
+                null
+            } else {
+                ParsedDiffAnchor(
+                    fileHash = fileHash,
+                    side = startSide,
+                    startLine = minOf(startLine, endLine),
+                    endLine = maxOf(startLine, endLine),
+                )
+            }
+        }
+    }
 
     fun parsePullRequestReviewId(rawFragment: String?): Long? =
         rawFragment
