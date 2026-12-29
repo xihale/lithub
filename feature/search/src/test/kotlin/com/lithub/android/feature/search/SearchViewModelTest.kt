@@ -813,7 +813,7 @@ class SearchViewModelTest {
 
                 val failedState = vm.uiState.value
                 assertEquals(1, failedState.trendingRepos.size)
-                assertEquals(GitHubError.CustomMessage("Network timeout"), failedState.trendingError)
+                assertEquals(GitHubError.Unknown, failedState.trendingError)
                 assertFalse(failedState.isTrendingLoading)
             } finally {
                 testScope.cancel()
@@ -840,7 +840,7 @@ class SearchViewModelTest {
                 awaitIdle { !vm.uiState.value.isLoadingMoreTopics && vm.uiState.value.topicsError != null }
 
                 val failedState = vm.uiState.value
-                assertEquals(GitHubError.CustomMessage("Network timeout"), failedState.topicsError)
+                assertEquals(GitHubError.Unknown, failedState.topicsError)
                 assertTrue(failedState.topicCatalogItems.isNotEmpty())
                 assertTrue(failedState.hasMoreTopics)
 

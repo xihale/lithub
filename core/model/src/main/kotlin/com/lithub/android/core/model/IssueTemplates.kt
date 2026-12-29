@@ -77,6 +77,14 @@ sealed interface IssueFormElement {
 }
 
 @Serializable
+enum class IssueTemplateMalformedReason {
+    INVALID_SYNTAX,
+    MISSING_TOP_LEVEL_MAPPING,
+    MISSING_REQUIRED_FIELDS,
+    UNSUPPORTED_BODY_ELEMENTS,
+}
+
+@Serializable
 sealed interface IssueTemplate {
     val id: String
     val fileName: String
@@ -114,7 +122,8 @@ sealed interface IssueTemplate {
         override val fileName: String,
         override val path: String,
         val rawContent: String,
-        val errorMessage: String,
+        val errorMessage: String = "",
+        val reason: IssueTemplateMalformedReason = IssueTemplateMalformedReason.INVALID_SYNTAX,
     ) : IssueTemplate
 }
 

@@ -1,5 +1,6 @@
 package com.lithub.android.feature.repo
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -90,6 +91,7 @@ import com.lithub.android.core.model.IssueFormElement
 import com.lithub.android.core.model.IssueFormValues
 import com.lithub.android.core.model.IssueTemplate
 import com.lithub.android.core.model.IssueTemplateConfig
+import com.lithub.android.core.model.IssueTemplateMalformedReason
 import com.lithub.android.core.model.IssueTemplateParser
 import com.lithub.android.core.model.RepoLabel
 import com.lithub.android.core.model.RepoMilestone
@@ -1148,7 +1150,7 @@ private fun MalformedTemplateRow(
             )
         }
         Text(
-            text = stringResource(R.string.repo_issue_composer_malformed_error, template.errorMessage),
+            text = stringResource(malformedTemplateReasonRes(template.reason)),
             style = MaterialTheme.typography.bodySmall,
             color = extended.coral,
         )
@@ -1162,6 +1164,18 @@ private fun MalformedTemplateRow(
         }
     }
 }
+
+@StringRes
+private fun malformedTemplateReasonRes(reason: IssueTemplateMalformedReason): Int =
+    when (reason) {
+        IssueTemplateMalformedReason.INVALID_SYNTAX -> R.string.repo_issue_composer_malformed_invalid_syntax
+        IssueTemplateMalformedReason.MISSING_TOP_LEVEL_MAPPING ->
+            R.string.repo_issue_composer_malformed_invalid_structure
+        IssueTemplateMalformedReason.MISSING_REQUIRED_FIELDS ->
+            R.string.repo_issue_composer_malformed_missing_fields
+        IssueTemplateMalformedReason.UNSUPPORTED_BODY_ELEMENTS ->
+            R.string.repo_issue_composer_malformed_unsupported_elements
+    }
 
 @Composable
 internal fun YamlIssueFormBody(
