@@ -274,10 +274,12 @@ data class RepoIssuesSheetState(
 ) {
     val hasActiveFilters: Boolean
         get() =
-            searchQuery.isNotBlank() ||
-                !labelFilter.isNullOrBlank() ||
-                !authorFilter.isNullOrBlank() ||
-                sortOption != RepoIssueSort.UPDATED
+            hasActiveWorkItemFilters(
+                searchQuery = searchQuery,
+                labelFilter = labelFilter,
+                authorFilter = authorFilter,
+                sortOption = sortOption,
+            )
 }
 
 @Immutable
@@ -312,11 +314,59 @@ data class RepoPullRequestsSheetState(
 ) {
     val hasActiveFilters: Boolean
         get() =
-            searchQuery.isNotBlank() ||
-                !labelFilter.isNullOrBlank() ||
-                !authorFilter.isNullOrBlank() ||
-                sortOption != RepoIssueSort.UPDATED
+            hasActiveWorkItemFilters(
+                searchQuery = searchQuery,
+                labelFilter = labelFilter,
+                authorFilter = authorFilter,
+                sortOption = sortOption,
+            )
 }
+
+private fun hasActiveWorkItemFilters(
+    searchQuery: String,
+    labelFilter: String?,
+    authorFilter: String?,
+    sortOption: RepoIssueSort,
+): Boolean =
+    searchQuery.isNotBlank() ||
+        !labelFilter.isNullOrBlank() ||
+        !authorFilter.isNullOrBlank() ||
+        sortOption != RepoIssueSort.UPDATED
+
+private data class WorkItemFilterSnapshot(
+    val filterState: String,
+    val searchQuery: String,
+    val labelFilter: String?,
+    val authorFilter: String?,
+    val sortOption: RepoIssueSort,
+) {
+    val hasActiveFilters: Boolean
+        get() =
+            hasActiveWorkItemFilters(
+                searchQuery = searchQuery,
+                labelFilter = labelFilter,
+                authorFilter = authorFilter,
+                sortOption = sortOption,
+            )
+}
+
+private fun RepoIssuesSheetState.filterSnapshot(): WorkItemFilterSnapshot =
+    WorkItemFilterSnapshot(
+        filterState = filterState,
+        searchQuery = searchQuery,
+        labelFilter = labelFilter,
+        authorFilter = authorFilter,
+        sortOption = sortOption,
+    )
+
+private fun RepoPullRequestsSheetState.filterSnapshot(): WorkItemFilterSnapshot =
+    WorkItemFilterSnapshot(
+        filterState = filterState,
+        searchQuery = searchQuery,
+        labelFilter = labelFilter,
+        authorFilter = authorFilter,
+        sortOption = sortOption,
+    )
 
 @Immutable
 data class RepoCommitsSheetState(
@@ -759,8 +809,6 @@ class RepoViewModel internal constructor(
             )
 
     private var loadRepoJob: Job? = null
-    private var issuesLoadJob: Job? = null
-    private var pullRequestsLoadJob: Job? = null
     private var repoLabelsLoadJob: Job? = null
     private var dispatchInputsLoadJob: Job? = null
     private var dispatchEnvironmentsLoadJob: Job? = null
@@ -1138,8 +1186,6 @@ class RepoViewModel internal constructor(
         autocompleteController.bindRepo(next.owner, next.name)
         if (isNewRepo) {
             loadRepoJob?.cancel()
-            issuesLoadJob?.cancel()
-            pullRequestsLoadJob?.cancel()
             repoLabelsLoadJob?.cancel()
             dispatchInputsLoadJob?.cancel()
             dispatchEnvironmentsLoadJob?.cancel()
@@ -3210,65 +3256,27 @@ class RepoViewModel internal constructor(
     }
 
     fun setIssuesFilter(state: String) {
-        if (_issuesState.value.filterState == state &&
-            _issuesState.value.issues.isNotEmpty()
-        ) {
-            return
-        }
-        _issuesState.update {
-            it.copy(filterState = state, loadMoreError = null)
-        }
-        loadIssues(state)
+        setWorkItemFilter(WorkItemKind.ISSUES, state)
     }
 
     fun setIssuesSearchQuery(query: String) {
-        val current = _issuesState.value
-        if (current.searchQuery == query) return
-        _issuesState.update {
-            it.copy(searchQuery = query, loadMoreError = null)
-        }
-        loadIssues(debounceMs = 300L)
+        setWorkItemSearchQuery(WorkItemKind.ISSUES, query)
     }
 
     fun setIssuesLabelFilter(label: String?) {
-        val normalized = label?.trim()?.takeIf { it.isNotEmpty() }
-        if (_issuesState.value.labelFilter == normalized) return
-        _issuesState.update {
-            it.copy(labelFilter = normalized, loadMoreError = null)
-        }
-        loadIssues()
+        setWorkItemLabelFilter(WorkItemKind.ISSUES, label)
     }
 
     fun setIssuesAuthorFilter(author: String?) {
-        val normalized = author?.trim()?.removePrefix("@")?.takeIf { it.isNotEmpty() }
-        if (_issuesState.value.authorFilter == normalized) return
-        _issuesState.update {
-            it.copy(authorFilter = normalized, loadMoreError = null)
-        }
-        loadIssues()
+        setWorkItemAuthorFilter(WorkItemKind.ISSUES, author)
     }
 
     fun setIssuesSortOption(sort: RepoIssueSort) {
-        if (_issuesState.value.sortOption == sort) return
-        _issuesState.update {
-            it.copy(sortOption = sort, loadMoreError = null)
-        }
-        loadIssues()
+        setWorkItemSortOption(WorkItemKind.ISSUES, sort)
     }
 
     fun clearIssuesFilters() {
-        val current = _issuesState.value
-        if (!current.hasActiveFilters) return
-        _issuesState.update {
-            it.copy(
-                searchQuery = "",
-                labelFilter = null,
-                authorFilter = null,
-                sortOption = RepoIssueSort.UPDATED,
-                loadMoreError = null,
-            )
-        }
-        loadIssues()
+        clearWorkItemFilters(WorkItemKind.ISSUES)
     }
 
     fun refreshIssues() {
@@ -3280,163 +3288,16 @@ class RepoViewModel internal constructor(
         debounceMs: Long = 0L,
         isRefresh: Boolean = false,
     ) {
-        val key = repoKey.value ?: return
-        issuesLoadJob?.cancel()
-        issuesLoadJob =
-            viewModelScope.launch {
-                if (debounceMs > 0L) {
-                    delay(debounceMs)
-                }
-                val snapshot = _issuesState.value.copy(filterState = state)
-                _issuesState.update {
-                    it.copy(
-                        filterState = state,
-                        isLoading = !isRefresh,
-                        isRefreshing = isRefresh,
-                        isLoadingMore = false,
-                        loadMoreError = null,
-                        errorMessage = if (isRefresh) it.errorMessage else null,
-                    )
-                }
-                val result =
-                    if (snapshot.hasActiveFilters) {
-                        repository.searchRepoIssuesPaged(
-                            owner = key.owner,
-                            repo = key.name,
-                            isPullRequest = false,
-                            state = state,
-                            query = snapshot.searchQuery,
-                            label = snapshot.labelFilter,
-                            author = snapshot.authorFilter,
-                            sort = snapshot.sortOption.apiValue,
-                            page = 1,
-                        )
-                    } else {
-                        repository.getRepoIssuesPaged(
-                            owner = key.owner,
-                            repo = key.name,
-                            state = state,
-                            includePullRequests = false,
-                            page = 1,
-                        )
-                    }
-                result
-                    .onSuccess { paged ->
-                        if (repoKey.value != key) return@onSuccess
-                        _issuesState.update {
-                            it.copy(
-                                issues = paged.items.toImmutableList(),
-                                isLoading = false,
-                                isRefreshing = false,
-                                page = paged.page,
-                                hasMore = paged.hasNextPage,
-                                isLoadingMore = false,
-                                loadMoreError = null,
-                                errorMessage = null,
-                            )
-                        }
-                    }.onFailure { error ->
-                        if (repoKey.value != key) return@onFailure
-                        _issuesState.update {
-                            val sheet = it
-                            val (hasMore, errorMessage) =
-                                resolvePagedSheetFailure(
-                                    isRefresh = isRefresh,
-                                    currentHasMore = sheet.hasMore,
-                                    error = error,
-                                )
-                            sheet.copy(
-                                isLoading = false,
-                                isRefreshing = false,
-                                hasMore = hasMore,
-                                isLoadingMore = false,
-                                loadMoreError = null,
-                                errorMessage = errorMessage,
-                            )
-                        }
-                    }
-            }
+        loadWorkItemsPageOne(
+            kind = WorkItemKind.ISSUES,
+            state = state,
+            debounceMs = debounceMs,
+            isRefresh = isRefresh,
+        )
     }
 
     fun loadMoreIssues() {
-        val key = repoKey.value ?: return
-        val current = _issuesState.value
-        if (!current.hasMore || current.isLoading || current.isLoadingMore) return
-        val nextPage = current.page + 1
-        val state = current.filterState
-        val query = current.searchQuery
-        val label = current.labelFilter
-        val author = current.authorFilter
-        val sort = current.sortOption
-        val useSearch = current.hasActiveFilters
-        viewModelScope.launch {
-            _issuesState.update {
-                it.copy(isLoadingMore = true, loadMoreError = null)
-            }
-            val result =
-                if (useSearch) {
-                    repository.searchRepoIssuesPaged(
-                        owner = key.owner,
-                        repo = key.name,
-                        isPullRequest = false,
-                        state = state,
-                        query = query,
-                        label = label,
-                        author = author,
-                        sort = sort.apiValue,
-                        page = nextPage,
-                    )
-                } else {
-                    repository.getRepoIssuesPaged(
-                        owner = key.owner,
-                        repo = key.name,
-                        state = state,
-                        includePullRequests = false,
-                        page = nextPage,
-                    )
-                }
-            result
-                .onSuccess { paged ->
-                    val latest = _issuesState.value
-                    if (repoKey.value != key ||
-                        latest.filterState != state ||
-                        latest.searchQuery != query ||
-                        latest.labelFilter != label ||
-                        latest.authorFilter != author ||
-                        latest.sortOption != sort
-                    ) {
-                        return@onSuccess
-                    }
-                    _issuesState.update { sheet ->
-                        val existingIds = sheet.issues.mapTo(HashSet()) { it.id }
-                        val appended = paged.items.filterNot { it.id in existingIds }
-                        sheet.copy(
-                            issues = (sheet.issues + appended).toImmutableList(),
-                            page = paged.page,
-                            hasMore = paged.hasNextPage,
-                            isLoadingMore = false,
-                            loadMoreError = null,
-                        )
-                    }
-                }.onFailure { error ->
-                    val latest = _issuesState.value
-                    if (repoKey.value != key ||
-                        latest.filterState != state ||
-                        latest.searchQuery != query ||
-                        latest.labelFilter != label ||
-                        latest.authorFilter != author ||
-                        latest.sortOption != sort
-                    ) {
-                        return@onFailure
-                    }
-                    _issuesState.update {
-                        it.copy(
-                            isLoadingMore = false,
-                            loadMoreError = GitHubErrorFormatter.classify(error),
-                        )
-                    }
-                }
-        }
+        loadMoreWorkItems(WorkItemKind.ISSUES)
     }
 
     fun openIssueComposer(
@@ -3901,65 +3762,27 @@ class RepoViewModel internal constructor(
     }
 
     fun setPullRequestsFilter(state: String) {
-        if (_pullRequestsState.value.filterState == state &&
-            _pullRequestsState.value.pullRequests.isNotEmpty()
-        ) {
-            return
-        }
-        _pullRequestsState.update {
-            it.copy(filterState = state, loadMoreError = null)
-        }
-        loadPullRequests(state)
+        setWorkItemFilter(WorkItemKind.PULL_REQUESTS, state)
     }
 
     fun setPullRequestsSearchQuery(query: String) {
-        val current = _pullRequestsState.value
-        if (current.searchQuery == query) return
-        _pullRequestsState.update {
-            it.copy(searchQuery = query, loadMoreError = null)
-        }
-        loadPullRequests(debounceMs = 300L)
+        setWorkItemSearchQuery(WorkItemKind.PULL_REQUESTS, query)
     }
 
     fun setPullRequestsLabelFilter(label: String?) {
-        val normalized = label?.trim()?.takeIf { it.isNotEmpty() }
-        if (_pullRequestsState.value.labelFilter == normalized) return
-        _pullRequestsState.update {
-            it.copy(labelFilter = normalized, loadMoreError = null)
-        }
-        loadPullRequests()
+        setWorkItemLabelFilter(WorkItemKind.PULL_REQUESTS, label)
     }
 
     fun setPullRequestsAuthorFilter(author: String?) {
-        val normalized = author?.trim()?.removePrefix("@")?.takeIf { it.isNotEmpty() }
-        if (_pullRequestsState.value.authorFilter == normalized) return
-        _pullRequestsState.update {
-            it.copy(authorFilter = normalized, loadMoreError = null)
-        }
-        loadPullRequests()
+        setWorkItemAuthorFilter(WorkItemKind.PULL_REQUESTS, author)
     }
 
     fun setPullRequestsSortOption(sort: RepoIssueSort) {
-        if (_pullRequestsState.value.sortOption == sort) return
-        _pullRequestsState.update {
-            it.copy(sortOption = sort, loadMoreError = null)
-        }
-        loadPullRequests()
+        setWorkItemSortOption(WorkItemKind.PULL_REQUESTS, sort)
     }
 
     fun clearPullRequestsFilters() {
-        val current = _pullRequestsState.value
-        if (!current.hasActiveFilters) return
-        _pullRequestsState.update {
-            it.copy(
-                searchQuery = "",
-                labelFilter = null,
-                authorFilter = null,
-                sortOption = RepoIssueSort.UPDATED,
-                loadMoreError = null,
-            )
-        }
-        loadPullRequests()
+        clearWorkItemFilters(WorkItemKind.PULL_REQUESTS)
     }
 
     fun refreshPullRequests() {
@@ -3971,37 +3794,185 @@ class RepoViewModel internal constructor(
         debounceMs: Long = 0L,
         isRefresh: Boolean = false,
     ) {
-        val key = repoKey.value ?: return
-        pullRequestsLoadJob?.cancel()
-        pullRequestsLoadJob =
-            viewModelScope.launch {
-                if (debounceMs > 0L) {
-                    delay(debounceMs)
-                }
-                val snapshot = _pullRequestsState.value.copy(filterState = state)
-                _pullRequestsState.update {
-                    it.copy(
-                        filterState = state,
-                        isLoading = !isRefresh,
-                        isRefreshing = isRefresh,
-                        isLoadingMore = false,
+        loadWorkItemsPageOne(
+            kind = WorkItemKind.PULL_REQUESTS,
+            state = state,
+            debounceMs = debounceMs,
+            isRefresh = isRefresh,
+        )
+    }
+
+    fun loadMorePullRequests() {
+        loadMoreWorkItems(WorkItemKind.PULL_REQUESTS)
+    }
+
+    private enum class WorkItemKind(
+        val loadSlot: String,
+        val loadMoreSlot: String,
+    ) {
+        ISSUES(loadSlot = "issues", loadMoreSlot = "issuesMore"),
+        PULL_REQUESTS(loadSlot = "pullRequests", loadMoreSlot = "pullRequestsMore"),
+    }
+
+    private sealed interface WorkItemPage {
+        data class Issues(
+            val paged: PagedResult<IssueSummary>,
+        ) : WorkItemPage
+
+        data class PullRequests(
+            val paged: PullRequestsPage,
+        ) : WorkItemPage
+    }
+
+    private fun workItemFilterSnapshot(kind: WorkItemKind): WorkItemFilterSnapshot =
+        when (kind) {
+            WorkItemKind.ISSUES -> _issuesState.value.filterSnapshot()
+            WorkItemKind.PULL_REQUESTS -> _pullRequestsState.value.filterSnapshot()
+        }
+
+    private fun updateWorkItemFilter(
+        kind: WorkItemKind,
+        transform: (WorkItemFilterSnapshot) -> WorkItemFilterSnapshot,
+    ) {
+        when (kind) {
+            WorkItemKind.ISSUES ->
+                _issuesState.update { sheet ->
+                    val next = transform(sheet.filterSnapshot())
+                    sheet.copy(
+                        filterState = next.filterState,
+                        searchQuery = next.searchQuery,
+                        labelFilter = next.labelFilter,
+                        authorFilter = next.authorFilter,
+                        sortOption = next.sortOption,
                         loadMoreError = null,
-                        errorMessage = if (isRefresh) it.errorMessage else null,
                     )
                 }
+            WorkItemKind.PULL_REQUESTS ->
+                _pullRequestsState.update { sheet ->
+                    val next = transform(sheet.filterSnapshot())
+                    sheet.copy(
+                        filterState = next.filterState,
+                        searchQuery = next.searchQuery,
+                        labelFilter = next.labelFilter,
+                        authorFilter = next.authorFilter,
+                        sortOption = next.sortOption,
+                        loadMoreError = null,
+                    )
+                }
+        }
+    }
+
+    private fun setWorkItemFilter(
+        kind: WorkItemKind,
+        state: String,
+    ) {
+        val hasItems =
+            when (kind) {
+                WorkItemKind.ISSUES -> _issuesState.value.issues.isNotEmpty()
+                WorkItemKind.PULL_REQUESTS -> _pullRequestsState.value.pullRequests.isNotEmpty()
+            }
+        if (workItemFilterSnapshot(kind).filterState == state && hasItems) return
+        updateWorkItemFilter(kind) { it.copy(filterState = state) }
+        loadWorkItemsPageOne(kind = kind, state = state)
+    }
+
+    private fun setWorkItemSearchQuery(
+        kind: WorkItemKind,
+        query: String,
+    ) {
+        if (workItemFilterSnapshot(kind).searchQuery == query) return
+        updateWorkItemFilter(kind) { it.copy(searchQuery = query) }
+        loadWorkItemsPageOne(kind = kind, debounceMs = WORK_ITEM_SEARCH_DEBOUNCE_MS)
+    }
+
+    private fun setWorkItemLabelFilter(
+        kind: WorkItemKind,
+        label: String?,
+    ) {
+        val normalized = label?.trim()?.takeIf { it.isNotEmpty() }
+        if (workItemFilterSnapshot(kind).labelFilter == normalized) return
+        updateWorkItemFilter(kind) { it.copy(labelFilter = normalized) }
+        loadWorkItemsPageOne(kind = kind)
+    }
+
+    private fun setWorkItemAuthorFilter(
+        kind: WorkItemKind,
+        author: String?,
+    ) {
+        val normalized = author?.trim()?.removePrefix("@")?.takeIf { it.isNotEmpty() }
+        if (workItemFilterSnapshot(kind).authorFilter == normalized) return
+        updateWorkItemFilter(kind) { it.copy(authorFilter = normalized) }
+        loadWorkItemsPageOne(kind = kind)
+    }
+
+    private fun setWorkItemSortOption(
+        kind: WorkItemKind,
+        sort: RepoIssueSort,
+    ) {
+        if (workItemFilterSnapshot(kind).sortOption == sort) return
+        updateWorkItemFilter(kind) { it.copy(sortOption = sort) }
+        loadWorkItemsPageOne(kind = kind)
+    }
+
+    private fun clearWorkItemFilters(kind: WorkItemKind) {
+        if (!workItemFilterSnapshot(kind).hasActiveFilters) return
+        updateWorkItemFilter(kind) {
+            it.copy(
+                searchQuery = "",
+                labelFilter = null,
+                authorFilter = null,
+                sortOption = RepoIssueSort.UPDATED,
+            )
+        }
+        loadWorkItemsPageOne(kind = kind)
+    }
+
+    private suspend fun fetchWorkItemPage(
+        kind: WorkItemKind,
+        key: RepoKey,
+        filter: WorkItemFilterSnapshot,
+        page: Int,
+    ): Result<WorkItemPage> =
+        when (kind) {
+            WorkItemKind.ISSUES -> {
+                val result =
+                    if (filter.hasActiveFilters) {
+                        repository.searchRepoIssuesPaged(
+                            owner = key.owner,
+                            repo = key.name,
+                            isPullRequest = false,
+                            state = filter.filterState,
+                            query = filter.searchQuery,
+                            label = filter.labelFilter,
+                            author = filter.authorFilter,
+                            sort = filter.sortOption.apiValue,
+                            page = page,
+                        )
+                    } else {
+                        repository.getRepoIssuesPaged(
+                            owner = key.owner,
+                            repo = key.name,
+                            state = filter.filterState,
+                            includePullRequests = false,
+                            page = page,
+                        )
+                    }
+                result.map { WorkItemPage.Issues(it) }
+            }
+            WorkItemKind.PULL_REQUESTS -> {
                 val result: Result<PullRequestsPage> =
-                    if (snapshot.hasActiveFilters) {
+                    if (filter.hasActiveFilters) {
                         repository
                             .searchRepoIssuesPaged(
                                 owner = key.owner,
                                 repo = key.name,
                                 isPullRequest = true,
-                                state = state,
-                                query = snapshot.searchQuery,
-                                label = snapshot.labelFilter,
-                                author = snapshot.authorFilter,
-                                sort = snapshot.sortOption.apiValue,
-                                page = 1,
+                                state = filter.filterState,
+                                query = filter.searchQuery,
+                                label = filter.labelFilter,
+                                author = filter.authorFilter,
+                                sort = filter.sortOption.apiValue,
+                                page = page,
                             ).map { paged ->
                                 PullRequestsPage(
                                     pullRequests =
@@ -4021,8 +3992,8 @@ class RepoViewModel internal constructor(
                             .getRepoPullRequestsPaged(
                                 owner = key.owner,
                                 repo = key.name,
-                                state = state,
-                                page = 1,
+                                state = filter.filterState,
+                                page = page,
                             ).map { paged ->
                                 PullRequestsPage(
                                     pullRequests = paged.items.toImmutableList(),
@@ -4032,157 +4003,212 @@ class RepoViewModel internal constructor(
                                 )
                             }
                     }
-                result
-                    .onSuccess { paged ->
-                        if (repoKey.value != key) return@onSuccess
-                        _pullRequestsState.update {
-                            it.copy(
-                                pullRequests = paged.pullRequests,
-                                commentCounts = paged.commentCounts,
-                                isLoading = false,
-                                isRefreshing = false,
-                                page = paged.page,
-                                hasMore = paged.hasNextPage,
-                                isLoadingMore = false,
-                                loadMoreError = null,
-                                errorMessage = null,
-                            )
-                        }
-                    }.onFailure { error ->
-                        if (repoKey.value != key) return@onFailure
-                        _pullRequestsState.update {
-                            val sheet = it
-                            val (hasMore, errorMessage) =
-                                resolvePagedSheetFailure(
-                                    isRefresh = isRefresh,
-                                    currentHasMore = sheet.hasMore,
-                                    error = error,
-                                )
-                            sheet.copy(
-                                isLoading = false,
-                                isRefreshing = false,
-                                hasMore = hasMore,
-                                isLoadingMore = false,
-                                loadMoreError = null,
-                                errorMessage = errorMessage,
-                            )
-                        }
+                result.map { WorkItemPage.PullRequests(it) }
+            }
+        }
+
+    private fun loadWorkItemsPageOne(
+        kind: WorkItemKind,
+        state: String = workItemFilterSnapshot(kind).filterState,
+        debounceMs: Long = 0L,
+        isRefresh: Boolean = false,
+    ) {
+        val key = repoKey.value ?: return
+        launchLatest(kind.loadSlot) {
+            if (debounceMs > 0L) {
+                delay(debounceMs)
+            }
+            val snapshot = workItemFilterSnapshot(kind).copy(filterState = state)
+            when (kind) {
+                WorkItemKind.ISSUES ->
+                    _issuesState.update {
+                        it.copy(
+                            filterState = state,
+                            isLoading = !isRefresh,
+                            isRefreshing = isRefresh,
+                            isLoadingMore = false,
+                            loadMoreError = null,
+                            errorMessage = if (isRefresh) it.errorMessage else null,
+                        )
+                    }
+                WorkItemKind.PULL_REQUESTS ->
+                    _pullRequestsState.update {
+                        it.copy(
+                            filterState = state,
+                            isLoading = !isRefresh,
+                            isRefreshing = isRefresh,
+                            isLoadingMore = false,
+                            loadMoreError = null,
+                            errorMessage = if (isRefresh) it.errorMessage else null,
+                        )
                     }
             }
+            fetchWorkItemPage(kind = kind, key = key, filter = snapshot, page = 1)
+                .onSuccess { page ->
+                    if (repoKey.value != key) return@onSuccess
+                    applyWorkItemsPageOneSuccess(page)
+                }.onFailure { error ->
+                    if (repoKey.value != key) return@onFailure
+                    applyWorkItemsPageOneFailure(kind = kind, isRefresh = isRefresh, error = error)
+                }
+        }
     }
 
-    fun loadMorePullRequests() {
+    private fun applyWorkItemsPageOneSuccess(page: WorkItemPage) {
+        when (page) {
+            is WorkItemPage.Issues ->
+                _issuesState.update {
+                    it.copy(
+                        issues = page.paged.items.toImmutableList(),
+                        isLoading = false,
+                        isRefreshing = false,
+                        page = page.paged.page,
+                        hasMore = page.paged.hasNextPage,
+                        isLoadingMore = false,
+                        loadMoreError = null,
+                        errorMessage = null,
+                    )
+                }
+            is WorkItemPage.PullRequests ->
+                _pullRequestsState.update {
+                    it.copy(
+                        pullRequests = page.paged.pullRequests,
+                        commentCounts = page.paged.commentCounts,
+                        isLoading = false,
+                        isRefreshing = false,
+                        page = page.paged.page,
+                        hasMore = page.paged.hasNextPage,
+                        isLoadingMore = false,
+                        loadMoreError = null,
+                        errorMessage = null,
+                    )
+                }
+        }
+    }
+
+    private fun applyWorkItemsPageOneFailure(
+        kind: WorkItemKind,
+        isRefresh: Boolean,
+        error: Throwable,
+    ) {
+        when (kind) {
+            WorkItemKind.ISSUES ->
+                _issuesState.update { sheet ->
+                    val (hasMore, errorMessage) =
+                        resolvePagedSheetFailure(
+                            isRefresh = isRefresh,
+                            currentHasMore = sheet.hasMore,
+                            error = error,
+                        )
+                    sheet.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        hasMore = hasMore,
+                        isLoadingMore = false,
+                        loadMoreError = null,
+                        errorMessage = errorMessage,
+                    )
+                }
+            WorkItemKind.PULL_REQUESTS ->
+                _pullRequestsState.update { sheet ->
+                    val (hasMore, errorMessage) =
+                        resolvePagedSheetFailure(
+                            isRefresh = isRefresh,
+                            currentHasMore = sheet.hasMore,
+                            error = error,
+                        )
+                    sheet.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        hasMore = hasMore,
+                        isLoadingMore = false,
+                        loadMoreError = null,
+                        errorMessage = errorMessage,
+                    )
+                }
+        }
+    }
+
+    private fun loadMoreWorkItems(kind: WorkItemKind) {
         val key = repoKey.value ?: return
-        val current = _pullRequestsState.value
-        if (!current.hasMore || current.isLoading || current.isLoadingMore) return
-        val nextPage = current.page + 1
-        val state = current.filterState
-        val query = current.searchQuery
-        val label = current.labelFilter
-        val author = current.authorFilter
-        val sort = current.sortOption
-        val useSearch = current.hasActiveFilters
-        viewModelScope.launch {
-            _pullRequestsState.update {
-                it.copy(isLoadingMore = true, loadMoreError = null)
+        val canLoadMore: Boolean
+        val nextPage: Int
+        when (kind) {
+            WorkItemKind.ISSUES -> {
+                val current = _issuesState.value
+                canLoadMore = current.hasMore && !current.isLoading && !current.isLoadingMore
+                nextPage = current.page + 1
             }
-            if (useSearch) {
-                repository
-                    .searchRepoIssuesPaged(
-                        owner = key.owner,
-                        repo = key.name,
-                        isPullRequest = true,
-                        state = state,
-                        query = query,
-                        label = label,
-                        author = author,
-                        sort = sort.apiValue,
-                        page = nextPage,
-                    ).onSuccess { paged ->
-                        val latest = _pullRequestsState.value
-                        if (repoKey.value != key ||
-                            latest.filterState != state ||
-                            latest.searchQuery != query ||
-                            latest.labelFilter != label ||
-                            latest.authorFilter != author ||
-                            latest.sortOption != sort
-                        ) {
-                            return@onSuccess
-                        }
-                        val mappedPrs = paged.items.map { it.toPullRequestSummary(key.owner, key.name) }
-                        val newCounts = paged.items.associate { it.number to it.commentsCount }
-                        _pullRequestsState.update { sheet ->
-                            val existingIds = sheet.pullRequests.mapTo(HashSet()) { it.id }
-                            val appended = mappedPrs.filterNot { it.id in existingIds }
-                            sheet.copy(
-                                pullRequests = (sheet.pullRequests + appended).toImmutableList(),
-                                commentCounts = (sheet.commentCounts + newCounts).toImmutableMap(),
-                                page = paged.page,
-                                hasMore = paged.hasNextPage,
-                                isLoadingMore = false,
-                                loadMoreError = null,
-                            )
-                        }
-                    }.onFailure { error ->
-                        val latest = _pullRequestsState.value
-                        if (repoKey.value != key ||
-                            latest.filterState != state ||
-                            latest.searchQuery != query ||
-                            latest.labelFilter != label ||
-                            latest.authorFilter != author ||
-                            latest.sortOption != sort
-                        ) {
-                            return@onFailure
-                        }
-                        _pullRequestsState.update {
-                            it.copy(
-                                isLoadingMore = false,
-                                loadMoreError = GitHubErrorFormatter.classify(error),
-                            )
-                        }
-                    }
-            } else {
-                repository
-                    .getRepoPullRequestsPaged(
-                        owner = key.owner,
-                        repo = key.name,
-                        state = state,
-                        page = nextPage,
-                    ).onSuccess { paged ->
-                        val latest = _pullRequestsState.value
-                        if (repoKey.value != key ||
-                            latest.filterState != state ||
-                            latest.hasActiveFilters
-                        ) {
-                            return@onSuccess
-                        }
-                        _pullRequestsState.update { sheet ->
-                            val existingIds = sheet.pullRequests.mapTo(HashSet()) { it.id }
-                            val appended = paged.items.filterNot { it.id in existingIds }
-                            sheet.copy(
-                                pullRequests = (sheet.pullRequests + appended).toImmutableList(),
-                                page = paged.page,
-                                hasMore = paged.hasNextPage,
-                                isLoadingMore = false,
-                                loadMoreError = null,
-                            )
-                        }
-                    }.onFailure { error ->
-                        val latest = _pullRequestsState.value
-                        if (repoKey.value != key ||
-                            latest.filterState != state ||
-                            latest.hasActiveFilters
-                        ) {
-                            return@onFailure
-                        }
-                        _pullRequestsState.update {
-                            it.copy(
-                                isLoadingMore = false,
-                                loadMoreError = GitHubErrorFormatter.classify(error),
-                            )
-                        }
-                    }
+            WorkItemKind.PULL_REQUESTS -> {
+                val current = _pullRequestsState.value
+                canLoadMore = current.hasMore && !current.isLoading && !current.isLoadingMore
+                nextPage = current.page + 1
             }
+        }
+        if (!canLoadMore) return
+        val snapshot = workItemFilterSnapshot(kind)
+        launchLatest(kind.loadMoreSlot) {
+            when (kind) {
+                WorkItemKind.ISSUES -> _issuesState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
+                WorkItemKind.PULL_REQUESTS ->
+                    _pullRequestsState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
+            }
+            fetchWorkItemPage(kind = kind, key = key, filter = snapshot, page = nextPage)
+                .onSuccess { page ->
+                    if (repoKey.value != key || workItemFilterSnapshot(kind) != snapshot) {
+                        return@onSuccess
+                    }
+                    applyWorkItemsLoadMoreSuccess(page)
+                }.onFailure { error ->
+                    if (repoKey.value != key || workItemFilterSnapshot(kind) != snapshot) {
+                        return@onFailure
+                    }
+                    val classifiedError = GitHubErrorFormatter.classify(error)
+                    when (kind) {
+                        WorkItemKind.ISSUES ->
+                            _issuesState.update { it.copy(isLoadingMore = false, loadMoreError = classifiedError) }
+                        WorkItemKind.PULL_REQUESTS ->
+                            _pullRequestsState.update {
+                                it.copy(isLoadingMore = false, loadMoreError = classifiedError)
+                            }
+                    }
+                }
+        }
+    }
+
+    private fun applyWorkItemsLoadMoreSuccess(page: WorkItemPage) {
+        when (page) {
+            is WorkItemPage.Issues ->
+                _issuesState.update { sheet ->
+                    val existingIds = sheet.issues.mapTo(HashSet()) { it.id }
+                    val appended = page.paged.items.filterNot { it.id in existingIds }
+                    sheet.copy(
+                        issues = (sheet.issues + appended).toImmutableList(),
+                        page = page.paged.page,
+                        hasMore = page.paged.hasNextPage,
+                        isLoadingMore = false,
+                        loadMoreError = null,
+                    )
+                }
+            is WorkItemPage.PullRequests ->
+                _pullRequestsState.update { sheet ->
+                    val existingIds = sheet.pullRequests.mapTo(HashSet()) { it.id }
+                    val appended = page.paged.pullRequests.filterNot { it.id in existingIds }
+                    val mergedCommentCounts =
+                        if (page.paged.commentCounts.isEmpty()) {
+                            sheet.commentCounts
+                        } else {
+                            (sheet.commentCounts + page.paged.commentCounts).toImmutableMap()
+                        }
+                    sheet.copy(
+                        pullRequests = (sheet.pullRequests + appended).toImmutableList(),
+                        commentCounts = mergedCommentCounts,
+                        page = page.paged.page,
+                        hasMore = page.paged.hasNextPage,
+                        isLoadingMore = false,
+                        loadMoreError = null,
+                    )
+                }
         }
     }
 
@@ -4625,7 +4651,7 @@ class RepoViewModel internal constructor(
                 ?.trim('/')
                 ?.ifBlank { null }
         val nextPage = current.page + 1
-        viewModelScope.launch {
+        launchLatest("commitsMore") {
             _commitsState.update {
                 it.copy(isLoadingMore = true, loadMoreError = null)
             }
@@ -6485,7 +6511,7 @@ class RepoViewModel internal constructor(
         val current = _releasesState.value
         if (!current.hasMore || current.isLoading || current.isLoadingMore) return
         val nextPage = current.page + 1
-        viewModelScope.launch {
+        launchLatest("releasesMore") {
             _releasesState.update {
                 it.copy(
                     isLoadingMore = true,
@@ -6928,6 +6954,7 @@ class RepoViewModel internal constructor(
     ): Pair<Boolean, GitHubError> = (if (isRefresh) currentHasMore else false) to GitHubErrorFormatter.classify(error)
 
     private companion object {
+        const val WORK_ITEM_SEARCH_DEBOUNCE_MS = 300L
         const val FORKS_CACHE_TTL_MS = 2 * 60 * 1000L
         val COMMIT_SHA_PREFIX_REGEX = Regex("^[0-9a-fA-F]{7,40}$")
     }
